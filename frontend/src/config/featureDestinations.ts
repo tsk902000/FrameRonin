@@ -11,10 +11,10 @@ export const destinations: Partial<Record<number, Destination>> = {
   11: { mode: 'wuxiaDream' }, 12: { mode: 'buildingGenerator' }, 13: { action: 'scenePreset' },
   14: { mode: 'hd2d', feature: 'actions' }, 15: { mode: 'nanobananaFullChar' }, 16: { mode: 'reskin' },
   17: { mode: 'worldGenerator' }, 18: { mode: 'npcPlugin' }, 19: { mode: 'modelChat' }, 20: { mode: 'wanVideo' },
-  21: { mode: 'mapStitch' }, 22: { action: 'pixelLab' },
+  21: { mode: 'mapStitch' }, 22: { mode: 'pixelLab' },
   23: { mode: 'video' }, 24: { mode: 'gif' }, 25: { mode: 'spritesheet' }, 26: { mode: 'spriteadjust' },
   27: { mode: 'layerComposer' }, 28: { mode: 'matte' }, 29: { mode: 'image' }, 30: { mode: 'pixelate' },
-  31: { mode: 'tileMap' }, 32: { action: 'rpgPreset' }, 33: { mode: 'effects' }, 34: { mode: 'uiIcons' }, 35: { mode: 'npcPluginIntro' },
+  31: { mode: 'tileMap' }, 32: { mode: 'rpgMaker' }, 33: { mode: 'effects' }, 34: { mode: 'uiIcons' }, 35: { mode: 'npcPluginIntro' },
   36: { hosted: '/training' }, 37: { mode: 'fanAIWorld' }, 38: { mode: 'hd2d', feature: 'max1' },
   40: { mode: 'modelOptimizer' }, 41: { mode: 'spriteEquipment' }, 42: { mode: 'photoEditor' },
   43: { mode: 'roninPro' }, 44: { mode: 'aiPixelAnimals' }, 45: { mode: 'gemPixelPotpourri' },
@@ -34,7 +34,7 @@ export const destinations: Partial<Record<number, Destination>> = {
 
 export const homeKeys: Record<string, Destination> = {
   KeyM: { mode: 'mapStitch' }, KeyZ: { mode: 'freeImage' }, KeyX: { mode: 'freeSequence' },
-  KeyP: { mode: 'photoEditor' }, KeyH: { mode: 'reskin' }, KeyW: { mode: 'roninPro', feature: 'pixelAlignment' },
+  KeyP: { mode: 'photoEditor' }, KeyH: { mode: 'reskin' }, KeyW: { mode: 'pixelate' },
   KeyK: { mode: 'matte' }, KeyN: { mode: 'roninPro', feature: 'sheetPro' }, KeyT: { mode: 'roninPro', feature: 'customWorkflow' },
   KeyC: { mode: 'gif' }, KeyS: { mode: 'spriteadjust' }, KeyR: { mode: 'roninPro', feature: 'customScale' },
   KeyG: { mode: 'roninPro', feature: 'gifComposer' }, KeyF: { mode: 'roninPro', feature: 'simpleCrop' }, KeyV: { mode: 'image' },

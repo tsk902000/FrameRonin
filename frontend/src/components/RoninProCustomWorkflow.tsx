@@ -52,6 +52,7 @@ import {
 } from '../lib/roninProWorkflow'
 import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS, workflowPresetLabel } from '../lib/workflowBpsetPresets'
 import { defaultWorkerCount, runPool, type BatchProgress } from '../lib/workflowBatchPool'
+import { IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
 import StashDropZone from './StashDropZone'
 import WorkflowBatchStatus, { type BatchFailure } from './workflow/WorkflowBatchStatus'
 import WorkflowNodePalette from './workflow/WorkflowNodePalette'
@@ -1814,7 +1815,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           onStashDrop={(file) => {
             setFileItems((prev) => [...prev, createWorkflowInputFile(file)])
           }}
-          maxSizeMB={20}
+          maxSizeMB={IMAGE_UPLOAD_MAX_MB}
           onSizeError={() => message.error(t('imageSizeError'))}
         >
           <Dragger

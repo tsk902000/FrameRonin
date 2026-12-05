@@ -257,7 +257,7 @@ test('creates an NPC with the local agent, keys and slices the sheet, edits role
   const sword = await decodePixels(page, await zip.file('npc_runtime/weapons/iron-sword.png')!.async('nodebuffer'), [[19, 2]])
   expect([sword.width, sword.height, sword.pixels[0][3]]).toEqual([39, 5, 255])
 
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()

@@ -5,6 +5,7 @@ import { Checkbox } from 'antd'
 import { Upload } from 'antd'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
 import { formatError } from '../i18n/locales'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
@@ -25,8 +26,8 @@ import ImageCropEditor from './ImageResizeStroke/ImageCropEditor'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ALLOWED = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ALLOWED = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 const ADVANCED_COPY = {
   zh: { label: '一图全动作处理（高级）', done: '高级全动作处理完成', hint: '去水印（不预先缩放）→ 左上连通域抠图（容差 150）→ 像素引擎默认管线 → 每格 1 像素 → 右侧与底部各裁 4 像素' },
   en: { label: 'One image all actions (advanced)', done: 'Advanced all-actions processing finished', hint: 'Watermark removal (no prior scaling) → contiguous top-left matte (tolerance 150) → Pixel Engine defaults → one pixel per cell → trim 4 px from the right and bottom' },

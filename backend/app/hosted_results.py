@@ -23,7 +23,7 @@ from .image_agents import require_local_token
 router = APIRouter(
     prefix="/studio/hosted-results", dependencies=[Depends(require_local_token)]
 )
-Kind = Literal["sequence", "max", "reskin", "npc2000"]
+Kind = Literal["sequence", "max", "reskin", "npc2000", "directions"]
 ORIGIN = "https://api.geminironin.com"
 ROOT = Path.home() / "Downloads" / "FrameRonin" / "Recovered jobs"
 MIB = 1024 * 1024
@@ -42,7 +42,15 @@ MEDIA = {
 STATES = {"queued", "processing", "succeeded", "failed"}
 FILE = re.compile(
     r"(?:result|sequence|original-sequence|animation|original-animation|variant-[0-9]{2})\.(?:png|jpg|gif)|animation-data\.json"
+    r"|directions\.png|direction-(?:front|back|left|right|front-left|front-right|back-left|back-right)\.png"
 )
+# Perfect Eight Directions returns a 3x3 sheet: back-left, back, back-right / left, source, right /
+# front-left, front, front-right. The centre cell is the submitted character and is not a direction.
+DIRECTION_CELLS = {
+    "back-left": 0, "back": 1, "back-right": 2, "left": 3,
+    "right": 5, "front-left": 6, "front": 7, "front-right": 8,
+}
+DIRECTION_STATES = {"queued", "running", "completed", "failed"}
 
 
 def require(condition):
@@ -114,6 +122,9 @@ def status_data(client, key, kind, id):
     if kind == "max":
         data = payload(client, f"/api/perfect-cut/jobs/{id}", limit=MIB)
         allowed = {"queued", "running", "completed", "failed"}
+    elif kind == "directions":
+        data = payload(client, f"/api/perfect-directions/jobs/{id}", limit=MIB)
+        allowed = DIRECTION_STATES
     elif kind == "sequence":
         data = payload(client, f"/partner/v1/jobs/{id}?statusOnly=1").get("data")
         allowed = STATES | {"cancelled"}
@@ -254,7 +265,41 @@ def check_pair(keys):
     )
 
 
+def direction_cell_box(cell, width, height):
+    """Bounds of a 3x3 cell; sides that are not a multiple of 3 give the remainder to the last cells."""
+    col, row = cell % 3, cell // 3
+    return (
+        col * width // 3, row * height // 3,
+        (col + 1) * width // 3, (row + 1) * height // 3,
+    )
+
+
+def direction_assets(raw):
+    """Keep the hosted sheet as is and, best effort, cut each non-empty direction cell into its own PNG."""
+    verify_image(io.BytesIO(raw), "image/png")
+    assets = {"directions.png": bytes(raw)}
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            if min(image.size) < 3:
+                return assets
+            sheet = image.convert("RGBA")
+        for name, cell in DIRECTION_CELLS.items():
+            frame = sheet.crop(direction_cell_box(cell, sheet.width, sheet.height))
+            if not frame.getchannel("A").getbbox():
+                continue
+            stream = io.BytesIO()
+            frame.save(stream, format="PNG")
+            assets[f"direction-{name}.png"] = stream.getvalue()
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError):
+        return {"directions.png": bytes(raw)}
+    return assets
+
+
 def ordinary_assets(client, kind, id, data, state):
+    if kind == "directions":
+        raw, headers = remote(client, f"/api/perfect-directions/jobs/{id}/image")
+        require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")
+        return direction_assets(raw), data["status"]
     if kind == "max":
         raw, headers = remote(client, f"/api/perfect-cut/jobs/{id}/image")
         require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")

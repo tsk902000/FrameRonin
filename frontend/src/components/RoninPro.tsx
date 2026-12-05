@@ -36,7 +36,10 @@ const WIDE_FEATURES = new Set(['customWorkflow', 'rseprite', 'sheetPro', 'scatte
 
 interface RoninProProps {
   onBack?: () => void
-  initialFeature?: string | null
+  /** The open sub-tool (null for the landing page). With onFeatureChange the parent owns it; otherwise it is only the starting one. */
+  feature?: string | null
+  /** Called when the user opens or leaves a sub-tool, so the parent can keep the URL in step. */
+  onFeatureChange?: (feature: string | null) => void
   onSendToFineProcess?: (blob: Blob, suggestedFilename: string) => void
   /** Opens a full-page module (Map Stitch 2, Tile Editor Pro, Control Test, Scene Character Draw…). */
   onNavigate?: (mode: RoninProNavigation['mode'], feature?: string) => void
@@ -127,12 +130,16 @@ function FeatureCard({ title, desc, icon, onOpen }: FeatureCardProps) {
 
 export default function RoninPro({
   onBack,
-  initialFeature = null,
+  feature = null,
+  onFeatureChange,
   onSendToFineProcess,
   onNavigate,
 }: RoninProProps) {
   const { t, lang } = useLanguage()
-  const [displayedFeature, setActiveFeature] = useState(() => resolveRoninFeature(initialFeature))
+  const [localFeature, setLocalFeature] = useState(() => resolveRoninFeature(feature))
+  // With onFeatureChange the parent (URL route) owns the open sub-tool; otherwise `feature` only seeds it.
+  const displayedFeature = onFeatureChange ? resolveRoninFeature(feature) : localFeature
+  const setActiveFeature = onFeatureChange ?? setLocalFeature
   const shellMaxWidth = displayedFeature && WIDE_FEATURES.has(displayedFeature) ? 'min(calc(100vw - 40px), 1920px)' : 1200
 
   useEffect(() => {

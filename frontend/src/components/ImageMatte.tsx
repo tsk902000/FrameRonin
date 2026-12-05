@@ -8,6 +8,7 @@ import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB, MATTE_PAIR_MAX_MB } from '../config/imageUpload'
 import { useImageStash } from '../stash/context'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
@@ -20,8 +21,8 @@ import {
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ACCEPT = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 
 async function imageToBlob(img: HTMLImageElement): Promise<Blob> {
   const canvas = document.createElement('canvas')
@@ -100,7 +101,7 @@ function chromaKeyCanvas(
       const baseMask = Math.max(0, dist - thresh)
       const spillVal = Math.pow(Math.min(1, baseMask / Math.max(1, spillStr * 120)), 1.5)
       const gray = r * 0.2126 + g * 0.7152 + b * 0.0722
-      let rr = gray * (1 - spillVal) + r * spillVal
+      const rr = gray * (1 - spillVal) + r * spillVal
       let gg = gray * (1 - spillVal) + g * spillVal
       let bb = gray * (1 - spillVal) + b * spillVal
       const strength = Math.min(1, spillStr * (1.2 - spillVal * 0.4))
@@ -801,16 +802,16 @@ export default function ImageMatte() {
             <Text strong style={{ display: 'block', marginBottom: 8 }}>{t('chromaDoubleBgBlack')}</Text>
             <StashDropZone
               onStashDrop={(f) => setFileBlack(f)}
-              maxSizeMB={IMAGE_MAX_MB}
-              onSizeError={() => message.error(t('imageSizeError'))}
+              maxSizeMB={MATTE_PAIR_MAX_MB}
+              onSizeError={() => message.error(t('matteImageSizeError'))}
             >
               <Dragger
                 accept={IMAGE_ACCEPT.join(',')}
                 maxCount={1}
                 fileList={fileBlack ? [{ uid: 'black', name: fileBlack.name } as UploadFile] : []}
                 beforeUpload={(f) => {
-                  if (f.size > IMAGE_MAX_MB * 1024 * 1024) {
-                    message.error(t('imageSizeError'))
+                  if (f.size > MATTE_PAIR_MAX_MB * 1024 * 1024) {
+                    message.error(t('matteImageSizeError'))
                     return false
                   }
                   setFileBlack(f)
@@ -828,16 +829,16 @@ export default function ImageMatte() {
             <Text strong style={{ display: 'block', marginBottom: 8 }}>{t('chromaDoubleBgWhite')}</Text>
             <StashDropZone
               onStashDrop={(f) => setFileWhite(f)}
-              maxSizeMB={IMAGE_MAX_MB}
-              onSizeError={() => message.error(t('imageSizeError'))}
+              maxSizeMB={MATTE_PAIR_MAX_MB}
+              onSizeError={() => message.error(t('matteImageSizeError'))}
             >
               <Dragger
                 accept={IMAGE_ACCEPT.join(',')}
                 maxCount={1}
                 fileList={fileWhite ? [{ uid: 'white', name: fileWhite.name } as UploadFile] : []}
                 beforeUpload={(f) => {
-                  if (f.size > IMAGE_MAX_MB * 1024 * 1024) {
-                    message.error(t('imageSizeError'))
+                  if (f.size > MATTE_PAIR_MAX_MB * 1024 * 1024) {
+                    message.error(t('matteImageSizeError'))
                     return false
                   }
                   setFileWhite(f)

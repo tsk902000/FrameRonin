@@ -12,6 +12,9 @@ import inventory from '../config/hostedIndex.json'
 import { destinations, homeKeys, type Destination } from '../config/featureDestinations'
 import AgentImageHistory from './AgentImageHistory'
 import type { AppMode } from './ModeSelector'
+import PeriodicHome from './PeriodicHome'
+import HomeShortcutGuide from './HomeShortcutGuide'
+import { readPeriodicView, shortcutLabel, writePeriodicView } from './periodicHomeData'
 
 const groups = {
   ai: ['AI generation','AI 生成','AI 生成'], characters: ['Characters & reskin','角色与换皮','キャラクター・着せ替え'],
@@ -53,6 +56,11 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
   const [pins, setPins] = useState(readPins)
   const [saveError, setSaveError] = useState('')
   const [drag, setDrag] = useState<number | null>(null)
+  const [periodic, setPeriodic] = useState(readPeriodicView)
+  function showPeriodic(active: boolean) {
+    writePeriodicView(active)
+    setPeriodic(active)
+  }
   function save(value: number[]) {
     setPins(value)
     try { localStorage.setItem(storageKey, JSON.stringify(value)); setSaveError('') }
@@ -83,7 +91,9 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
   return <>
     <Flex data-feature-home gap={8} align="center" wrap="wrap" style={{ marginBottom: 12 }}>
       <Button type="primary" onClick={() => setOpen(true)}>{l('Feature index','功能周期表','機能一覧')}</Button>
+      <Button aria-pressed={periodic} onClick={() => showPeriodic(!periodic)}>{l('Periodic table view','周期表视图','周期表ビュー')}</Button>
       <Button onClick={() => setGuide(true)}>{l('Operation guide','使用说明','操作ガイド')}</Button>
+      <Button onClick={() => onSelect('skill')}>{l('Agent skill','代理技能','エージェントスキル')}</Button>
       <Select aria-label={l('Theme','主题','テーマ')} value={theme} onChange={onTheme} options={[
         { value: 'wasteland', label: l('Wasteland','废土','荒野') }, { value: 'forest', label: l('Forest','森林','森林') },
         { value: 'ocean', label: l('Ocean','海洋','海洋') },
@@ -95,7 +105,8 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
           }} onClick={() => launch(destinations[id]!)}>{row[lang]}</Button>
       })}
     </Flex>
-    <HomeLayout launch={id => launch(destinations[id]!)}>{children}</HomeLayout>
+    {periodic ? <PeriodicHome onLaunch={launch} onExit={() => showPeriodic(false)} />
+      : <><HomeShortcutGuide /><HomeLayout launch={id => launch(destinations[id]!)}>{children}</HomeLayout></>}
     <Modal title={l('Feature index','功能周期表','機能一覧')} open={open} onCancel={() => setOpen(false)} footer={null} width={880}>
       <Flex gap={8} wrap="wrap"><input type="search" aria-label={l('Search features','搜索功能','機能を検索')} value={search} onChange={e => setSearch(e.target.value)}
         placeholder={l('Name, symbol or number','名称、符号或编号','名前・記号・番号')} />
@@ -118,13 +129,13 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
       })}</ul>
     </Modal>
     <Modal title={l('Home shortcuts','首页快捷键','ホームのショートカット')} open={keys} onCancel={() => setKeys(false)} footer={null}>
-      {Object.entries(homeKeys).map(([code, d]) => { const row = inventory.find(r => JSON.stringify(destinations[r.id]) === JSON.stringify(d))
-        return <p key={code}><kbd>{code.slice(3)}</kbd> {row?.[lang] ?? t('pixelAlignmentTitle')}</p>
-      })}</Modal>
+      {Object.entries(homeKeys).map(([code, d]) => <p key={code}><kbd>{code.slice(3)}</kbd> {shortcutLabel(d, lang)}</p>)}</Modal>
     <OperationGuide open={guide} close={() => setGuide(false)} launch={id => {
       setGuide(false)
       if (typeof id === 'number') launch(destinations[id]!)
-      else if (id === 'alignment') launch(homeKeys.KeyW)
+      else if (id === 'alignment') launch({ mode: 'roninPro', feature: 'pixelAlignment' })
+      else if (id === 'skill') launch({ mode: 'skill' })
+      else if (id === 'customActions') launch({ mode: 'customActions' })
       else if (id === 'zombieB1') preset(GEM_MONSTER_ZOMBIE_B1, 'moduleGemMonsterZombieB1')
       else if (id === 'zombieB2') preset(GEM_MONSTER_ZOMBIE_B2, 'moduleGemMonsterZombieB2')
       else if (id === 'v23') preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')

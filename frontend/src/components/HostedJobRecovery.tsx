@@ -3,7 +3,7 @@ import { Alert, Button, Flex } from 'antd'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 
-type Kind = 'sequence' | 'max' | 'reskin' | 'npc2000'
+type Kind = 'sequence' | 'max' | 'reskin' | 'npc2000' | 'directions'
 type SheetLayout = { columns: number; rows: number; frames: number; frameWidth?: number; frameHeight?: number; durationsMs?: number[] }
 type Job = {
   id: string
@@ -30,6 +30,7 @@ const strings = {
     max: 'One Image Max',
     reskin: 'Quick Reskin',
     npc2000: 'Full Action 2000',
+    directions: 'Perfect Eight Directions',
     jobId: 'Hosted job ID',
     hostedKey: 'FrameRonin recharge key',
     localToken: 'Local connection token',
@@ -50,6 +51,7 @@ const strings = {
     max: '一图 Max',
     reskin: '快速换皮',
     npc2000: '全动作 2000',
+    directions: '完美八方向',
     jobId: '云端任务 ID',
     hostedKey: 'FrameRonin 代充 Key',
     localToken: '本地连接令牌',
@@ -70,6 +72,7 @@ const strings = {
     max: '一枚 Max',
     reskin: '簡易リスキン',
     npc2000: '全アクション 2000',
+    directions: 'パーフェクト8方向',
     jobId: 'クラウドのジョブ ID',
     hostedKey: 'FrameRonin チャージキー',
     localToken: 'ローカル接続トークン',
@@ -84,7 +87,7 @@ const strings = {
     retryReceipt: 'ファイルを保存しました。受領通知は再取得で再試行できます。',
   },
 }
-const kinds: Kind[] = ['sequence', 'max', 'reskin', 'npc2000']
+const kinds: Kind[] = ['sequence', 'max', 'reskin', 'npc2000', 'directions']
 
 function fileJob(job: Job, filename: string): Job {
   return job.layouts ? { ...job, layout: job.layouts[filename] } : job

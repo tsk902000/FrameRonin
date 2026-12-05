@@ -67,12 +67,30 @@ test('keeps generated NPCs and hands a selected tavern character to the scene', 
   await page.getByRole('button', { name: 'Generate characters (2)' }).click()
   await expect(page.getByRole('heading', { name: 'Tavern records (2)' })).toBeVisible()
   expect(calls).toBe(2)
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Scene Character Draw', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tavern records (2)' })).toBeVisible()
   await page.getByRole('button', { name: 'Use in scene' }).first().click()
-  await expect(page.getByRole('img', { name: 'NPC', exact: true })).toBeVisible()
+  const npc = page.getByRole('img', { name: 'NPC', exact: true })
+  await expect(npc).toBeVisible()
+
+  // Leaving with the browser Back button drops the hand-off, so reopening the playground starts empty.
+  await page.goBack()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('button', { name: 'Scene Playground', exact: true }).click()
+  const play = page.getByRole('button', { name: 'Play scene' })
+  await expect(play).toBeEnabled()
+  // A stale import would start on mount (decode, then FileReader); let the same steps run once before checking.
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('toBlob')))))
+    ;(await createImageBitmap(blob)).close()
+    await new Promise(resolve => { const reader = new FileReader(); reader.onloadend = resolve; reader.readAsDataURL(blob) })
+  })
+  await expect(play).toBeEnabled()
+  await expect(npc).toHaveCount(0)
 })
 
 test('opens the bundled PhotoCraft offline editor without giving the frame the app origin', async ({ page }) => {

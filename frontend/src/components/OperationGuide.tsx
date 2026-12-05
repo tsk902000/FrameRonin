@@ -53,6 +53,7 @@ export default function OperationGuide({open,close,launch}: {open:boolean; close
     alignment:['Pixel alignment','像素对齐','ピクセル整列'], zombieB1:['Zombie B1','僵尸 B1','ゾンビ B1'],
     zombieB2:['Zombie B2','僵尸 B2','ゾンビ B2'], v23:['V2.3OT','V2.3OT','V2.3OT'],
     cavalry:['Publisher’s One Image series','官网一图系列','公式の一枚絵シリーズ'], about:['About FrameRonin','关于本站','FrameRonin について'],
+    skill:['Agent skill','代理技能','エージェントスキル'], customActions:['One Image Custom','一图自定义','一枚絵カスタム'],
   }
   const nameOf = (link:GuideLink) => typeof link === 'number' ? inventory.find(row=>row.id===link)![lang] : specialLabels[link][index]
   const title = ['Operation guide','使用说明','操作ガイド'][index]

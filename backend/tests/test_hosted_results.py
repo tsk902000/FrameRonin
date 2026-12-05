@@ -421,6 +421,74 @@ class HostedResultsTest(unittest.TestCase):
                 self.fail("concurrent writer")
             self.assertEqual(error.exception.status_code, 409)
 
+    def test_perfect_directions_grid_is_split_into_named_directions(self):
+        sheet = Image.new("RGBA", (6, 6), (0, 0, 0, 0))
+        colors = {0: "red", 1: "green", 2: "blue", 3: "yellow", 4: "white", 5: "cyan", 7: "magenta"}
+        for cell, color in colors.items():
+            sheet.paste(Image.new("RGBA", (2, 2), color), (cell % 3 * 2, cell // 3 * 2))
+        stream = io.BytesIO()
+        sheet.save(stream, format="PNG")
+        state = {"grid": stream.getvalue(), "stage": "running"}
+
+        def handler(req):
+            self.assertEqual(req.method, "GET")
+            job = req.url.path.removeprefix("/api/perfect-directions/jobs/")
+            if job.endswith("/image"):
+                return httpx.Response(200, content=state["grid"], headers={"Content-Type": "image/png"})
+            return httpx.Response(200, json={"id": job, "status": state["stage"]})
+
+        self.handler = handler
+        self.assertEqual(self.client.get(self.endpoint("directions")).json()["status"], "running")
+        self.assertEqual(self.recover("directions").json()["files"], [])
+        state["stage"] = "completed"
+        result = self.recover("directions").json()
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(sorted(result["files"]), sorted([
+            "directions.png", "direction-back-left.png", "direction-back.png", "direction-back-right.png",
+            "direction-left.png", "direction-right.png", "direction-front.png",
+        ]))
+        directory = Path(result["directory"])
+        self.assertEqual((directory / "directions.png").read_bytes(), state["grid"])
+        with Image.open(directory / "direction-front.png") as front:
+            self.assertEqual(front.size, (2, 2))
+            self.assertEqual(front.convert("RGBA").getpixel((0, 0)), (255, 0, 255, 255))
+        url = self.endpoint("directions") + "/download/direction-front.png"
+        self.assertEqual(self.client.get(url).content, (directory / "direction-front.png").read_bytes())
+        self.handler = lambda req: self.fail("cache hit accessed upstream")
+        self.assertEqual(self.recover("directions").json()["files"], result["files"])
+        self.handler = handler
+        state["grid"] = b"not a png"
+        broken = self.client.post("/studio/hosted-results/directions/task02/recover")
+        self.assertEqual(broken.status_code, 502)
+
+    def test_perfect_directions_sheet_not_divisible_by_three_is_still_split(self):
+        sheet = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+        # 1024 / 3 gives cells of 341, 341 and 342 pixels.
+        for box in ((0, 0, 341, 341), (682, 0, 1024, 341), (341, 682, 682, 1024)):
+            sheet.paste(Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), "red"), box[:2])
+        stream = io.BytesIO()
+        sheet.save(stream, format="PNG")
+        raw = stream.getvalue()
+
+        assets = hosted.direction_assets(raw)
+
+        self.assertEqual(sorted(assets), [
+            "direction-back-left.png", "direction-back-right.png", "direction-front.png", "directions.png",
+        ])
+        self.assertEqual(assets["directions.png"], raw)
+        expected = {"direction-back-left.png": (341, 341), "direction-back-right.png": (342, 341), "direction-front.png": (341, 342)}
+        for name, size in expected.items():
+            with Image.open(io.BytesIO(assets[name])) as frame:
+                self.assertEqual(frame.size, size)
+                self.assertEqual(frame.convert("RGBA").getpixel((0, 0)), (255, 0, 0, 255))
+                self.assertEqual(frame.convert("RGBA").getpixel((size[0] - 1, size[1] - 1)), (255, 0, 0, 255))
+
+    def test_perfect_directions_keeps_the_sheet_when_no_cell_can_be_cut(self):
+        for size in ((1024, 1024), (2, 2)):
+            blank = io.BytesIO()
+            Image.new("RGBA", size, (0, 0, 0, 0)).save(blank, format="PNG")
+            self.assertEqual(hosted.direction_assets(blank.getvalue()), {"directions.png": blank.getvalue()})
+
     def test_processing_reskin_keeps_completed_draws_across_polls(self):
         stage = "processing"
 
