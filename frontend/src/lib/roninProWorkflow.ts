@@ -1202,7 +1202,18 @@ function hostedDescription(model: unknown, size: unknown, ratio: unknown) {
   }
 }
 
-function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode | null {
+function importIds(entries: { id?: unknown }[], prefix: string) {
+  const reserved = new Set(entries.map(entry => entry?.id).filter(id => typeof id === 'string'))
+  let next = 1
+  return (value: unknown) => {
+    if (typeof value === 'string' && value.length) return value
+    let id: string
+    do { id = prefix + next++ } while (reserved.has(id))
+    return id
+  }
+}
+
+function parseOneNode(n: unknown, index: number, docVersion: number, id: string): GraphNode | null {
   if (!n || typeof n !== 'object') return null
   const rec = n as Record<string, unknown>
   if (rec.type === 'apiImageGenerate') {
@@ -1220,7 +1231,7 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
         uploadReference: api.imageToImage && api.referenceMode === 'upload',
         hosted: hostedDescription(api.model, api.imageSize, api.aspectRatio),
       },
-    }, index, docVersion)
+    }, index, docVersion, id)
   }
   if (typeof rec.type !== 'string' || !VALID_TYPES.has(rec.type as WorkflowNodeType)) {
     return null
@@ -1246,7 +1257,6 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
   if (type === 'mergeStrip' && rawKeys.has('frameW') && !rawKeys.has('frameCount')) {
     delete params.frameCount
   }
-  const id = rec.id && typeof rec.id === 'string' ? rec.id : createWorkflowNode(type).id
   const x =
     typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : 100 + index * 260
   const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : 160
@@ -1321,9 +1331,10 @@ export function parseWorkflowGraph(text: string): {
   if (data.version > RONIN_PRO_WORKFLOW_GRAPH_VERSION) throw new Error('WORKFLOW_VERSION_UNSUPPORTED')
   const docVersion = data.version
   const nodes: GraphNode[] = []
+  const nodeId = importIds(data.nodes, 'imported-node-')
   let i = 0
   for (const n of data.nodes) {
-    const parsed = parseOneNode(n, i, docVersion)
+    const parsed = parseOneNode(n, i, docVersion, nodeId(n?.id))
     if (!parsed) throw new Error('WORKFLOW_NODE_UNSUPPORTED')
     nodes.push(parsed)
     i++
@@ -1349,6 +1360,7 @@ export function parseWorkflowGraph(text: string): {
   }
   const edges: WorkflowEdge[] = []
   if (Array.isArray(data.edges)) {
+    const edgeId = importIds(data.edges, 'imported-edge-')
     for (const e of data.edges) {
       if (!e || typeof e !== 'object') continue
       const ex = e as unknown as Record<string, unknown>
@@ -1359,10 +1371,7 @@ export function parseWorkflowGraph(text: string): {
         if (tp === 'inA' || tp === 'inB' || /^in\d+$/.test(tp)) targetPort = tp
       }
       edges.push({
-        id:
-          typeof ex.id === 'string'
-            ? ex.id
-            : `e-${ex.source}-${ex.target}-${Math.random().toString(36).slice(2, 9)}`,
+        id: edgeId(ex.id),
         source: ex.source,
         ...(typeof ex.sourcePort === 'string' ? { sourcePort: ex.sourcePort } : {}),
         target: ex.target,
