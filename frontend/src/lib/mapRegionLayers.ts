@@ -274,7 +274,24 @@ export function appendRegionMap(current: RegionMap, incoming: RegionMap, x: numb
   if (bytes > maxBytes) throw Error('Layer archive limit')
   return { ...current, regions }
 }
-export async function godotRegionMap(map: RegionMap) {
+export type RegionExportScale = 1 | 0.5 | 0.25
+
+export function regionExportSize(map: Pick<RegionMap, 'width' | 'height'>, scale: RegionExportScale) {
+  return { width: Math.max(1, Math.round(map.width * scale)), height: Math.max(1, Math.round(map.height * scale)) }
+}
+
+export async function renderExportLayer(map: RegionMap, region: MapRegion, layer: 'ground' | 'foreground', scale: RegionExportScale) {
+  const original = await renderRegion(map, region, layer)
+  if (scale === 1) return original
+  const { width, height } = regionExportSize(map, scale)
+  const scaled = mapCanvas(width, height)
+  const ctx = scaled.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(original, 0, 0, width, height)
+  return scaled
+}
+
+export async function godotRegionMap(map: RegionMap, scale: RegionExportScale = 1) {
   const zip = await mapProjectZip(map)
   const resources: string[] = []
   const shapes: string[] = []
@@ -284,13 +301,14 @@ export async function godotRegionMap(map: RegionMap) {
       if (!region.files[layer]) continue
       const id = 'r' + i + '_' + layer,
         path = 'rendered/' + id + '.png'
-      const canvas = await renderRegion(map, region, layer)
+      const canvas = await renderExportLayer(map, region, layer, scale)
       zip.file(path, await (await canvasPng(canvas)).arrayBuffer())
       resources.push('[ext_resource type="Texture2D" path="res://' + path + '" id="' + id + '"]')
       nodes.push(
         '[node name="' + id + '" type="Sprite2D" parent="."]',
         'texture = ExtResource("' + id + '")',
         'centered = false',
+        `scale = Vector2(${map.width / canvas.width}, ${map.height / canvas.height})`,
         'z_index = ' + z,
         'position = Vector2(' + region.x * map.width + ', ' + region.y * map.height + ')',
         'visible = ' + String(!region.hidden),

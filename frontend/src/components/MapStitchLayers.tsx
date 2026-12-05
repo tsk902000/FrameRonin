@@ -16,12 +16,14 @@ import {
   normalizeMapImage,
   openRegionMap,
   renderRegion,
+  regionExportSize,
+  type RegionExportScale,
   type MapLayer,
   type MapRegion,
   type RegionMap,
 } from '../lib/mapRegionLayers'
 import { MapRegionPolygonEditor } from './mapRegionPolygonEditor'
-import { unityRegionMap } from '../lib/mapRegionUnity'
+import { unityRegionMap, type UnityMapPipeline } from '../lib/mapRegionUnity'
 
 const directions = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] } as const
 const checker = 'repeating-conic-gradient(#dadada 0% 25%, #fff 0% 50%) 0 0/16px 16px'
@@ -108,6 +110,8 @@ export default function MapStitchLayers({ onBack, initialMap, onReturn }: { onBa
   const { lang, t } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
   const [map, setMap] = useState<RegionMap>(initialMap ?? emptyMap)
+  const [unityPipeline, setUnityPipeline] = useState<UnityMapPipeline>('builtin')
+  const [exportScale, setExportScale] = useState<RegionExportScale>(1)
   const [point, setPoint] = useState([0, 0])
   const [layer, setLayer] = useState<MapLayer>('ground')
   const [direction, setDirection] = useState<keyof typeof directions>('E')
@@ -288,11 +292,13 @@ export default function MapStitchLayers({ onBack, initialMap, onReturn }: { onBa
   const exportMap = async () => {
     const shown = map.regions.filter((r) => !r.hidden && Object.keys(r.files).length)
     if (!shown.length) throw Error('No visible regions')
-    const bounds = mapBounds(shown),
-      canvas = mapCanvas((1 + bounds.right - bounds.left) * map.width, (1 + bounds.bottom - bounds.top) * map.height)
+    const bounds = mapBounds(shown)
+    const { width, height } = regionExportSize(map, exportScale)
+    const canvas = mapCanvas((1 + bounds.right - bounds.left) * width, (1 + bounds.bottom - bounds.top) * height)
     const ctx = canvas.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
     for (const r of shown)
-      ctx.drawImage(await renderRegion(map, r), (r.x - bounds.left) * map.width, (r.y - bounds.top) * map.height)
+      ctx.drawImage(await renderRegion(map, r), (r.x - bounds.left) * width, (r.y - bounds.top) * height, width, height)
     download(await canvasPng(canvas), 'map.png')
   }
   return (
@@ -424,18 +430,33 @@ export default function MapStitchLayers({ onBack, initialMap, onReturn }: { onBa
           >
             {l('Save map project', '保存地图工程', '編集プロジェクト保存')}
           </Button>
+          <label>
+            {l('Export texture scale', '导出贴图比例', '出力テクスチャ倍率')}{' '}
+            <select value={exportScale} onChange={(e) => setExportScale(Number(e.target.value) as RegionExportScale)}>
+              <option value={1}>100%</option>
+              <option value={0.5}>50%</option>
+              <option value={0.25}>25%</option>
+            </select>
+          </label>
           <Button disabled={!map.width || busy} onClick={() => void run(exportMap)}>
             {l('Export map PNG', '导出地图 PNG', 'マップ PNG を出力')}
           </Button>
           <Button
             disabled={!map.width || busy}
-            onClick={() => void run(async () => download(await godotRegionMap(map), 'godot-map.zip'))}
+            onClick={() => void run(async () => download(await godotRegionMap(map, exportScale), 'godot-map.zip'))}
           >
             Godot 4 ZIP
           </Button>
+          <label>
+            {l('Unity render pipeline', 'Unity 渲染管线', 'Unity レンダーパイプライン')}{' '}
+            <select value={unityPipeline} onChange={(e) => setUnityPipeline(e.target.value === 'urp2d' ? 'urp2d' : 'builtin')}>
+              <option value="builtin">Built-in</option>
+              <option value="urp2d">URP 2D</option>
+            </select>
+          </label>
           <Button
             disabled={!map.width || busy}
-            onClick={() => void run(async () => download(await unityRegionMap(map), 'Map.unitypackage'))}
+            onClick={() => void run(async () => download(await unityRegionMap(map, unityPipeline, exportScale), 'Map.unitypackage'))}
           >
             Unity Package
           </Button>

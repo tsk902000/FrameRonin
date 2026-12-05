@@ -1,7 +1,29 @@
-import { canvasPng, renderRegion, type RegionMap } from './mapRegionLayers'
+import { canvasPng, renderExportLayer, type RegionExportScale, type RegionMap } from './mapRegionLayers'
 
 const utf8 = new TextEncoder()
 const guid = () => crypto.randomUUID().replaceAll('-', '')
+export type UnityMapPipeline = 'builtin' | 'urp2d'
+
+// Unity 2022.3 / URP 14 package asset GUIDs. Unity resolves these on import.
+const spriteLitMaterial = '{fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}'
+const defaultSpriteMaterial = '{fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}'
+const shadowCasterScript = '{fileID: 11500000, guid: 7db70e0ea77f5ac47a8f4565a9406397, type: 3}'
+
+function shadowCaster(go: number, component: number, points: [number, number][]) {
+  // Normalize winding after converting the map's downward Y axis to Unity's upward axis.
+  const area = points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length]
+    return sum + x * ny - nx * y
+  }, 0)
+  const clockwise = area >= 0 ? points : [points[0], ...points.slice(1).reverse()]
+  return [
+    `--- !u!114 &${component}`, 'MonoBehaviour:', '  m_ObjectHideFlags: 0', `  m_GameObject: {fileID: ${go}}`,
+    '  m_Enabled: 1', '  m_EditorHideFlags: 0', `  m_Script: ${shadowCasterScript}`,
+    '  m_Name:', '  m_EditorClassIdentifier:', '  m_UseRendererSilhouette: 0',
+    '  m_CastsShadows: 1', '  m_SelfShadows: 0', '  m_ApplyToSortingLayers: 00000000',
+    '  m_ShapePath:', ...clockwise.map(([x, y]) => `  - {x: ${x / 100}, y: ${-y / 100}, z: 0}`), '',
+  ].join('\n')
+}
 
 function tarMember(name: string, data: Uint8Array<ArrayBuffer>) {
   const header = new Uint8Array(512)
@@ -28,8 +50,9 @@ function tarMember(name: string, data: Uint8Array<ArrayBuffer>) {
 }
 
 // A .unitypackage is a gzipped tar. Each asset directory is named by its Unity GUID.
-export async function unityRegionMap(map: RegionMap) {
+export async function unityRegionMap(map: RegionMap, pipeline: UnityMapPipeline = 'builtin', scale: RegionExportScale = 1) {
   const chunks: BlobPart[] = []
+  const material = pipeline === 'urp2d' ? spriteLitMaterial : defaultSpriteMaterial
   const root = 'Assets/FrameRoninMaps/' + guid().slice(0, 12)
   function asset(id: string, path: string, data: Uint8Array<ArrayBuffer>, meta: string) {
     for (const [member, bytes] of [
@@ -55,7 +78,7 @@ export async function unityRegionMap(map: RegionMap) {
       '\n'
     )
   }
-  function transform(go: number, id: number, parent: number, x: number, y: number, childIds: number[]) {
+  function transform(go: number, id: number, parent: number, x: number, y: number, childIds: number[], scaleX = 1, scaleY = 1) {
     return (
       '--- !u!4 &' +
       id +
@@ -65,7 +88,7 @@ export async function unityRegionMap(map: RegionMap) {
       x +
       ', y: ' +
       y +
-      ', z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: ' +
+      `, z: 0}\n  m_LocalScale: {x: ${scaleX}, y: ${scaleY}, z: 1}\n  m_Children: ` +
       (childIds.length ? '\n' + childIds.map((n) => '  - {fileID: ' + n + '}').join('\n') : '[]') +
       '\n  m_Father: {fileID: ' +
       parent +
@@ -77,7 +100,8 @@ export async function unityRegionMap(map: RegionMap) {
       if (!region.files[layer]) continue
       const id = guid(),
         name = 'Region_' + i + '_' + layer
-      const blob = await canvasPng(await renderRegion(map, region, layer))
+      const canvas = await renderExportLayer(map, region, layer, scale)
+      const blob = await canvasPng(canvas)
       asset(
         id,
         root + '/' + name + '.png',
@@ -90,12 +114,13 @@ export async function unityRegionMap(map: RegionMap) {
       transforms.push(tr)
       children.push(
         gameObject(go, name, [tr, renderer], !region.hidden),
-        transform(go, tr, 2, ((region.x + 0.5) * map.width) / 100, (-(region.y + 0.5) * map.height) / 100, []),
+        transform(go, tr, 2, ((region.x + 0.5) * map.width) / 100, (-(region.y + 0.5) * map.height) / 100, [],
+          map.width / canvas.width, map.height / canvas.height),
         '--- !u!212 &' +
           renderer +
           '\nSpriteRenderer:\n  m_ObjectHideFlags: 0\n  m_GameObject: {fileID: ' +
           go +
-          '}\n  m_Enabled: 1\n  m_Materials:\n  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}\n  m_SortingLayerID: 0\n  m_SortingOrder: ' +
+          '}\n  m_Enabled: 1\n  m_Materials:\n  - ' + material + '\n  m_SortingLayerID: 0\n  m_SortingOrder: ' +
           z +
           '\n  m_Sprite: {fileID: 21300000, guid: ' +
           id +
@@ -103,13 +128,18 @@ export async function unityRegionMap(map: RegionMap) {
       )
     }
     for (const [index, polygon] of region.polygons.entries()) {
-      if (polygon.kind !== 'collision') continue
-      const go = counter++, tr = counter++, collider = counter++
+      if (polygon.kind === 'occlusion' && pipeline !== 'urp2d') continue
+      const go = counter++, tr = counter++, component = counter++
       transforms.push(tr)
+      children.push(gameObject(go, `Region_${i}_${polygon.kind}_${index}`, [tr, component], !region.hidden),
+        transform(go, tr, 2, region.x * map.width / 100, -region.y * map.height / 100, []))
+      if (polygon.kind === 'occlusion') {
+        children.push(shadowCaster(go, component, polygon.points))
+        continue
+      }
       const vertices = polygon.points.map(([x,y], j) => (j ? '      - ' : '    - - ') + `{x: ${x / 100}, y: ${-y / 100}}`)
-      children.push(gameObject(go, `Region_${i}_collision_${index}`, [tr, collider], !region.hidden),
-        transform(go, tr, 2, region.x * map.width / 100, -region.y * map.height / 100, []),
-        [`--- !u!60 &${collider}`, 'PolygonCollider2D:', '  m_ObjectHideFlags: 0', `  m_GameObject: {fileID: ${go}}`,
+      children.push(
+        [`--- !u!60 &${component}`, 'PolygonCollider2D:', '  m_ObjectHideFlags: 0', `  m_GameObject: {fileID: ${go}}`,
           '  m_Enabled: 1', '  m_Density: 1', '  m_IsTrigger: 0', '  m_Offset: {x: 0, y: 0}',
           '  m_Points:', '    m_Paths:', ...vertices, ''].join('\n'))
     }

@@ -79,7 +79,7 @@ export function MapRegionPolygonEditor({ map, region, change, move, busy }: {
         }}>{l('Save polygon', '保存多边形', 'ポリゴンを保存')}</Button>
         <Button disabled={index < 0} onClick={() => { change(region.polygons.filter((_,i) => i !== index)); select(-1) }}>{l('Delete polygon', '删除多边形', 'ポリゴンを削除')}</Button>
       </Flex>
-      <small>{l('Click the preview to append vertices. Godot exports collision and light occlusion. Unity exports collision only.', '点击预览添加顶点。Godot 导出碰撞与光照遮挡，Unity 仅导出碰撞。', 'プレビューをクリックして頂点を追加できます。Godot は衝突と遮光、Unity は衝突を出力します。')}</small>
+      <small>{l('Click the preview to add vertices. Godot and Unity URP 2D export light occlusion. In Unity, use a 2D Renderer and a 2D light with shadows enabled.', '点击预览添加顶点。Godot 与 Unity URP 2D 可导出光照遮挡。在 Unity 中使用 2D Renderer 并开启 2D 光源的阴影。', 'プレビューをクリックして頂点を追加します。Godot と Unity URP 2D は遮光を出力します。Unity では 2D Renderer を使用し、2D ライトの影を有効にしてください。')}</small>
       <Flex gap={8} align="center" wrap="wrap">
         <label>{l('Region grid X','区域网格 X','領域グリッド X')} <input type="number" min={-4096} max={4096} value={x} onChange={e=>setX(e.target.value)} /></label>
         <label>{l('Region grid Y','区域网格 Y','領域グリッド Y')} <input type="number" min={-4096} max={4096} value={y} onChange={e=>setY(e.target.value)} /></label>
