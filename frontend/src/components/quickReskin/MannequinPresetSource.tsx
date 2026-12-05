@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { downloadBlob } from '../../lib/imageFileInput'
@@ -15,6 +15,8 @@ export interface MannequinPresetSourceProps {
   maxCell: number
   onAdd: (source: ReskinSource) => void
   onError: (message: string) => void
+  /** Preset added once when the panel mounts (the One Image series routes open with their sheet loaded). */
+  initial?: PresetId
 }
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
@@ -42,11 +44,12 @@ function usePreview(id: PresetId, open: boolean): string | null {
 }
 
 /** Adds an original procedural mannequin sheet (fixed preset layout) as a Quick Reskin source. */
-export default function MannequinPresetSource({ disabled, remainingFrames, maxCell, onAdd, onError }: MannequinPresetSourceProps) {
+export default function MannequinPresetSource({ disabled, remainingFrames, maxCell, onAdd, onError, initial }: MannequinPresetSourceProps) {
   const { lang } = useLanguage()
   const copy = presetCopy[lang]
-  const [id, setId] = useState<PresetId>('eight-attacks')
-  const [open, setOpen] = useState(false)
+  const [id, setId] = useState<PresetId>(initial ?? 'eight-attacks')
+  const [open, setOpen] = useState(Boolean(initial))
+  const handedOver = useRef(false)
   const [busy, setBusy] = useState(false)
   const preview = usePreview(id, open)
   const preset = MANNEQUIN_PRESETS[id]
@@ -56,7 +59,14 @@ export default function MannequinPresetSource({ disabled, remainingFrames, maxCe
   }
   const add = () => work(async () => onAdd(await presetReskinSource(preset, remainingFrames, maxCell)))
   const download = () => work(async () => downloadBlob(await presetSourceZip(preset), `${preset.id}-mannequin.zip`))
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+  useEffect(() => {
+    if (!initial || handedOver.current) return
+    handedOver.current = true
+    void add()
+    // Only the preset present at mount is added; later prop changes are ignored.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return <details open={initial ? true : undefined} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{copy.summary}</summary>
     <Flex vertical gap={6} style={{ marginTop: 6 }}>
       <Typography.Text type="secondary">{copy.help}</Typography.Text>

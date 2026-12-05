@@ -1,31 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { generateAgentImage, type ImageAgent } from '../api'
-import { jobPrompt, renderGuide, type GenerationSettings, type JobPlan } from '../lib/customActions/jobs'
-import { maxPlusOnePrompt, processActionSheet, processMaxSheet, type CleanupOptions } from '../lib/customActions/pipeline'
+import { useCallback, useSyncExternalStore } from 'react'
+import type { ImageAgent } from '../api'
+import { useAgentImageJobs } from '../agentImage/context'
+import { isActive, type ImageJob, type ImageJobRequest } from '../agentImage/jobs'
+import { jobPrompt, renderGuide, type GenerationSettings } from '../lib/customActions/jobs'
+import { maxPlusOnePrompt } from '../lib/customActions/pipeline'
+import type { CustomResult } from '../lib/customActions/result'
+import {
+  MAX_JOB_KEY, acceptSheet, assembleRun, customRunStore, jobKey, rememberJobs, resetRun, runEntries, takeResult, updateJob,
+  type JobEntry, type JobState, type RunContext,
+} from './customActionsRun'
 
-export type JobStatus = 'pending' | 'running' | 'done' | 'failed'
-export interface JobState { status: JobStatus; raw?: File; file?: File; error?: string; aspect?: boolean }
-/** One generation: an action sheet (plan) or the optional Max+1 sheet (plan null). */
-export interface JobEntry { key: string; plan: JobPlan | null; index: number }
-
-export const MAX_JOB_KEY = 'max-plus-one'
-
-interface Options {
-  plans: JobPlan[]
-  maxPlusOne: boolean
-  cell: number
-  cleanup: CleanupOptions
-  settings: GenerationSettings
-  reference?: File
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
-}
-
-export function jobKey(plan: JobPlan, cell: number): string {
-  return `${cell}:${plan.key}`
-}
+export { MAX_JOB_KEY, jobKey, type JobEntry, type JobState }
+export type { JobStatus } from './customActionsRun'
 
 /** Reference images for one generation: the pose guide (action sheets only) and the appearance reference. */
 export async function jobReferences(entry: JobEntry, reference?: File): Promise<File[]> {
@@ -37,73 +23,81 @@ export function entryPrompt(entry: JobEntry, settings: GenerationSettings, refer
   return entry.plan ? jobPrompt(entry.plan, settings, !!reference) : maxPlusOnePrompt(settings, !!reference)
 }
 
-export function useCustomActionJobs({ plans, maxPlusOne, cell, cleanup, settings, reference }: Options) {
-  const [states, setStates] = useState<Record<string, JobState>>({})
-  const [busy, setBusy] = useState(false)
-  const statesRef = useRef(states)
-  const stopRef = useRef(false)
-  const abort = useRef(new AbortController())
-  useEffect(() => {
-    const controller = new AbortController()
-    abort.current = controller
-    return () => controller.abort()
-  }, [])
+function waiting(job: ImageJob | undefined): boolean {
+  return !!job && (job.status === 'queued' || isActive(job))
+}
 
-  const entries: JobEntry[] = [
-    ...plans.map((plan, index) => ({ key: jobKey(plan, cell), plan, index })),
-    ...(maxPlusOne ? [{ key: MAX_JOB_KEY, plan: null, index: plans.length }] : []),
-  ]
+export interface CustomActionJobs {
+  entries: JobEntry[]
+  /** Sheet states, shown as running while their job waits in the app-wide job runner. */
+  states: Readonly<Record<string, JobState>>
+  busy: boolean
+  accept: (entry: JobEntry, file: File) => Promise<boolean>
+  runAll: (provider: ImageAgent, token: string, titleFor: (entry: JobEntry) => string) => Promise<void>
+  /** Cancels sheets that have not started yet; running ones finish. */
+  stop: () => void
+  reset: () => void
+  assemble: () => Promise<void>
+  /** A result assembled in the background (possibly while the page was closed); taking it clears it. */
+  pendingResult: CustomResult | null
+  takeResult: () => CustomResult | null
+  error: string
+}
 
-  // The ref is the source of truth so a finished queue can read every result synchronously.
-  const update = useCallback((key: string, state: JobState) => {
-    statesRef.current = { ...statesRef.current, [key]: state }
-    setStates(statesRef.current)
-  }, [])
+/**
+ * One Image Custom generations. Sheets run through the app-wide job runner (up to the bridge's parallel limit) and
+ * their state lives in a module store, so leaving the page keeps them running and returning shows their progress.
+ */
+export function useCustomActionJobs(context: RunContext): CustomActionJobs {
+  const { runner, jobs } = useAgentImageJobs()
+  const run = useSyncExternalStore(customRunStore.subscribe, customRunStore.snapshot)
+  const entries = runEntries(context.plans, context.maxPlusOne, context.cell)
+  const jobFor = (key: string) => jobs.find(job => job.id === run.jobIds[key])
+  const states = Object.fromEntries(entries.map(entry => {
+    const state = run.states[entry.key]
+    return [entry.key, waiting(jobFor(entry.key)) && state?.status !== 'done' ? { ...state, status: 'running' as const } : state]
+  }).filter(([, state]) => state)) as Record<string, JobState>
+  const busy = entries.some(entry => waiting(jobFor(entry.key)))
 
-  const accept = useCallback(async (entry: JobEntry, raw: File) => {
-    update(entry.key, { status: 'running', raw })
+  const accept = useCallback((entry: JobEntry, file: File) => acceptSheet(entry, file, context), [context])
+
+  async function runAll(provider: ImageAgent, token: string, titleFor: (entry: JobEntry) => string) {
+    const todo = entries.filter(entry => !['done', 'running'].includes(run.states[entry.key]?.status ?? '') && !waiting(jobFor(entry.key)))
+    if (!todo.length) return
+    todo.forEach(entry => updateJob(entry.key, { status: 'running' }))
     try {
-      const signal = abort.current.signal
-      if (entry.plan) {
-        const { file, aspectWarning } = await processActionSheet(raw, entry.plan, cell, cleanup, signal)
-        update(entry.key, { status: 'done', raw, file, aspect: aspectWarning })
-      } else {
-        update(entry.key, { status: 'done', raw, file: await processMaxSheet(raw, cleanup, signal) })
-      }
-      return true
+      const requests = await Promise.all(todo.map(entry => sheetRequest(entry, provider, token, titleFor(entry))))
+      const ids = await runner.enqueue(requests)
+      rememberJobs(Object.fromEntries(todo.map((entry, index) => [entry.key, ids[index]])))
     } catch (error) {
-      update(entry.key, { status: 'failed', raw, error: errorText(error) })
-      return false
-    }
-  }, [cell, cleanup, update])
-
-  async function runAll(provider: ImageAgent, token: string) {
-    stopRef.current = false
-    setBusy(true)
-    try {
-      for (const entry of entries) {
-        if (stopRef.current) break
-        if (statesRef.current[entry.key]?.status === 'done') continue
-        update(entry.key, { status: 'running' })
-        try {
-          const references = await jobReferences(entry, reference)
-          const png = await generateAgentImage(provider, entryPrompt(entry, settings, reference), token, abort.current.signal, references)
-          const raw = new File([png], `custom-actions-sheet-${entry.index + 1}.png`, { type: 'image/png' })
-          if (!await accept(entry, raw)) break
-        } catch (error) {
-          update(entry.key, { status: 'failed', error: errorText(error) })
-          break
-        }
-      }
-    } finally {
-      setBusy(false)
+      const message = error instanceof Error ? error.message : String(error)
+      todo.forEach(entry => updateJob(entry.key, { status: 'failed', error: message }))
     }
   }
 
-  function reset() {
-    statesRef.current = {}
-    setStates({})
+  /** One background job; its delivery cleans the sheet up and assembles the result when it is the last one. */
+  async function sheetRequest(entry: JobEntry, provider: ImageAgent, token: string, title: string): Promise<ImageJobRequest> {
+    const prompt = entryPrompt(entry, context.settings, context.reference)
+    return {
+      title, prompt, provider, token, owner: 'custom-actions',
+      references: await jobReferences(entry, context.reference), draw: { index: entry.index, prompt, source: 'agent' },
+      onImage: async (file: File) => {
+        const raw = new File([file], `custom-actions-sheet-${entry.index + 1}.png`, { type: 'image/png' })
+        if (!await acceptSheet(entry, raw, context)) throw new Error(customRunStore.snapshot().states[entry.key]?.error ?? 'Processing failed')
+      },
+      onFailure: (message: string) => updateJob(entry.key, message === 'cancelled' ? { status: 'pending' } : { status: 'failed', error: message }),
+    }
   }
 
-  return { entries, states, busy, accept, runAll, reset, snapshot: () => statesRef.current, stop: () => { stopRef.current = true } }
+  function stop() {
+    for (const entry of entries) {
+      const job = jobFor(entry.key)
+      if (job?.status === 'queued') runner.cancel(job.id)
+    }
+  }
+
+  return {
+    entries, states, busy, accept, runAll, stop, reset: resetRun, assemble: () => assembleRun(context),
+    pendingResult: run.result, takeResult, error: run.error,
+  }
 }

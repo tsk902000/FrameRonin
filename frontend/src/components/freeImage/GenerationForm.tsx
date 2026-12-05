@@ -30,7 +30,8 @@ const presetOptions: readonly [CanvasPreset, CanvasKey][] = [
 /** Settings a preset choice applies before its composer fills the description. */
 function presetDefaults(preset: CanvasPreset, tr: (key: CanvasKey) => string): Partial<ImageProject> {
   if (preset === 'ui') return { artStyle: tr('uiBrief'), resolution: '4K', transparent: true }
-  if (preset === 'character') return { artStyle: tr('characterBrief'), resolution: '1K', transparent: false }
+  // The character composer fills an art direction that matches its style (pixel art or cel shading).
+  if (preset === 'character') return { artStyle: '', resolution: '1K', transparent: false }
   if (preset === 'map') return { artStyle: '', resolution: '2K', transparent: false, aspect: '16:9' }
   if (preset === 'items') return { artStyle: '', resolution: '2K', transparent: true, aspect: '1:1' }
   return { artStyle: '', resolution: '', transparent: false }
@@ -72,7 +73,8 @@ export default function GenerationForm(props: GenerationFormProps) {
   const { message } = App.useApp()
   const tr = (key: CanvasKey) => canvasText(lang, key)
   function applyPreset(apply: PresetApply) {
-    setProject(p => ({ ...p, prompt: apply.prompt, aspect: apply.aspect ?? p.aspect, transparent: apply.transparent ?? p.transparent }))
+    setProject(p => ({ ...p, prompt: apply.prompt, aspect: apply.aspect ?? p.aspect, transparent: apply.transparent ?? p.transparent,
+      artStyle: apply.artStyle ?? p.artStyle }))
     void message.success(presetText(lang, 'applied'))
   }
   return <Flex vertical gap={12}>
@@ -94,7 +96,7 @@ export default function GenerationForm(props: GenerationFormProps) {
     <GoalSelects project={project} setProject={setProject} />
     <Typography.Text type="secondary">{tr('outputHint')}</Typography.Text>
     <Flex gap={8} wrap="wrap">
-      <Button type="primary" disabled={busy || !project.prompt.trim()} onClick={props.onGenerate}>{tr(project.style ? 'refStyle' : 'generate')}</Button>
+      <Button type="primary" disabled={busy || !project.prompt.trim()} onClick={props.onGenerate}>{tr(project.styles.length ? 'refStyle' : 'generate')}</Button>
       {connected && <Button disabled={busy || !project.prompt.trim()} onClick={props.onQueue}>{cardText(lang, 'queue')} ({project.draws})</Button>}
       <Button disabled={busy} onClick={props.onImport}>{tr('import')}</Button>
       <Button disabled={busy} onClick={props.onSave}>{tr('save')}</Button>

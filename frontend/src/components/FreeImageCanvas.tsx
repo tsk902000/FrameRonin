@@ -4,24 +4,28 @@ import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
 import { useLocalWorkspace } from '../localWorkspace/context'
 import { canvasText } from '../i18n/freeImageCanvas'
-import { imageTypes, serializeProject, withoutFailedHistory } from '../lib/freeImageCanvas'
+import { imageTypes, serializeProject, withoutFailedHistory, type ImageCard } from '../lib/freeImageCanvas'
 import CanvasDropZone from './freeImage/CanvasDropZone'
 import CardGrid from './freeImage/CardGrid'
 import type { CardHandoff } from './freeImage/CardTile'
 import FolderArchives from './freeImage/FolderArchives'
 import GenerationForm from './freeImage/GenerationForm'
 import HistoryPanel from './freeImage/HistoryPanel'
+import ReferenceTray from './freeImage/ReferenceTray'
 import { useCanvasRequests } from './freeImage/useCanvasRequests'
 import { useCanvasTask } from './freeImage/useCanvasTask'
 import { useCardActions } from './freeImage/useCardActions'
 import { useCardDialogs } from './freeImage/useCardDialogs'
+import { useCardText } from './freeImage/useCardText'
 import { useFreeImageProject } from './freeImage/useFreeImageProject'
 
 interface FreeImageCanvasProps {
   onBack: () => void
-  /** Sends a card to another tool (turnaround, free sequence or the fine editor); the canvas is kept for the return trip. */
-  onHandoff?: (target: CardHandoff, file: File) => void
+  /** Sends a card to another tool (turnaround or free sequence); the canvas is kept for the return trip. */
+  onHandoff?: (target: CardHandoff, file: File, card: ImageCard) => void
 }
+
+const CACHE_NOTICE_KEYS = { loading: 'cacheLoading', restored: 'cacheRestored', failed: 'cacheFailed' } as const
 
 function downloadText(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -44,6 +48,7 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
   const requests = useCanvasRequests(project, store.projectRef, setError)
   const dialogs = useCardDialogs({ cards: project.cards, task, addFiles: store.addFiles, onSubmit: requests.submitCard })
   const actions = useCardActions({ cards: project.cards, setProject, setError, openDialog: dialogs.open })
+  const ct = useCardText()
   const importInput = useRef<HTMLInputElement>(null)
   const projectInput = useRef<HTMLInputElement>(null)
   return <Card>
@@ -55,6 +60,9 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
           onGenerate={requests.generate} onQueue={requests.queue} onImport={() => importInput.current?.click()}
           onSave={() => downloadText(serializeProject(project), 'free-image-canvas.json')}
           onLoad={() => projectInput.current?.click()} onNew={store.newCanvas} />
+        <ReferenceTray project={project} setProject={setProject} busy={busy} onError={setError} />
+        {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
+          {ct(CACHE_NOTICE_KEYS[store.cacheNotice])}</Typography.Text>}
         <FolderArchives busy={busy} empty={!project.cards.length} serialize={() => serializeProject(project)} onLoad={store.confirmLoad} />
         <CanvasDropZone busy={busy} stashItems={items} folderItems={localFolderItems} onError={setError}
           onStash={item => void run(() => store.addStashed(item))}

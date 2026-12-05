@@ -4,7 +4,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
 })
 
-test('API catalogue routes each series template to its editable layout and quantity', async ({ page }) => {
+test('API catalogue opens each One Image series in Quick Reskin with its mannequin sheet, keeping the text version', async ({ page }) => {
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Feature index',exact:true}).click()
@@ -13,13 +13,17 @@ test('API catalogue routes each series template to its editable layout and quant
   await expect(page.getByRole('link',{name:/Cavalry/})).toHaveCount(0)
   for (const name of ['Three Kingdoms cavalry','Three Kingdoms archer','Three Kingdoms spearman','Three Kingdoms swordsman'])
     await expect(page.getByRole('button',{name,exact:true})).toBeVisible()
-  for (const [name, preset, subject, rows, columns] of [
-    ['Eight attacks','one-image-eight-attacks','eight different game attacks',8,4],
-    ['Fishing and gathering','one-image-fish-gain','Row 1, fishing',2,6],
-    ['Mining and woodcutting','one-image-mine-woodcut','Row 1, mining',2,6],
+  for (const [name, preset, sheet, subject, rows, columns] of [
+    ['Eight attacks (6 × 12)','one-image-eight-attacks','mannequin-eight-attacks.png · 6 × 12','eight different game attacks',8,4],
+    ['Fishing & gathering (3600 × 720 + effects)','one-image-fish-gain','mannequin-fishing-gathering.png','Row 1, fishing',2,6],
+    ['Mining & woodcutting (8 × 6)','one-image-mine-woodcut','mannequin-mine-woodcut.png · 8 × 6','Row 1, mining',2,6],
   ] as const) {
-    await page.getByRole('button',{name:new RegExp(name)}).click()
+    await page.getByRole('button',{name,exact:true}).click()
     await expect(page).toHaveURL(new RegExp('preset='+preset))
+    await expect(page.getByRole('heading',{name:'Quick Reskin'})).toBeVisible()
+    await expect(page.getByText(sheet)).toBeVisible()
+    await expect(page.locator('strong',{hasText:/^mannequin-/})).toHaveCount(1)
+    await page.getByRole('button',{name:new RegExp('^Text-only Free Sequence version · '+columns+' × '+rows+'$')}).click()
     await expect(page.locator('textarea').first()).toHaveValue(new RegExp(subject))
     const grid = page.getByRole('table',{name:'Layout preview'})
     await expect(grid.getByRole('row')).toHaveCount(rows)
@@ -35,46 +39,45 @@ test('API catalogue routes each series template to its editable layout and quant
   await expect(page.getByRole('dialog').getByLabel('Image description')).toBeVisible()
 })
 
-test('Battle template accepts separate desktop draws and downloads the chosen original', async ({ page }) => {
+test('Battle Eight route runs the template layer: desktop draws become kept results with their originals', async ({ page }) => {
+  await page.route('https://frameronin.com/base/**', route => route.abort())
   await page.goto('/api-image/simple?preset=battle')
-  await page.getByLabel('Target character').fill('Purple scarf')
-  await page.getByLabel('Requested resolution').selectOption('2K')
-  await page.getByLabel('Sheet aspect ratio').selectOption('2:3')
-  await page.getByLabel('Drawing style').selectOption('cartoon')
-  await page.getByRole('combobox',{name:/^Background/}).selectOption('white')
-  await page.getByLabel('Include held item').check()
-  await page.getByLabel('Result count').fill('2')
-  await page.getByRole('button',{name:'Battle Eight',exact:true}).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Image description')).toHaveValue(/eight rows: south.*Purple scarf/s)
-  const prompt = dialog.getByLabel('Image description')
-  for (const fragment of ['a white background','2K','2:3','cartoon','held item'])
-    expect(await prompt.inputValue()).toContain(fragment)
-  await dialog.getByRole('tab',{name:/desktop/i}).click()
-  const images = await page.evaluate(() => ['red','blue'].map(color => {
+  const job = page.locator('[data-template-job="one-image-battle-8dir"]')
+  await job.getByLabel('Character description').fill('Purple scarf')
+  await job.getByLabel('Resolution goal').selectOption('2K')
+  await job.getByLabel('Aspect ratio').selectOption('2:3')
+  await job.getByRole('radio', { name: 'Cartoon' }).check()
+  await job.getByLabel('Has weapon or item').check()
+  await job.getByLabel('Count').fill('2')
+  const prompt = job.getByLabel('Image description')
+  await expect(prompt).toHaveValue(/Template: Battle Eight\.[\s\S]*Character: Purple scarf\.[\s\S]*south, south-west, west/)
+  for (const fragment of ['2K', '2:3', 'cartoon', 'may carry the weapon']) expect(await prompt.inputValue()).toContain(fragment)
+  await job.getByRole('tab', { name: /desktop/i }).click()
+  const images = await page.evaluate(() => ['red', 'blue'].map(color => {
     const c = document.createElement('canvas'); c.width = c.height = 8
     const ctx = c.getContext('2d')!
-    ctx.fillStyle = color; ctx.fillRect(0,0,8,8)
+    ctx.fillStyle = color; ctx.fillRect(0, 0, 8, 8)
     return c.toDataURL().split(',')[1]
   }))
   for (const [i, data] of images.entries()) {
-    await dialog.locator('input[type=file]').setInputFiles({name:'draw-'+i+'.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})
-    await dialog.getByRole('button',{name:'Use in this tool'}).click()
-    await expect(dialog.getByRole('button',{name:new RegExp('Import image.*'+(i+1)+'/2')})).toBeVisible()
+    await job.locator('input[type=file][hidden]').setInputFiles({ name: 'draw-' + i + '.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+    await job.getByRole('button', { name: 'Use in this tool' }).click()
+    await expect(job.locator('[data-template-result]')).toHaveCount(i + 1)
   }
-  await page.keyboard.press('Escape')
-  await page.getByLabel('Result variant').selectOption('0')
-  const link = page.getByRole('link',{name:'Download battle original'})
-  await expect(link).toHaveAttribute('download','draw-0.png')
+  const link = job.locator('[data-template-result="1"]').getByRole('link', { name: /^Download one-image-battle-8dir_.*_1\.png$/ })
   const bytes = await link.evaluate(async a => Array.from(new Uint8Array(await (await fetch((a as HTMLAnchorElement).href)).arrayBuffer())))
-  expect(Buffer.from(bytes)).toEqual(Buffer.from(images[0],'base64'))
-  await page.getByRole('button',{name:'Remove result variant'}).click()
-  await expect(link).toHaveAttribute('download','draw-1.png')
-  await page.getByRole('button',{name:'API generation',exact:true}).click()
-  await page.getByRole('button',{name:'One Image Pro',exact:true}).click()
+  expect(Buffer.from(bytes)).toEqual(Buffer.from(images[0], 'base64'))
+  await page.getByRole('button', { name: 'API generation', exact: true }).click()
+  await page.getByRole('button', { name: 'One Image Pro', exact: true }).first().click()
   await expect(page.getByLabel('Open a Pro sheet')).toBeVisible()
 })
 
+test('a One Image series link adds its mannequin sheet exactly once, also after a reload', async ({ page }) => {
+  await page.goto('/api-image/simple?preset=one-image-eight-attacks')
+  await expect(page.getByText('mannequin-eight-attacks.png · 6 × 12')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('strong', { hasText: /^mannequin-/ })).toHaveCount(1)
+})
 
 test('single-character replacement restores its route on reload and Back returns to Quick Reskin', async ({ page }) => {
   await page.goto('/api-image/simple?preset=quick-reskin')

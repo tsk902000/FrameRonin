@@ -16,7 +16,11 @@ interface ResultPanelProps {
   result: DirectionResult
   busy: boolean
   onFollowUp?: (file: File, target: CharacterHandoffTarget) => void
+  /** Sends the direction sheet back to the Free Image card it came from, as a branch card. */
+  onReturn?: (file: File) => void
 }
+
+const RETURN_LABEL: Record<Lang, string> = { zh: '返回自由生图（作为分支卡片）', en: 'Back to Free Image as a branch card', ja: '自由画像に分岐カードとして戻す' }
 
 function sheetName(result: DirectionResult): string {
   return result.count === 4 && result.kind === 'basic' ? 'perfect-four-directions.png' : 'perfect-eight-directions.png'
@@ -38,7 +42,7 @@ async function diagonalArchive(result: DirectionResult): Promise<Blob> {
 }
 
 /** The assembled grid with clickable cells, downloads and the follow-up tools for the chosen direction. */
-export default function ResultPanel({ lang, copy, result, busy, onFollowUp }: ResultPanelProps) {
+export default function ResultPanel({ lang, copy, result, busy, onFollowUp, onReturn }: ResultPanelProps) {
   const [selected, setSelected] = useState(4)
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
@@ -87,6 +91,8 @@ export default function ResultPanel({ lang, copy, result, busy, onFollowUp }: Re
       <Button disabled={locked || !usable} onClick={() => void run(async () => onFollowUp(await cellFile(), 'spriteEquipment'))}>{copy.addWeapon}</Button>
       <Button disabled={gridLocked} onClick={() => onFollowUp(new File([result.gridBlob], sheetName(result), { type: 'image/png' }), 'fine')}>{copy.fine}</Button>
     </Flex>}
+    {onReturn && <Button type="primary" disabled={gridLocked}
+      onClick={() => onReturn(new File([result.gridBlob], sheetName(result), { type: 'image/png' }))}>{RETURN_LABEL[lang]}</Button>}
     {result.brief && <Typography.Text type="secondary">{result.brief}</Typography.Text>}
     {error && <Alert type="error" showIcon title={error} />}
   </Flex>

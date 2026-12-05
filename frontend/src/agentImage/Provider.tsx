@@ -54,7 +54,7 @@ function GeneratorModal({ dialog, setDialog }: GeneratorModalProps) {
     >
       {dialog && request?.templateId && (
         <div data-agent-image-dialog>
-          <TemplateJobDialog key={dialog.id} templateId={request.templateId} restore={request.templateRestore}
+          <TemplateJobDialog key={dialog.id} templateId={request.templateId} restore={request.templateRestore} role={request.templateRole}
             onBackground={close} onBusyChange={setBusy} />
         </div>
       )}
@@ -86,6 +86,8 @@ function GeneratorModal({ dialog, setDialog }: GeneratorModalProps) {
 export default function AgentImageProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<GeneratorDialog | null>(null)
   const nextDialogId = useRef(0)
+  const dialogRef = useRef<GeneratorDialog | null>(null)
+  useEffect(() => { dialogRef.current = dialog }, [dialog])
   const [provider, setProviderState] = useState<ImageAgent>(() => loadEngineSettings().provider)
   const [connection, setConnection] = useState<AgentImageConnection>({ token: '', agents: null })
   const [runner] = useState(() => new ImageJobRunner())
@@ -96,8 +98,11 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
     saveEngineSettings({ provider: next })
   }, [])
   const openGenerator = useCallback((options: AgentImageGeneratorOptions = {}) => {
+    const open = dialogRef.current
     const id = ++nextDialogId.current
-    setDialog((current) => current ?? { id, request: { ...options }, busy: false })
+    setDialog((current) => current && (!options.replace || current.busy) ? current : { id, request: { ...options }, busy: false })
+    // Best-effort answer from the last rendered dialog; the state update above stays the source of truth.
+    return !open || (!!options.replace && !open.busy)
   }, [])
   const launcher = useMemo(() => ({ openGenerator }), [openGenerator])
   const session = useMemo(() => ({ provider, setProvider, connection, setConnection }), [provider, setProvider, connection])

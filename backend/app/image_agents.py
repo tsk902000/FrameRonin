@@ -22,6 +22,7 @@ from starlette.requests import ClientDisconnect
 from .image_agent_runner import (
     MAX_IMAGE_BYTES,
     MAX_IMAGE_PIXELS,
+    MAX_PROMPT_LENGTH,
     REFERENCE_FILENAMES,
     ImageAgentError,
     ImageAgentQuotaError,
@@ -31,7 +32,7 @@ from .image_agent_runner import (
 
 LOCAL_HOST = r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?"
 TIMEOUT_SECONDS = 270  # Keep the subprocess deadline within Vite's five-minute proxy timeout.
-# Allow for the prompt (up to 4,000 characters), filename, and multipart framing.
+# Allow for the prompt (up to MAX_PROMPT_LENGTH characters), filename, and multipart framing.
 MAX_REFERENCE_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024
 CONCURRENCY_ENV = "FRAMERONIN_IMAGE_AGENT_CONCURRENCY"
 DEFAULT_CONCURRENCY = 1
@@ -69,7 +70,7 @@ class _GenerationSlots:
 
 
 _generation_slots = _GenerationSlots()
-ImagePrompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+ImagePrompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_PROMPT_LENGTH)]
 
 
 def require_local_token(request: Request) -> None:

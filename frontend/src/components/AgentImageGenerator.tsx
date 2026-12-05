@@ -41,6 +41,9 @@ interface ImagePreview {
 interface AgentImageGeneratorProps {
   batch?: AgentImageGeneratorOptions['batch']
   initialPrompt?: string
+  /** Controlled request text (with `onPromptChange`): the host keeps edits, e.g. across setting changes and remounts. */
+  prompt?: string
+  onPromptChange?: (value: string) => void
   referenceImage?: File
   referenceImages?: readonly File[]
   onUseImage?: UseAgentImage
@@ -72,6 +75,8 @@ const backgroundLabels = {
 export default function AgentImageGenerator({
   batch,
   initialPrompt = '',
+  prompt: controlledPrompt,
+  onPromptChange,
   referenceImage,
   referenceImages,
   onUseImage,
@@ -92,7 +97,12 @@ export default function AgentImageGenerator({
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const requestRef = useRef<AbortController | null>(null)
-  const [prompt, setPrompt] = useState(initialPrompt)
+  const [ownPrompt, setOwnPrompt] = useState(initialPrompt)
+  const prompt = controlledPrompt ?? ownPrompt
+  const setPrompt = (value: string) => {
+    if (onPromptChange) onPromptChange(value)
+    else setOwnPrompt(value)
+  }
   const [busy, setBusy] = useState<'connect' | 'generate' | null>(null)
   const [completed, setCompleted] = useState(0)
   const [pending, setPending] = useState<{ file: File; url: string; draw?: AgentImageDraw } | null>(null)

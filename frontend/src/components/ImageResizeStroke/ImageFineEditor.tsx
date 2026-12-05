@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, ColorPicker, Space, Typography } from 'antd'
-import { DeleteOutlined, DownloadOutlined, InboxOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
+import { CheckOutlined, DeleteOutlined, DownloadOutlined, InboxOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import { useLanguage } from '../../i18n/context'
 import { useImageStash } from '../../stash/context'
 import { downloadBlob, encodePng } from '../../lib/imageFileInput'
@@ -32,6 +32,9 @@ const DEFAULT_SETTINGS: ToolSettings = {
 interface ImageFineEditorProps {
   imageUrl: string
   onExport?: (blob: Blob) => void
+  /** Hands the flattened PNG back to the host (e.g. "Save to result"); shown as the primary action when given. */
+  onApply?: (blob: Blob) => void
+  applyLabel?: string
 }
 
 function cursorFor(tool: Tool, panning: boolean, size: number): string {
@@ -44,7 +47,7 @@ function cursorFor(tool: Tool, panning: boolean, size: number): string {
 }
 
 /** Layered pixel editor: drawing tools, selections, layer actions, view controls and undo / redo. */
-export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorProps) {
+export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabel }: ImageFineEditorProps) {
   const { t, lang } = useLanguage()
   const c = fineEditorCopy[lang]
   const { message } = App.useApp()
@@ -146,7 +149,11 @@ export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorP
         <Button size="small" icon={<DeleteOutlined />} onClick={() => { setSelection(null); editor.reset() }}>{t('imgFineEditorReset')}</Button>
         <Button size="small" type={bg.on ? 'primary' : 'default'} onClick={() => setBg((b) => ({ ...b, on: !b.on }))}>{bg.on ? t('imgFineEditorBgOn') : t('imgFineEditorBgOff')}</Button>
         {bg.on && <ColorPicker size="small" value={bg.color} onChange={(_: unknown, hex: string) => setBg((b) => ({ ...b, color: hex || '#ffffff' }))} showText />}
-        <Button type="primary" icon={<DownloadOutlined />} disabled={!doc} onClick={async () => {
+        {onApply && <Button type="primary" icon={<CheckOutlined />} disabled={!doc} onClick={async () => {
+          const blob = await exportBlob()
+          if (blob) onApply(blob)
+        }}>{applyLabel}</Button>}
+        <Button type={onApply ? 'default' : 'primary'} icon={<DownloadOutlined />} disabled={!doc} onClick={async () => {
           const blob = await exportBlob()
           if (!blob) return
           onExport?.(blob)

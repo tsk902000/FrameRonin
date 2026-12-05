@@ -1,4 +1,5 @@
-import { AutoComplete, Button, Checkbox, Flex, Modal, Typography } from 'antd'
+import { useState } from 'react'
+import { AutoComplete, Button, Checkbox, Flex, Input, Modal, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { Lang } from '../i18n/locales'
 import {
@@ -52,8 +53,18 @@ function FieldRow({ field, design, lang, text, change }: FieldRowProps) {
   )
 }
 
-function GroupSection({ group, design, lang, text, change }: Omit<FieldRowProps, 'field'> & { group: FieldGroup }) {
-  const fields = CHARACTER_FIELDS.filter(field => field.group === group)
+/** A field matches the search by its label (any language) or by one of its current options. */
+function fieldMatches(field: CharacterField, regular: boolean, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  const labels = Object.values(field.label)
+  const options = fieldOptions(field, regular).flatMap(option => [option.zh, option.en])
+  return [...labels, ...options].some(value => value.toLowerCase().includes(needle))
+}
+
+function GroupSection({ group, design, lang, text, change, query }: Omit<FieldRowProps, 'field'> & { group: FieldGroup; query: string }) {
+  const fields = CHARACTER_FIELDS.filter(field => field.group === group && fieldMatches(field, design.regular, query))
+  if (!fields.length) return null
   return (
     <section aria-label={GROUP_LABELS[group][lang]}>
       <Flex justify="space-between" align="center" style={{ margin: '8px 0 4px' }}>
@@ -70,7 +81,9 @@ function GroupSection({ group, design, lang, text, change }: Omit<FieldRowProps,
 export default function RandomCharacterDialog({ open, design, onDesignChange, onApply, onClose, autoFill, onAutoFillChange }: RandomCharacterDialogProps) {
   const { lang } = useLanguage()
   const text = templateText(lang)
+  const [query, setQuery] = useState('')
   const preview = describeDesign(design, lang)
+  const anyMatch = CHARACTER_FIELDS.some(field => fieldMatches(field, design.regular, query))
   const change = (next: CharacterDesign) => {
     onDesignChange(next)
     if (autoFill) onApply(describeDesign(next, lang), 'replace')
@@ -87,8 +100,11 @@ export default function RandomCharacterDialog({ open, design, onDesignChange, on
         <Button type="primary" onClick={() => change(randomizeDesign(design, lang, CHARACTER_FIELDS.map(field => field.key)))}>{text.randomAll}</Button>
         <Button onClick={clearUnlocked}>{text.clearFields}</Button>
       </Flex>
+      <Input.Search allowClear aria-label={text.searchFields} placeholder={text.searchFields} value={query}
+        onChange={event => setQuery(event.target.value)} style={{ marginTop: 8 }} />
       <div style={{ maxHeight: '52vh', overflowY: 'auto', marginTop: 8, paddingRight: 4 }}>
-        {FIELD_GROUPS.map(group => <GroupSection key={group} group={group} design={design} lang={lang} text={text} change={change} />)}
+        {FIELD_GROUPS.map(group => <GroupSection key={group} group={group} design={design} lang={lang} text={text} change={change} query={query} />)}
+        {!anyMatch && <Typography.Text type="secondary">{text.searchEmpty}</Typography.Text>}
       </div>
       <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>{text.preview}</Typography.Text>
       <Typography.Paragraph aria-label={text.preview} style={{ whiteSpace: 'pre-wrap' }}>{preview}</Typography.Paragraph>

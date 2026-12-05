@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n/locales'
+import { choosePack, packOptions } from './randomCharacterPacks'
 import { FIELD_GROUPS, RAW_FIELDS, type FieldGroup, type RawField } from './randomCharacterPools'
 
 export { FIELD_GROUPS, type FieldGroup }
@@ -62,18 +63,29 @@ export function optionText(option: CharacterOption, lang: Lang): string {
   return lang === 'zh' ? option.zh : option.en
 }
 
+/** Options for a field; "regular" keeps humans and, for setting fields, the coherent wuxia / fantasy / modern packs. */
 export function fieldOptions(field: CharacterField, regular: boolean): readonly CharacterOption[] {
   if (!regular) return field.options
   if (field.key === 'species') return field.options.filter(option => option.en === 'human')
-  return field.options.filter(option => !option.exotic)
+  return packOptions(field.key) ?? field.options.filter(option => !option.exotic)
 }
 
-/** Re-draws the given fields (default: every included field), keeping locked ones. */
+/** Values a re-draw keeps and shows: locked fields, and used fields outside the re-drawn set. */
+function keptValues(design: CharacterDesign, keys: readonly string[]): Record<string, string> {
+  return Object.fromEntries(Object.entries(design.values).filter(([key, value]) =>
+    value.trim() && (design.locked.includes(key) || (!keys.includes(key) && design.included.includes(key)))))
+}
+
+/**
+ * Re-draws the given fields (default: every included field), keeping locked ones. In regular mode one setting pack
+ * is chosen first (matching the kept values) and every setting field is drawn from it.
+ */
 export function randomizeDesign(design: CharacterDesign, lang: Lang, keys: readonly string[] = design.included, random: RandomSource = Math.random): CharacterDesign {
   const values = { ...design.values }
+  const pack = design.regular ? choosePack(keptValues(design, keys), random) : undefined
   for (const field of CHARACTER_FIELDS) {
     if (!keys.includes(field.key) || design.locked.includes(field.key)) continue
-    const options = fieldOptions(field, design.regular)
+    const options = pack?.fields[field.key] ?? fieldOptions(field, design.regular)
     if (!options.length) continue
     values[field.key] = optionText(options[Math.floor(random() * options.length) % options.length], lang)
   }

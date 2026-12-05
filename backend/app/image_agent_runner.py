@@ -20,6 +20,9 @@ PROVIDERS = ("codex", "antigravity", "claude")
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32 * 1024 * 1024
 REFERENCE_FILENAMES = ("reference.png", "reference-2.png", "reference-3.png")
+# The whole request sent to an agent: fixed tool rules (about 1,100 characters for the UI icon tool)
+# plus up to 4,000 characters of user description, matching the hosted description limit.
+MAX_PROMPT_LENGTH = 5200
 _NAMES = {"codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code"}
 _MCP_CONFIG_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG"
 _MCP_TOOL_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL"

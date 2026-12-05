@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from image_agent_runner import REFERENCE_FILENAMES, ImageAgentError
+from image_agent_runner import MAX_PROMPT_LENGTH, REFERENCE_FILENAMES, ImageAgentError
 from image_agent_runner import generate_image as render_image
 from mcp.server.fastmcp import FastMCP
 
@@ -26,8 +26,8 @@ def main() -> None:
         """Generate one raster image from a description and save it for FrameRonin."""
         nonlocal attempted
         prompt = prompt.strip()
-        if not 1 <= len(prompt) <= 4000:
-            return "Provide an image description of 1 to 4000 characters."
+        if not 1 <= len(prompt) <= MAX_PROMPT_LENGTH:
+            return f"Provide an image description of 1 to {MAX_PROMPT_LENGTH} characters."
         if attempted:
             return "This request already used its image generation attempt."
         # Keep automatic tool retries from spending quota on additional images.

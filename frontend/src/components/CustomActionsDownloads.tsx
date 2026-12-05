@@ -40,6 +40,8 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
   }
 
   const godot = (kind: GodotKind, name: string) => run(kind, async () => download(await buildGodotProject({ kind, result, layers, lang }), name))
+  // A Max+1-only result has no catalogue actions for the sequence ZIP or the Godot projects.
+  const maxOnly = result.rows.length === 0
 
   async function importEdited(file: File) {
     const { width, height } = layers.back
@@ -53,17 +55,20 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
   return <Flex vertical gap={8} align="start">
     <Flex gap={8} wrap>
       <Button icon={<DownloadOutlined />} loading={busy === 'png'} onClick={() => void run('png', async () => download(await canvasFile(layers.composite, 'custom-actions.png'), 'custom-actions.png'))}>{copy.downloadPng}</Button>
-      <Button icon={<DownloadOutlined />} loading={busy === 'sequence'} onClick={() => void run('sequence', async () => download(await buildSequenceZip(result, layers, lang), 'custom-actions-sequence.zip'))}>{copy.downloadSequence}</Button>
-      <Button icon={<DownloadOutlined />} loading={busy === 'layered'} disabled={!result.weapon.enabled} title={result.weapon.enabled ? undefined : copy.layeredNeedsWeapons}
-        onClick={() => void godot('layered', 'custom-actions-godot-layered.zip')}>{copy.downloadLayered}</Button>
-      <Button icon={<DownloadOutlined />} loading={busy === 'composite'} onClick={() => void godot('composite', 'custom-actions-godot.zip')}>{copy.downloadGodot}</Button>
+      {!maxOnly && <>
+        <Button icon={<DownloadOutlined />} loading={busy === 'sequence'} onClick={() => void run('sequence', async () => download(await buildSequenceZip(result, layers, lang), 'custom-actions-sequence.zip'))}>{copy.downloadSequence}</Button>
+        <Button icon={<DownloadOutlined />} loading={busy === 'layered'} disabled={!result.weapon.enabled} title={result.weapon.enabled ? undefined : copy.layeredNeedsWeapons}
+          onClick={() => void godot('layered', 'custom-actions-godot-layered.zip')}>{copy.downloadLayered}</Button>
+        <Button icon={<DownloadOutlined />} loading={busy === 'composite'} onClick={() => void godot('composite', 'custom-actions-godot.zip')}>{copy.downloadGodot}</Button>
+      </>}
       <Button icon={<PlusOutlined />} onClick={() => void run('stash', async () => {
         addImage(URL.createObjectURL(await canvasFile(layers.composite, 'custom-actions.png')), 'custom-actions.png')
         void message.success(copy.stashed)
       })}>{copy.stash}</Button>
       <Button icon={<SaveOutlined />} onClick={onSave}>{copy.saveResult}</Button>
     </Flex>
-    {!result.weapon.enabled && <Typography.Text type="secondary">{copy.layeredNeedsWeapons}</Typography.Text>}
+    {maxOnly ? <Typography.Text type="secondary">{copy.maxOnlyExports}</Typography.Text>
+      : !result.weapon.enabled && <Typography.Text type="secondary">{copy.layeredNeedsWeapons}</Typography.Text>}
     <Flex gap={8} wrap align="center">
       <Button size="small" icon={<DownloadOutlined />} onClick={() => download(result.atlas, result.atlas.name)}>{copy.downloadCharacter} · {layers.back.width}×{layers.back.height}</Button>
       <Button size="small" icon={<UploadOutlined />} onClick={() => input.current?.click()}>{copy.importEdited}</Button>

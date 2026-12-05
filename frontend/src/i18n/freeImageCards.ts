@@ -66,7 +66,7 @@ const strings = {
   tidy: ['一键整理图片', 'Tidy cards', 'カードを整理'],
   noNewest: ['还没有可聚焦的生成图片', 'No generated image to focus yet', '移動先の生成画像がまだありません'],
   togglePrompts: ['显示/隐藏提示词（G）', 'Show or hide prompts (G)', 'プロンプト表示切替（G）'],
-  viewportHint: ['按住鼠标中键或右键拖动画布，Ctrl + 滚轮缩放；按 G 显示或隐藏提示词。', 'Drag with the middle or right mouse button to pan, Ctrl + wheel to zoom; press G to show or hide prompts.', '中ボタンか右ボタンのドラッグで移動、Ctrl + ホイールで拡大縮小、G でプロンプト表示を切替。'],
+  viewportHint: ['按住鼠标中键或右键拖动画布，滚轮缩放；拖动卡片左上角的 ⠿ 自由摆放；按 G 显示或隐藏提示词。', 'Drag with the middle or right mouse button to pan and scroll the wheel to zoom; drag a card by its ⠿ handle to place it; press G to show or hide prompts.', '中ボタンか右ボタンのドラッグで移動、ホイールで拡大縮小、カードの ⠿ をドラッグして自由に配置、G でプロンプト表示を切替。'],
   canvasArea: ['图片画布', 'Image canvas', '画像キャンバス'],
   newCanvas: ['新建画布', 'New canvas', '新しいキャンバス'],
   newConfirm: ['新建画布会清空当前画布且不会自动保存。确认新建？', 'A new canvas clears the current one without saving it. Continue?', '新しいキャンバスにすると現在の内容は保存されずに消えます。続けますか？'],
@@ -93,6 +93,16 @@ const strings = {
   folderBusy: ['还有任务正在运行，完成后再保存或加载画布。', 'Wait for running tasks before saving or loading a canvas.', '実行中の処理が終わってから保存・読み込みしてください。'],
   loadConfirm: ['加载存档会替换当前画布且不会自动保存。确认加载？', 'Loading replaces the current canvas without saving it. Continue?', '読み込むと現在のキャンバスは保存されずに置き換わります。続けますか？'],
   emptyCanvas: ['当前画布为空，无需保存', 'The canvas is empty; nothing to save', 'キャンバスが空なので保存するものがありません'],
+  moveCard: ['移动卡片', 'Move card', 'カードを移動'],
+  moveHint: ['拖动或用方向键移动卡片（Shift 加大步长）', 'Drag, or use the arrow keys (Shift for larger steps), to move the card', 'ドラッグか矢印キー（Shift で大きく）でカードを移動'],
+  fineEdit: ['精细处理', 'Fine edit', '精密編集'],
+  fineTitle: ['精细处理：结果保存为分支卡片', 'Fine edit: the result becomes a branch card', '精密編集：結果は分岐カードになります'],
+  fineApply: ['保存到画布', 'Save to canvas', 'キャンバスに保存'],
+  fineSaved: ['精细处理成果已保存到画布', 'Fine edit saved to the canvas', '精密編集の結果をキャンバスに保存しました'],
+  cacheLoading: ['正在加载缓存图片…', 'Loading the cached canvas…', 'キャッシュしたキャンバスを読み込み中…'],
+  cacheRestored: ['已从浏览器缓存恢复未保存的画布', 'Restored the unsaved canvas from the browser cache', '未保存のキャンバスをブラウザーのキャッシュから復元しました'],
+  cacheFailed: ['浏览器缓存不可用，刷新页面后未保存的画布会丢失。', 'The browser cache is unavailable, so a reload would lose the unsaved canvas.', 'ブラウザーのキャッシュが使えないため、再読み込みすると未保存のキャンバスは失われます。'],
+  directionsReturned: ['完美八方结果已作为分支卡片加入画布', 'Perfect Directions result added to the canvas as a branch card', 'パーフェクト八方向の結果を分岐カードとして追加しました'],
 } as const
 
 export type CardTextKey = keyof typeof strings

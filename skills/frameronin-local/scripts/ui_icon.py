@@ -15,8 +15,9 @@ MODES = ("extract", "icon")
 ASPECT_RATIOS = ("auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5",
                  "21:9", "9:21", "1:3", "3:1", "2:1", "1:2")
 QUALITIES = ("low", "medium", "high")
-DESCRIPTION_LIMIT = 2800
-PROMPT_LIMIT = 4000
+DESCRIPTION_LIMIT = 4000
+# Matches the local bridge cap (backend/app/image_agent_runner.py MAX_PROMPT_LENGTH).
+PROMPT_LIMIT = 5200
 MIB = 1024 * 1024
 REFERENCE_MAX_BYTES = 5 * MIB
 REFERENCE_MAX_PIXELS = 20_000_000
@@ -74,7 +75,7 @@ def build_prompt(mode: str, description: str, has_reference: bool, aspect_ratio:
              QUALITY_GOALS[quality], " ".join(OUTPUT_RULES))
     prompt = "\n\n".join(part for part in parts if part)
     if len(prompt) > PROMPT_LIMIT:
-        raise ValueError("The complete prompt exceeds 4,000 characters.")
+        raise ValueError(f"The complete prompt exceeds {PROMPT_LIMIT:,} characters.")
     return prompt
 
 

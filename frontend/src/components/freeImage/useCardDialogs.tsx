@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react'
 import type { ImageCard } from '../../lib/freeImageCanvas'
 import { AlphaDialog, NodeDialog, SplitDialog } from './CardDialogs'
 import ExtractDialog from './ExtractDialog'
+import FineEditDialog from './FineEditDialog'
 import ProcessDialog from './ProcessDialog'
 import RepaintDialog from './RepaintDialog'
 import ReplaceDialog from './ReplaceDialog'
 import type { CanvasGenerationRequest } from './useCanvasGeneration'
 import type { CanvasTask } from './useCanvasTask'
 
-const produceDialogs = { process: ProcessDialog, node: NodeDialog, split: SplitDialog, extract: ExtractDialog, alpha: AlphaDialog } as const
+const produceDialogs = { process: ProcessDialog, node: NodeDialog, split: SplitDialog, extract: ExtractDialog, alpha: AlphaDialog, fine: FineEditDialog } as const
 const generateDialogs = { repaint: RepaintDialog, replace: ReplaceDialog } as const
 type ProduceKind = keyof typeof produceDialogs
 type GenerateKind = keyof typeof generateDialogs

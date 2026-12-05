@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Divider, Flex, Spin, Typography } from 'antd'
+import { useAgentImageSession } from '../agentImage/context'
 import type { TemplateHistoryEntry } from '../agentImage/templateHistory'
 import { useLanguage } from '../i18n/context'
+import { PRO_TEMPLATE_ID } from '../lib/battleContinuation'
 import { findTemplate, type ApiTemplate } from '../lib/templateCatalog'
+import { findProcessor } from '../lib/templateWorkflows'
 import {
   MAX_DESCRIPTION_LENGTH, composeTemplatePrompt, loadTemplateSettings, sanitizeTemplateSettings, saveTemplateSettings,
   type ReferencePlan, type TemplateSettings,
 } from '../lib/templateSettings'
 import AgentImageGenerator from './AgentImageGenerator'
+import ContinueBattle from './ContinueBattle'
 import RandomCharacterDialog, { type DescriptionMode } from './RandomCharacterDialog'
 import TemplatePublisherPreview from './TemplatePublisherPreview'
 import TemplateResultList from './TemplateResultList'
@@ -15,6 +19,7 @@ import TemplateSettingsPanel from './TemplateSettingsPanel'
 import {
   useCharacterDesigner, useTemplateDraws, useTemplateReferences, useTemplateResults, type ReferenceState, type TemplateDraws,
 } from './templateJobHooks'
+import { templateBackgroundDelivery } from './templateJobBackground'
 import { templateText, type TemplateText } from './templateUiText'
 
 const EMPTY_PLAN: ReferencePlan = { layoutCount: 0, layoutKind: 'none', packed: false, hasRole: false }
@@ -22,6 +27,8 @@ const EMPTY_PLAN: ReferencePlan = { layoutCount: 0, layoutKind: 'none', packed: 
 interface TemplateJobDialogProps {
   templateId: string
   restore?: TemplateHistoryEntry
+  /** Character image the dialog starts with (e.g. the front and back views handed over by 续战八). */
+  role?: File
   onBusyChange: (busy: boolean) => void
   /** Closes the host dialog after draws were queued in the background job dock. */
   onBackground?: () => void
@@ -69,6 +76,7 @@ function appendDescription(current: TemplateSettings, value: string, mode: Descr
 interface TemplateGeneratorSectionProps {
   references: readonly File[] | undefined
   prompt: string
+  onPromptChange: (value: string) => void
   count: number
   draws: TemplateDraws
   onBusyChange: (busy: boolean) => void
@@ -78,39 +86,60 @@ interface TemplateGeneratorSectionProps {
   onBackground?: () => void
 }
 
-/** The batch generator for the current settings; a new round remounts it with a fresh draw counter. */
-function TemplateGeneratorSection({ references, prompt, count, draws, onBusyChange, canStartRound, newRoundLabel, jobTitle, onBackground }: TemplateGeneratorSectionProps) {
+/**
+ * The batch generator for the current settings. The request text is held by the dialog, so setting changes update it
+ * without remounting; only a new round or other reference images remount it with a fresh draw counter.
+ */
+function TemplateGeneratorSection({ references, prompt, onPromptChange, count, draws, onBusyChange, canStartRound, newRoundLabel, jobTitle, onBackground }: TemplateGeneratorSectionProps) {
   const [round, setRound] = useState(0)
   return (
     <>
-      {references && <AgentImageGenerator key={`${round}|${prompt}|${references.map(f => f.name).join(',')}`}
-        initialPrompt={prompt} referenceImages={references} showTitle={false} onBusyChange={onBusyChange}
-        jobTitle={jobTitle} onBackground={onBackground}
-        batch={{ count, onImage: draws.onImage, promptForDraw: draws.promptForDraw, repaint: true }} />}
+      {references && <AgentImageGenerator key={`${round}|${references.map(f => f.name).join(',')}`}
+        initialPrompt={prompt} prompt={prompt} onPromptChange={onPromptChange} referenceImages={references} showTitle={false}
+        onBusyChange={onBusyChange} jobTitle={jobTitle} onBackground={onBackground}
+        batch={{ count, onImage: draws.onImage, promptForDraw: draws.promptForDraw, background: draws.background, repaint: true }} />}
       {canStartRound && <Button style={{ alignSelf: 'start' }} onClick={() => setRound(value => value + 1)}>{newRoundLabel}</Button>}
     </>
   )
 }
 
-function TemplateJob({ template, restore, onBusyChange, onBackground }: Omit<TemplateJobDialogProps, 'templateId'> & { template: ApiTemplate }) {
-  const { lang } = useLanguage()
+/** Hand edits of the request text survive setting changes; the notice offers the template text back. */
+function PromptEditNotice({ edited, randomEachDraw, onReset, text }: { edited: boolean; randomEachDraw: boolean; onReset: () => void; text: TemplateText }) {
+  if (!edited) return null
+  return <Alert type={randomEachDraw ? 'warning' : 'info'} showIcon
+    title={randomEachDraw ? text.promptIgnored : text.promptEdited}
+    action={<Button size="small" onClick={onReset}>{text.promptReset}</Button>} />
+}
+
+function TemplateJob({ template, restore, role: initialRole, onBusyChange, onBackground }: Omit<TemplateJobDialogProps, 'templateId'> & { template: ApiTemplate }) {
+  const { lang, t } = useLanguage()
   const text = templateText(lang)
+  const { provider } = useAgentImageSession()
   const [settings, setSettings] = useState<TemplateSettings>(() => restore ? sanitizeTemplateSettings(template, restore.settings) : loadTemplateSettings(template))
-  const [role, setRole] = useState<File>()
+  const [role, setRole] = useState<File | undefined>(initialRole)
   const [busy, setBusy] = useState(false)
+  const [editedPrompt, setEditedPrompt] = useState<string | null>(null)
   const designer = useCharacterDesigner()
   const refs = useTemplateReferences(template, settings.variant, settings.layoutSource, role)
   const { results, add, processById, retrySave } = useTemplateResults(restore)
   const plan = refs?.prepared?.plan ?? EMPTY_PLAN
-  const prompt = composeTemplatePrompt(template, settings, plan)
-  const draws = useTemplateDraws({ template, lang, settings, plan, prompt, design: designer.design, onEntry: add })
+  const composed = composeTemplatePrompt(template, settings, plan)
+  const prompt = editedPrompt ?? composed
+  const drawHooks = useTemplateDraws({ template, lang, settings, plan, prompt, design: designer.design, onEntry: add })
+  const draws = {
+    ...drawHooks,
+    background: templateBackgroundDelivery({
+      template, lang, settings, provider, saveFailed: text.saveFailed,
+      processorLabel: findProcessor(template.workflow?.presetId)?.label(lang, t) ?? '',
+    }),
+  }
 
   useEffect(() => saveTemplateSettings(template, settings), [template, settings])
 
-  const changeBusy = useCallback((next: boolean) => {
+  const changeBusy = (next: boolean) => {
     setBusy(next)
     onBusyChange(next)
-  }, [onBusyChange])
+  }
 
   return (
     <Flex vertical gap={12} data-template-job={template.id}>
@@ -120,10 +149,14 @@ function TemplateJob({ template, restore, onBusyChange, onBackground }: Omit<Tem
       {template.publisherPreview && <TemplatePublisherPreview path={template.publisherPreview} title={template.title[lang]} />}
       <ReferenceSummary refs={refs} text={text} />
       <Divider style={{ margin: '4px 0' }} />
-      <TemplateGeneratorSection references={refs?.prepared?.files} prompt={prompt} count={settings.count} draws={draws}
+      <PromptEditNotice edited={editedPrompt !== null} randomEachDraw={settings.randomEachDraw && !template.promptOnly}
+        onReset={() => setEditedPrompt(null)} text={text} />
+      <TemplateGeneratorSection references={refs?.prepared?.files} prompt={prompt}
+        onPromptChange={value => setEditedPrompt(value === composed ? null : value)} count={settings.count} draws={draws}
         onBusyChange={changeBusy} canStartRound={results.length > 0 && !busy} newRoundLabel={text.newRound}
         jobTitle={template.title[lang]} onBackground={onBackground} />
-      <TemplateResultList template={template} results={results} onRetrySave={retrySave} onProcess={processById} />
+      <TemplateResultList template={template} results={results} onRetrySave={retrySave} onProcess={processById}
+        extra={template.id === PRO_TEMPLATE_ID ? result => <ContinueBattle sheet={result.entry.original.blob} disabled={busy} /> : undefined} />
       <RandomCharacterDialog open={designer.open} design={designer.design} onDesignChange={designer.changeDesign}
         onApply={(value, mode) => setSettings(current => appendDescription(current, value, mode))}
         onClose={() => designer.setOpen(false)} autoFill={designer.autoFill} onAutoFillChange={designer.setAutoFill} />
@@ -132,8 +165,8 @@ function TemplateJob({ template, restore, onBusyChange, onBackground }: Omit<Tem
 }
 
 /** Template layer of the image dialog: settings, layout references, generation, post-processing and history. */
-export default function TemplateJobDialog({ templateId, restore, onBusyChange, onBackground }: TemplateJobDialogProps) {
+export default function TemplateJobDialog({ templateId, restore, role, onBusyChange, onBackground }: TemplateJobDialogProps) {
   const template = findTemplate(templateId)
   if (!template) return <Alert type="error" showIcon title={`Unknown template: ${templateId}`} />
-  return <TemplateJob template={template} restore={restore} onBusyChange={onBusyChange} onBackground={onBackground} />
+  return <TemplateJob template={template} restore={restore} role={role} onBusyChange={onBusyChange} onBackground={onBackground} />
 }

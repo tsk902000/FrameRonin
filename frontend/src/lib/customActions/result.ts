@@ -26,6 +26,8 @@ export interface CustomResult {
   /** Character (back) layer. */
   atlas: File
   maxPlusOne?: File
+  /** Composite PNG edited in the page; PNG and composite exports use it, the layered project keeps the original layers. */
+  composite?: File
   weapon: WeaponConfig
 }
 

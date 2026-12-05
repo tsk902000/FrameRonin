@@ -150,7 +150,7 @@ test('template submissions close the dialog and save background results to templ
   await expect(dialog).toBeHidden()
   const job = page.getByRole('region', { name: 'Background image jobs' }).getByRole('group', { name: '#1 Sandbox cross-section scene' })
   await expect(job).toHaveAttribute('data-job-status', 'done')
-  await expect(job).toContainText('Added to the tool')
+  await expect(job).toContainText('Saved to template history')
   expect(prompts[0]).toContain('Scene: a crystal cave under a lake')
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   const history = page.getByRole('dialog', { name: 'Local generation history' })
