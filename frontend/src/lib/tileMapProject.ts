@@ -6,14 +6,27 @@ import {
 } from './tileLayers'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
 import { parseProps, type TileProp } from './tileProps'
+import { bakeTileSet } from './tileBake'
+import { TILE_MAP_MAX_SOURCES, type TileSetModel } from './tileDefinitions'
+import { parseSyncRegions, type TileSyncRegion } from './tileImageImport'
+import { parseStoredSources, parseTileSetModel, storedTileSet, type StoredTileSet } from './tileSetFile'
 export { TILE_MAP_MAX_ATLAS_BYTES } from './tileMapLimits'
 export const TILE_MAP_MAX_SIDE = 64
 export const TILE_MAP_MAX_TILE_SIZE = 128
 export const TILE_MAP_MAX_PALETTE_TILES = 1024
 const MAX_IMAGE_SIDE = 4096
+/** Largest base64 string of an image the user picks (an atlas or a source sheet). */
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
+/**
+ * A project file holds every source sheet plus the atlas, with room for the JSON around them. The atlas of a
+ * tile set is baked in the editor, so its encoded size has no cap of its own: it is bounded by the image side
+ * and pixel limits and by this file limit, which saving checks so that every saved project opens again.
+ */
+const MAX_PROJECT_BYTES = (TILE_MAP_MAX_SOURCES + 1) * MAX_BASE64_LENGTH + 1024 * 1024
 const MAX_TERRAIN_NAME = 40
 export const EMPTY_TILE = -1
+/** Version 1: one atlas. Version 2 adds tile definitions with source sheets, decoration layers and sync regions. */
+export const TILE_MAP_PROJECT_VERSION = 2
 
 export interface TileMapGrid {
   tileWidth: number
@@ -27,6 +40,12 @@ interface ImageDimensions {
   height: number
 }
 
+/** Tile definitions and the source sheet files they draw from; the editor's atlas is baked from these. */
+export interface TileSetDocument {
+  model: TileSetModel
+  files: ReadonlyMap<string, File>
+}
+
 /** Everything that describes a map apart from the atlas image itself. */
 export interface TileMapDocument {
   shape: TileMapShape
@@ -37,6 +56,8 @@ export interface TileMapDocument {
   activeLayer?: string
   variations: TileVariations
   props: TileProp[]
+  tileSet?: TileSetDocument
+  syncRegions?: readonly TileSyncRegion[]
 }
 
 interface StoredLayer {
@@ -44,13 +65,15 @@ interface StoredLayer {
   name?: unknown
   visible?: unknown
   cells?: unknown
+  raw?: unknown
 }
 
 interface TileMapProjectFile extends TileMapGrid {
-  version: 1
+  version: 1 | 2
   shape?: TileMapShape
   autoRule?: AutoRule
   relation?: BorderRelation
+  /** The baked atlas: every tile as exporters see it. */
   atlas: { name: string; png: string }
   /** Bottom layer, kept for readers of the single-layer format. */
   cells: number[]
@@ -58,6 +81,8 @@ interface TileMapProjectFile extends TileMapGrid {
   activeLayer?: string
   variations?: Record<string, number[]>
   props?: TileProp[]
+  tileSet?: StoredTileSet
+  syncRegions?: TileSyncRegion[]
 }
 
 const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
@@ -83,8 +108,9 @@ export function getAtlasGrid(image: ImageDimensions, settings: TileMapGrid): { c
   return { columns, rows }
 }
 
-export async function readTileAtlas(file: Blob): Promise<ImageBitmap> {
-  if (file.size < 24 || file.size > TILE_MAP_MAX_ATLAS_BYTES) throw new Error('INVALID_TILE_ATLAS')
+/** Decode a PNG within the image side and pixel limits; `maxBytes` caps its encoded size. */
+async function decodeTilePng(file: Blob, maxBytes: number): Promise<ImageBitmap> {
+  if (file.size < 24 || file.size > maxBytes) throw new Error('INVALID_TILE_ATLAS')
   const header = new Uint8Array(await file.slice(0, 24).arrayBuffer())
   if (!PNG_HEADER.every((byte, index) => header[index] === byte)) throw new Error('INVALID_TILE_ATLAS')
   const data = new DataView(header.buffer)
@@ -97,6 +123,16 @@ export async function readTileAtlas(file: Blob): Promise<ImageBitmap> {
     throw new Error('INVALID_TILE_ATLAS')
   }
   return bitmap
+}
+
+/** Decode an atlas or source sheet the user picked (at most `TILE_MAP_MAX_ATLAS_BYTES`). */
+export function readTileAtlas(file: Blob): Promise<ImageBitmap> {
+  return decodeTilePng(file, TILE_MAP_MAX_ATLAS_BYTES)
+}
+
+/** Decode a project's atlas, which may be a baked one larger than any picked image. */
+function readProjectAtlas(file: Blob): Promise<ImageBitmap> {
+  return decodeTilePng(file, MAX_PROJECT_BYTES)
 }
 
 export interface AtlasSpacing {
@@ -164,21 +200,44 @@ function variationsForFile(variations: TileVariations): Record<string, number[]>
   return Object.fromEntries(Object.entries(variations).map(([key, list]) => [key, [...list]]))
 }
 
+/** The lowest format version that holds the document, so plain one-atlas projects stay readable as version 1. */
+export function tileProjectVersion(doc: TileMapDocument): 1 | 2 {
+  return doc.tileSet || doc.syncRegions?.length || doc.layers.some(layer => layer.raw) ? TILE_MAP_PROJECT_VERSION : 1
+}
+
+async function storedTileSetFor(tileSet: TileSetDocument): Promise<StoredTileSet> {
+  const pngs = new Map<string, string>()
+  for (const source of tileSet.model.sources) {
+    const file = tileSet.files.get(source.id)
+    if (!file) throw new Error('MISSING_TILE_SOURCE')
+    pngs.set(source.id, await atlasBase64(file))
+  }
+  return storedTileSet(tileSet.model, pngs)
+}
+
 export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Promise<Blob> {
+  const version = tileProjectVersion(doc)
   const project: TileMapProjectFile = {
-    version: 1,
+    version,
     shape: doc.shape,
     ...doc.grid,
     autoRule: doc.autoRule,
     relation: doc.relation,
     cells: doc.layers[0]?.cells ?? [],
-    layers: doc.layers.map(({ id, name, visible, cells }) => ({ id, name, visible, cells })),
+    layers: doc.layers.map(({ id, name, visible, cells, raw }) => (raw ? { id, name, visible, cells, raw } : { id, name, visible, cells })),
     activeLayer: doc.activeLayer,
     variations: variationsForFile(doc.variations),
     props: doc.props,
     atlas: { name: atlas.name, png: await atlasBase64(atlas) },
+    ...(version === 2 ? {
+      tileSet: doc.tileSet && await storedTileSetFor(doc.tileSet),
+      syncRegions: doc.syncRegions?.map(region => ({ ...region })) ?? [],
+    } : {}),
   }
-  return new Blob([JSON.stringify(project)], { type: 'application/json' })
+  const blob = new Blob([JSON.stringify(project)], { type: 'application/json' })
+  // The loader refuses larger files, so never write one that cannot be opened again.
+  if (blob.size > MAX_PROJECT_BYTES) throw new Error('TILE_PROJECT_TOO_LARGE')
+  return blob
 }
 
 function invalid(): never {
@@ -199,7 +258,7 @@ function parseLayers(value: Partial<TileMapProjectFile>, length: number, tileCou
     const id = typeof layer.id === 'string' && /^[\w-]{1,64}$/.test(layer.id) && !seen.has(layer.id) ? layer.id : newLayerId()
     seen.add(id)
     const name = typeof layer.name === 'string' && layer.name.trim() ? layer.name.slice(0, TILE_LAYER_NAME_LENGTH) : `Layer ${index + 1}`
-    return { id, name, visible: layer.visible !== false, cells: [...layer.cells] }
+    return { id, name, visible: layer.visible !== false, cells: [...layer.cells], ...(layer.raw === true ? { raw: true } : {}) }
   })
 }
 
@@ -235,8 +294,8 @@ function parseRelation(value: unknown, rule: AutoRule | undefined): BorderRelati
 }
 
 function parseHeader(value: Partial<TileMapProjectFile> | null) {
-  if (!value || value.version !== 1 || !value.atlas || typeof value.atlas.name !== 'string'
-    || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_BASE64_LENGTH
+  if (!value || (value.version !== 1 && value.version !== 2) || !value.atlas || typeof value.atlas.name !== 'string'
+    || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_PROJECT_BYTES
     || value.atlas.png.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.atlas.png)) invalid()
   const grid = { columns: value.columns, rows: value.rows, tileWidth: value.tileWidth, tileHeight: value.tileHeight } as TileMapGrid
   const shape = value.shape ?? 'orthogonal'
@@ -249,38 +308,104 @@ function parseHeader(value: Partial<TileMapProjectFile> | null) {
 function checkRuleAtlas(bitmap: ImageBitmap, grid: TileMapGrid, rule: AutoRule, layers: TileLayer[], fill?: number) {
   const layout = ruleLayout(rule)
   if (bitmap.width !== layout.columns * grid.tileWidth || bitmap.height < layout.rows * grid.tileHeight) invalid()
-  if (layers.some(layer => layer.cells.some(cell => cell >= layout.masks.length && cell !== fill))) invalid()
+  if (layers.some(layer => !layer.raw && layer.cells.some(cell => cell >= layout.masks.length && cell !== fill))) invalid()
+}
+
+export interface LoadedTileSource {
+  file: File
+  /** Decoded pixels: a bitmap, or a canvas copy made synchronously from an already decoded atlas. */
+  bitmap: ImageBitmap | OffscreenCanvas
 }
 
 export interface LoadedTileMapProject {
   atlas: File
   bitmap: ImageBitmap
   doc: TileMapDocument
+  /** Decoded source sheets of a version 2 tile set by source id; empty for one-atlas projects. */
+  sources: Map<string, LoadedTileSource>
 }
 
+export function closeTileSource(source: LoadedTileSource): void {
+  if ('close' in source.bitmap) source.bitmap.close()
+}
+
+export function closeTileSources(sources: ReadonlyMap<string, LoadedTileSource>): void {
+  for (const source of sources.values()) closeTileSource(source)
+}
+
+function base64File(png: string, name: string): File {
+  const bytes = Uint8Array.from(atob(png), (character) => character.charCodeAt(0))
+  return new File([bytes], name.slice(0, 120) || 'tileset.png', { type: 'image/png' })
+}
+
+interface LoadedAtlas {
+  atlas: File
+  bitmap: ImageBitmap
+  sources: Map<string, LoadedTileSource>
+  tileSet?: TileSetDocument
+}
+
+/** Decode every source sheet, validate the definitions and bake the atlas from them (the stored atlas is not trusted). */
+async function loadTileSet(value: unknown, grid: TileMapGrid, name: string): Promise<LoadedAtlas> {
+  const stored = parseStoredSources(value, MAX_BASE64_LENGTH)
+  const sources = new Map<string, LoadedTileSource>()
+  try {
+    for (const source of stored) {
+      const file = base64File(source.png, source.name)
+      sources.set(source.id, { file, bitmap: await readTileAtlas(file) })
+    }
+    const metas = stored.map(source => {
+      const { bitmap } = sources.get(source.id) ?? invalid()
+      return { id: source.id, name: source.name, width: bitmap.width, height: bitmap.height }
+    })
+    const model = parseTileSetModel(value, metas, grid)
+    const atlas = await bakeTileSet(model, new Map([...sources].map(([id, source]) => [id, source.bitmap])), grid, name)
+    const bitmap = await readProjectAtlas(atlas)
+    return { atlas, bitmap, sources, tileSet: { model, files: new Map([...sources].map(([id, source]) => [id, source.file])) } }
+  } catch (error) {
+    closeTileSources(sources)
+    throw error
+  }
+}
+
+function parseDocument(project: Partial<TileMapProjectFile>, header: ReturnType<typeof parseHeader>, loaded: LoadedAtlas): TileMapDocument {
+  const layout = getAtlasGrid(loaded.bitmap, header.grid)
+  if (!layout) invalid()
+  const tileCount = layout.columns * layout.rows
+  const layers = parseLayers(project, header.grid.columns * header.grid.rows, tileCount)
+  const relation = parseRelation(project.relation, header.autoRule)
+  const variations = parseVariations(project.variations, tileCount)
+  const props = parseProps(project.props, tileCount)
+  const rule = header.autoRule
+  if (rule) checkRuleAtlas(loaded.bitmap, header.grid, rule, layers, relation?.fill)
+  const ruled = rule
+    ? layers.map(layer => layer.raw ? layer : { ...layer, cells: retile(layer.cells, header.grid.columns, rule, relation?.fill) }) : layers
+  const activeLayer = ruled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : ruled[0].id
+  const syncRegions = parseSyncRegions(project.version === 2 ? project.syncRegions : undefined, new Set(ruled.map(layer => layer.id)),
+    new Set(loaded.tileSet?.model.sources.map(source => source.id) ?? []), header.grid)
+  return {
+    shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations, props,
+    tileSet: loaded.tileSet, syncRegions,
+  }
+}
+
+/** Open a version 1 (one atlas) or version 2 (tile definitions) project; version 1 files migrate on load. */
 export async function loadTileMapProject(file: Blob): Promise<LoadedTileMapProject> {
-  if (file.size > MAX_BASE64_LENGTH + 512 * 1024) invalid()
+  if (file.size > MAX_PROJECT_BYTES) invalid()
   const value = JSON.parse(await file.text()) as Partial<TileMapProjectFile> | null
   const header = parseHeader(value)
   const project = value as Partial<TileMapProjectFile>
-  const bytes = Uint8Array.from(atob(header.png), (character) => character.charCodeAt(0))
-  const atlas = new File([bytes], header.name.slice(0, 120) || 'tileset.png', { type: 'image/png' })
-  const bitmap = await readTileAtlas(atlas)
+  const loaded: LoadedAtlas = project.version === 2 && project.tileSet !== undefined
+    ? await loadTileSet(project.tileSet, header.grid, header.name)
+    : await (async () => {
+      const atlas = base64File(header.png, header.name)
+      return { atlas, bitmap: await readProjectAtlas(atlas), sources: new Map<string, LoadedTileSource>() }
+    })()
   try {
-    const layout = getAtlasGrid(bitmap, header.grid)
-    if (!layout) invalid()
-    const tileCount = layout.columns * layout.rows
-    const layers = parseLayers(project, header.grid.columns * header.grid.rows, tileCount)
-    const relation = parseRelation(project.relation, header.autoRule)
-    const variations = parseVariations(project.variations, tileCount)
-    const props = parseProps(project.props, tileCount)
-    const rule = header.autoRule
-    if (rule) checkRuleAtlas(bitmap, header.grid, rule, layers, relation?.fill)
-    const ruled = rule ? layers.map(layer => ({ ...layer, cells: retile(layer.cells, header.grid.columns, rule, relation?.fill) })) : layers
-    const activeLayer = ruled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : ruled[0].id
-    return { atlas, bitmap, doc: { shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations, props } }
+    return { atlas: loaded.atlas, bitmap: loaded.bitmap, doc: parseDocument(project, header, loaded), sources: loaded.sources }
   } catch (error) {
-    bitmap.close()
+    loaded.bitmap.close()
+    closeTileSources(loaded.sources)
     throw error
   }
 }
