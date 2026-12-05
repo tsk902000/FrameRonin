@@ -117,7 +117,9 @@ export function renderTerrain(canvas: HTMLCanvasElement,t: Terrain, grayscale = 
   }
   ctx.putImageData(image,0,0)
 }
-export async function terrainGLB({side, heights, span, relief, surface}: Terrain) {
+/** Heightfield GLB; `vertexColors` (sRGB 0-255, 3 per sample) overrides the elevation palette. */
+export async function terrainGLB({side, heights, span, relief, surface}: Terrain, vertexColors?: Float32Array) {
+  if (vertexColors && vertexColors.length !== side*side*3) throw new Error('Vertex colour count mismatch')
   const positions = new Float32Array(side*side*3), uv = new Float32Array(side*side*2)
   const colors = new Float32Array(side*side*3)
   const linear = (byte:number) => { const s=byte/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
@@ -127,7 +129,7 @@ export async function terrainGLB({side, heights, span, relief, surface}: Terrain
     const i=z*side+x, u=x/(side-1), v=z/(side-1)
     positions.set([(u-0.5)*span,heights[i]*relief,(v-0.5)*span],i*3)
     uv.set([u,v],i*2)
-    colors.set(biome(heights[i],surface).map(linear),i*3)
+    colors.set(vertexColors ? Array.from(vertexColors.subarray(i*3,i*3+3),linear) : biome(heights[i],surface).map(linear),i*3)
     if (x+1<side && z+1<side) {
       indices.set([i,i+side,i+1,i+1,i+side,i+side+1],offset); offset+=6
     }
