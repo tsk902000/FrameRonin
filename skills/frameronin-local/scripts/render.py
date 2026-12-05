@@ -92,8 +92,40 @@ def local_matte(repo):
     return matte
 
 
-def ai_cutout(raw, repo):
-    return local_matte(repo).cutout(bytes(raw))
+def grid_boxes(width, height, columns, rows, count=None):
+    """Row-major cell boxes split like the browser (cell edges at floor(index * size / cells))."""
+    boxes = []
+    for index in range(columns * rows if count is None else count):
+        row, column = divmod(index, columns)
+        x, w = _span(column, columns, width)
+        y, h = _span(row, rows, height)
+        boxes.append((x, y, x + w, y + h))
+    return boxes
+
+
+def ai_cutout(image, repo, boxes):
+    """Cut every cell out on its own with the local U²-Net matte, like the browser's matteGrid.
+
+    The model sees 320×320 px, so one prediction for a whole atlas leaves each sprite a few mask pixels and blurs or
+    drops it. Each cell's pixels are replaced by its cut-out; cells that are already transparent are skipped.
+    Returns a new RGBA image.
+    """
+    from PIL import Image
+
+    matte = local_matte(repo)
+    sheet = image.convert("RGBA")
+    result = sheet.copy()
+    for box in boxes:
+        cell = sheet.crop(box)
+        if not cell.getchannel("A").getbbox():
+            continue
+        stream = BytesIO()
+        cell.save(stream, "PNG")
+        with Image.open(BytesIO(matte.cutout(stream.getvalue()))) as cut:
+            if cut.size != cell.size:
+                raise RuntimeError("The local matte returned unexpected cell dimensions.")
+            result.paste(cut.convert("RGBA"), box[:2])
+    return result
 
 
 def max_layout(workflow):
@@ -292,19 +324,20 @@ def export_npc2000(raw, directory, repo, *, background=None, ai=False):
 
     with Image.open(BytesIO(raw)) as image:
         size = image.size
-        rgba = image.convert("RGBA") if background and not ai else None
+        rgba = image.convert("RGBA") if background or ai else None
     print(write_atomic(directory / "animation-data.json",
                        json.dumps(npc2000_motion(*size), ensure_ascii=False, indent=2).encode()).resolve())
     if not ai and not background:
         return
     if ai:
-        result = ai_cutout(raw, repo)
+        layout = npc2000_layout()
+        cut = ai_cutout(rgba, repo, grid_boxes(*size, layout["columns"], layout["rows"]))
     else:
         from starter_candidates import key_background
-        stream = BytesIO()
-        key_background(rgba, background).save(stream, "PNG")
-        result = stream.getvalue()
-    print(write_atomic(directory / "result.png", result).resolve())
+        cut = key_background(rgba, background)
+    stream = BytesIO()
+    cut.save(stream, "PNG")
+    print(write_atomic(directory / "result.png", stream.getvalue()).resolve())
 
 
 def main():
@@ -342,7 +375,7 @@ def main():
     parser.add_argument("--keep-background", action="store_true",
                         help="Keep the requested --background-color in turnaround cells, Max atlases and the Full Action 2000 result")
     parser.add_argument("--ai-cutout", action="store_true",
-                        help="Full Action 2000: also write result.png with the backend's local U²-Net matte (optional onnxruntime)")
+                        help="Full Action 2000: also write result.png with the backend's local U²-Net matte, cell by cell (optional onnxruntime)")
     parser.add_argument("--no-pose-guide", action="store_true",
                         help="Full Action 2000: do not attach the bundled mannequin pose guide as the last reference")
     parser.add_argument(

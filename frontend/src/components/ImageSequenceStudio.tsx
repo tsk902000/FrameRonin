@@ -5,6 +5,7 @@ import { SequenceColorKeyOption } from './SequenceColorKeyOption'
 import { defaultSequenceColorKey, keySequenceSheet } from '../lib/sequenceColorKey'
 import SequenceMatteOption from './SequenceMatteOption'
 import { matteSheet } from '../lib/localMatte'
+import type { HostedDirectionSheet } from '../lib/perfectDirectionsHistory'
 import type { EffectTemplateHandoff } from '../lib/effectLibrary'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
@@ -86,8 +87,8 @@ interface ImageSequenceStudioProps {
   onOpenSheetPro?: () => void
   /** Quick Reskin: a sheet another tool handed over as a local result source. */
   reskinSource?: LocalResultHandoff
-  /** Character Turnaround: a recovered hosted Perfect Directions sheet to slice. */
-  directionsGrid?: File
+  /** Character Turnaround: a recovered hosted Perfect Directions job to slice. */
+  directionsGrid?: HostedDirectionSheet
 }
 
 interface SheetGrid {

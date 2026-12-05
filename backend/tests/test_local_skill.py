@@ -2,6 +2,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -13,6 +14,27 @@ SCRIPT = ROOT / "skills/frameronin-local/scripts/render.py"
 spec = importlib.util.spec_from_file_location("frameronin_local_render", SCRIPT)
 render = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(render)
+
+
+class CornerMatte:
+    """A stand-in for the U²-Net matte: clears every pixel that matches the top-left pixel of the image it gets."""
+
+    def __init__(self):
+        self.calls = []
+
+    def cutout(self, content):
+        with Image.open(BytesIO(content)) as image:
+            cell = image.convert("RGBA")
+        self.calls.append(cell.size)
+        corner = cell.getpixel((0, 0))
+        pixels = cell.load()
+        for y in range(cell.height):
+            for x in range(cell.width):
+                if pixels[x, y] == corner:
+                    pixels[x, y] = (*corner[:3], 0)
+        stream = BytesIO()
+        cell.save(stream, "PNG")
+        return stream.getvalue()
 
 
 class LocalSkillTest(unittest.TestCase):
@@ -397,20 +419,43 @@ class LocalSkillTest(unittest.TestCase):
                                 lambda *a, **k: self.fail("dispatched without the matte"))
             self.assertFalse((root / "missing").exists())
 
-            class Matte:
-                @staticmethod
-                def cutout(content):
-                    return b"\x89PNG matte"
-
             def generate(agent, prompt, workspace, timeout, *, reference_images):
                 self.assertEqual(len(reference_images), 3)  # three views leave no slot for the pose guide
                 self.assertNotIn("mannequin pose guide", prompt)
                 Image.new("RGBA", (22, 38), "white").save(workspace / "image.png")
 
-            with patch.object(render, "local_matte", return_value=Matte):
+            matte = CornerMatte()
+            with patch.object(render, "local_matte", return_value=matte):
                 self.run_render(["--workflow", "npc2000", *refs, "--ai-cutout", "--output", str(root / "run")], generate)
-            self.assertEqual((root / "run" / "result.png").read_bytes(), b"\x89PNG matte")
+            # One matte per 2 × 2 cell of the 11 × 19 layout, not one for the whole sheet.
+            self.assertEqual(matte.calls, [(2, 2)] * (11 * 19))
+            with Image.open(root / "run" / "result.png") as result:
+                self.assertEqual(result.size, (22, 38))
+                self.assertIsNone(result.getchannel("A").getbbox())
             self.assertTrue((root / "run" / "animation-data.json").is_file())
+
+    def test_ai_cutout_mattes_each_cell_on_its_own(self):
+        # Cell 1 is a red figure on green and cell 2 a green figure on red. A matte that keys the colour of the corner it
+        # is given keeps both figures only when each cell is matted separately.
+        sheet = Image.new("RGBA", (9, 4), (0, 255, 0, 255))
+        sheet.paste((255, 0, 0, 255), (4, 0, 9, 4))
+        sheet.paste((255, 0, 0, 255), (1, 1, 3, 3))
+        sheet.paste((0, 255, 0, 255), (6, 1, 8, 3))
+        matte = CornerMatte()
+        with patch.object(render, "local_matte", return_value=matte):
+            result = render.ai_cutout(sheet, ".", render.grid_boxes(9, 4, 2, 1))
+        self.assertEqual(matte.calls, [(4, 4), (5, 4)])  # uneven widths split like the browser
+        self.assertEqual(result.getpixel((0, 0))[3], 0)
+        self.assertEqual(result.getpixel((2, 2)), (255, 0, 0, 255))
+        self.assertEqual(result.getpixel((4, 0))[3], 0)
+        self.assertEqual(result.getpixel((7, 2)), (0, 255, 0, 255))
+        self.assertEqual(sheet.getpixel((0, 0)), (0, 255, 0, 255))  # the input is left as it was
+        # Cells that are already transparent are not sent to the model.
+        sheet.paste((0, 0, 0, 0), (4, 0, 9, 4))
+        matte.calls.clear()
+        with patch.object(render, "local_matte", return_value=matte):
+            render.ai_cutout(sheet, ".", render.grid_boxes(9, 4, 2, 1))
+        self.assertEqual(matte.calls, [(4, 4)])
 
     def test_max_atlas_keys_requested_backdrop_unless_kept(self):
         for keep in (False, True):

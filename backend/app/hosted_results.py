@@ -42,8 +42,8 @@ MEDIA = {
 STATES = {"queued", "processing", "succeeded", "failed"}
 FILE = re.compile(
     r"(?:result|sequence|original-sequence|animation|original-animation|variant-[0-9]{2})\.(?:png|jpg|gif)|animation-data\.json"
-    r"|directions\.png|direction-(?:front|back|left|right|front-left|front-right|back-left|back-right)\.png"
-    r"|character-[0-9]{2}(?:-original)?\.png|starter\.json"
+    r"|(?:diagonal-)?directions\.png|direction-(?:front|back|left|right|front-left|front-right|back-left|back-right)\.png"
+    r"|character-[0-9]{2,3}(?:-original)?\.png|starter\.json"
 )
 # Perfect Eight Directions returns a 3x3 sheet: back-left, back, back-right / left, source, right /
 # front-left, front, front-right. The centre cell is the submitted character and is not a direction.
@@ -52,10 +52,22 @@ DIRECTION_CELLS = {
     "right": 5, "front-left": 6, "front": 7, "front-right": 8,
 }
 DIRECTION_STATES = {"queued", "running", "completed", "failed"}
+# A job lists extra PNGs served at /jobs/{id}/assets/{name}. A complex-mode job's /image is its 2x2 diagonal sheet
+# (back-left, back-right / front-left, front-right); "grid" is its full 3x3 sheet, listed once every view exists.
+DIRECTION_EXTRAS = {
+    "grid": "directions.png",
+    "backLeft": "direction-back-left.png",
+    "backRight": "direction-back-right.png",
+    "frontLeft": "direction-front-left.png",
+    "frontRight": "direction-front-right.png",
+}
+DIAGONAL_SHEET = "diagonal-directions.png"
+DIRECTION_MODES = {"basic", "complex"}
 # Starter claims (tg_ task IDs) report "unconfirmed" while the hosted queue has no record of the submission yet.
 STARTER_STATES = {"queued", "processing", "succeeded", "failed", "unconfirmed"}
 STARTER_ID = re.compile(r"tg_[A-Za-z0-9_-]{1,140}")
-STARTER_LIMIT = 32
+# The hosted client accepts up to 256 characters (multi-image batches; 64 for custom height and 32 px fixed height).
+STARTER_LIMIT = 256
 
 
 def require(condition):
@@ -164,6 +176,8 @@ def status(kind: Kind, id: str, request: Request):
         result["queueAhead"] = data["queueAhead"]
     if kind == "max" and data.get("template") in ("yitu-pro", "wushui-v2"):
         result["template"] = data["template"]
+    if kind == "directions" and data.get("mode") in DIRECTION_MODES:
+        result["mode"] = data["mode"]
     return result
 
 
@@ -305,6 +319,35 @@ def direction_assets(raw):
     return assets
 
 
+def hosted_png(client, path):
+    raw, headers = remote(client, path)
+    require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")
+    verify_image(io.BytesIO(raw), "image/png")
+    return bytes(raw)
+
+
+def directions_job_assets(client, id, data):
+    """A basic job's /image is the 3x3 sheet. A complex job's /image is its 2x2 diagonal sheet, kept whole, and its
+    listed assets add the 3x3 grid (when complete) and the hosted diagonal PNGs, which replace cells cut from the grid."""
+    listed = data.get("assets")
+    require(listed is None or (isinstance(listed, list) and all(isinstance(name, str) for name in listed)))
+    # Names this client does not know are skipped, as the hosted client does.
+    extras = [name for name in DIRECTION_EXTRAS if name in (listed or ())]
+    complex_mode = data.get("mode") == "complex"
+    base = f"/api/perfect-directions/jobs/{id}"
+    sheet = hosted_png(client, base + "/image")
+    assets = {DIAGONAL_SHEET: sheet} if complex_mode else direction_assets(sheet)
+    for name in extras:  # "grid" first, so the hosted diagonals win over cells cut from it
+        if name == "grid" and not complex_mode:
+            continue  # A basic job's /image already is its grid.
+        raw = hosted_png(client, f"{base}/assets/{name}")
+        if name == "grid":
+            assets.update(direction_assets(raw))
+        else:
+            assets[DIRECTION_EXTRAS[name]] = raw
+    return assets
+
+
 def starter_assets(result):
     """Each claimed character keeps its transparent PNG and, when sent, its original-background PNG."""
     require(isinstance(result, dict))
@@ -316,7 +359,7 @@ def starter_assets(result):
         index = character.get("index")
         require(type(index) is int and 0 <= index < STARTER_LIMIT and index not in seen)
         seen.add(index)
-        stem = f"character-{index + 1:02}"
+        stem = f"character-{index + 1:02}"  # character-01 … character-99, then character-100 … character-256
         name, raw = inline({"dataUrl": character.get("image")}, stem, ("image/png",))
         assets[name] = raw
         entry = {"index": index, "image": name}
@@ -340,9 +383,7 @@ def ordinary_assets(client, kind, id, data, state):
     if kind == "starter":
         return starter_assets(data.get("result")), data["status"]
     if kind == "directions":
-        raw, headers = remote(client, f"/api/perfect-directions/jobs/{id}/image")
-        require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")
-        return direction_assets(raw), data["status"]
+        return directions_job_assets(client, id, data), data["status"]
     if kind == "max":
         raw, headers = remote(client, f"/api/perfect-cut/jobs/{id}/image")
         require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")
@@ -618,6 +659,8 @@ def recover(kind: Kind, id: str, request: Request):
                     state.pop("layouts", None)
                 if kind == "max" and data.get("template") in ("yitu-pro", "wushui-v2"):
                     state["template"] = data["template"]
+                if kind == "directions" and data.get("mode") in DIRECTION_MODES:
+                    state["mode"] = data["mode"]
                 save_state(directory, state)
             if kind == "sequence" and "layouts" not in state:
                 state["layouts"] = sequence_layouts(directory, files)
@@ -631,7 +674,7 @@ def recover(kind: Kind, id: str, request: Request):
                 "directory": str(directory),
                 "files": list(files),
                 "receiptPending": bool(state.get("receiptPending")),
-                **{k: state[k] for k in ("template", "layout") if state.get(k)},
+                **{k: state[k] for k in ("template", "layout", "mode") if state.get(k)},
                 **({"layouts": state["layouts"]} if kind == "sequence" else {}),
             }
     except OSError:

@@ -247,15 +247,18 @@ export async function directionArchive(grid: AssembledGrid, sheetName: string, d
 }
 
 /**
- * Rebuilds a recovered hosted 3×3 sheet (back row on top, the original in the centre) as a local grid.
+ * Rebuilds a recovered hosted sheet as a local 3×3 grid: by default a 3×3 sheet (back row on top, the original in the
+ * centre); a complex job's 2×2 diagonal sheet passes its cell order and two columns.
  * Every view keeps its pixels; only the cells are squared and the views bottom-aligned for slicing.
  */
-export function gridFromHostedSheet(sheet: HTMLCanvasElement): AssembledGrid {
-  if (sheet.width < 3 || sheet.height < 3) throw new Error('The recovered sheet is too small for a 3 × 3 direction grid.')
-  const pieces = splitGrid(sheet, 3, 3).map((canvas, index): GridPiece => ({ slot: GRID_SLOTS[index], canvas, group: 0, fixed: true }))
+export function gridFromHostedSheet(sheet: HTMLCanvasElement, cells: readonly GridSlot[] = GRID_SLOTS, columns = 3): AssembledGrid {
+  const rows = Math.ceil(cells.length / columns)
+  if (sheet.width < columns || sheet.height < rows) throw new Error(`The recovered sheet is too small for a ${columns} × ${rows} direction grid.`)
+  const pieces = splitGrid(sheet, columns, rows).slice(0, cells.length)
+    .map((canvas, index): GridPiece => ({ slot: cells[index], canvas, group: 0, fixed: true }))
   // Empty cells (e.g. the diagonals of a four-direction job) stay empty slots, as in a local four-direction grid.
-  const layout = pieces.map(piece => alphaBounds(piece.canvas) ? piece.slot : null)
-  return assembleGrid(pieces, layout, 3, { pixel: true })
+  const filled = new Set(pieces.filter(piece => alphaBounds(piece.canvas)).map(piece => piece.slot))
+  return assembleGrid(pieces, GRID_SLOTS.map(slot => filled.has(slot) ? slot : null), 3, { pixel: true })
 }
 
 /** Restores an assembled grid from a stored PNG and its layout. */

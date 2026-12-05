@@ -10,7 +10,6 @@ import stat
 import subprocess
 import sys
 from contextlib import contextmanager
-from io import BytesIO
 from itertools import chain
 from pathlib import Path
 
@@ -567,9 +566,14 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False, repo=None):
                 )
             image = image.resize(packed.size, Image.Resampling.NEAREST)
             if ai:
-                stream = BytesIO()
-                image.save(stream, "PNG")
-                image = raster(BytesIO(ai_cutout(stream.getvalue(), repo or Path.cwd())))
+                # One matte per frame cell, as the browser does; a single pass over the atlas blurs small sprites.
+                boxes, top = [], 0
+                for _, sheet, w, h, cols, _, delays in sources:
+                    for i in range(len(delays)):
+                        left, cell_top = i % cols * w, top + i // cols * h
+                        boxes.append((left, cell_top, left + w, cell_top + h))
+                    top += sheet.height
+                image = ai_cutout(image, repo or Path.cwd(), boxes)
             elif background != "transparent" and cutout:
                 remove_reskin_color(image, RESKIN_BACKGROUNDS[background])
             if overlay is not None:

@@ -1,7 +1,10 @@
 import type { StarterRecord } from './starterRecords'
 
-/** Recovered hosted Starter files: character-NN.png (transparent) and character-NN-original.png (original background). */
-export const HOSTED_CHARACTER = /^character-(\d{2})\.png$/
+/**
+ * Recovered hosted Starter files: character-NN.png (transparent) and character-NN-original.png (original background),
+ * numbered 01–99 and then 100–256 (multi-image claims hold up to 256 characters).
+ */
+export const HOSTED_CHARACTER = /^character-(\d{2,3})\.png$/
 const MAX_SIDE = 4096
 
 async function imageSize(file: Blob): Promise<{ width: number; height: number }> {

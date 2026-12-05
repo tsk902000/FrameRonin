@@ -227,12 +227,12 @@ test('Starter recovers a hosted tg_ task and keeps the character in local record
   }), 'base64')
   const id = 'tg_fixture-Starter_01'
   const base = '/api/studio/hosted-results/starter/' + id
-  const files = ['character-01.png', 'character-01-original.png', 'starter.json']
+  const files = ['character-01.png', 'character-01-original.png', 'character-256.png', 'starter.json']
   await page.route('**/api/studio/hosted-results/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === base) return route.fulfill({ json: { id, status: 'unconfirmed' } })
     if (path === base + '/recover') return route.fulfill({ json: { id, status: 'succeeded', files, directory: 'C:/recovered' } })
-    if (path.startsWith(base + '/download/character-01')) return route.fulfill({ contentType: 'image/png', body: character })
+    if (path.startsWith(base + '/download/character-')) return route.fulfill({ contentType: 'image/png', body: character })
     throw Error('Unexpected recovery request ' + path)
   })
   await page.getByRole('button', { name: 'Starter Character', exact: true }).click()
@@ -247,15 +247,21 @@ test('Starter recovers a hosted tg_ task and keeps the character in local record
   await form.getByRole('button', { name: 'Check status' }).click()
   await expect(form.getByText(/has no record of this task yet/)).toBeVisible()
   await form.getByRole('button', { name: 'Recover files' }).click()
-  // Only the transparent character opens; the original-background PNG and the JSON are downloads.
-  await expect(form.getByRole('button', { name: 'Open in this editor' })).toHaveCount(1)
-  await form.getByRole('button', { name: 'Open in this editor' }).click()
+  // Only the transparent characters open (multi-image claims number them up to 256); the original-background PNG
+  // and the JSON are downloads.
+  await expect(form.getByRole('button', { name: 'Open in this editor' })).toHaveCount(2)
+  await form.getByRole('button', { name: 'Open in this editor' }).last().click()
   await expect(page.getByText('Generation records (1)')).toBeVisible()
+  await form.getByRole('button', { name: 'Open in this editor' }).first().click()
+  await expect(page.getByText('Generation records (2)')).toBeVisible()
   await expect.poll(() => page.evaluate(async () => {
     const path = '/src/lib/starterRecords.ts'
     const { starterRecords } = await import(path)
     const rows = await starterRecords.list()
     return rows.map((row: { id: string; rawName: string; outputs: { name: string; width: number; height: number }[] }) =>
       [row.id, row.rawName, row.outputs[0].name, row.outputs[0].width, row.outputs[0].height])
-  })).toEqual([['hosted-tg_fixture-Starter_01-01', 'character-01-original.png', 'starter-character-hosted-01', 24, 32]])
+  }).then(rows => rows.sort())).toEqual([
+    ['hosted-tg_fixture-Starter_01-01', 'character-01-original.png', 'starter-character-hosted-01', 24, 32],
+    ['hosted-tg_fixture-Starter_01-256', 'character-256.png', 'starter-character-hosted-256', 24, 32],
+  ])
 })

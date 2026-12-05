@@ -12,6 +12,8 @@ type Job = {
   status: string
   queueAhead?: number
   template?: string
+  /** Perfect Directions: 'complex' jobs recover a diagonal sheet and, once complete, the full grid. */
+  mode?: string
   directory?: string
   files?: string[]
   receiptPending?: boolean

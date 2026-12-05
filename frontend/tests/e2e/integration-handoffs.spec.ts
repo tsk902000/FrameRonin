@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 interface Box { x: number; y: number; w: number; h: number; color: string }
 
@@ -106,6 +106,61 @@ test('a recovered hosted Perfect Directions sheet opens in Character Turnaround 
   await expect(page.getByRole('button', { name: 'Download direction PNGs (ZIP)' })).toHaveCount(0)
   await page.getByRole('tab', { name: 'History' }).click()
   await expect(page.getByRole('listitem')).toHaveCount(1)
+})
+
+test('a recovered complex Perfect Directions job opens as a complex result, with or without its full grid', async ({ page }) => {
+  await home(page)
+  // The 2 × 2 diagonal sheet of 10 px cells (back-left, back-right / front-left, front-right) and the full 3 × 3 grid.
+  const diagonalColors = ['#204080', '#208040', '#806020', '#602080']
+  const diagonal = await png(page, 20, 20, diagonalColors.map((color, index) => ({ x: index % 2 * 10 + 3, y: Math.floor(index / 2) * 10 + 2, w: 4, h: 6, color })))
+  const grid = await png(page, 30, 30, Array.from({ length: 9 }, (_, index) => ({ x: index % 3 * 10 + 3, y: Math.floor(index / 3) * 10 + 2, w: 4, h: 6, color: '#c83228' })))
+  const jobs: Record<string, string[]> = {
+    full: ['diagonal-directions.png', 'directions.png', 'direction-back-left.png'],
+    partial: ['diagonal-directions.png', 'direction-back-left.png'],
+  }
+  for (const [id, files] of Object.entries(jobs)) {
+    await page.route(`**/api/studio/hosted-results/directions/${id}/recover`, route => route.fulfill({ json: { id, status: 'completed', mode: 'complex', files } }))
+    await page.route(`**/api/studio/hosted-results/directions/${id}/download/directions.png`, route => route.fulfill({ contentType: 'image/png', body: grid }))
+    await page.route(`**/api/studio/hosted-results/directions/${id}/download/diagonal-directions.png`, route => route.fulfill({ contentType: 'image/png', body: diagonal }))
+  }
+  async function recover(scope: Locator, id: string) {
+    await scope.getByLabel('Hosted job ID').fill(id)
+    await scope.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+    await scope.getByLabel('Local connection token').fill('fixture-local-token')
+    await scope.getByRole('button', { name: 'Recover files' }).click()
+    await expect(scope.getByRole('status')).toContainText('diagonal-directions.png')
+  }
+  async function downloaded(name: string) {
+    const event = page.waitForEvent('download')
+    await page.getByRole('button', { name }).click()
+    return readFile(await (await event).path())
+  }
+
+  // A complete job opens from Local generation history through its full grid, keeping the hosted diagonal sheet.
+  await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
+  const history = page.getByRole('dialog', { name: 'Local generation history' })
+  await history.getByText('Recover a hosted job').click()
+  await history.getByLabel('Job type').selectOption('directions')
+  await recover(history, 'full')
+  await expect(history.getByRole('button', { name: 'Open in Perfect Directions' })).toHaveCount(1)
+  await history.getByRole('button', { name: 'Open in Perfect Directions' }).click()
+  await expect(history).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Character Turnaround' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download grid PNG' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Download complete grid' })).toBeEnabled()
+  expect((await downloaded('Download diagonal sheet')).equals(diagonal)).toBe(true)
+
+  // A job without its full grid yet opens from the page's own panel through the diagonal sheet alone.
+  // The closed history dialog stays mounted outside #root, so look for the page's own panel inside it.
+  const panel = page.locator('#root details').filter({ hasText: 'Recover a hosted job' })
+  await panel.getByText('Recover a hosted job').click()
+  await recover(panel, 'partial')
+  await panel.getByRole('button', { name: 'Open in this editor' }).click()
+  await expect(page.getByText('The complete grid needs all four diagonals and both side views.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download complete grid' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Left ←' })).toHaveCount(0)
+  const zip = await JSZip.loadAsync(await downloaded('Download individual PNGs (ZIP)'))
+  expect(Object.keys(zip.files).sort()).toEqual(['backLeft.png', 'backRight.png', 'diagonal-directions.png', 'frontLeft.png', 'frontRight.png'])
 })
 
 test('fanAIworld has its own address, so a reload reopens it', async ({ page }) => {
