@@ -11,7 +11,7 @@ function rgb(hex: string) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) throw Error('Invalid color')
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
 }
-function borderTone(image: ImageData, fallback: string) {
+export function borderTone(image: ImageData, fallback: string): number[] {
   const { width, height, data } = image
   const buckets = new Map<number, { count: number; sum: number[] }>()
   function sample(pixel: number) {

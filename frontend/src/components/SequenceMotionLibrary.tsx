@@ -1,79 +1,94 @@
 import { useState } from 'react'
-import { Button, Flex } from 'antd'
+import { Alert, Button, Flex, Input, Segmented, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
+import {
+  insertMotionTemplate,
+  MOTION_CATEGORIES,
+  searchMotionPresets,
+  SEQUENCE_MOTION_PRESETS,
+  type MotionCategory,
+  type SequenceMotionPreset,
+} from '../lib/sequenceMotionPresets'
 
 type Words = [string, string, string]
-interface Motion { id: string; name: Words; prompt: Words; direction?: boolean }
 
-const motions: Motion[] = [
-  { id: 'slash', name: ['Single slash', '单次斩击', '一回斬り'], direction: true, prompt: [
-    'Lean into a single broad swing, follow the arc through, and recover to the opening pose.',
-    '先蓄力，沿清晰弧线挥动一次，随势收招并回到初始姿态。', '踏み込んで一度大きく振り、軌道を描いて元の構えに戻る。'] },
-  { id: 'combo', name: ['Multi-hit attack', '多段攻击', '連続攻撃'], prompt: [
-    'Animate three distinct strikes. Build up the elemental effect between strikes, release it on the third beat, then recover.',
-    '连续三次出招。每段之间累积属性特效，第三段释放，最后收势。', '三段の攻撃を描く。段ごとに属性効果を強め、三段目で解放してから構え直す。'] },
-  { id: 'idle', name: ['Idle', '待机', '待機'], direction: true, prompt: [
-    'Hold the same stance and facing. Show a gentle breathing loop with a slight rise and fall of the shoulders.',
-    '站姿与朝向保持不变，以肩部轻微起伏表现循环呼吸。', '同じ向きと立ち姿で、肩を小さく上下させて呼吸を繰り返す。'] },
-  { id: 'rear', name: ['Back-facing idle', '背对待机', '背面待機'], prompt: [
-    'Keep the back toward the camera for the entire breathing loop. Keep the feet planted and the face out of view.',
-    '背对镜头完成一次呼吸循环，双脚不动，全程不露正脸。', '終始カメラに背を向け、足を固定し、顔を見せずに呼吸する。'] },
-  { id: 'spin', name: ['Turn in place', '自转多向', 'その場で回転'], prompt: [
-    'Rotate through a complete turn on a fixed center, showing the front, side and rear views. Finish facing the original direction.',
-    '以固定中心原地转一圈，依次展示正面、侧面和背面，最后回到原朝向。', '同じ中心で一回転し、正面、側面、背面を経て最初の向きに戻る。'] },
-  { id: 'stepTurn', name: ['Eight-direction step turn', '迈步转身（八方向）', '足踏み八方向ターン'], prompt: [
-    'Alternate planted feet to step through eight equally spaced facings in one full turn. Keep the camera still.',
-    '双脚交替支撑，迈步转过等距的八个朝向，镜头固定。', '左右の足を交互に軸にして八方向を一周する。カメラを固定する。'] },
-  { id: 'walk', name: ['Biped walk', '双足行走', '二足歩行'], direction: true, prompt: [
-    'Walk in place through a complete left and right step. Show heel contact, weight transfer, passing foot and opposite arm swing.',
-    '双足原地走完左右各一步，表现脚跟落地、重心转移、摆腿经过和对侧摆臂。', '左右一歩ずつその場で歩く。接地、重心移動、足の通過、逆側の腕振りを描く。'] },
-  { id: 'run', name: ['Biped run', '双足奔跑', '二足走行'], direction: true, prompt: [
-    'Run in place with alternating push-offs, a short airborne phase and opposite arm drive. Complete one repeatable stride.',
-    '原地跑步，交替蹬地，表现短暂腾空和对侧摆臂，完成可循环的步幅。', '交互の蹴り出し、短い滞空、逆側の腕振りを含む一周期の走りを描く。'] },
-  { id: 'heavy', name: ['Heavy walk', '重步行走', '重い歩行'], prompt: [
-    'Give each step a heavy landing. Lower the body under its weight before pushing up into the next step.',
-    '每步沉重落地，身体随重量压低，再推起进入下一步。', '一歩ごとに重く踏み込み、体を沈めてから次の一歩へ押し上げる。'] },
-  { id: 'dash', name: ['Dash in place', '原地冲刺', 'その場でダッシュ'], prompt: [
-    'Lean forward into a sprint and take long alternating strides while the character stays centered in every frame.',
-    '前倾冲刺，双腿交替大步跨出，角色始终位于每帧中心。', '前傾して大股で疾走し、全コマでキャラクターを中央に保つ。'] },
-  { id: 'crawl', name: ['Multi-legged crawl', '多足爬行', '多足歩行'], prompt: [
-    'Crawl in place. Alternate groups of supporting and swinging legs, leaving the body level throughout the loop.',
-    '多足生物原地爬行，支撑腿与摆动腿分组交替，躯干高度平稳。', '支持脚と遊脚の組を交互に切り替え、胴を水平に保ってその場で這う。'] },
-  { id: 'sneak', name: ['Sneak', '潜行', '忍び足'], prompt: [
-    'Stay low and keep the reference facing. Alternate quiet left and right steps for three cycles without changing position.',
-    '压低身体保持参考朝向，左右脚交替，原地轻步潜行三个周期。', '姿勢を低くして元の向きを保ち、静かな左右の歩みをその場で三周期繰り返す。'] },
-]
 const directions: Words[] = [['Left','左','左'], ['Right','右','右'], ['Toward the camera','朝向镜头','カメラ正面'], ['Away from the camera','背向镜头','カメラに背を向ける']]
-const elements: Words[] = [['Lightning','雷电','雷'], ['Fire','火焰','火']]
+const elements: Words[] = [['Lightning','雷电','雷'], ['Fire','火焰','火'], ['Ice','冰冻','氷']]
 const swings: Words[] = [['Horizontal','横斩','横斬り'], ['Forward','前斩','前方斬り']]
+const categoryWords: Record<MotionCategory | 'all', Words> = {
+  all: ['All', '全部', 'すべて'], turn: ['Turn', '转身', '回転'], move: ['Move', '移动', '移動'],
+  attack: ['Attack', '攻击', '攻撃'], idle: ['Idle', '待机', '待機'],
+}
+const text = {
+  title: ['Motion prompt library', '动作提示样板', '動作プロンプト集'],
+  template: ['Motion template', '动作样板', '動作テンプレート'],
+  apply: ['Use motion prompt', '填入动作样板', 'プロンプトを適用'],
+  search: ['Search prompt templates', '搜索提示样板', 'テンプレートを検索'],
+  category: ['Preset category', '样板分类', 'テンプレート分類'],
+  none: ['No matching templates', '没有匹配的样板', '一致するテンプレートがありません'],
+  help: ['Choosing another template replaces the previous one; text you typed around it is kept.', '再次选择会替换上一个样板，你在样板外输入的文字会保留。', '別のテンプレートを選ぶと前のテンプレートを置き換えます。周りに入力した文章は残ります。'],
+  facing: ['Facing','朝向','向き'], slash: ['Slash type','斩击类型','斬り方'], element: ['Element','属性','属性'],
+} satisfies Record<string, Words>
 
-export default function SequenceMotionLibrary({ apply }: {apply: (prompt: string) => void}) {
+interface Props {
+  description: string
+  apply: (prompt: string) => void
+  frameCount: number
+  setFrameCount: (frames: number) => void
+}
+
+export default function SequenceMotionLibrary({ description, apply, frameCount, setFrameCount }: Props) {
   const { lang } = useLanguage()
   const index = { en: 0, zh: 1, ja: 2 }[lang]
   const word = (words: Words) => words[index]
-  const [id, setId] = useState(motions[0].id)
+  const [category, setCategory] = useState<MotionCategory | 'all'>('all')
+  const [query, setQuery] = useState('')
+  const [id, setId] = useState(SEQUENCE_MOTION_PRESETS[0].id)
   const [direction, setDirection] = useState(0)
   const [element, setElement] = useState(0)
   const [swing, setSwing] = useState(0)
-  const motion = motions.find(entry => entry.id === id)!
+  const [inserted, setInserted] = useState<{ text: string; preset: SequenceMotionPreset } | null>(null)
+  const visible = searchMotionPresets(category, query)
+  const motion = visible.find(entry => entry.id === id) ?? visible[0]
+  const suggested = (frames: number) => ({ en: `${frames} frames suggested`, zh: `推荐 ${frames} 帧`, ja: `推奨 ${frames} コマ` })[lang]
   const choices = (label: Words, options: Words[], value: number, set: (n: number) => void) =>
     <label>{word(label)} <select aria-label={word(label)} value={value} onChange={e => set(Number(e.target.value))}>
       {options.map((name, i) => <option value={i} key={name[0]}>{word(name)}</option>)}
     </select></label>
-  return <details><summary>{word(['Motion prompt library', '动作提示样板', '動作プロンプト集'])} ({motions.length})</summary>
-    <Flex gap={8} align="center" wrap>
-      <label>{word(['Motion template', '动作样板', '動作テンプレート'])} <select aria-label={word(['Motion template', '动作样板', '動作テンプレート'])} value={id} onChange={e => setId(e.target.value)}>
-        {motions.map(entry => <option key={entry.id} value={entry.id}>{word(entry.name)}</option>)}
-      </select></label>
-      {motion.direction && choices(['Facing','朝向','向き'], directions, direction, setDirection)}
-      {id === 'slash' && choices(['Slash type','斩击类型','斬り方'], swings, swing, setSwing)}
-      {id === 'combo' && choices(['Element','属性','属性'], elements, element, setElement)}
-      <Button onClick={() => apply([
-        word(motion.prompt),
-        motion.direction && word(['Facing', '朝向', '向き']) + ' · ' + word(directions[direction]),
-        id === 'combo' && word(['Element', '属性', '属性']) + ' · ' + word(elements[element]),
-        id === 'slash' && word(['Slash type', '斩击类型', '斬り方']) + ' · ' + word(swings[swing]),
-      ].filter(Boolean).join('\n'))}>{word(['Use motion prompt', '填入动作样板', 'プロンプトを適用'])}</Button>
+  function insert(preset: SequenceMotionPreset) {
+    const block = [
+      preset.prompt[lang],
+      preset.direction && word(text.facing) + ' · ' + word(directions[direction]),
+      preset.id === 'combo' && word(text.element) + ' · ' + word(elements[element]),
+      preset.id === 'slash' && word(text.slash) + ' · ' + word(swings[swing]),
+    ].filter(Boolean).join('\n')
+    apply(insertMotionTemplate(description, inserted?.text ?? '', block))
+    setInserted({ text: block, preset })
+  }
+  const mismatch = inserted && inserted.preset.frames !== frameCount ? inserted.preset.frames : 0
+  return <details><summary>{word(text.title)} ({SEQUENCE_MOTION_PRESETS.length})</summary>
+    <Flex vertical gap={8}>
+      <Typography.Text type="secondary">{word(text.help)}</Typography.Text>
+      <Flex gap={8} align="center" wrap>
+        <Segmented<MotionCategory | 'all'> aria-label={word(text.category)} value={category} onChange={setCategory}
+          options={(['all', ...MOTION_CATEGORIES] as const).map(value => ({ value, label: word(categoryWords[value]) }))} />
+        <Input allowClear aria-label={word(text.search)} placeholder={word(text.search)} value={query}
+          onChange={e => setQuery(e.target.value)} style={{ maxWidth: 220 }} />
+      </Flex>
+      {motion ? <Flex gap={8} align="center" wrap>
+        <label>{word(text.template)} <select aria-label={word(text.template)} value={motion.id} onChange={e => setId(e.target.value)}>
+          {visible.map(entry => <option key={entry.id} value={entry.id}>{entry.name[lang]} · {suggested(entry.frames)}</option>)}
+        </select></label>
+        {motion.direction && choices(text.facing, directions, direction, setDirection)}
+        {motion.id === 'slash' && choices(text.slash, swings, swing, setSwing)}
+        {motion.id === 'combo' && choices(text.element, elements, element, setElement)}
+        <Button onClick={() => insert(motion)}>{word(text.apply)}</Button>
+      </Flex> : <Typography.Text type="secondary">{word(text.none)}</Typography.Text>}
+      {mismatch > 0 && <Alert type="warning" showIcon
+        title={({ en: `This template recommends ${mismatch} frames. Check the frame count below.`, zh: `此样板推荐 ${mismatch} 帧，请检查下方帧数。`, ja: `このテンプレートの推奨は ${mismatch} コマです。下のコマ数を確認してください。` })[lang]}
+        action={<Button size="small" onClick={() => setFrameCount(mismatch)}>
+          {({ en: `Use ${mismatch} frames`, zh: `改为 ${mismatch} 帧`, ja: `${mismatch} コマにする` })[lang]}
+        </Button>} />}
     </Flex>
   </details>
 }

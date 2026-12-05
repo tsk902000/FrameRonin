@@ -35,15 +35,5 @@ export const saveSequenceResult = (entry: SequenceResultArchive) => access('read
 export const openSequenceResult = (name: string): Promise<SequenceResultArchive | undefined> => access('readonly', store => store.get(name))
 export const deleteSequenceResult = (name: string) => access('readwrite', store => store.delete(name))
 
-const promptKey = 'frameronin-sequence-motion-history'
-export function sequencePrompts(): string[] {
-  const value = JSON.parse(localStorage.getItem(promptKey) ?? '[]')
-  return Array.isArray(value) ? value.filter((s): s is string => typeof s === 'string').slice(0, 30) : []
-}
-export function rememberSequencePrompt(value: string) {
-  const text = value.trim()
-  if (!text) return
-  localStorage.setItem(promptKey, JSON.stringify([text, ...sequencePrompts().filter(p => p !== text)].slice(0, 30)))
-  window.dispatchEvent(new Event(promptKey))
-}
-export { promptKey }
+// Prompt history lives in the prompt library module; these re-exports keep older imports working.
+export { PROMPT_LIBRARY_KEY as promptKey, rememberSequencePrompt, sequencePrompts } from './sequencePromptLibrary'

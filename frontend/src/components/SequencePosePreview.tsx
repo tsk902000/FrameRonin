@@ -1,79 +1,70 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Flex } from 'antd'
+import { Alert, Button, Checkbox, Flex } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { prepareEndpoints, type PoseLayout } from '../lib/sequencePoseLayout'
+import { prepareEndpoints, type CanvasSize, type EndpointOptions, type PoseLayout } from '../lib/sequencePoseLayout'
+import SequencePoseCanvas from './SequencePoseCanvas'
 
-export default function SequencePosePreview({
-  start,
-  end,
-  layout,
-  background,
-}: {
+interface Preview {
+  size: CanvasSize
+  color: string
+  urls: { key: string; url: string }[]
+}
+
+interface Props {
   start?: File
   end?: File
   layout: PoseLayout
   background: string
-}) {
+  /** Must be memoised by the caller. */
+  options?: EndpointOptions
+  /** Makes the first-frame canvas interactive (subject drag, arrow keys, edge handles). */
+  change?: (layout: PoseLayout) => void
+}
+
+const NO_OPTIONS: EndpointOptions = {}
+
+export default function SequencePosePreview({ start, end, layout, background, options = NO_OPTIONS, change }: Props) {
   const { lang } = useLanguage()
-  const words =
-    lang === 'zh'
-      ? ['预览首尾帧画布', '首帧', '尾帧']
-      : lang === 'ja'
-        ? ['ポーズの余白を確認', '開始', '終了']
-        : ['Preview pose canvases', 'First frame', 'Last frame']
+  const words = lang === 'zh' ? ['预览首尾帧画布', '首帧', '尾帧', '对齐网格（32 像素）']
+    : lang === 'ja' ? ['ポーズの余白を確認', '開始', '終了', '位置合わせグリッド（32px）']
+      : ['Preview pose canvases', 'First frame', 'Last frame', 'Alignment grid (32px)']
   const [visible, setVisible] = useState(false)
-  const input = useMemo(
-    () => ({ start, end, layout, background, visible }),
-    [start, end, layout, background, visible],
-  )
-  const [preview, setPreview] = useState<{
-    side: number
-    input: typeof input
-    color: string
-    urls: { key: string; url: string }[]
-  }>()
-  const [error, setError] = useState<{ input: typeof input; message: string }>()
+  const [grid, setGrid] = useState(false)
+  const canPreview = Boolean(start || end || options.solid)
+  const input = useMemo(() => ({ start, end, layout, background, options, visible }), [start, end, layout, background, options, visible])
+  const [preview, setPreview] = useState<Preview>()
+  const [error, setError] = useState<{ input: object; message: string }>()
   useEffect(() => {
     if (!visible) return
     let active = true
     const urls: { key: string; url: string }[] = []
-    prepareEndpoints({ start, end }, layout, background)
+    prepareEndpoints({ start, end }, layout, background, options)
       .then((result) => {
         if (!active) return
-        for (const [key, file] of Object.entries(result.files))
-          urls.push({ key, url: URL.createObjectURL(file) })
-        setPreview({ input, side: result.side, color: result.color, urls })
+        for (const [key, file] of Object.entries(result.files)) urls.push({ key, url: URL.createObjectURL(file) })
+        setPreview({ size: { width: result.width, height: result.height }, color: result.color, urls })
       })
-      .catch((e) => {
-        if (active) setError({ input, message: String(e) })
-      })
+      .catch((e: unknown) => { if (active) setError({ input, message: String(e) }) })
     return () => {
       active = false
       urls.forEach((item) => URL.revokeObjectURL(item.url))
     }
-  }, [input, visible, start, end, layout, background])
-  return (
-    <>
-      <Button disabled={!start && !end} aria-pressed={visible} onClick={() => setVisible(!visible)}>
-        {words[0]}
-      </Button>
-      {visible && error?.input === input && <Alert type="error" title={error.message} />}
-      {visible && preview?.input === input && (
-        <Flex wrap="wrap" gap={8} align="center">
-          {preview.side} × {preview.side} · {preview.color}
-          {preview.urls.map(({ key, url }) => (
-            <a key={key} href={url} download={key + '-pose.png'}>
-              <img
-                src={url}
-                alt={words[key === 'start' ? 1 : 2]}
-                width={128}
-                height={128}
-                style={{ imageRendering: 'pixelated' }}
-              />
-            </a>
-          ))}
-        </Flex>
-      )}
-    </>
-  )
+  }, [input, visible, start, end, layout, background, options])
+  return <>
+    <Flex gap={12} align="center" wrap>
+      <Button disabled={!canPreview} aria-pressed={visible} onClick={() => setVisible(!visible)}>{words[0]}</Button>
+      {visible && <Checkbox checked={grid} onChange={(e) => setGrid(e.target.checked)}>{words[3]}</Checkbox>}
+    </Flex>
+    {visible && error?.input === input && <Alert type="error" title={error.message} />}
+    {/* Keep the last preview mounted while the next one renders so the canvas keeps keyboard focus. */}
+    {visible && preview && <Flex wrap="wrap" gap={8} align="start">
+      <span>{preview.size.width} × {preview.size.height} · {preview.color}</span>
+      {preview.urls.map(({ key, url }) => change && key === 'start'
+        ? <SequencePoseCanvas key={key} url={url} size={preview.size} alt={words[1]} layout={layout} change={change} grid={grid} />
+        : <a key={key} href={url} download={key + '-pose.png'}>
+          <img src={url} alt={words[key === 'start' ? 1 : 2]} width={128} height={Math.round(128 * preview.size.height / preview.size.width)}
+            style={{ imageRendering: 'pixelated' }} />
+        </a>)}
+    </Flex>}
+  </>
 }

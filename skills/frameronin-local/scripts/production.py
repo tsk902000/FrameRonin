@@ -15,6 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 from render import normalized_image
+import sequence_presets
 
 CELLS = {
     "front": 7,
@@ -73,8 +74,8 @@ RESKIN_BACKGROUNDS = {
 }
 
 
-def choose_reskin_color(images):
-    nearest = dict.fromkeys(RESKIN_BACKGROUNDS, float("inf"))
+def choose_reskin_color(images, palette=RESKIN_BACKGROUNDS):
+    nearest = dict.fromkeys(palette, float("inf"))
     for image in images:
         # Batch distinct colors to keep memory bounded on photographic references.
         for top in range(0, image.height, 16):
@@ -82,7 +83,7 @@ def choose_reskin_color(images):
             for _, (r, g, b, a) in band.getcolors(band.width * band.height):
                 if a <= 32:
                     continue
-                for name, (red, green, blue) in RESKIN_BACKGROUNDS.items():
+                for name, (red, green, blue) in palette.items():
                     nearest[name] = min(nearest[name], (red-r)**2 + (green-g)**2 + (blue-b)**2)
     if nearest["white"] == float("inf"):
         raise ValueError("Automatic background selection needs visible motion or appearance pixels.")
@@ -310,9 +311,11 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             * 64
         )
         integer(side, 64, 2048)
-        count = integer(plan["frames"], 2, 256)
+        preset = sequence_presets.find_preset(plan["preset"]) if plan.get("preset") else None
+        count = integer(plan.get("frames", preset["frames"]) if preset else plan["frames"], 2, 256)
         cols = integer(plan.get("columns", math.ceil(math.sqrt(count))), 1, count)
         rows = math.ceil(count / cols)
+        chosen = sequence_presets.backdrop(plan, [s for s in (first, last) if s], choose_reskin_color)
         images = []
         for label, sprite in (("first", first), ("last", last)):
             if sprite is None:
@@ -322,8 +325,11 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             y = (side - sprite.height) // 2 + integer(dy, -side, side)
             if x < 0 or y < 0 or x + sprite.width > side or y + sprite.height > side:
                 raise ValueError(f"{label} offset clips sprite.")
-            canvas = Image.new("RGBA", (side, side))
-            canvas.paste(sprite, (x, y))
+            canvas = Image.new("RGBA", (side, side), chosen.fill())
+            if chosen.rgb:
+                canvas.alpha_composite(sprite, (x, y))
+            else:
+                canvas.paste(sprite, (x, y))
             target = prep / (label + ".png")
             canvas.save(target)
             images.append(target)
@@ -342,17 +348,19 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
                 images.append(target)
 
         def export(raw, out):
-            image = raster(raw)
+            image = sequence_presets.remove_backdrop(raster(raw), chosen)
             if image.width * rows != image.height * cols:
                 raise ValueError("Expected square-cell sequence atlas.")
             animation(out, split(image, cols, rows, count), cols, [delay] * count)
 
         roles = ", ".join(p.stem for p in images)
+        surface = "a" if chosen.rgb else "a transparent"
+        motion_text = sequence_presets.preset_prompt(preset, prompt) if preset else prompt
         draw_count = integer(plan.get("drawCount", 1), 1, 20)
         for index in range(1, draw_count + 1):
             yield job(
                 "sequence" if draw_count == 1 else f"sequence-{index:02}",
-                f"Create a transparent {cols}-column by {rows}-row square-cell atlas, {count} ordered animation frames row-major. References in order: {roles}. Preserve positions, scale and endpoints. {prompt}",
+                f"Create {surface} {cols}-column by {rows}-row square-cell atlas, {count} ordered animation frames row-major. References in order: {roles}. Preserve positions, scale and endpoints. {chosen.phrase()}{motion_text}",
                 images,
                 export,
             )
@@ -376,6 +384,8 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
         independent = plan.get("independent", False)
         if type(independent) is not bool:
             raise ValueError("independent must be true or false.")
+        backdrop = sequence_presets.backdrop(plan, [poses[i] for i in CELLS.values()], choose_reskin_color)
+        surface = "Square-cell atlas" if backdrop.rgb else "Transparent square-cell atlas"
         for direction, index in CELLS.items():
             if direction in MIRRORS and not independent:
                 continue
@@ -384,15 +394,18 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
                 raise ValueError(f"Empty {direction} turnaround pose.")
             side = math.ceil((max(pose.size) + 16) / 64) * 64
             integer(side, 64, 2048)
-            ref = Image.new("RGBA", (side, side))
-            ref.paste(pose, ((side - pose.width) // 2, (side - pose.height) // 2))
+            ref = Image.new("RGBA", (side, side), backdrop.fill())
+            if backdrop.rgb:
+                ref.alpha_composite(pose, ((side - pose.width) // 2, (side - pose.height) // 2))
+            else:
+                ref.paste(pose, ((side - pose.width) // 2, (side - pose.height) // 2))
             target = prep / (direction + ".png")
             ref.save(target)
             for action in chosen:
                 rows = 4 if action == "attack" else 6
 
                 def export(raw, out, rows=rows, action=action, direction=direction):
-                    sheet = raster(raw)
+                    sheet = sequence_presets.remove_backdrop(raster(raw), backdrop)
                     if (
                         sheet.width * rows != sheet.height * 6
                         or sheet.width * sheet.height > 6_000_000
@@ -429,7 +442,7 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
 
                 yield job(
                     (action + "-" + direction).lower(),
-                    f"Animate the supplied {direction} pose for {action}. Transparent square-cell atlas, 6 columns and {rows} rows, {6 * rows} distinct frames row-major. {prompt}",
+                    f"Animate the supplied {direction} pose for {action}. {surface}, 6 columns and {rows} rows, {6 * rows} distinct frames row-major. {backdrop.phrase()}{prompt}",
                     [target],
                     export,
                 )
@@ -761,7 +774,7 @@ def run(
                 "jobs": {n: p for n, p, _, _ in jobs},
                 "references": hashes,
             }
-            if kind == "quick-reskin" and plan.get("backgroundColor", "transparent") != "transparent":
+            if kind != "max-batch" and plan.get("backgroundColor", "transparent") != "transparent":
                 identity["removeBackground"] = plan.get("removeBackground", True)
             if kind == "quick-reskin" and plan.get("effect"):
                 saved = plan if resume else frozen
@@ -896,6 +909,8 @@ def run(
 
 
 def main():
+    if sys.argv[1:2] == ["presets"]:
+        return sequence_presets.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow", choices=WORKFLOWS)
     parser.add_argument("--plan", type=Path)

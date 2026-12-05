@@ -22,3 +22,5 @@ frontend/playwright-report
 !skills/frameronin-local/assets/effects/official-catalog.json
 !skills/frameronin-local/assets/equipment/
 !skills/frameronin-local/assets/equipment/weapon-ids.json
+!skills/frameronin-local/assets/sequence/
+!skills/frameronin-local/assets/sequence/motions.json
