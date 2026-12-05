@@ -76,7 +76,18 @@ function HistoryList() {
   )
 }
 
-export default function AgentImageHistory({ open, onClose }: { open: boolean; onClose: () => void }) {
+const OPEN_DIRECTIONS = { en: 'Open in Perfect Directions', zh: '在完美八方向中打开', ja: 'パーフェクト8方向で開く' }
+/** The full 3×3 sheet of a recovered Perfect Directions job. */
+const DIRECTIONS_GRID = 'directions.png'
+
+interface AgentImageHistoryProps {
+  open: boolean
+  onClose: () => void
+  /** Opens a recovered hosted Perfect Directions sheet in Character Turnaround for slicing. */
+  onOpenDirections?: (grid: File) => void
+}
+
+export default function AgentImageHistory({ open, onClose, onOpenDirections }: AgentImageHistoryProps) {
   const { t, lang } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
   const text = templateText(lang)
@@ -88,7 +99,10 @@ export default function AgentImageHistory({ open, onClose }: { open: boolean; on
           label: text.historyImages,
           children: <>
             <Typography.Paragraph type="secondary">{t('agentImageHistoryHint')}</Typography.Paragraph>
-            <HistoryList /><HostedJobRecovery />
+            <HistoryList />
+            <HostedJobRecovery openLabel={OPEN_DIRECTIONS[lang]}
+              canOpen={(_, kind, file) => !!onOpenDirections && kind === 'directions' && file === DIRECTIONS_GRID}
+              onOpenImage={onOpenDirections && (async file => { onOpenDirections(file); onClose() })} />
           </>,
         },
         {

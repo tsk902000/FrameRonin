@@ -2,7 +2,8 @@ import type { Lang } from '../../i18n/locales'
 
 const en = {
   archive: 'Archived results',
-  search: 'Search prompts / names',
+  search: 'Search archived results',
+  searchHint: 'Prompt or archive name',
   sort: 'Result order',
   newest: 'Newest first',
   oldest: 'Oldest first',
@@ -32,7 +33,7 @@ const en = {
   importFailed: 'Import failed. Use a complete results backup ZIP and check browser storage space. Existing results were not changed.',
   clearCache: 'Clear module cache',
   clearTitle: 'Clear Free Sequence cache?',
-  clearBody: 'Deletes every archived result and the motion prompt history saved in this browser. Export a local backup first if you want to keep them.',
+  clearBody: 'Deletes every archived result and the prompt library saved in this browser. Export a local backup first if you want to keep them.',
   clearConfirm: 'Clear cache',
   cancel: 'Cancel',
   cleared: 'Free Sequence cache cleared.',
@@ -42,7 +43,8 @@ export type ArchiveCopy = typeof en
 
 const zh: ArchiveCopy = {
   archive: '归档成果',
-  search: '搜索提示词 / 名称',
+  search: '搜索归档成果',
+  searchHint: '提示词或归档名称',
   sort: '成果排序',
   newest: '最新在前',
   oldest: '最早在前',
@@ -72,7 +74,7 @@ const zh: ArchiveCopy = {
   importFailed: '导入失败：请使用完整的成果备份 ZIP，并检查浏览器存储空间。现有成果未改动。',
   clearCache: '清空本模块缓存',
   clearTitle: '清空自由序列缓存？',
-  clearBody: '将删除本浏览器中保存的全部归档成果和动作提示词记录。如需保留，请先导出本地备份。',
+  clearBody: '将删除本浏览器中保存的全部归档成果和提示词库。如需保留，请先导出本地备份。',
   clearConfirm: '确认清空',
   cancel: '取消',
   cleared: '已清空自由序列缓存。',
@@ -80,7 +82,8 @@ const zh: ArchiveCopy = {
 
 const ja: ArchiveCopy = {
   archive: 'アーカイブ成果',
-  search: 'プロンプト / 名前を検索',
+  search: 'アーカイブ成果を検索',
+  searchHint: 'プロンプトまたは保存名',
   sort: '成果の並び順',
   newest: '新しい順',
   oldest: '古い順',
@@ -110,7 +113,7 @@ const ja: ArchiveCopy = {
   importFailed: '読み込みに失敗しました。完全な成果バックアップ ZIP とブラウザーの空き容量を確認してください。既存の成果は変更されていません。',
   clearCache: 'このモジュールのキャッシュを消去',
   clearTitle: '自由シーケンスのキャッシュを消去しますか？',
-  clearBody: 'このブラウザーに保存したアーカイブ成果と動作プロンプト履歴をすべて削除します。残したい場合は先にローカルへ書き出してください。',
+  clearBody: 'このブラウザーに保存したアーカイブ成果とプロンプト集をすべて削除します。残したい場合は先にローカルへ書き出してください。',
   clearConfirm: '消去する',
   cancel: 'キャンセル',
   cleared: '自由シーケンスのキャッシュを消去しました。',

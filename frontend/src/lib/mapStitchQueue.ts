@@ -1,5 +1,6 @@
 import { CENTER_TILE, canvasToBlob, tileKey, type LoadedImage, type Tile, type TileKey } from './mapStitchCore'
 import { intersectionArea, tilesIntersect } from './mapStitchExport'
+import { isNothingRanError } from '../agentImage/bridgeConcurrency'
 
 /** Scheduling helpers for Map Stitch auto expansion. */
 
@@ -45,8 +46,9 @@ export function bestReference(tile: Tile, layout: Record<TileKey, Tile>, imageFo
   return best
 }
 
+/** The bridge answered that nothing ran (all generation slots busy); judged by status, not by the message wording. */
 export function isBusyAgentError(error: unknown): boolean {
-  return error instanceof Error && /already being generated/i.test(error.message)
+  return isNothingRanError(error)
 }
 
 const STYLE_SCALE = 0.6

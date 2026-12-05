@@ -23,6 +23,7 @@ import './mapStitch/mapStitch.css'
 import { mapViewLabels, type MapView } from '../lib/mapView'
 import type { RegionMap } from '../lib/mapRegionLayers'
 import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
+import { useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
 import { useLanguage } from '../i18n/context'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
 import { CENTER_KEY, CENTER_TILE, canvasToBlob, decodedImageBytes, downloadBlob, formatBytes, getBaseName, loadImageFile, safeFilename, tileKey, type LoadedImage, type Tile, type TileKey } from '../lib/mapStitchCore'
@@ -137,6 +138,7 @@ export default function MapStitch({ onBack }: Props) {
     [project.expandSplit, horizontalOverlapRatio, verticalOverlapRatio],
   )
   const connected = Boolean(connection.agents?.[provider]) && Boolean(connection.token.trim())
+  const bridgeLimit = useBridgeConcurrency(connection.token, connected)
   const pipeline = useTileLayers(
     { overallFor: project.overallFor, filledKeys: () => allTiles.map(tile => tileKey(tile.x, tile.y)).filter(key => project.overallFor(key)) },
     { provider, token: connection.token, view, prompts: layerPrompts, copy },
@@ -521,7 +523,7 @@ export default function MapStitch({ onBack }: Props) {
       <MapQueueModal
         open={queueOpen} lang={lang} copy={copy} controls={queue.controls} onControls={queue.setControls}
         running={queue.running} stopping={queue.stopping} status={queue.status} provider={provider} onProvider={setProvider}
-        agentAvailable={Boolean(connection.agents?.[provider])} tokenReady={Boolean(connection.token.trim())}
+        agentAvailable={Boolean(connection.agents?.[provider])} tokenReady={Boolean(connection.token.trim())} bridgeLimit={bridgeLimit}
         plannedCount={queue.targets.length} pendingCount={queue.pendingCount}
         tileOptions={Object.entries(tiles).map(([key, tile]) => ({ value: key, label: `${labelForTile(tile)} (${key})` }))}
         styleRefOptions={allTiles.flatMap(tile => {

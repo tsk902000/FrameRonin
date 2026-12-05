@@ -146,8 +146,13 @@ test('auto-processes a result, keeps the original and sends frames back as refer
   const zip = await JSZip.loadAsync(await readFile(await (await download).path()))
   const first = [...await zip.file('frame_0001.png')!.async('uint8array')]
   const second = [...await zip.file('frame_0002.png')!.async('uint8array')]
-  expect(await pixels(page, { bytes: first }, [[0, 0], [3, 3], [6, 3], [1, 6]]))
-    .toEqual([[0, 0, 0, 0], [255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 0, 0]])
+  expect(await pixels(page, { bytes: first }, [[0, 0], [3, 3], [1, 6]]))
+    .toEqual([[0, 0, 0, 0], [255, 0, 0, 255], [0, 0, 0, 0]])
+  // The shared edge clean-up despills the green fringe pixel toward the red interior and keeps it opaque.
+  const [[r, g, b, a]] = await pixels(page, { bytes: first }, [[6, 3]])
+  expect(a).toBe(255)
+  expect(r).toBeGreaterThan(g + 40)
+  expect(r).toBeGreaterThan(b + 40)
   expect(await pixels(page, { bytes: second }, [[7, 7], [2, 2], [0, 0]]))
     .toEqual([[0, 0, 0, 0], [255, 0, 0, 255], [0, 0, 0, 0]])
   const original = page.waitForEvent('download')

@@ -21,6 +21,7 @@ import ReskinSourceList from './quickReskin/ReskinSourceList'
 import AppearanceReferences from './quickReskin/AppearanceReferences'
 import { buildRequest, createRun, inputsKey, type ReskinInputs } from './quickReskin/runFactory'
 import { useReskinRuns, type ReskinRun } from './quickReskin/useReskinRuns'
+import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 
 const labels = {
   en: {help: 'Set the grid before adding each sheet. GIFs use their logical canvas and timing. Still sheets start at 100 ms per frame. Each frame must be a whole number of pixels and at most 64 × 64 px. Choose an exact grid or supply original artwork within the limit.', front: 'Front', back: 'Back', side: 'Side', frames: 'frames', preview: 'Source preview', resize: 'Generated atlas resized with nearest-neighbor sampling'},
@@ -48,7 +49,14 @@ const GRID_LIMIT = 64
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
 
-export default function QuickReskin({ onBack, backLabel }: {onBack: () => void; backLabel?: string}) {
+interface QuickReskinProps {
+  onBack: () => void
+  backLabel?: string
+  /** A sheet handed over by another tool ('Reskin this sheet'), added as a local result source. */
+  localSource?: LocalResultHandoff
+}
+
+export default function QuickReskin({ onBack, backLabel, localSource }: QuickReskinProps) {
   const {t, lang} = useLanguage()
   const copy = labels[lang]
   const extra = reskinCopy[lang]
@@ -226,7 +234,7 @@ export default function QuickReskin({ onBack, backLabel }: {onBack: () => void; 
           } catch(cause) { setError(String(cause)) } finally { setBusy(false) }
         }}>{words[3]}</Button>
       </Flex>
-      <LocalResultSource disabled={busy} remainingFrames={remainingFrames} maxCell={maxCell} copy={extra}
+      <LocalResultSource disabled={busy} remainingFrames={remainingFrames} maxCell={maxCell} copy={extra} initial={localSource}
         onAdd={source => { setSources(current => [...current, source]); setError('') }} onError={setError} />
       <label><input type="checkbox" checked={autoSplit} onChange={e => setAutoSplit(e.target.checked)} /> {words[0]}</label>
       {autoSplit && <label>{words[1]} <InputNumber min={1} max={64} precision={0} value={gap} onChange={v => setGap(v ?? 1)} /></label>}

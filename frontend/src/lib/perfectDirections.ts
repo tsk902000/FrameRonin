@@ -246,6 +246,18 @@ export async function directionArchive(grid: AssembledGrid, sheetName: string, d
   return zip.generateAsync({ type: 'blob' })
 }
 
+/**
+ * Rebuilds a recovered hosted 3×3 sheet (back row on top, the original in the centre) as a local grid.
+ * Every view keeps its pixels; only the cells are squared and the views bottom-aligned for slicing.
+ */
+export function gridFromHostedSheet(sheet: HTMLCanvasElement): AssembledGrid {
+  if (sheet.width < 3 || sheet.height < 3) throw new Error('The recovered sheet is too small for a 3 × 3 direction grid.')
+  const pieces = splitGrid(sheet, 3, 3).map((canvas, index): GridPiece => ({ slot: GRID_SLOTS[index], canvas, group: 0, fixed: true }))
+  // Empty cells (e.g. the diagonals of a four-direction job) stay empty slots, as in a local four-direction grid.
+  const layout = pieces.map(piece => alphaBounds(piece.canvas) ? piece.slot : null)
+  return assembleGrid(pieces, layout, 3, { pixel: true })
+}
+
 /** Restores an assembled grid from a stored PNG and its layout. */
 export function gridFromCanvas(canvas: HTMLCanvasElement, slots: readonly (GridSlot | null)[], columns: number): AssembledGrid {
   const rows = Math.ceil(slots.length / columns)

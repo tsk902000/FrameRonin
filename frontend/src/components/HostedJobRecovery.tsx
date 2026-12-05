@@ -18,8 +18,11 @@ type Job = {
 }
 type Props = {
   kind?: Kind
-  canOpen?: (job: Job) => boolean
+  /** Whether a recovered file can be opened; it gets the job (with that file's layout), the job type and the file name. */
+  canOpen?: (job: Job, kind: Kind, filename: string) => boolean
   onOpenImage?: (file: File, job: Job, getFile: (name: string) => Promise<File>) => Promise<unknown>
+  /** Label of the open button when the file opens somewhere other than the current editor. */
+  openLabel?: string
 }
 
 const strings = {
@@ -102,7 +105,7 @@ export function HostedJobRecovery(props: Props) {
   </details>
 }
 
-function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage }: Props) {
+function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Props) {
   const { lang } = useLanguage()
   const labels = strings[lang]
   const { connection } = useAgentImageSession()
@@ -190,7 +193,7 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage }: Props) {
       {job.files?.map(file => <Flex gap={8} key={file} align="center" wrap="wrap">
         <span>{file}</span>
         <Button size="small" disabled={busy} onClick={() => void request('download', file)}>{labels.download}</Button>
-        {onOpenImage && (!canOpen || canOpen(fileJob(job, file))) && /\.(png|jpg|jpeg)$/i.test(file) && <Button size="small" disabled={busy} onClick={() => void request('open', file)}>{labels.open}</Button>}
+        {onOpenImage && (!canOpen || canOpen(fileJob(job, file), kind, file)) && /\.(png|jpg|jpeg)$/i.test(file) && <Button size="small" disabled={busy} onClick={() => void request('open', file)}>{openLabel ?? labels.open}</Button>}
       </Flex>)}
     </div>}
   </Flex>

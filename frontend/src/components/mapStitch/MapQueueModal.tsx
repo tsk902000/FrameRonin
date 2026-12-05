@@ -38,6 +38,8 @@ interface MapQueueModalProps {
   onProvider: (provider: ImageAgent) => void
   agentAvailable: boolean
   tokenReady: boolean
+  /** Generations the local bridge allows at once, or null while unknown. */
+  bridgeLimit: number | null
   plannedCount: number
   pendingCount: number
   tileOptions: Array<{ value: string; label: string }>
@@ -90,6 +92,8 @@ export default function MapQueueModal(props: MapQueueModalProps) {
               options={CONCURRENCY_OPTIONS.map(value => ({ value, label: String(value) }))} />
           </label>
         </Space>
+        {props.bridgeLimit !== null && <Text type="secondary" data-testid="map-bridge-limit">
+          {fill(copy.bridgeLimit, { limit: props.bridgeLimit, effective: Math.min(props.bridgeLimit, controls.concurrency) })}</Text>}
         {controls.mode === 'grid' ? <Space wrap>
           <Select aria-label="扩展方向" disabled={running} value={controls.direction} onChange={direction => set({ direction })}
             options={[{ value: 'right', label: '向右' }, { value: 'left', label: '向左' }, { value: 'top', label: '向上' }, { value: 'bottom', label: '向下' }]} />

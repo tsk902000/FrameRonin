@@ -8,6 +8,7 @@ import type { BatchJob } from '../../lib/hd2dMaxBatch'
 import Hd2dCutoutSettings from '../Hd2dCutoutSettings'
 import { hd2dCutoutCopy } from '../hd2dCutoutCopy'
 import MaxResultViewer from './MaxResultViewer'
+import { maxResultHandoff, type LocalResultHandoff } from '../../lib/reskinLocalSources'
 import { fillCopy } from './maxViewerCopy'
 
 async function cutoutPng(file: File, settings: CutoutSettings): Promise<Blob> {
@@ -31,16 +32,18 @@ export interface MaxBatchResultsProps {
   background?: string
   /** Stores an edited sheet for the job at `jobIndex` (plan order). */
   onReplace: (jobIndex: number, file: File) => Promise<void>
+  /** Hands the shown sheet to Quick Reskin. */
+  onReskin?: (handoff: LocalResultHandoff) => void
 }
 
 /** Viewer across finished batch sheets plus colour-key post-processing of all of them into a ZIP. */
-export default function MaxBatchResults({ jobs, busy, background, onReplace }: MaxBatchResultsProps) {
+export default function MaxBatchResults({ jobs, busy, background, onReplace, onReskin }: MaxBatchResultsProps) {
   const { lang } = useLanguage()
   const c = hd2dCutoutCopy[lang]
   const [settings, setSettings] = useState<CutoutSettings>(() => ({ ...initialCutoutSettings(background ?? '#ffffff'), autoColor: true }))
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
-  const finished = jobs.flatMap((job, jobIndex) => job.file ? [{ jobIndex, name: job.file.name, file: job.file }] : [])
+  const finished = jobs.flatMap((job, jobIndex) => job.file ? [{ jobIndex, version: job.version, name: job.file.name, file: job.file }] : [])
   if (!finished.length) return null
   async function run() {
     setError('')
@@ -55,7 +58,8 @@ export default function MaxBatchResults({ jobs, busy, background, onReplace }: M
   }
   return <Flex vertical gap={12} style={{ width: '100%' }}>
     {/* Items carry their plan position, so edits land on the job they were made from even if the list shifts. */}
-    <MaxResultViewer items={finished} disabled={busy} onReplace={(item, file) => onReplace(item.jobIndex, file)} />
+    <MaxResultViewer items={finished} disabled={busy} onReplace={(item, file) => onReplace(item.jobIndex, file)}
+      onReskin={onReskin && (item => onReskin(maxResultHandoff(item.file, item.version === 1 ? 'max1' : 'max2')))} />
     <details>
       <summary>{c.batch}</summary>
       <Flex vertical gap={8} align="start" style={{ marginTop: 8 }}>

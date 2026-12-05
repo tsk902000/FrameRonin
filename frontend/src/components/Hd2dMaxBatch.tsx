@@ -9,6 +9,7 @@ import { batchCheckpoint, batchFilename, batchPrompt, randomBatchRows, type Batc
 import { loadDesign } from '../lib/randomCharacter'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 import MaxBatchResults from './maxViewer/MaxBatchResults'
+import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -25,9 +26,11 @@ interface Props {
   noWeapons: boolean
   background?: string
   palette: boolean
+  /** Hands a finished sheet to Quick Reskin. */
+  onReskin?: (handoff: LocalResultHandoff) => void
 }
 
-export default function Hd2dMaxBatch({ references, checking, noWeapons, palette, background }: Props) {
+export default function Hd2dMaxBatch({ references, checking, noWeapons, palette, background, onReskin }: Props) {
   const { lang, t } = useLanguage()
   const c = batchCopy[lang]
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
@@ -223,7 +226,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
         {job.file && <Button type="link" onClick={() => download(job.file!, job.file!.name)}>{job.file.name}</Button>}
         {['running', 'uncertain', 'failed'].includes(job.status) && !busy && <Button disabled={!canRun} onClick={() => void execute('run', i)}>{c.retry}</Button>}
       </li>)}</ol>}
-      {plan && <MaxBatchResults jobs={plan.jobs} busy={busy} background={plan.background} onReplace={replaceFile} />}
+      {plan && <MaxBatchResults jobs={plan.jobs} busy={busy} background={plan.background} onReplace={replaceFile} onReskin={onReskin} />}
       {busy ? <Button disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{stopping ? c.waiting : c.stop}</Button>
         : <Button disabled={!canRun || (plan ? !plan.jobs.some(j => j.status === 'pending') : checking || invalid || !jobs.length)} onClick={() => void execute('run')}>{plan ? c.resume : c.run}</Button>}
       {!!completed.length && <Button onClick={() => void zip()}>{c.zip}</Button>}

@@ -25,6 +25,7 @@ const en = {
   play: 'Play',
   pause: 'Pause',
   failed: 'Could not update the image',
+  reskin: 'Reskin this sheet',
 }
 
 export type MaxViewerCopy = typeof en
@@ -54,6 +55,7 @@ const zh: MaxViewerCopy = {
   play: '播放',
   pause: '暂停',
   failed: '图片更新失败',
+  reskin: '用此图集快速换皮',
 }
 
 const ja: MaxViewerCopy = {
@@ -81,6 +83,7 @@ const ja: MaxViewerCopy = {
   play: '再生',
   pause: '一時停止',
   failed: '画像を更新できませんでした',
+  reskin: 'このシートをクイック着せ替え',
 }
 
 export const maxViewerCopy: Record<Lang, MaxViewerCopy> = { en, zh, ja }

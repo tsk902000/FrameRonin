@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Flex, Typography } from 'antd'
+import { Alert, Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { loadViewerBackground, saveViewerBackground } from './maxViewerUtils'
 import { fillCopy, maxViewerCopy } from './maxViewerCopy'
@@ -15,10 +15,12 @@ export interface MaxResultViewerProps<T extends MaxResultItem> {
   /** Receives the erased PNG for the item it was made from; without it the eraser is hidden. */
   onReplace?: ReplaceItem<T>
   disabled?: boolean
+  /** Shows 'Reskin this sheet' for the shown result. */
+  onReskin?: (item: T) => void
 }
 
 /** One Image Max result viewer: browse results, zoom / pan, preview background, action playback and super eraser. */
-export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled }: MaxResultViewerProps<T>) {
+export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin }: MaxResultViewerProps<T>) {
   const { lang } = useLanguage()
   const copy = maxViewerCopy[lang]
   const [index, setIndex] = useState(0)
@@ -44,6 +46,7 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
     <Typography.Text strong>{copy.viewer}</Typography.Text>
     <ViewerNav position={position} total={items.length} name={current.name} zoom={zoom} copy={copy}
       onGo={next => { setIndex(next); zoom.setZoom(null) }} />
+    {onReskin && <Button style={{ alignSelf: 'start' }} disabled={disabled || edit.saving} onClick={() => onReskin(current)}>{copy.reskin}</Button>}
     <BackgroundPicker value={background} copy={copy} onChange={value => { setBackground(value); saveViewerBackground(value) }} />
     {onReplace && <EraserToolbar settings={eraser} onChange={setEraser} undoCount={edit.undoCount} disabled={disabled}
       undoDisabled={!!disabled || edit.saving} onUndo={edit.undo} copy={copy} />}

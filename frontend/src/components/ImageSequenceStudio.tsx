@@ -27,6 +27,7 @@ import SequenceAuxiliaryRefs from './SequenceAuxiliaryRefs'
 import SequencePromptLibrary from './SequencePromptLibrary'
 import SequenceResultActions, { type ContinueSlot } from './SequenceResultActions'
 import QuickReskin from './QuickReskin'
+import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 import GatheringMotions from './GatheringMotions'
 import { motions } from '../lib/gatheringMotions'
 import SequenceMotionLibrary from './SequenceMotionLibrary'
@@ -82,6 +83,10 @@ interface ImageSequenceStudioProps {
   onFollowUp?: CharacterHandoff
   /** Navigates to Sheet Pro after the result editor handed a sheet off to it. */
   onOpenSheetPro?: () => void
+  /** Quick Reskin: a sheet another tool handed over as a local result source. */
+  reskinSource?: LocalResultHandoff
+  /** Character Turnaround: a recovered hosted Perfect Directions sheet to slice. */
+  directionsGrid?: File
 }
 
 interface SheetGrid {
@@ -125,9 +130,10 @@ function sequencePrompt(
 }
 
 export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
-  if (props.mode === 'reskin') return <QuickReskin onBack={props.onBack} backLabel={props.backLabel} />
+  if (props.mode === 'reskin') return <QuickReskin onBack={props.onBack} backLabel={props.backLabel} localSource={props.reskinSource} />
   if (props.mode === 'turnaround') {
-    return <PerfectDirections onBack={props.onBack} backLabel={props.backLabel} initialReference={props.initialReference} onFollowUp={props.onFollowUp} />
+    return <PerfectDirections onBack={props.onBack} backLabel={props.backLabel} initialReference={props.initialReference} initialGrid={props.directionsGrid}
+      onFollowUp={props.onFollowUp} />
   }
   return <SequenceStudio {...props} />
 }
@@ -658,7 +664,6 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           }
         }} />}
       {mode === 'freeSequence' && <SequenceArchive ready={!!sheet && resultFrames.length > 0 && !processingMatte}
-        prompt={description} changePrompt={setDescription}
         capture={async () => sheet && ({
           original: sheet.original ?? sheet.file,
           processed: resultFrames.some(frame => frame.edited) ? await editedSheetFile(resultFrames, sheet.columns, sheet.rows, sheet.file.name)

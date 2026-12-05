@@ -21,6 +21,7 @@ const ROUTED_MODES = [
   'starterCharacter', 'turnaround', 'actionPack', 'customActions', 'skeletalAnimator', 'terrainEditor', 'scenePlayground',
   'sceneDraw', 'cameraView', 'photoEditor', 'wawaji', 'modelChat', 'wanVideo', 'mapLayers', 'tileAdjust', 'videoTimeline',
   'freeSequence', 'reskin', 'spriteEquipment', 'effects', 'layerComposer', 'tileMap', 'modelOptimizer', 'skill', 'pixelLab', 'rpgMaker',
+  'fanAIWorld',
 ] as const satisfies readonly RoutedMode[]
 
 /** Named paths follow the hosted site where a local equivalent exists. The first path of a mode is its canonical URL. */

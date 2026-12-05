@@ -123,15 +123,42 @@ test('trims two draws to a custom height and keeps generation records', async ({
   await page.getByRole('button', { name: 'Candidate 1' }).click()
   await expect(main).toHaveJSProperty('naturalWidth', 20)
 
+  // The tool route survives a reload, so Starter Character reopens directly.
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
-  await page.getByRole('button', { name: 'Starter Character', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Starter Character' })).toBeVisible()
   await page.getByText('Generation records (2)').click()
   await expect(page.getByRole('listitem')).toHaveCount(2)
   await page.getByRole('button', { name: 'View', exact: true }).last().click()
   await expect(main).toHaveJSProperty('naturalWidth', 20)
   await page.getByRole('button', { name: 'Fine processing' }).click()
   await expect(page.getByTestId('fine-replace-strip')).toContainText('starter-character-100px.png')
+})
+
+test('draws run up to the bridge limit at once and only answers where nothing ran are retried', async ({ page }) => {
+  await chooseTemplate(page, 'Trim to height')
+  await page.getByLabel('Draws (1–10)').fill('3')
+  const image = await png(page, 60, 80, [{ x: 20, y: 10, w: 10, h: 50, color: INK }], WHITE)
+  await page.route('**/api/image-agents/concurrency', route => route.fulfill({ json: { limit: 2 } }))
+  const bridge = { calls: 0, generating: 0, peak: 0 }
+  await page.route('**/api/image-agents/generate', async route => {
+    // The third request finds the bridge full (another tool holds the slot): nothing runs, so it is retried.
+    if (++bridge.calls === 3) return route.fulfill({ status: 409, json: { detail: 'The local image agents are busy. Try again when a generation finishes.' } })
+    bridge.generating++
+    bridge.peak = Math.max(bridge.peak, bridge.generating)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    bridge.generating--
+    await route.fulfill({ contentType: 'image/png', body: image })
+  })
+  await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Starter Character' })
+  await dialog.getByLabel('Local connection token').fill('starter-fixture-token-0123456789')
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(dialog.getByTestId('bridge-limit')).toHaveText('The local bridge runs 2 generations at once, so up to 2 of these draws run together; the rest start as slots free up.')
+  await dialog.getByRole('button', { name: /^Generate image/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Generate image \(3\/3\)/ })).toBeDisabled({ timeout: 15_000 })
+  expect(bridge).toMatchObject({ calls: 4, peak: 2 })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('button', { name: /^Candidate \d$/ })).toHaveCount(3)
 })
 
 test('repairs the cutout from the opaque original while keeping small light details', async ({ page }) => {
