@@ -9,7 +9,8 @@ import { generateWorld } from '../../src/lib/godotWorld'
 import { BIOMES } from '../../src/lib/worldTypes'
 import { placeholderSheet, PLACEHOLDER_FRAME } from '../../src/lib/wuxiaPlaceholderArt'
 import {
-  defaultWuxiaProject, readWuxiaProject, seedNumber, withDirection, withSeed, wuxiaProjectJson, MAX_WUXIA_PROJECT_BYTES, type WuxiaProject,
+  defaultWuxiaProject, readWuxiaDraft, readWuxiaProject, seedNumber, withDirection, withSeed, withTownLayout, wuxiaProjectJson, MAX_WUXIA_PROJECT_BYTES,
+  type WuxiaProject,
 } from '../../src/lib/wuxiaProject'
 import { rosterRecords } from '../../src/lib/wuxiaRoster'
 import { padForTown, placeTown, toLocal, toWorld } from '../../src/lib/wuxiaTown'
@@ -93,6 +94,38 @@ test('one seed drives the world and the town, and the project JSON round-trips w
   expect(bad(d => ({ ...d, town: { ...(d.town as object), siteId: 'Site1; rm' } }))).toThrow('town.siteId')
   expect(() => readWuxiaProject(' '.repeat(MAX_WUXIA_PROJECT_BYTES + 1))).toThrow('too large')
   expect(() => readWuxiaProject('{')).toThrow('not JSON')
+})
+
+test('a browser draft keeps unfinished roster edits readable, and the town always follows the shared seed', () => {
+  const base = project()
+  type Doc = { town: { recipe: Record<string, unknown> }; world: Record<string, unknown>; roster: Record<string, unknown>[] }
+  const doc = JSON.parse(wuxiaProjectJson(base)) as Doc
+  // A file whose town seed drifted from the shared seed is rejected; a draft is realigned and drops that town's per-building edits.
+  const drifted = JSON.stringify({ ...doc, town: { ...doc.town, recipe: { ...doc.town.recipe, seed: 7 }, overrides: { b1: { rotY: 30 } } } })
+  expect(() => readWuxiaProject(drifted)).toThrow('town.recipe.seed')
+  expect(readWuxiaDraft(drifted, 'en')).toEqual({ project: base, repaired: true })
+
+  // A cleared name and a cleared shop item make the file invalid, but the draft refills them with the slot's defaults.
+  const unfinished: WuxiaProject = { ...base, roster: base.roster.map(a => a.slot === 'hero' ? { ...a, name: '', lines: ['Still here'] }
+    : a.gameplay.role === 'merchant' ? { ...a, gameplay: { ...a.gameplay, items: a.gameplay.items.map((item, i) => i === 1 ? { ...item, name: '', price: 9 } : item) } } : a) }
+  expect(() => readWuxiaProject(wuxiaProjectJson(unfinished))).toThrow(/roster\.hero/)
+  const draft = readWuxiaDraft(wuxiaProjectJson(unfinished), 'en')
+  expect(draft.repaired).toBe(true)
+  expect(draft.project.roster[0]).toMatchObject({ name: 'Young Hero', lines: ['Still here'] })
+  expect(draft.project.roster[3].gameplay).toMatchObject({ items: [{ name: 'Hot tea' }, { name: 'Steamed bun', price: 9 }, { name: 'Wound salve' }] })
+  expect(readWuxiaProject(wuxiaProjectJson(draft.project))).toEqual(draft.project)
+  // Anything else wrong with an actor resets that slot only; an intact draft comes back unchanged; a broken world still rejects the draft.
+  const brokenRival = JSON.stringify({ ...doc, roster: doc.roster.map((a, i) => i === 2 ? { ...a, gameplay: { role: 'enemy' } } : a) })
+  expect(readWuxiaDraft(brokenRival, 'en').project.roster).toEqual(base.roster)
+  expect(readWuxiaDraft(wuxiaProjectJson(base), 'en')).toEqual({ project: base, repaired: false })
+  expect(() => readWuxiaDraft(JSON.stringify({ ...doc, world: { ...doc.world, seed: 'drifted' } }), 'en')).toThrow('world')
+
+  // An imported building layout takes the shared seed; its per-building edits only stay when it was made with that seed.
+  const layout = { recipe: { ...base.town.recipe, layout: 'cluster' as const }, overrides: { b1: { rotY: 15 } } }
+  expect(withTownLayout(base, layout).town).toMatchObject({ recipe: { layout: 'cluster', seed: seedNumber(SEED) }, overrides: { b1: { rotY: 15 } } })
+  const foreign = withTownLayout(base, { ...layout, recipe: { ...layout.recipe, seed: (seedNumber(SEED) + 1) % 1_000_000 } })
+  expect(foreign.town.recipe).toMatchObject({ layout: 'cluster', seed: seedNumber(SEED) })
+  expect(foreign.town.overrides).toEqual({})
 })
 
 // ---------- town on terrain ----------
@@ -201,14 +234,80 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
 })
 
-async function openWuxia(page: Page) {
-  await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
+const DRAFT_KEY = 'frameronin.wuxiaDream.project'
+
+async function enterWuxia(page: Page) {
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Wuxia Dream', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Wuxia Dream' })).toBeVisible()
+}
+
+/** Opens the page; `draft` is stored as this browser's draft first. */
+async function openWuxia(page: Page, draft?: string) {
+  await page.goto('/')
+  if (draft !== undefined) await page.evaluate(([key, text]) => localStorage.setItem(key, text), [DRAFT_KEY, draft] as const)
+  await page.locator('.migration-notice-secondary').click()
+  await enterWuxia(page)
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible({ timeout: 30_000 })
 }
+
+/** Leaves with the B shortcut in one browser task, well inside the draft delay after the last edit. */
+async function leaveWithB(page: Page) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b' }))
+  })
+  await expect(page.getByRole('heading', { level: 1, name: 'Wuxia Dream' })).toBeHidden()
+}
+
+const storedDraft = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}'), DRAFT_KEY)
+
+test('the browser draft survives a trip to another tool: the last edit is kept, cleared fields are refilled and Save refuses an invalid roster', async ({ page }) => {
+  const downloads: string[] = []
+  page.on('download', file => downloads.push(file.suggestedFilename()))
+  await openWuxia(page)
+  await page.getByLabel('Shared seed').fill('Draft trip')
+  await page.getByRole('button', { name: 'Next step' }).click()
+  // The town seed comes from the shared seed, so the building panel does not offer its own.
+  await expect(page.getByRole('spinbutton', { name: 'Buildings', exact: true })).toBeVisible()
+  await expect(page.getByRole('spinbutton', { name: 'Seed', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.getByLabel('Hero · player Name', { exact: true }).fill('')
+  await page.getByLabel('Item 2', { exact: true }).fill('')
+  await page.getByRole('button', { name: 'Save project JSON' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: /Fix these fields before saving the project: Hero · player: .+; Shopkeeper · shop: / })).toBeVisible()
+  expect(downloads).toEqual([])
+
+  await page.getByRole('article', { name: 'Rival · combat' }).getByLabel('Aggro radius (m)').fill('9')
+  await leaveWithB(page)
+  const stored = await storedDraft(page)
+  expect([stored.seed, stored.roster[0].name, stored.roster[2].gameplay.aggroRadius]).toEqual(['Draft trip', '', 9])
+
+  await enterWuxia(page)
+  await expect(page.getByRole('alert').filter({ hasText: 'were reset to their defaults' })).toBeVisible()
+  await expect(page.getByLabel('Shared seed')).toHaveValue('Draft trip')
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await expect(page.getByLabel('Hero · player Name', { exact: true })).toHaveValue('Young Hero')
+  await expect(page.getByLabel('Item 2', { exact: true })).toHaveValue('Steamed bun')
+  await expect(page.getByRole('article', { name: 'Rival · combat' }).getByLabel('Aggro radius (m)')).toHaveValue(/^9(\.0)?$/)
+  const saved = JSON.parse(await downloadText(page, 'Save project JSON'))
+  expect([saved.seed, saved.roster[0].name, saved.town.recipe.seed]).toEqual(['Draft trip', 'Young Hero', seedNumber('Draft trip')])
+})
+
+test('an unreadable draft is set aside and offered for download instead of being overwritten', async ({ page }) => {
+  const broken = JSON.stringify({ format: 'frameronin-wuxia-dream', version: 1, seed: 'Lost town', world: { seed: 'elsewhere' } })
+  await openWuxia(page, broken)
+  await expect(page.getByRole('alert').filter({ hasText: 'could not be read' })).toBeVisible()
+  await expect(page.getByLabel('Shared seed')).toHaveValue('青石镇')
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download old draft' }).click()
+  expect(await readFile(await (await downloading).path(), 'utf8')).toBe(broken)
+  // New work is drafted as usual; the old text stays in its own key.
+  await page.getByLabel('Shared seed').fill('Fresh start')
+  await expect.poll(async () => (await storedDraft(page)).seed).toBe('Fresh start')
+  expect(await page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.unreadableDraft'))).toBe(broken)
+})
 
 test('entry 11 opens the local guide with directions, three steps, four roles and an honest scope note', async ({ page, context }) => {
   const popups: string[] = []

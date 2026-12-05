@@ -1,14 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Alert, Button, Flex, Input, Steps } from 'antd'
 import { exportWuxiaProject } from '../../lib/wuxiaGodot'
-import { MAX_SEED_LENGTH, MAX_WUXIA_PROJECT_BYTES, readWuxiaProject, withSeed, wuxiaProjectJson, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
+import { checkActor, MAX_SEED_LENGTH, MAX_WUXIA_PROJECT_BYTES, readWuxiaProject, withSeed, wuxiaProjectJson, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
 import { placeTown, type PlacedTown } from '../../lib/wuxiaTown'
 import { download } from '../buildingGenerator/files'
 import { useWorldGeneration } from '../useWorldGeneration'
 import { randomSeed } from '../worldGeneratorCopy'
 import type { WuxiaCopy } from './wuxiaDreamCopy'
 import WuxiaFileButton from './WuxiaFileButton'
-import { useActorFrames, type NpcLibraryState, type ProjectUpdate } from './wuxiaHooks'
+import { useActorFrames, type DraftState, type NpcLibraryState, type ProjectUpdate } from './wuxiaHooks'
 import WuxiaPreview from './WuxiaPreview'
 import WuxiaRosterStep from './WuxiaRosterStep'
 import WuxiaTownStep from './WuxiaTownStep'
@@ -25,6 +25,7 @@ interface Props {
   step: number
   onStep: (step: number) => void
   library: NpcLibraryState
+  draft: DraftState
   onOpenTool: (tool: WuxiaTool) => void
 }
 
@@ -47,6 +48,16 @@ function SeedBar({ project, update, copy: c }: Pick<Props, 'project' | 'update' 
     </label>
     <Button onClick={() => update(p => withSeed(p, randomSeed()))}>{c.randomSeed}</Button>
   </Flex>
+}
+
+/** Says when the browser draft was repaired or could not be read; an unreadable draft can be downloaded. */
+function DraftNotice({ draft, copy: c }: { draft: DraftState; copy: WuxiaCopy }) {
+  const [open, setOpen] = useState(draft.status === 'repaired' || draft.status === 'unreadable')
+  if (!open) return null
+  const closable = { onClose: () => setOpen(false) }
+  if (draft.status !== 'unreadable') return <Alert type="warning" showIcon title={c.draftRepaired} closable={closable} />
+  return <Alert type="warning" showIcon title={c.draftUnreadable} closable={closable}
+    action={<Button size="small" onClick={() => download('wuxia-dream.unreadable-draft.json', draft.text, 'application/json')}>{c.downloadDraft}</Button>} />
 }
 
 /** One project, three steps and a shared preview; exports the combined Godot 4 project. */
@@ -72,9 +83,21 @@ export default function WuxiaWorkbench(props: Props) {
     } catch (error) { setNotice({ type: 'error', text: `${c.exportError}: ${message(error)}` }) } finally { setBusy(false) }
   }
   const showError = (text: string) => setNotice({ type: 'error', text })
+  /** Saves only what Load accepts; roster problems are named by role. */
+  function saveProject() {
+    const json = wuxiaProjectJson(project)
+    try { readWuxiaProject(json) } catch (error) {
+      const actors = project.roster.flatMap(a => checkActor(a).slice(0, 1).map(issue => `${c.roles[a.slot].tag}: ${issue}`))
+      showError(`${c.saveError}: ${actors.length ? actors.join('; ') : message(error)}`)
+      return
+    }
+    setNotice(null)
+    download('wuxia-dream.project.json', json, 'application/json')
+  }
   const panels: ReactNode[] = [
     <WuxiaWorldStep key="world" project={project} update={update} lang={lang} copy={c} placed={placed} onOpenWorld={() => props.onOpenTool('worldGenerator')} onError={showError} />,
-    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError} />,
+    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
+      onWarning={text => setNotice({ type: 'warning', text })} />,
     <WuxiaRosterStep key="roster" project={project} update={update} copy={c} records={library.records} libraryError={library.error} onOpenNpc={() => props.onOpenTool('npcPlugin')} />,
   ]
   return <section id="wuxia-workbench" className="wuxia-workbench" aria-labelledby="wuxia-workbench-title">
@@ -84,10 +107,11 @@ export default function WuxiaWorkbench(props: Props) {
     </div>
     <div className="wuxia-toolbar">
       <SeedBar project={project} update={update} copy={c} />
-      <Button onClick={() => download('wuxia-dream.project.json', wuxiaProjectJson(project), 'application/json')}>{c.saveProject}</Button>
+      <Button onClick={saveProject}>{c.saveProject}</Button>
       <WuxiaFileButton label={c.loadProject} maxBytes={MAX_WUXIA_PROJECT_BYTES} onText={text => { props.replace(readWuxiaProject(text)); setNotice(null) }} onError={() => showError(c.projectError)} />
       <Button type="primary" loading={busy} disabled={!placed} onClick={() => void exportGodot()}>{c.exportGodot}</Button>
     </div>
+    <DraftNotice draft={props.draft} copy={c} />
     {notice && <Alert type={notice.type} showIcon role={notice.type === 'success' ? 'status' : 'alert'} title={notice.text} closable={{ onClose: () => setNotice(null) }} />}
     {missing.length > 0 && <Alert type="warning" showIcon title={c.libraryMissing(missing.map(a => a.npcId).join(', '))} />}
     <Steps current={step} onChange={onStep} items={[{ title: c.stepWorld }, { title: c.stepTown }, { title: c.stepRoster }]} />

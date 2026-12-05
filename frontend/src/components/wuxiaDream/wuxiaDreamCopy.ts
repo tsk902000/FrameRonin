@@ -18,6 +18,7 @@ export interface WuxiaCopy {
   stepWorld: string; stepTown: string; stepRoster: string; previous: string; next: string
   saveProject: string; loadProject: string; exportGodot: string; exported: (site: string, placeholders: number) => string
   projectError: string; libraryMissing: (names: string) => string; exportError: string
+  saveError: string; draftRepaired: string; draftUnreadable: string; downloadDraft: string; layoutSeed: string
   openWorld: string; openBuilding: string; openNpc: string; deeperEdits: string
   saveWorldRecipe: string; importWorldRecipe: string; saveLayout: string; importLayout: string; fileError: string
   generating: string; generateError: string; noSite: string
@@ -74,6 +75,11 @@ const en: WuxiaCopy = {
   saveProject: 'Save project JSON', loadProject: 'Load project JSON', exportGodot: 'Export Godot 4 project',
   exported: (site, placeholders) => `Exported the town on ${site}${placeholders ? `; ${placeholders} role(s) use the built-in figure` : ''}.`,
   projectError: 'This file is not a valid Wuxia Dream project.', libraryMissing: names => `Not in your NPC library, using the built-in figure: ${names}`,
+  saveError: 'Fix these fields before saving the project',
+  draftRepaired: 'Some fields in this browser’s draft were empty or invalid and were reset to their defaults.',
+  draftUnreadable: 'The draft saved in this browser could not be read, so a new project was started. The old draft is kept in this browser; download it to keep a copy.',
+  downloadDraft: 'Download old draft',
+  layoutSeed: 'This layout was made with another seed. The town keeps the shared seed, so its buildings are laid out anew and the file’s per-building edits are not used.',
   exportError: 'The project could not be exported', openWorld: 'Open World Generator', openBuilding: 'Open Building Generator', openNpc: 'Open NPC library',
   deeperEdits: 'Deeper edits', saveWorldRecipe: 'Save world recipe', importWorldRecipe: 'Import world recipe', saveLayout: 'Save building layout', importLayout: 'Import building layout',
   fileError: 'That file could not be read.', generating: 'Generating the world…', generateError: 'These settings cannot produce a world.', noSite: 'This world has no town site. Lower the sea level or the town pad size.',
@@ -134,6 +140,11 @@ const zh: WuxiaCopy = {
   saveProject: '保存项目 JSON', loadProject: '载入项目 JSON', exportGodot: '导出 Godot 4 项目',
   exported: (site, placeholders) => `已导出位于 ${site} 的小镇${placeholders ? `；${placeholders} 个角色使用内置人物` : ''}。`,
   projectError: '该文件不是有效的圆梦武侠项目。', libraryMissing: names => `NPC 库中没有，已改用内置人物：${names}`,
+  saveError: '保存项目前请先修正以下内容',
+  draftRepaired: '本浏览器草稿中有字段为空或无效，已恢复为默认值。',
+  draftUnreadable: '无法读取本浏览器中保存的草稿，已新建项目。旧草稿仍保留在本浏览器中，可下载留存。',
+  downloadDraft: '下载旧草稿',
+  layoutSeed: '该布局使用的是其他种子。小镇仍沿用共享种子，因此建筑会重新排布，文件中针对单栋建筑的修改不会采用。',
   exportError: '项目导出失败', openWorld: '打开世界生成器', openBuilding: '打开建筑生成器', openNpc: '打开 NPC 资源库',
   deeperEdits: '深入编辑', saveWorldRecipe: '保存世界配方', importWorldRecipe: '导入世界配方', saveLayout: '保存建筑布局', importLayout: '导入建筑布局',
   fileError: '无法读取该文件。', generating: '正在生成世界…', generateError: '这组参数无法生成世界。', noSite: '这个世界没有城镇地点。请降低海平面或缩小城镇平台。',
@@ -194,6 +205,11 @@ const ja: WuxiaCopy = {
   saveProject: 'プロジェクト JSON を保存', loadProject: 'プロジェクト JSON を読み込む', exportGodot: 'Godot 4 プロジェクトを書き出す',
   exported: (site, placeholders) => `${site} の町を書き出しました${placeholders ? `（${placeholders} 人は内蔵の人物）` : ''}。`,
   projectError: 'このファイルは有効な武侠の夢プロジェクトではありません。', libraryMissing: names => `NPC ライブラリにないため内蔵の人物を使います：${names}`,
+  saveError: 'プロジェクトを保存する前に次の項目を直してください',
+  draftRepaired: 'このブラウザの下書きに空または無効な項目があったため、既定値に戻しました。',
+  draftUnreadable: 'このブラウザに保存された下書きを読み込めなかったため、新しいプロジェクトを始めました。古い下書きはこのブラウザに残してあり、ダウンロードして保存できます。',
+  downloadDraft: '古い下書きをダウンロード',
+  layoutSeed: 'このレイアウトは別のシードで作られています。町は共有シードのままなので建物は配置し直され、ファイル内の建物ごとの編集は使われません。',
   exportError: 'プロジェクトを書き出せませんでした', openWorld: 'ワールドジェネレーターを開く', openBuilding: '建物ジェネレーターを開く', openNpc: 'NPC ライブラリを開く',
   deeperEdits: '詳しい編集', saveWorldRecipe: 'ワールドのレシピを保存', importWorldRecipe: 'ワールドのレシピを読み込む', saveLayout: '建物の配置を保存', importLayout: '建物の配置を読み込む',
   fileError: 'ファイルを読めませんでした。', generating: 'ワールドを生成中…', generateError: 'この設定ではワールドを作れません。', noSite: 'このワールドには町の場所がありません。海面か町の平地を小さくしてください。',

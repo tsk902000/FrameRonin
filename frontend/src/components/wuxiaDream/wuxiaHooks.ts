@@ -1,19 +1,32 @@
 // State hooks for Wuxia Dream: the project with a per-browser draft, the local NPC library and actor preview frames.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { previewClipName } from '../../lib/npcLibrary'
 import type { NpcRecord } from '../../lib/npcLibraryArchive'
 import { listNpcRecords, npcLibraryChanges } from '../../lib/npcLibraryStore'
-import { defaultWuxiaProject, readWuxiaProject, wuxiaProjectJson, type WuxiaActor, type WuxiaLang, type WuxiaProject, type WuxiaSlot } from '../../lib/wuxiaProject'
+import { defaultWuxiaProject, readWuxiaDraft, wuxiaProjectJson, type WuxiaActor, type WuxiaLang, type WuxiaProject, type WuxiaSlot } from '../../lib/wuxiaProject'
 import { placeholderRecord } from '../../lib/wuxiaRoster'
 
 const DRAFT_KEY = 'frameronin.wuxiaDream.project'
+/** Where a draft that could not be read is set aside before new drafts take its key. */
+const UNREADABLE_KEY = 'frameronin.wuxiaDream.unreadableDraft'
 const DRAFT_DELAY_MS = 400
 
-function readDraft(): WuxiaProject | null {
+/** How this browser's draft was found when the page opened; an unreadable draft's text is kept for download. */
+export type DraftState = { status: 'none' | 'restored' | 'repaired' } | { status: 'unreadable'; text: string }
+
+function loadDraft(lang: WuxiaLang): { project: WuxiaProject; draft: DraftState } {
+  let text: string | null = null
+  try { text = localStorage.getItem(DRAFT_KEY) } catch { /* Blocked storage: start without a draft. */ }
+  if (!text) return { project: defaultWuxiaProject(lang), draft: { status: 'none' } }
   try {
-    const text = localStorage.getItem(DRAFT_KEY)
-    return text ? readWuxiaProject(text) : null
-  } catch { return null }
+    const { project, repaired } = readWuxiaDraft(text, lang)
+    return { project, draft: { status: repaired ? 'repaired' : 'restored' } }
+  } catch { return { project: defaultWuxiaProject(lang), draft: { status: 'unreadable', text } } }
+}
+
+/** Copies an unreadable draft aside; false when storage refuses, and then the draft must not be overwritten. */
+function setAside(text: string): boolean {
+  try { localStorage.setItem(UNREADABLE_KEY, text); return true } catch { return false }
 }
 
 function writeDraft(project: WuxiaProject): void {
@@ -22,15 +35,40 @@ function writeDraft(project: WuxiaProject): void {
 
 export type ProjectUpdate = (update: (project: WuxiaProject) => WuxiaProject) => void
 
-/** The working project, restored from this browser's draft (so a trip to another tool keeps it) and saved shortly after each change. */
-export function useWuxiaProject(lang: WuxiaLang): { project: WuxiaProject; update: ProjectUpdate; replace: (project: WuxiaProject) => void } {
-  const [project, setProject] = useState<WuxiaProject>(() => readDraft() ?? defaultWuxiaProject(lang))
+export interface WuxiaProjectState {
+  project: WuxiaProject
+  update: ProjectUpdate
+  replace: (project: WuxiaProject) => void
+  draft: DraftState
+}
+
+/**
+ * The working project, restored from this browser's draft (so a trip to another tool keeps it) and saved shortly after
+ * each change. Leaving the page writes the last change at once, and an unreadable draft is set aside, never overwritten.
+ */
+export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
+  const [loaded] = useState(() => loadDraft(lang))
+  const [project, setProject] = useState(loaded.project)
+  const unsaved = useRef<WuxiaProject | null>(null)
+  const writable = useRef(loaded.draft.status !== 'unreadable')
   useEffect(() => {
-    const timer = setTimeout(() => writeDraft(project), DRAFT_DELAY_MS)
+    if (loaded.draft.status === 'unreadable') writable.current = setAside(loaded.draft.text)
+  }, [loaded])
+  useEffect(() => {
+    unsaved.current = project
+    const timer = setTimeout(() => {
+      if (writable.current) writeDraft(project)
+      unsaved.current = null
+    }, DRAFT_DELAY_MS)
     return () => clearTimeout(timer)
   }, [project])
+  // Opening another tool or pressing B unmounts the page before the timer fires: write the last change now.
+  useEffect(() => () => {
+    if (unsaved.current && writable.current) writeDraft(unsaved.current)
+    unsaved.current = null
+  }, [])
   const update = useCallback<ProjectUpdate>(change => setProject(previous => change(previous)), [])
-  return { project, update, replace: setProject }
+  return { project, update, replace: setProject, draft: loaded.draft }
 }
 
 export interface NpcLibraryState { records: NpcRecord[]; error: string; loaded: boolean }

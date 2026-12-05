@@ -1,7 +1,7 @@
 // Wuxia Dream project: one seed shared by the world, the town and the roster.
 // The saved JSON ("frameronin-wuxia-dream" version 1) round-trips all three steps
 // and is validated field by field when it is loaded.
-import { readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
+import { readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, type BuildingLayout, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
 import { defaultGameplay, newNpcEntry, NPC_ID_PATTERN, type NpcGameplay, type NpcRole } from './npcLibrary'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
 import { defaultWorld, readWorldOptions, type WorldOptions } from './worldTypes'
@@ -165,17 +165,41 @@ export function checkActor(actor: WuxiaActor): string[] {
   return [...roleIssue, ...lineIssue, ...issues.map(formatNpcIssue)]
 }
 
-function readActor(value: unknown, slot: WuxiaSlot): WuxiaActor {
+/** Reads an actor's fields and their types; the values themselves are judged by checkActor. */
+function actorFields(value: unknown, slot: WuxiaSlot): WuxiaActor {
   const raw = objectAt(value, `roster.${slot}`)
   const source = raw.source === 'library' ? 'library' : raw.source === 'placeholder' ? 'placeholder' : fail(`roster.${slot}.source`)
   const npcId = typeof raw.npcId === 'string' ? raw.npcId : fail(`roster.${slot}.npcId`)
   if (source === 'library' && !NPC_ID_PATTERN.test(npcId)) fail(`roster.${slot}.npcId`)
   if (raw.slot !== slot || typeof raw.name !== 'string' || !Array.isArray(raw.lines)) fail(`roster.${slot}`)
   objectAt(raw.gameplay, `roster.${slot}.gameplay`)
-  const actor: WuxiaActor = { slot, source, npcId: source === 'library' ? npcId : '', name: raw.name, lines: raw.lines as string[], gameplay: raw.gameplay as NpcGameplay }
+  return { slot, source, npcId: source === 'library' ? npcId : '', name: raw.name, lines: raw.lines as string[], gameplay: raw.gameplay as NpcGameplay }
+}
+
+function readActor(value: unknown, slot: WuxiaSlot): WuxiaActor {
+  const actor = actorFields(value, slot)
   const issues = checkActor(actor)
   if (issues.length) fail(`roster.${slot} (${issues[0]})`)
   return actor
+}
+
+/** Puts back what an unfinished edit leaves empty: the slot's default name and the default shop item names. */
+function fillBlanks(actor: WuxiaActor, lang: WuxiaLang): WuxiaActor {
+  const name = actor.name || ACTOR_DEFAULTS[lang][actor.slot].name
+  const g = actor.gameplay
+  if (g.role !== 'merchant' || !Array.isArray(g.items)) return { ...actor, name }
+  const shop = SHOP_DEFAULTS[lang]
+  const items = g.items.map((item, i) => item && typeof item === 'object' && item.name === '' ? { ...item, name: (shop[i] ?? shop[0]).name } : item)
+  return { ...actor, name, gameplay: { ...g, items } }
+}
+
+/** Draft actor: a valid one is kept; empty names are refilled; anything still invalid becomes the slot's default actor. */
+function draftActor(value: unknown, slot: WuxiaSlot, lang: WuxiaLang): { actor: WuxiaActor; repaired: boolean } {
+  let actor: WuxiaActor
+  try { actor = actorFields(value, slot) } catch { return { actor: defaultActor(slot, lang), repaired: true } }
+  if (!checkActor(actor).length) return { actor, repaired: false }
+  const filled = fillBlanks(actor, lang)
+  return { actor: checkActor(filled).length ? defaultActor(slot, lang) : filled, repaired: true }
 }
 
 function readTown(value: unknown): WuxiaTownPlan {
@@ -186,8 +210,10 @@ function readTown(value: unknown): WuxiaTownPlan {
   return { recipe: readBuildingRecipe(raw.recipe), overrides: readOverrides(raw.overrides), siteId: raw.siteId, facing, entrance: raw.entrance }
 }
 
-/** Reads a saved project from untrusted text: size, format, version and every field are checked. */
-export function readWuxiaProject(text: string): WuxiaProject {
+type ProjectBody = Omit<WuxiaProject, 'roster'> & { roster: readonly unknown[] }
+
+/** Everything but the roster values: size, format, version, seed, direction, world and town are checked. */
+function readBody(text: string): ProjectBody {
   if (text.length > MAX_WUXIA_PROJECT_BYTES) throw new Error('Wuxia project file is too large')
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { throw new Error('Wuxia project file is not JSON') }
@@ -199,5 +225,34 @@ export function readWuxiaProject(text: string): WuxiaProject {
   const world = readWorldOptions(doc.world)
   if (world.seed !== seed || world.exportScale !== 1) fail('world')
   const roster = Array.isArray(doc.roster) && doc.roster.length === WUXIA_SLOTS.length ? doc.roster : fail('roster')
-  return { version: 1, seed, direction, world, town: readTown(doc.town), roster: WUXIA_SLOTS.map((slot, i) => readActor(roster[i], slot)) }
+  return { version: 1, seed, direction, world, town: readTown(doc.town), roster }
+}
+
+/** Reads a saved project from untrusted text: size, format, version and every field are checked, and the town must use the shared seed. */
+export function readWuxiaProject(text: string): WuxiaProject {
+  const body = readBody(text)
+  if (body.town.recipe.seed !== seedNumber(body.seed)) fail('town.recipe.seed')
+  return { ...body, roster: WUXIA_SLOTS.map((slot, i) => readActor(body.roster[i], slot)) }
+}
+
+export interface WuxiaDraft { project: WuxiaProject; repaired: boolean }
+
+/**
+ * Reads this browser's draft. The world and town are checked as strictly as a file, but a draft may hold unfinished
+ * roster edits (a cleared name or item): those are refilled with the slot's defaults instead of losing the whole draft,
+ * and a town seed that drifted from the shared seed is realigned. `repaired` says whether anything was changed.
+ */
+export function readWuxiaDraft(text: string, lang: WuxiaLang): WuxiaDraft {
+  const body = readBody(text)
+  const actors = WUXIA_SLOTS.map((slot, i) => draftActor(body.roster[i], slot, lang))
+  const project: WuxiaProject = { ...body, roster: actors.map(a => a.actor) }
+  const drifted = project.town.recipe.seed !== seedNumber(project.seed)
+  return { project: drifted ? withSeed(project, project.seed) : project, repaired: drifted || actors.some(a => a.repaired) }
+}
+
+/** Uses an imported building layout as the town on the shared seed; its per-building edits only fit when it was made with that seed. */
+export function withTownLayout(project: WuxiaProject, layout: BuildingLayout): WuxiaProject {
+  const seed = seedNumber(project.seed)
+  const overrides = layout.recipe.seed === seed ? layout.overrides : {}
+  return { ...project, town: { ...project.town, recipe: { ...layout.recipe, seed }, overrides } }
 }

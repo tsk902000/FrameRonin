@@ -1,9 +1,9 @@
 import { Alert, Button, Flex, Radio, Select, Typography } from 'antd'
 import {
-  classesForStyle, layoutDocument, placedInTown, readBuildingLayout, recipeForClass, type BuildingRecipe,
+  classesForStyle, layoutDocument, placedInTown, readBuildingLayout, recipeForClass, type BuildingRecipe, type ParamKey,
 } from '../../lib/buildingGenerator'
 import type { GeneratedWorld } from '../../lib/worldTypes'
-import type { TownFacing, WuxiaLang, WuxiaProject, WuxiaTownPlan } from '../../lib/wuxiaProject'
+import { seedNumber, withTownLayout, type TownFacing, type WuxiaLang, type WuxiaProject, type WuxiaTownPlan } from '../../lib/wuxiaProject'
 import type { PlacedTown } from '../../lib/wuxiaTown'
 import { download, MAX_LAYOUT_BYTES } from '../buildingGenerator/files'
 import ParameterPanel from '../buildingGenerator/ParameterPanel'
@@ -13,6 +13,8 @@ import type { ProjectUpdate } from './wuxiaHooks'
 
 /** Recipe keys that only recolour or relight the town; any other change can renumber buildings, so per-building edits are dropped. */
 const COSMETIC: ReadonlySet<keyof BuildingRecipe> = new Set(['wall', 'tile', 'trim', 'accent', 'night'])
+/** The town seed always comes from the workbench's shared seed. */
+const HIDDEN: readonly ParamKey[] = ['seed']
 
 interface Props {
   project: WuxiaProject
@@ -23,6 +25,7 @@ interface Props {
   placed: PlacedTown | null
   onOpenBuilding: () => void
   onError: (message: string) => void
+  onWarning: (message: string) => void
 }
 
 function withRecipe(town: WuxiaTownPlan, recipe: BuildingRecipe): WuxiaTownPlan {
@@ -57,7 +60,8 @@ export default function WuxiaTownStep(props: Props) {
   const setRecipe = (next: BuildingRecipe) => update(p => ({ ...p, town: withRecipe(p.town, next) }))
   function importLayout(text: string) {
     const layout = readBuildingLayout(JSON.parse(text))
-    update(p => ({ ...p, town: { ...p.town, recipe: layout.recipe, overrides: layout.overrides } }))
+    update(p => withTownLayout(p, layout))
+    if (layout.recipe.seed !== seedNumber(project.seed)) props.onWarning(c.layoutSeed)
   }
   const classes = classesForStyle(recipe.style).filter(placedInTown)
   return <div className="wuxia-panel">
@@ -69,7 +73,7 @@ export default function WuxiaTownStep(props: Props) {
       <Select aria-label={c.buildingClass} value={recipe.classId} showSearch optionFilterProp="label" onChange={id => setRecipe(recipeForClass(recipe, id))}
         options={classes.map(cls => ({ value: cls.id, label: cls.names[lang] }))} />
     </label>
-    <ParameterPanel lang={lang} recipe={recipe} onChange={(key, value) => setRecipe({ ...recipe, [key]: value })} />
+    <ParameterPanel lang={lang} recipe={recipe} hidden={HIDDEN} onChange={(key, value) => setRecipe({ ...recipe, [key]: value })} />
     <Typography.Text strong>{c.deeperEdits}</Typography.Text>
     <Flex gap={8} wrap>
       <Button onClick={() => download('building-layout.json', JSON.stringify(layoutDocument({ recipe, overrides: project.town.overrides }), null, 2), 'application/json')}>{c.saveLayout}</Button>
