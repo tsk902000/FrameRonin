@@ -2,6 +2,7 @@
 import { cellDistance, slopeAt } from './worldClimate'
 import { clamp01, makeRng } from './worldNoise'
 import { cellAt, sampleHeight } from './worldSample'
+import type { PlantInstance } from './terrainPlants'
 import { BIOMES, WATER_SEA, type BiomeName, type VegetationInstance, type VegetationKind, type WorldField, type WorldOptions } from './worldTypes'
 
 export interface VegetationInput {
@@ -20,10 +21,12 @@ export const MAX_VEGETATION = 8000
 const DENSITY: Readonly<Record<BiomeName, number>> = {
   sea: 0, coast: 0.12, grassland: 0.22, forest: 0.8, plateau: 0.14, desert: 0.04, snowfield: 0.08, volcano: 0.03,
 }
-const COLORS: Readonly<Record<VegetationKind, readonly [number, number, number]>> = {
+/** Base colour (linear 0-1) of each vegetation kind before biome tinting. */
+export const VEGETATION_COLORS: Readonly<Record<VegetationKind, readonly [number, number, number]>> = {
   conifer: [0.17, 0.33, 0.2], broadleaf: [0.3, 0.48, 0.22], shrub: [0.42, 0.5, 0.25], rock: [0.5, 0.48, 0.45],
 }
-const SCALE: Readonly<Record<VegetationKind, readonly [number, number]>> = {
+/** Size factor range of each vegetation kind. */
+export const VEGETATION_SCALE: Readonly<Record<VegetationKind, readonly [number, number]>> = {
   conifer: [0.8, 1.4], broadleaf: [0.8, 1.3], shrub: [0.6, 1.1], rock: [0.5, 1.4],
 }
 
@@ -39,10 +42,11 @@ function chooseKind(biome: BiomeName, warm: boolean, roll: number): VegetationKi
   }
 }
 
-function tint(kind: VegetationKind, biome: BiomeName, variation: number): [number, number, number] {
+/** Colour of one plant: its kind, frosted in snowfields, dried in deserts, varied by `variation` (0-1). */
+export function vegetationTint(kind: VegetationKind, biome: BiomeName, variation: number): [number, number, number] {
   const frost = biome === 'snowfield' && kind !== 'rock' ? 0.35 : 0
   const dry = biome === 'desert' && kind === 'shrub' ? 0.25 : 0
-  return COLORS[kind].map((c, k) => {
+  return VEGETATION_COLORS[kind].map((c, k) => {
     const shaded = c * (0.85 + variation * 0.3)
     const target = k === 2 ? 0.25 : 0.62
     return clamp01(shaded + (0.92 - shaded) * frost + (target - shaded) * dry)
@@ -93,6 +97,25 @@ function evenlyThinned<T>(items: readonly T[], limit: number): T[] {
   return items.filter((_, k) => Math.floor((k + 1) * limit / items.length) > Math.floor(k * limit / items.length))
 }
 
+/** Deterministic 0-1 value per plant index for colour variation. */
+function plantVariation(index: number): number {
+  const n = Math.imul(index + 1, 2654435761) >>> 0
+  return (Math.imul(n ^ (n >>> 15), 2246822519) >>> 0) / 4294967295
+}
+
+/**
+ * Vegetation from plants painted in the Terrain Editor (a refined world keeps them instead of a new scatter). Plants
+ * that now stand on water, a road or a town pad are left out; colours follow the biome under each plant.
+ */
+export function placePlants(input: Pick<VegetationInput, 'field' | 'water' | 'roadMask' | 'padMask' | 'biomes'>, plants: readonly PlantInstance[]): VegetationInstance[] {
+  const { field, water, roadMask, padMask, biomes } = input
+  return plants.flatMap((p, k) => {
+    const x = (p.u - 0.5) * field.span, z = (p.v - 0.5) * field.span, i = cellAt(field, x, z)
+    if (water[i] || roadMask[i] || padMask[i]) return []
+    return [{ kind: p.kind, x, y: sampleHeight(field, x, z), z, rotation: p.rotation, scale: p.scale, tint: vegetationTint(p.kind, BIOMES[biomes[i]], plantVariation(k)) }]
+  })
+}
+
 /**
  * Jittered-grid scatter; deterministic for a seed. When the map would hold more than MAX_VEGETATION plants,
  * every chance is scaled down uniformly first, so the cap thins the whole map instead of cutting off its far rows.
@@ -107,10 +130,10 @@ export function scatterVegetation(input: VegetationInput): VegetationInstance[] 
   for (const { x, z, i, biome, chance } of spots) {
     if (random() >= chance * factor) continue
     const kind = chooseKind(biome, temperature[i] > 0.45, random())
-    const [low, high] = SCALE[kind]
+    const [low, high] = VEGETATION_SCALE[kind]
     instances.push({
       kind, x, y: sampleHeight(field, x, z), z, rotation: random() * Math.PI * 2,
-      scale: low + (high - low) * random(), tint: tint(kind, biome, random()),
+      scale: low + (high - low) * random(), tint: vegetationTint(kind, biome, random()),
     })
   }
   return evenlyThinned(instances, MAX_VEGETATION)

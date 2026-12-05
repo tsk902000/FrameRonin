@@ -9,7 +9,7 @@ import {
   layoutDocument, placedInTown, readBuildingLayout, recipeForClass, renderTownScene, STYLE_LABELS,
   type BuildingOverrides, type BuildingPreset, type BuildingRecipe, type BuildingStyle, type ParamKey,
 } from '../lib/buildingGenerator'
-import type { View } from './buildingGenerator/preview'
+import { DEFAULT_NIGHT_AMBIENT, MAX_NIGHT_AMBIENT, MIN_NIGHT_AMBIENT, type View } from './buildingGenerator/preview'
 import { useHistory } from './buildingGenerator/useHistory'
 import { useTownPlacement } from './buildingGenerator/useTownPlacement'
 import PresetLibrary from './buildingGenerator/PresetLibrary'
@@ -38,9 +38,10 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   const [error, setError] = useState('')
   const [snap, setSnap] = useState(0.5)
   const [curvedEaves, setCurvedEaves] = useState(true)
+  const [ambient, setAmbient] = useState(DEFAULT_NIGHT_AMBIENT)
   const canvas = useRef<HTMLCanvasElement>(null), artInput = useRef<HTMLInputElement>(null), layoutInput = useRef<HTMLInputElement>(null)
   const placement = useTownPlacement({
-    canvas, recipe, overrides, view, snap, texture, curvedEaves, undo: history.undo, redo: history.redo,
+    canvas, recipe, overrides, view, snap, texture, curvedEaves, ambient, undo: history.undo, redo: history.redo,
     onChange: next => history.commit(d => ({ ...d, overrides: next })),
   })
   const { town } = placement
@@ -62,7 +63,7 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   }
   async function exportScene() {
     try {
-      const scene = renderTownScene(town, { useWallTexture: !!texture, dayNight: true, curvedEaves })
+      const scene = renderTownScene(town, { useWallTexture: !!texture, dayNight: true, curvedEaves, environment: { ambient: ambient / 100 } })
       if (!texture) { download('settlement.tscn', scene, 'text/plain'); setError(''); return }
       const zip = new JSZip()
       zip.file('settlement.tscn', scene)
@@ -106,6 +107,8 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
           {(['iso', 'front', 'top'] as const).map(v => <Button key={v} aria-pressed={view === v} type={view === v ? 'primary' : 'default'} onClick={() => setView(v)}>{c[v]}</Button>)}
           <Segmented aria-label={c.timeOfDay} value={recipe.night ? 'night' : 'day'} onChange={v => setParam('night', v === 'night')}
             options={[{ value: 'day', label: c.day }, { value: 'night', label: c.night }]} />
+          {recipe.night && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{c.ambient}
+            <input type="range" aria-label={c.ambient} min={MIN_NIGHT_AMBIENT} max={MAX_NIGHT_AMBIENT} step={5} value={ambient} onChange={e => setAmbient(+e.target.value)} />{ambient}%</label>}
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Switch size="small" aria-label={c.curvedEaves} checked={curvedEaves} onChange={setCurvedEaves} />{c.curvedEaves}</label>
           <Button disabled={!history.canUndo} onClick={history.undo}>{c.undo}</Button>
           <Button disabled={!history.canRedo} onClick={history.redo}>{c.redo}</Button>

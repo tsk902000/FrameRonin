@@ -1,10 +1,12 @@
 // Wuxia Dream project: one seed shared by the world, the town and the roster.
-// The saved JSON ("frameronin-wuxia-dream" version 1) round-trips all three steps
-// and is validated field by field when it is loaded.
+// The saved JSON ("frameronin-wuxia-dream") round-trips all three steps and is validated field by field when it is
+// loaded. Version 2 adds an optional terrain refined in the Terrain Editor; projects without one are still written
+// as version 1, and version 1 files load unchanged.
 import { readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, type BuildingLayout, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
 import { defaultGameplay, newNpcEntry, NPC_ID_PATTERN, type NpcGameplay, type NpcRole } from './npcLibrary'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
-import { defaultWorld, readWorldOptions, type WorldOptions } from './worldTypes'
+import { readTerrainOverride, terrainOverrideJson, type Refinement } from './worldRefine'
+import { defaultWorld, readWorldOptions, type TerrainOverride, type WorldOptions } from './worldTypes'
 
 export const WUXIA_SLOTS = ['hero', 'companion', 'rival', 'merchant'] as const
 export type WuxiaSlot = typeof WUXIA_SLOTS[number]
@@ -41,16 +43,19 @@ export interface WuxiaTownPlan {
 }
 
 export interface WuxiaProject {
-  version: 1
+  version: 1 | 2
   seed: string
   direction: WuxiaDirection
   world: WorldOptions
   town: WuxiaTownPlan
   roster: WuxiaActor[]
+  /** Terrain refined in the Terrain Editor; the world is generated on it (version 2). */
+  terrain?: TerrainOverride
 }
 
 export const WUXIA_PROJECT_FORMAT = 'frameronin-wuxia-dream'
-export const MAX_WUXIA_PROJECT_BYTES = 256 * 1024
+/** Version 1 projects are small; a refined terrain with paint layers and plants needs more room. */
+export const MAX_WUXIA_PROJECT_BYTES = 8 * 1024 * 1024
 export const MAX_ACTOR_LINES = 8
 export const MAX_SEED_LENGTH = 64
 
@@ -90,11 +95,29 @@ export function withDirection(project: WuxiaProject, direction: WuxiaDirection):
   return { ...project, direction, world, town: { ...project.town, recipe: directionRecipe(direction, project.seed, project.town.recipe), overrides: {} } }
 }
 
-/** Uses one seed for the world and the town (per-building edits belong to the old town, so they are dropped). */
+/**
+ * Uses one seed for the world and the town (per-building edits belong to the old town, so they are dropped). A
+ * different seed means a new world, so a refined terrain is dropped too.
+ */
 export function withSeed(project: WuxiaProject, seed: string): WuxiaProject {
   const clean = seed.slice(0, MAX_SEED_LENGTH)
-  return { ...project, seed: clean, world: { ...project.world, seed: clean },
+  const base = clean === project.seed ? project : withoutTerrain(project)
+  return { ...base, seed: clean, world: { ...project.world, seed: clean },
     town: { ...project.town, recipe: { ...project.town.recipe, seed: seedNumber(clean) }, overrides: {} } }
+}
+
+/** Generates the world on a terrain refined in the Terrain Editor (Wuxia worlds keep scale 1 and the native heightmap). */
+export function withRefinedTerrain(project: WuxiaProject, refinement: Refinement): WuxiaProject {
+  const world = readWorldOptions({ ...refinement.options, seed: project.seed, exportScale: 1, heightmapSize: 0 })
+  return { ...project, version: 2, world, terrain: refinement.terrain }
+}
+
+/** Goes back to the generated landform. */
+export function withoutTerrain(project: WuxiaProject): WuxiaProject {
+  if (!project.terrain) return project
+  const rest: WuxiaProject = { ...project, version: 1 }
+  delete rest.terrain
+  return rest
 }
 
 const ACTOR_DEFAULTS: Readonly<Record<WuxiaLang, Record<WuxiaSlot, { name: string; lines: string[] }>>> = {
@@ -142,7 +165,8 @@ export function defaultWuxiaProject(lang: WuxiaLang, seed = '青石镇'): WuxiaP
 }
 
 export function wuxiaProjectJson(project: WuxiaProject): string {
-  return JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...project }, null, 2)
+  const { terrain, ...rest } = project
+  return JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...rest, version: terrain ? 2 : 1, ...(terrain ? { terrain: terrainOverrideJson(terrain) } : {}) }, null, 2)
 }
 
 function fail(field: string): never {
@@ -219,13 +243,21 @@ function readBody(text: string): ProjectBody {
   try { parsed = JSON.parse(text) } catch { throw new Error('Wuxia project file is not JSON') }
   const doc = objectAt(parsed, 'document')
   if (doc.format !== WUXIA_PROJECT_FORMAT) throw new Error('Not a Wuxia Dream project')
-  if (doc.version !== 1) throw new Error('Unsupported Wuxia project version')
+  if (doc.version !== 1 && doc.version !== 2) throw new Error('Unsupported Wuxia project version')
   const seed = typeof doc.seed === 'string' && doc.seed.length <= MAX_SEED_LENGTH ? doc.seed : fail('seed')
   const direction = (WUXIA_DIRECTIONS as readonly unknown[]).includes(doc.direction) ? doc.direction as WuxiaDirection : fail('direction')
   const world = readWorldOptions(doc.world)
   if (world.seed !== seed || world.exportScale !== 1) fail('world')
   const roster = Array.isArray(doc.roster) && doc.roster.length === WUXIA_SLOTS.length ? doc.roster : fail('roster')
-  return { version: 1, seed, direction, world, town: readTown(doc.town), roster }
+  const terrain = readTerrain(doc)
+  if (terrain && terrain.side !== world.side) fail('terrain')
+  return { version: terrain ? 2 : 1, seed, direction, world, town: readTown(doc.town), roster, ...(terrain ? { terrain } : {}) }
+}
+
+/** The refined terrain of a version 2 document, if any. */
+function readTerrain(doc: Record<string, unknown>): TerrainOverride | undefined {
+  if (doc.version !== 2 || doc.terrain === undefined) return undefined
+  try { return readTerrainOverride(doc.terrain) } catch { return fail('terrain') }
 }
 
 /** Reads a saved project from untrusted text: size, format, version and every field are checked, and the town must use the shared seed. */

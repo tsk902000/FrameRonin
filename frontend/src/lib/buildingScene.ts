@@ -24,6 +24,11 @@ export type SceneOptions = {
   /** Upturned eaves as curved ArrayMesh surfaces instead of primitive skirts and corner pieces. */
   curvedEaves?: boolean
   maxLights?: number
+  /**
+   * A WorldEnvironment and a sun for a town opened on its own, lit for the starting time of day; `ambient` (0.1-1)
+   * is the night ambient brightness chosen in the preview. Leave it out when the town goes into a lit level.
+   */
+  environment?: { ambient: number }
 }
 
 /** Window glow: whether glow parts get emission, and its starting strength (the TownLights node changes it at runtime). */
@@ -189,8 +194,32 @@ export function renderTownScene(town: Town, options: SceneOptions = {}): string 
     w.res.blocks.push(controller.resource)
     w.nodes.push(controller.node)
   }
+  if (options.environment) {
+    const lighting = environmentBlocks(night, options.environment.ambient)
+    w.res.blocks.push(lighting.resource)
+    w.nodes.push(...lighting.nodes)
+  }
   const external = options.useWallTexture ? ['[ext_resource type="Texture2D" path="wall.png" id="WallTexture"]'] : []
   return [`[gd_scene load_steps=${w.res.blocks.length + external.length + 1} format=3]`, ...external, ...w.res.blocks, ...w.nodes, ''].join('\n\n')
+}
+
+/** Preview lighting for a standalone town: sky colour, ambient light and a sun (or moonlight at night). */
+function environmentBlocks(night: boolean, ambient: number): { resource: string; nodes: string[] } {
+  const level = Math.min(1, Math.max(0.1, ambient))
+  const resource = ['[sub_resource type="Environment" id="TownEnvironment"]', 'background_mode = 1',
+    night ? 'background_color = Color(0.04, 0.06, 0.12, 1)' : 'background_color = Color(0.62, 0.72, 0.82, 1)', 'ambient_light_source = 2',
+    night ? 'ambient_light_color = Color(0.45, 0.5, 0.75, 1)' : 'ambient_light_color = Color(0.8, 0.82, 0.86, 1)',
+    `ambient_light_energy = ${fmt(night ? level * 1.5 : 0.7)}`, 'tonemap_mode = 2'].join('\n')
+  const note = 'metadata/frameronin_note = "Preview lighting for the town on its own; remove it when the town goes into a level with its own WorldEnvironment."'
+  return {
+    resource,
+    nodes: [
+      `[node name="WorldEnvironment" type="WorldEnvironment" parent="."]\nenvironment = SubResource("TownEnvironment")\n${note}`,
+      `[node name="Sun" type="DirectionalLight3D" parent="."]\ntransform = ${transform3D({ basis: eulerYXZ(-0.96, -0.44, 0), origin: [0, 20, 0] })}\n`
+        + (night ? `light_color = Color(0.6, 0.68, 1, 1)\nlight_energy = ${fmt(0.1 + level * 0.3)}` : 'light_color = Color(1, 0.96, 0.9, 1)\nlight_energy = 1.0')
+        + '\nshadow_enabled = true',
+    ],
+  }
 }
 
 /** Horizontal facing vector (x, z) of the local +z front after a yaw of rotYDegrees. */

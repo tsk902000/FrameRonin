@@ -28,6 +28,8 @@ export interface TownPlacementOptions {
   snap: number
   texture?: HTMLCanvasElement | null
   curvedEaves?: boolean
+  /** Night preview ambient brightness in percent. */
+  ambient?: number
   undo?: () => void
   redo?: () => void
 }
@@ -121,8 +123,8 @@ export function useTownPlacement(o: TownPlacementOptions): TownPlacement {
   const town = useMemo(() => dragged ? applyOverrides(base, o.recipe, dragged) : placed, [base, o.recipe, dragged, placed])
   const shown = selected?.id ?? null
   useEffect(() => {
-    if (canvas.current) painted.current = paintTown(canvas.current, town, o.view, { texture: o.texture, selected: shown, projection: drag.current?.projection, curvedEaves: o.curvedEaves })
-  }, [canvas, town, o.view, o.texture, shown, o.curvedEaves, drag])
+    if (canvas.current) painted.current = paintTown(canvas.current, town, o.view, { texture: o.texture, selected: shown, projection: drag.current?.projection, curvedEaves: o.curvedEaves, ambient: o.ambient })
+  }, [canvas, town, o.view, o.texture, shown, o.curvedEaves, o.ambient, drag])
   const patch = (change: BuildingOverride) => { if (selected) o.onChange(withOverride(o.overrides, selected.id, change)) }
   const reset = () => { if (selected) o.onChange(Object.fromEntries(Object.entries(o.overrides).filter(([id]) => id !== selected.id))) }
   const rotate = (degrees: number) => { if (selected) patch({ rotY: normaliseYaw(selected.rotY + degrees) }) }

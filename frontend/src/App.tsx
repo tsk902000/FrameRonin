@@ -17,6 +17,8 @@ import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
 import { homeKeys } from './config/featureDestinations'
 import { useAppRoute } from './config/useAppRoute'
 import type { Terrain } from './lib/terrain'
+import type { Refinement, RefineSession } from './lib/worldRefine'
+import type { WorldOptions } from './lib/worldTypes'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import type { CharacterHandoffTarget } from './lib/characterHandoff'
 import type { LocalResultHandoff } from './lib/reskinLocalSources'
@@ -156,7 +158,10 @@ function App() {
   const [librarySheet, setLibrarySheet] = useState<{file: File; columns: number; rows: number}>()
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
-  const [worldTerrain, setWorldTerrain] = useState<Terrain>()
+  /** Terrain handed to the Terrain Editor; `refine` is set when it came from a world and can be applied back. */
+  const [worldTerrain, setWorldTerrain] = useState<{ terrain: Terrain; refine?: { source: 'worldGenerator' | 'wuxiaDream'; session: RefineSession; options: WorldOptions } }>()
+  /** A terrain applied back from the Terrain Editor, for the tool it came from. */
+  const [refinedTerrain, setRefinedTerrain] = useState<{ source: 'worldGenerator' | 'wuxiaDream'; refinement: Refinement }>()
   const [reskinSource, setReskinSource] = useState<LocalResultHandoff>()
   const [directionsGrid, setDirectionsGrid] = useState<File>()
   /** One-shot data passed from one tool to the next; dropped whenever a tool is left. */
@@ -164,6 +169,7 @@ function App() {
     setControlAction(undefined)
     setLibrarySheet(undefined)
     setWorldTerrain(undefined)
+    setRefinedTerrain(undefined)
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
     setSequenceReference(undefined)
@@ -639,18 +645,25 @@ function App() {
           ) : mode === 'videoTimeline' ? (
             <Suspense fallback={<Spin />}><VideoTimeline onBack={() => goHome()} /></Suspense>
           ) : mode === 'terrainEditor' ? (
-            <Suspense fallback={<Spin />}><TerrainEditor initialTerrain={worldTerrain} onBack={goHome} /></Suspense>
+            <Suspense fallback={<Spin />}><TerrainEditor initialTerrain={worldTerrain?.terrain} onBack={goHome} onSwitchView={() => openTool('worldGenerator')}
+              applyTo={worldTerrain?.refine && { target: worldTerrain.refine.source, session: worldTerrain.refine.session, options: worldTerrain.refine.options,
+                onApply: refinement => { const source = worldTerrain.refine!.source; setRefinedTerrain({ source, refinement }); setMode(source) } }} /></Suspense>
           ) : mode === 'worldGenerator' ? (
-            <Suspense fallback={<Spin />}><WorldGenerator onBack={goHome} onOpenTerrain={terrain => {
-              setWorldTerrain(terrain)
-              setMode('terrainEditor')
-            }} /></Suspense>
+            <Suspense fallback={<Spin />}><WorldGenerator onBack={goHome} onSwitchView={() => openTool('terrainEditor')}
+              refined={refinedTerrain?.source === 'worldGenerator' ? refinedTerrain.refinement : undefined} onOpenTerrain={(session, options) => {
+                setWorldTerrain({ terrain: session.terrain, refine: { source: 'worldGenerator', session, options } })
+                setMode('terrainEditor')
+              }} /></Suspense>
           ) : mode === 'buildingGenerator' ? (
             <Suspense fallback={<Spin />}><BuildingGenerator onBack={goHome} /></Suspense>
           ) : mode === 'npcPlugin' || mode === 'npcPluginIntro' ? (
             <Suspense fallback={<Spin />}><NpcPluginStudio intro={mode === 'npcPluginIntro'} onBack={goHome} /></Suspense>
           ) : mode === 'wuxiaDream' ? (
-            <Suspense fallback={<Spin />}><WuxiaDream onBack={goHome} onOpenTool={setMode} /></Suspense>
+            <Suspense fallback={<Spin />}><WuxiaDream onBack={goHome} onOpenTool={setMode}
+              refined={refinedTerrain?.source === 'wuxiaDream' ? refinedTerrain.refinement : undefined} onRefineTerrain={(session, options) => {
+                setWorldTerrain({ terrain: session.terrain, refine: { source: 'wuxiaDream', session, options } })
+                setMode('terrainEditor')
+              }} /></Suspense>
           ) : mode === 'skelForm' ? (
             <Suspense fallback={<Spin />}><SkelFormWorkbench onBack={goHome} /></Suspense>
           ) : mode === 'skeletalAnimator' ? (

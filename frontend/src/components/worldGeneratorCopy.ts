@@ -16,6 +16,8 @@ interface WorldCopy {
   summary: (s: WorldSummary) => string
   padHint: string; export: string; saveTerrain: string; editTerrain: string; saveRecipe: string; loadRecipe: string
   recipeError: string; generateError: string; publisher: string; hotspotList: string; score: string
+  /** Shown while the world is generated on a terrain refined in the Terrain Editor. */
+  refined: string; discardRefined: string
   shapes: Record<WorldShape, string>; climates: Record<WorldClimate, string>; weathers: Record<WorldWeather, string>
   biomes: Record<BiomeName, string>; hotspotTypes: Record<HotspotType, string>
 }
@@ -37,6 +39,8 @@ const en: WorldCopy = {
   summary: s => `${s.sites} of ${s.wanted} town sites · ${s.rivers} rivers · ${s.lakes} lakes · ${s.roadKm} km of roads · ${s.hotspots} hotspots · ${s.plants} plants`,
   padHint: 'Each town pad is flat ground for a whole settlement. Its footprint, entrances and road bearings are exported with the site marker.',
   export: 'Export Godot 4 world', saveTerrain: 'Save Terrain Editor project', editTerrain: 'Edit this terrain',
+  refined: 'This world uses the terrain refined in the Terrain Editor: rivers, towns, hotspots and roads follow it, its paint and plants are kept, and the landform settings are not used.',
+  discardRefined: 'Discard refined terrain',
   saveRecipe: 'Save world recipe', loadRecipe: 'Load world recipe', recipeError: 'This file is not a valid world recipe.',
   generateError: 'These settings cannot produce a world. Showing the last valid world.',
   publisher: 'Publisher’s terrain plugin and DLC', hotspotList: 'Hotspot list', score: 'score',
@@ -64,6 +68,8 @@ const zh: WorldCopy = {
   summary: s => `城镇 ${s.sites}/${s.wanted} · 河流 ${s.rivers} 条 · 湖泊 ${s.lakes} 个 · 道路 ${s.roadKm} 公里 · 热点 ${s.hotspots} 个 · 植被 ${s.plants} 株`,
   padHint: '每个城镇平台都是可容纳整座聚落的平地；其范围、入口与道路朝向会随地点标记一起导出。',
   export: '导出 Godot 4 世界', saveTerrain: '保存地形编辑器工程', editTerrain: '编辑此地形',
+  refined: '此世界使用在地形编辑器中精修的地形：河流、城镇、热点和道路随之重新生成，绘制的材质与植物会保留，地貌参数不再使用。',
+  discardRefined: '放弃精修地形',
   saveRecipe: '保存世界参数', loadRecipe: '载入世界参数', recipeError: '此文件不是有效的世界参数。',
   generateError: '当前参数无法生成世界，正在显示上一个有效结果。',
   publisher: '原版地形插件与 DLC', hotspotList: '热点列表', score: '评分',
@@ -91,6 +97,8 @@ const ja: WorldCopy = {
   summary: s => `町 ${s.sites}/${s.wanted} · 川 ${s.rivers} · 湖 ${s.lakes} · 道 ${s.roadKm} km · スポット ${s.hotspots} · 植生 ${s.plants}`,
   padHint: '町の造成地は集落全体を置ける平地です。範囲、入口、道の向きが地点マーカーと一緒に書き出されます。',
   export: 'Godot 4 ワールドを書き出す', saveTerrain: '地形編集用に保存', editTerrain: 'この地形を編集',
+  refined: 'このワールドは地形エディターで仕上げた地形を使っています。川・町・ホットスポット・道はそれに合わせて作り直され、塗ったマテリアルと植物は残り、地形の設定は使われません。',
+  discardRefined: '仕上げた地形を破棄',
   saveRecipe: 'ワールド設定を保存', loadRecipe: 'ワールド設定を読み込む', recipeError: '有効なワールド設定ファイルではありません。',
   generateError: 'この設定ではワールドを作れません。最後に有効だったワールドを表示しています。',
   publisher: '公式地形プラグインと DLC', hotspotList: 'スポット一覧', score: '評価',

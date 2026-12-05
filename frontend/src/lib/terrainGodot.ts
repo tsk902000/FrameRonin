@@ -1,21 +1,38 @@
-// Terrain Editor → Godot 4 project ZIP: splat-material terrain, hole-aware collision, paint layers and regions.
+// Terrain Editor → Godot 4 project ZIP: splat-material terrain with cloud shadows, hole-aware and editable collision,
+// paint layers, regions, painted vegetation, navigation, water and the shared day/night and weather environment.
 import JSZip from 'jszip'
 import { terrainGLB, withPaint, type Terrain } from './terrain'
-import { TERRAIN_LAYERS_GD, terrainReadme } from './terrainGodotScripts'
+import { terrainLayersScript, terrainReadme } from './terrainGodotScripts'
 import { countHoles, tintUsed, wetnessUsed, type TerrainPaint, type TerrainRegion } from './terrainPaint'
+import { plantsToVegetation } from './terrainPlants'
 import { terrainProjectJson, textureBytes } from './terrainProject'
-import { controlMapsFromMaterials, fitTextureBudget, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
-import { SceneText } from './worldGodotScene'
-import { TERRAIN_DATA_GD } from './worldGodotScripts'
+import { controlMapsFromMaterials, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
+import { prepareSlotTextures } from './terrainTextureArray'
+import { cloudSettings, writeEnvironmentFiles } from './worldEnvironment'
+import { addVegetationNodes, SceneText } from './worldGodotScene'
+import { TERRAIN_DATA_GD, VEGETATION_GD, WATER_SHADER } from './worldGodotScripts'
+import { addNavigation, NAVIGATION_GD, NAVIGATION_SCRIPT } from './worldNavigation'
 import { heightmap16 } from './worldRasters'
-import { HEIGHTMAP_SIZES } from './worldTypes'
+import { sampleHeight } from './worldSample'
+import { HEIGHTMAP_SIZES, type VegetationInstance, type WorldWeather } from './worldTypes'
 
 /** 16-bit heightmap sizes (shared with the World Generator); 0 keeps the editor grid. */
 export const TERRAIN_HEIGHTMAP_SIZES = HEIGHTMAP_SIZES
 export type TerrainHeightmapSize = typeof HEIGHTMAP_SIZES[number]
 
-/** `textures` counts the slot textures the material samples; `droppedTextures` those over the sampler budget, exported as colours. */
-export interface TerrainExportSummary { slots: number; textures: number; droppedTextures: number; regions: number; holes: number; heightmap: number }
+/** Starting weather and a water plane at `waterLevel` percent of the height range (0 for none). */
+export interface TerrainEnvironmentOptions { weather: WorldWeather; waterLevel: number }
+export const DEFAULT_TERRAIN_ENVIRONMENT: TerrainEnvironmentOptions = { weather: 'clear', waterLevel: 0 }
+export const MAX_WATER_LEVEL = 90
+
+/**
+ * `textures` counts the slot textures the material samples; `droppedTextures` those exported as colours;
+ * `textureArray` says all slot textures share one Texture2DArray.
+ */
+export interface TerrainExportSummary {
+  slots: number; textures: number; droppedTextures: number; regions: number; holes: number; heightmap: number
+  plants: number; textureArray: boolean
+}
 
 const num = (n: number): string => {
   const v = Math.round(n * 1000) / 1000
@@ -51,14 +68,33 @@ function addRegions(scene: SceneText, t: Terrain, paint: TerrainPaint): void {
   })
 }
 
+/** Water surface height in metres for an environment option (0 when there is no water). */
+export const waterHeight = (t: Pick<Terrain, 'relief'>, env: TerrainEnvironmentOptions): number =>
+  env.waterLevel > 0 ? Math.min(MAX_WATER_LEVEL, env.waterLevel) / 100 * t.relief : 0
+
+function addSea(scene: SceneText, t: Terrain, y: number): void {
+  const shader = scene.ext('Shader', 'res://terrain/water.gdshader')
+  const material = scene.sub('ShaderMaterial', 'WaterMaterial', ['render_priority = 0', 'shader = ' + shader,
+    'shader_parameter/wave_scale = ' + num(0.08 * 192 / Math.max(32, t.span))])
+  const plane = scene.sub('PlaneMesh', 'SeaMesh', ['material = ' + material, `size = Vector2(${num(t.span)}, ${num(t.span)})`,
+    'subdivide_width = 48', 'subdivide_depth = 48'])
+  scene.node('Sea', { type: 'MeshInstance3D' }, '.', ['position = ' + vec3(0, y, 0), 'mesh = ' + plane])
+}
+
+/** Plants of a terrain as world vegetation instances standing on the height grid. */
+export function terrainVegetation(t: Terrain & { paint: TerrainPaint }): VegetationInstance[] {
+  const field = { side: t.side, span: t.span, relief: t.relief, step: t.span / (t.side - 1), sea: 0, heights: t.heights }
+  return plantsToVegetation(t.paint.plants, t.span, (x, z) => sampleHeight(field, x, z))
+}
+
 /**
- * terrain/terrain.tscn: mesh with the splat material, ground collision, the data node and regions. Ground always
- * ships a HeightMapShape3D, so the terrain has collision in the editor and when a script fails to load; with holes,
- * TerrainData replaces it at run time with a trimesh of the imported terrain.glb triangles (mesh_path).
+ * terrain/terrain.tscn: mesh with the splat material, ground collision, the data node, regions, painted vegetation,
+ * navigation and an optional water plane. Ground always ships a HeightMapShape3D, so the terrain has collision in
+ * the editor and when a script fails to load; with holes, TerrainData replaces it at run time with a trimesh of the
+ * imported terrain.glb triangles (mesh_path also lets run-time edits rebuild the mesh).
  */
-export function terrainScene(t: Terrain, paint: TerrainPaint): string {
+export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT): string {
   const { side, span, heights, relief } = t, step = span / (side - 1)
-  const holes = countHoles(paint) > 0
   const scene = new SceneText()
   const glb = scene.ext('PackedScene', 'res://terrain/terrain.glb')
   const materialScript = scene.ext('Script', 'res://terrain/' + MATERIAL_SCRIPT_FILE)
@@ -71,57 +107,79 @@ export function terrainScene(t: Terrain, paint: TerrainPaint): string {
   scene.node('Ground', { type: 'StaticBody3D' }, '.')
   scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
   scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + layers, 'data_path = "res://terrain/terrain.project.json"',
-    'world_data_path = ""', 'collision_path = NodePath("../Ground/Shape")', ...(holes ? ['mesh_path = NodePath("../Mesh")'] : [])])
+    'world_data_path = ""', 'collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Mesh")'])
   addRegions(scene, t, paint)
+  const water = waterHeight(t, env)
+  if (water > 0) addSea(scene, t, water)
+  addVegetationNodes(scene, terrainVegetation({ ...t, paint }), { span, dir: 'terrain' })
+  addNavigation(scene, { dir: 'terrain', parent: '.', span, relief, waterLevel: water })
   return scene.toString()
 }
 
-/** main.tscn: the terrain, a sun, a plain sky environment and an orthographic overview camera. */
+/** main.tscn: the terrain, the shared environment (sky, clouds, day/night, weather) and an orthographic overview camera. */
 export function terrainMainScene(t: Terrain): string {
   const scene = new SceneText()
   const terrain = scene.ext('PackedScene', 'res://terrain/terrain.tscn')
-  const environment = scene.sub('Environment', 'Environment', ['background_mode = 1', 'background_color = Color(0.62, 0.72, 0.82, 1)',
-    'ambient_light_source = 2', 'ambient_light_color = Color(0.72, 0.74, 0.78, 1)', 'ambient_light_energy = 0.6', 'tonemap_mode = 2'])
+  const environment = scene.ext('PackedScene', 'res://terrain/environment.tscn')
   scene.node('Main', { type: 'Node3D' }, null)
   scene.node('Terrain', { instance: terrain }, '.')
-  scene.node('WorldEnvironment', { type: 'WorldEnvironment' }, '.', ['environment = ' + environment])
-  scene.node('Sun', { type: 'DirectionalLight3D' }, '.', ['rotation = Vector3(-0.96, -0.44, 0)', 'shadow_enabled = true'])
+  scene.node('Environment', { instance: environment }, '.')
   scene.node('Camera', { type: 'Camera3D' }, '.', ['projection = 1', 'size = ' + num(t.span * 1.25), 'far = ' + num(t.span * 6 + t.relief * 4),
     'position = ' + vec3(0, t.span * 0.95 + t.relief, t.span), 'rotation_degrees = Vector3(-42, 0, 0)', 'current = true'])
   return scene.toString()
 }
 
-/** Writes terrain/ into a Godot project ZIP; terrains without paint get the default slots (named `slotNames`) first. */
-export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[]): Promise<TerrainExportSummary> {
-  const t = withPaint(source, slotNames), { paint, side } = t
-  const heightmap = heightmap16(t.heights, side, heightmapSize)
+export interface PaintedSplatSummary { slots: number; textures: number; droppedTextures: number; textureArray: boolean }
+
+/**
+ * Splat files for a painted terrain in `dir`: material slots and control maps, tint and wetness when painted, cloud
+ * shadows, and the slot textures (packed into one Texture2DArray when there are more than separate samplers allow).
+ */
+export async function writePaintedSplat(zip: JSZip, dir: string, t: Terrain & { paint: TerrainPaint }, clouds: { cover: number; scale: number }): Promise<PaintedSplatSummary> {
+  const { paint, side } = t
   const tint = tintUsed(paint), wetness = wetnessUsed(paint)
   const wanted = paint.slots.map(s => ({ name: s.name, color: s.color, tile: s.tile, ...(s.texture ? { texture: textureBytes(s.texture) } : {}) }))
-  const slots = fitTextureBudget(wanted, tint, wetness)
+  const { slots, slotArray } = await prepareSlotTextures(wanted, tint, wetness)
+  writeSplat(zip, {
+    dir, side, slots, controls: controlMapsFromMaterials(paint.material, side, slots.length),
+    ...(tint ? { tint: paint.tint } : {}), ...(wetness ? { wetness: paint.wetness } : {}), vertexColorMix: 0, clouds,
+    ...(slotArray ? { slotArray } : {}),
+  })
+  const textures = slots.filter(s => s.texture).length
+  return { slots: slots.length, textures, droppedTextures: wanted.filter(s => s.texture).length - textures, textureArray: Boolean(slotArray) }
+}
+
+/** Writes terrain/ into a Godot project ZIP; terrains without paint get the default slots (named `slotNames`) first. */
+export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[],
+  env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT): Promise<TerrainExportSummary> {
+  const t = withPaint(source, slotNames), { paint, side } = t
+  const heightmap = heightmap16(t.heights, side, heightmapSize)
+  const settings = { dir: 'terrain', span: t.span, relief: t.relief, weather: env.weather }
   zip.file('terrain/terrain.glb', await terrainGLB(t))
   zip.file('terrain/terrain.project.json', terrainProjectJson(t))
   zip.file('terrain/heightmap.r16', heightmap.r16)
   zip.file('terrain/heightmap16.png', heightmap.png)
-  writeSplat(zip, {
-    dir: 'terrain', side, slots, controls: controlMapsFromMaterials(paint.material, side, slots.length),
-    ...(tint ? { tint: paint.tint } : {}), ...(wetness ? { wetness: paint.wetness } : {}), vertexColorMix: 0,
-  })
+  const splat = await writePaintedSplat(zip, 'terrain', t, cloudSettings(settings))
   zip.file('terrain/terrain_data.gd', TERRAIN_DATA_GD)
-  zip.file('terrain/terrain_layers.gd', TERRAIN_LAYERS_GD)
-  zip.file('terrain/terrain.tscn', terrainScene(t, paint))
-  const textures = slots.filter(s => s.texture).length
-  const summary = {
-    slots: slots.length, textures, droppedTextures: wanted.filter(s => s.texture).length - textures,
-    regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size,
+  zip.file('terrain/terrain_layers.gd', terrainLayersScript('terrain'))
+  zip.file('terrain/' + NAVIGATION_SCRIPT, NAVIGATION_GD)
+  if (paint.plants.length) zip.file('terrain/vegetation.gd', VEGETATION_GD)
+  const water = waterHeight(t, env) > 0
+  if (water) zip.file('terrain/water.gdshader', WATER_SHADER)
+  writeEnvironmentFiles(zip, settings)
+  zip.file('terrain/terrain.tscn', terrainScene(t, paint, env))
+  const summary: TerrainExportSummary = {
+    ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length,
   }
-  zip.file('terrain/README.txt', terrainReadme({ ...summary, side }))
+  zip.file('terrain/README.txt', terrainReadme({ ...summary, side, water }))
   return summary
 }
 
 /** A runnable Godot 4 project: project.godot, main.tscn and terrain/. */
-export async function terrainGodotProject(t: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[]): Promise<{ blob: Blob; summary: TerrainExportSummary }> {
+export async function terrainGodotProject(t: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[],
+  env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT): Promise<{ blob: Blob; summary: TerrainExportSummary }> {
   const zip = new JSZip()
-  const summary = await writeGodotTerrain(zip, t, heightmapSize, slotNames)
+  const summary = await writeGodotTerrain(zip, t, heightmapSize, slotNames, env)
   zip.file('project.godot', 'config_version=5\n[application]\nconfig/name="FrameRonin Terrain"\nrun/main_scene="res://main.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
   zip.file('main.tscn', terrainMainScene(t))
   return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', streamFiles: true }), summary }

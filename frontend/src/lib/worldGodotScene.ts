@@ -1,5 +1,7 @@
 // Text .tscn builders for the exported world, its environment and the overview scene.
-import type { GeneratedWorld, VegetationInstance, WorldPoint } from './worldTypes'
+import { addNavigation } from './worldNavigation'
+import { CLOUD_COVER } from './worldSky'
+import type { GeneratedWorld, VegetationInstance, WorldPoint, WorldWeather } from './worldTypes'
 
 const num = (n: number): string => {
   const v = Math.round(n * 1000) / 1000
@@ -113,29 +115,62 @@ function instanceFloats(v: VegetationInstance, part: Part, heightScale: number):
   return [c * s, 0, n * s, v.x, 0, sy, 0, v.y + PARTS[part].offset * sy, -n * s, 0, c * s, v.z, tint[0], tint[1], tint[2], 1]
 }
 
-function groupVegetation(world: GeneratedWorld, chunks: number): Map<string, number[]> {
-  const span = world.terrain.span
+const chunks = (span: number) => Math.min(6, Math.max(1, Math.round(span / 64)))
+
+/** "cx_cz" chunk of a plant on a chunks × chunks grid over the map. */
+function chunkOf(v: VegetationInstance, span: number, count: number): string {
+  const cx = Math.min(count - 1, Math.max(0, Math.floor((v.x / span + 0.5) * count)))
+  const cz = Math.min(count - 1, Math.max(0, Math.floor((v.z / span + 0.5) * count)))
+  return `${cx}_${cz}`
+}
+
+/** Plants in the chunk of a group key such as "trunk_2_3". */
+function chunkMembers(vegetation: readonly VegetationInstance[], span: number, count: number, key: string): VegetationInstance[] {
+  const chunk = key.split('_').slice(1).join('_')
+  return vegetation.filter(v => chunkOf(v, span, count) === chunk)
+}
+
+function groupVegetation(vegetation: readonly VegetationInstance[], span: number, count: number): Map<string, number[]> {
   const groups = new Map<string, number[]>()
   const push = (part: Part, v: VegetationInstance, heightScale: number) => {
-    const cx = Math.min(chunks - 1, Math.max(0, Math.floor((v.x / span + 0.5) * chunks)))
-    const cz = Math.min(chunks - 1, Math.max(0, Math.floor((v.z / span + 0.5) * chunks)))
-    const key = `${part}_${cx}_${cz}`
+    const key = `${part}_${chunkOf(v, span, count)}`
     const list = groups.get(key) ?? []
     list.push(...instanceFloats(v, part, heightScale))
     groups.set(key, list)
   }
-  for (const v of world.vegetation) {
+  for (const v of vegetation) {
     push(v.kind, v, 1)
     if (v.kind === 'conifer' || v.kind === 'broadleaf') push('trunk', v, v.kind === 'conifer' ? 0.5 : 1)
   }
   return groups
 }
 
-function addVegetation(scene: SceneText, world: GeneratedWorld): void {
-  scene.node('Vegetation', { type: 'Node3D' }, '.')
-  if (!world.vegetation.length) return
-  const span = world.terrain.span
-  const groups = groupVegetation(world, Math.min(6, Math.max(1, Math.round(span / 64))))
+/** Collision of trunks (cylinders) and rocks (spheres): x, y, z, radius, height per plant; height 0 is a sphere. */
+function colliderFloats(vegetation: readonly VegetationInstance[], part: Part): number[] {
+  if (part !== 'trunk' && part !== 'rock') return []
+  return vegetation.filter(v => part === 'rock' ? v.kind === 'rock' : v.kind === 'conifer' || v.kind === 'broadleaf').flatMap(v => {
+    if (part === 'rock') return [v.x, v.y + 0.15 * v.scale, v.z, 0.5 * v.scale, 0]
+    const sy = v.scale * (v.kind === 'conifer' ? 0.5 : 1)
+    return [v.x, v.y + sy, v.z, 0.25 * v.scale, 2 * sy]
+  })
+}
+
+export interface VegetationNodeOptions {
+  span: number
+  /** res:// folder holding vegetation.gd (trunk and rock collision). */
+  dir: string
+}
+
+/**
+ * Vegetation node: chunked MultiMeshInstance3D per plant part. Trunk and rock instances carry metadata/colliders,
+ * from which vegetation.gd builds static collision when the scene starts.
+ */
+export function addVegetationNodes(scene: SceneText, vegetation: readonly VegetationInstance[], options: VegetationNodeOptions): void {
+  const script = vegetation.length ? scene.ext('Script', `res://${options.dir}/vegetation.gd`) : ''
+  scene.node('Vegetation', { type: 'Node3D' }, '.', script ? ['script = ' + script] : [])
+  if (!vegetation.length) return
+  const span = options.span
+  const groups = groupVegetation(vegetation, span, chunks(span))
   const material = scene.sub('StandardMaterial3D', 'VegetationMaterial', ['vertex_color_use_as_albedo = true', 'roughness = 0.9'])
   const meshes = new Map<Part, string>()
   const near = Math.max(60, span * 0.5)
@@ -147,14 +182,19 @@ function addVegetation(scene: SceneText, world: GeneratedWorld): void {
       'transform_format = 1', 'use_colors = true', 'instance_count = ' + floats.length / FLOATS_PER_INSTANCE,
       'mesh = ' + meshes.get(part), 'buffer = PackedFloat32Array(' + floats.map(num).join(', ') + ')',
     ])
+    const colliders = colliderFloats(chunkMembers(vegetation, span, chunks(span), key), part)
     scene.node(part[0].toUpperCase() + key.slice(1), { type: 'MultiMeshInstance3D' }, 'Vegetation', [
       'multimesh = ' + multimesh, ...(PARTS[part].far ? [] : ['visibility_range_end = ' + num(near), 'visibility_range_end_margin = 8.0']),
       'metadata/kind = ' + text(part),
+      ...(colliders.length ? ['metadata/colliders = PackedFloat32Array(' + colliders.map(num).join(', ') + ')'] : []),
     ])
   }
 }
 
 export interface WorldSceneFiles { water: boolean; roads: boolean }
+
+/** A refined world with paint layers reads them (holes, materials) through terrain_layers.gd. */
+const WORLD_LAYER_PROPS: readonly string[] = ['data_path = "res://world/terrain.project.json"', 'world_data_path = "res://world/world.data.json"']
 
 /** world/world.tscn: terrain, collision, data node, water, roads, paths, markers and vegetation. */
 export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
@@ -165,7 +205,7 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   const terrainScript = scene.ext('Script', 'res://world/terrain_material.gd')
   const terrainMaterial = scene.ext('Material', 'res://world/terrain_splat.tres')
   const rootScript = scene.ext('Script', 'res://world/world.gd')
-  const dataScript = scene.ext('Script', 'res://world/terrain_data.gd')
+  const dataScript = scene.ext('Script', world.terrain.paint ? 'res://world/terrain_layers.gd' : 'res://world/terrain_data.gd')
   const shader = scene.ext('Shader', 'res://world/water.gdshader')
   const waterScene = files.water ? scene.ext('PackedScene', 'res://world/water.glb') : ''
   const roadScene = files.roads ? scene.ext('PackedScene', 'res://world/roads.glb') : ''
@@ -179,41 +219,57 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + terrainMaterial])
   scene.node('Ground', { type: 'StaticBody3D' }, '.')
   scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
-  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript])
+  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...(world.terrain.paint ? WORLD_LAYER_PROPS : []),
+    'collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")'])
   scene.node('Sea', { type: 'MeshInstance3D' }, '.', ['position = ' + vec3(0, world.seaLevel, 0), 'mesh = ' + sea])
   if (waterScene) scene.node('Water', { instance: waterScene }, '.')
   if (roadScene) scene.node('Roads', { instance: roadScene }, '.')
   addPaths(scene, world)
   addMarkers(scene, world)
-  addVegetation(scene, world)
+  addVegetationNodes(scene, world.vegetation, { span, dir: 'world' })
+  addNavigation(scene, { dir: 'world', parent: '.', span, relief, waterLevel: world.seaLevel })
   return scene.toString()
 }
 
-/** world/environment.tscn: sky, fog, sun with the day/night script and optional weather particles. */
-export function environmentScene(world: GeneratedWorld): string {
-  const { weather } = world.options
+/** What an environment.tscn needs: its folder in the project, the map size and the starting weather. */
+export interface EnvironmentSettings { dir: string; span: number; relief: number; weather: WorldWeather; cloudCover?: number }
+
+function addWeather(scene: SceneText, weather: WorldWeather): void {
+  scene.node('Weather', { type: 'Node3D' }, '.')
+  for (const kind of ['rain', 'snow'] as const) {
+    const rain = kind === 'rain', on = weather === kind
+    const material = scene.sub('StandardMaterial3D', kind + 'Material', ['transparency = 1', 'shading_mode = 0',
+      'billboard_mode = ' + (rain ? 2 : 1), rain ? 'albedo_color = Color(0.72, 0.8, 0.92, 0.45)' : 'albedo_color = Color(1, 1, 1, 0.9)'])
+    const quad = scene.sub('QuadMesh', kind + 'Mesh', ['material = ' + material, rain ? 'size = Vector2(0.03, 0.7)' : 'size = Vector2(0.12, 0.12)'])
+    scene.node(rain ? 'Rain' : 'Snow', { type: 'CPUParticles3D' }, 'Weather', [
+      'visible = ' + on, 'emitting = ' + on,
+      'amount = ' + (rain ? 1600 : 900), 'lifetime = ' + (rain ? '1.4' : '9.0'), 'preprocess = ' + (rain ? '1.4' : '9.0'),
+      'local_coords = false', 'mesh = ' + quad, 'emission_shape = 3', 'emission_box_extents = Vector3(40, 1, 40)',
+      'direction = Vector3(0, -1, 0)', 'spread = ' + (rain ? '3.0' : '25.0'), 'gravity = Vector3(0, ' + (rain ? '-9.8' : '-0.6') + ', 0)',
+      'initial_velocity_min = ' + (rain ? '20.0' : '1.0'), 'initial_velocity_max = ' + (rain ? '24.0' : '2.0'),
+    ])
+  }
+}
+
+/**
+ * <dir>/environment.tscn: cloud sky shader, fog, sun with the day/night script, and rain and snow emitters (only the
+ * chosen weather emits; environment.gd set_weather switches them at run time).
+ */
+export function environmentSceneFor(settings: EnvironmentSettings): string {
+  const { dir, span, weather } = settings
+  const cover = settings.cloudCover ?? CLOUD_COVER[weather]
   const scene = new SceneText()
-  const script = scene.ext('Script', 'res://world/environment.gd')
-  const skyMaterial = scene.sub('ProceduralSkyMaterial', 'SkyMaterial', ['sky_top_color = Color(0.32, 0.5, 0.78, 1)',
-    'sky_horizon_color = Color(0.72, 0.78, 0.84, 1)', 'ground_bottom_color = Color(0.2, 0.18, 0.16, 1)', 'ground_horizon_color = Color(0.72, 0.78, 0.84, 1)'])
+  const script = scene.ext('Script', `res://${dir}/environment.gd`)
+  const skyShader = scene.ext('Shader', `res://${dir}/sky.gdshader`)
+  const skyMaterial = scene.sub('ShaderMaterial', 'SkyMaterial', ['shader = ' + skyShader, 'shader_parameter/cloud_cover = ' + num(cover)])
   const sky = scene.sub('Sky', 'Sky', ['sky_material = ' + skyMaterial])
   const environment = scene.sub('Environment', 'Environment', ['background_mode = 2', 'sky = ' + sky, 'ambient_light_source = 3',
     'tonemap_mode = 2', 'fog_enabled = true', 'fog_light_color = Color(0.72, 0.78, 0.84, 1)',
-    'fog_density = ' + (0.35 / Math.max(64, world.terrain.span)).toFixed(5)])
-  scene.node('Environment', { type: 'Node3D' }, null, ['script = ' + script])
+    'fog_density = ' + (0.35 / Math.max(64, span)).toFixed(5)])
+  scene.node('Environment', { type: 'Node3D' }, null, ['script = ' + script, 'weather = ' + text(weather), 'cloud_cover = ' + num(cover)])
   scene.node('WorldEnvironment', { type: 'WorldEnvironment' }, '.', ['environment = ' + environment])
   scene.node('Sun', { type: 'DirectionalLight3D' }, '.', ['rotation = Vector3(-0.96, -0.44, 0)', 'shadow_enabled = true'])
-  if (weather === 'clear') return scene.toString()
-  const rain = weather === 'rain'
-  const particleMaterial = scene.sub('StandardMaterial3D', 'WeatherMaterial', ['transparency = 1', 'shading_mode = 0',
-    'billboard_mode = ' + (rain ? 2 : 1), rain ? 'albedo_color = Color(0.72, 0.8, 0.92, 0.45)' : 'albedo_color = Color(1, 1, 1, 0.9)'])
-  const quad = scene.sub('QuadMesh', 'WeatherMesh', ['material = ' + particleMaterial, rain ? 'size = Vector2(0.03, 0.7)' : 'size = Vector2(0.12, 0.12)'])
-  scene.node('Weather', { type: 'CPUParticles3D' }, '.', [
-    'amount = ' + (rain ? 1600 : 900), 'lifetime = ' + (rain ? '1.4' : '9.0'), 'preprocess = ' + (rain ? '1.4' : '9.0'),
-    'local_coords = false', 'mesh = ' + quad, 'emission_shape = 3', 'emission_box_extents = Vector3(40, 1, 40)',
-    'direction = Vector3(0, -1, 0)', 'spread = ' + (rain ? '3.0' : '25.0'), 'gravity = Vector3(0, ' + (rain ? '-9.8' : '-0.6') + ', 0)',
-    'initial_velocity_min = ' + (rain ? '20.0' : '1.0'), 'initial_velocity_max = ' + (rain ? '24.0' : '2.0'),
-  ])
+  addWeather(scene, weather)
   return scene.toString()
 }
 

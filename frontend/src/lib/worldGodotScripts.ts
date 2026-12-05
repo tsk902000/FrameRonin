@@ -1,110 +1,8 @@
 // GDScript and shader sources written next to an exported world (original FrameRonin code).
 import { ENVIRONMENT_GROUP } from './townLightsScript'
+import { CLOUD_COVER, CLOUD_SHADOW_GROUP, CLOUD_SHADOW_STRENGTH } from './worldSky'
 
-/** Runtime terrain lookups: get_height / get_normal / get_biome over the exported height grid. */
-export const TERRAIN_DATA_GD = `extends Node
-## Height, normal and biome lookups for a FrameRonin world.
-## Positions are global; the parent Node3D transform (position, rotation, uniform scale) is honoured.
-## Add *.json to the export filter of your Godot export preset so these files ship with the game.
-
-@export_file("*.json") var data_path := "res://world/terrain.project.json"
-@export_file("*.json") var world_data_path := "res://world/world.data.json"
-
-var side := 0
-var span := 1.0
-var relief := 0.0
-var heights := PackedFloat32Array()
-var biome_names := PackedStringArray()
-var biomes := PackedByteArray()
-
-func _ready() -> void:
-\tload_data()
-
-func load_data() -> bool:
-\tif side > 1:
-\t\treturn true
-\tvar parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(data_path))
-\tif typeof(parsed) != TYPE_DICTIONARY:
-\t\tpush_error("Terrain data not found: " + data_path)
-\t\treturn false
-\tvar data: Dictionary = parsed
-\tvar grid := PackedFloat32Array(data["heights"])
-\tvar size := int(data["side"])
-\tif size < 2 or grid.size() != size * size:
-\t\tpush_error("Terrain data is incomplete: " + data_path)
-\t\treturn false
-\tspan = float(data["span"])
-\trelief = float(data["relief"])
-\theights = grid
-\tside = size
-\tif not FileAccess.file_exists(world_data_path):
-\t\treturn true
-\tvar extra: Variant = JSON.parse_string(FileAccess.get_file_as_string(world_data_path))
-\tif typeof(extra) == TYPE_DICTIONARY:
-\t\tvar world: Dictionary = extra
-\t\tbiome_names = PackedStringArray(world.get("biomeNames", []))
-\t\tbiomes = PackedByteArray(world.get("biomes", []))
-\treturn true
-
-func _to_local(world_position: Vector3) -> Vector3:
-\tvar parent := get_parent() as Node3D
-\tif parent:
-\t\treturn parent.to_local(world_position)
-\treturn world_position
-
-func _to_global(local_position: Vector3) -> Vector3:
-\tvar parent := get_parent() as Node3D
-\tif parent:
-\t\treturn parent.to_global(local_position)
-\treturn local_position
-
-func _sample(gx: float, gz: float) -> float:
-\tvar x := clampf(gx, 0.0, side - 1.0)
-\tvar z := clampf(gz, 0.0, side - 1.0)
-\tvar ix := mini(int(x), side - 2)
-\tvar iz := mini(int(z), side - 2)
-\tvar fx := x - ix
-\tvar fz := z - iz
-\tvar i := iz * side + ix
-\tvar top := lerpf(heights[i], heights[i + 1], fx)
-\tvar bottom := lerpf(heights[i + side], heights[i + side + 1], fx)
-\treturn lerpf(top, bottom, fz) * relief
-
-## Height in the world node's local metres at local (x, z).
-func get_local_height(x: float, z: float) -> float:
-\tif not load_data():
-\t\treturn 0.0
-\treturn _sample((x / span + 0.5) * (side - 1), (z / span + 0.5) * (side - 1))
-
-## Global Y of the ground under a global position.
-func get_height(world_position: Vector3) -> float:
-\tvar local := _to_local(world_position)
-\treturn _to_global(Vector3(local.x, get_local_height(local.x, local.z), local.z)).y
-
-## Global unit normal of the ground under a global position.
-func get_normal(world_position: Vector3) -> Vector3:
-\tvar local := _to_local(world_position)
-\tvar e := span / maxf(1.0, side - 1.0)
-\tvar dx := (get_local_height(local.x + e, local.z) - get_local_height(local.x - e, local.z)) / (2.0 * e)
-\tvar dz := (get_local_height(local.x, local.z + e) - get_local_height(local.x, local.z - e)) / (2.0 * e)
-\tvar normal := Vector3(-dx, 1.0, -dz).normalized()
-\tvar parent := get_parent() as Node3D
-\tif parent:
-\t\treturn (parent.global_transform.basis * normal).normalized()
-\treturn normal
-
-## Biome name ("forest", "desert", ...) under a global position, or "" when unknown.
-func get_biome(world_position: Vector3) -> String:
-\tif not load_data() or biomes.is_empty():
-\t\treturn ""
-\tvar local := _to_local(world_position)
-\tvar gx := clampi(roundi((local.x / span + 0.5) * (side - 1)), 0, side - 1)
-\tvar gz := clampi(roundi((local.z / span + 0.5) * (side - 1)), 0, side - 1)
-\tvar index := biomes[gz * side + gx]
-\tif index < biome_names.size():
-\t\treturn biome_names[index]
-\treturn ""
-`
+export { TERRAIN_DATA_GD } from './terrainDataScript'
 
 /** World root: exposes the data node and gives rivers and lakes the animated sea material. */
 export const WORLD_GD = `extends Node3D
@@ -123,61 +21,150 @@ func _ready() -> void:
 \t\t(child as MeshInstance3D).material_override = material
 `
 
-/** Sun path, sky colours and fog over a day; moves the weather emitter with the active camera. */
+/** Sun path, sky and cloud colours, fog and cloud shadows over a day; weather can change at run time. */
 export const ENVIRONMENT_GD = `extends Node3D
-## Day and night cycle and optional rain or snow for a FrameRonin world.
+## Day and night cycle, drifting clouds with ground shadows, and rain or snow for a FrameRonin world.
 ## time_of_day: 0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset.
+## set_weather("clear" | "rain" | "snow") switches the precipitation and the cloud cover while the game runs;
+## set_cloud_cover(0..1) only changes the clouds. Terrain materials in the "${CLOUD_SHADOW_GROUP}" group get
+## the cloud cover and a shadow strength that follows the daylight.
 
 @export_range(0.0, 1.0) var time_of_day := 0.35
 @export var day_length_seconds := 240.0
 @export var auto_advance := true
 @export var weather_height := 24.0
+@export_enum("clear", "rain", "snow") var weather := "clear"
+@export_range(0.0, 1.0) var cloud_cover := 0.35
+@export_range(0.0, 1.0) var cloud_shadow_strength := ${CLOUD_SHADOW_STRENGTH}
 
+const CLOUD_SHADOW_GROUP := "${CLOUD_SHADOW_GROUP}"
+const WEATHER_CLOUDS := {"clear": ${CLOUD_COVER.clear}, "rain": ${CLOUD_COVER.rain}, "snow": ${CLOUD_COVER.snow}}
 const DAY_SKY := Color(0.32, 0.5, 0.78)
 const NIGHT_SKY := Color(0.02, 0.03, 0.08)
 const DAY_HORIZON := Color(0.72, 0.78, 0.84)
 const DUSK_HORIZON := Color(0.86, 0.52, 0.32)
 const NIGHT_HORIZON := Color(0.05, 0.06, 0.12)
+const DAY_CLOUD := Color(0.96, 0.97, 1.0)
+const DUSK_CLOUD := Color(1.0, 0.72, 0.55)
+const NIGHT_CLOUD := Color(0.1, 0.11, 0.16)
 
 @onready var sun: DirectionalLight3D = $Sun
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
-@onready var weather: Node3D = get_node_or_null("Weather") as Node3D
+@onready var weather_root: Node3D = get_node_or_null("Weather") as Node3D
 
 func _enter_tree() -> void:
-\t# Town lights and other day/night listeners find the clock through this group.
-\tadd_to_group("${ENVIRONMENT_GROUP}")
+	# Town lights and other day/night listeners find the clock through this group.
+	add_to_group("${ENVIRONMENT_GROUP}")
 
 func _ready() -> void:
-\tapply_time()
+	_apply_weather()
+	apply_time()
 
 func _process(delta: float) -> void:
-\tif auto_advance and day_length_seconds > 0.0:
-\t\ttime_of_day = fposmod(time_of_day + delta / day_length_seconds, 1.0)
-\t\tapply_time()
-\tif weather:
-\t\tvar camera := get_viewport().get_camera_3d()
-\t\tif camera:
-\t\t\tweather.global_position = camera.global_position + Vector3(0.0, weather_height, 0.0)
+	if auto_advance and day_length_seconds > 0.0:
+		time_of_day = fposmod(time_of_day + delta / day_length_seconds, 1.0)
+		apply_time()
+	if weather_root and weather != "clear":
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			weather_root.global_position = camera.global_position + Vector3(0.0, weather_height, 0.0)
+
+## Switches to "clear", "rain" or "snow" and sets the cloud cover that suits it.
+func set_weather(kind: String) -> void:
+	if not WEATHER_CLOUDS.has(kind):
+		push_warning("Unknown weather: " + kind)
+		return
+	weather = kind
+	cloud_cover = WEATHER_CLOUDS[kind]
+	_apply_weather()
+	apply_time()
+
+## Thickens (1) or clears (0) the clouds and their shadows without changing the precipitation.
+func set_cloud_cover(cover: float) -> void:
+	cloud_cover = clampf(cover, 0.0, 1.0)
+	apply_time()
+
+func _apply_weather() -> void:
+	if weather_root == null:
+		return
+	for child in weather_root.get_children():
+		var particles := child as CPUParticles3D
+		if particles:
+			var active := String(particles.name).to_lower() == weather
+			particles.emitting = active
+			particles.visible = active
 
 func apply_time() -> void:
-\tvar angle := (time_of_day - 0.25) * TAU
-\tvar elevation := sin(angle)
-\tvar daylight := clampf(elevation * 2.0 + 0.2, 0.0, 1.0)
-\tvar dusk := clampf(1.0 - absf(elevation) * 4.0, 0.0, 1.0)
-\tsun.rotation = Vector3(-angle, deg_to_rad(-25.0), 0.0)
-\tsun.light_energy = daylight * 1.2
-\tvar env := world_environment.environment
-\tif env == null:
+	var angle := (time_of_day - 0.25) * TAU
+	var elevation := sin(angle)
+	var daylight := clampf(elevation * 2.0 + 0.2, 0.0, 1.0)
+	var dusk := clampf(1.0 - absf(elevation) * 4.0, 0.0, 1.0)
+	sun.rotation = Vector3(-angle, deg_to_rad(-25.0), 0.0)
+	sun.light_energy = daylight * 1.2 * (1.0 - cloud_cover * 0.3)
+	get_tree().call_group(CLOUD_SHADOW_GROUP, "set_cloud_shadow", cloud_cover, cloud_shadow_strength * daylight)
+	var env := world_environment.environment
+	if env == null:
+		return
+	env.ambient_light_energy = 0.25 + daylight * 0.75
+	env.background_energy_multiplier = 0.2 + daylight * 0.8
+	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, daylight).lerp(DUSK_HORIZON, dusk * 0.6)
+	var top := NIGHT_SKY.lerp(DAY_SKY, daylight)
+	env.fog_light_color = horizon
+	if env.sky == null:
+		return
+	var shader_sky := env.sky.sky_material as ShaderMaterial
+	if shader_sky:
+		shader_sky.set_shader_parameter("sky_top_color", top)
+		shader_sky.set_shader_parameter("sky_horizon_color", horizon)
+		shader_sky.set_shader_parameter("ground_horizon_color", horizon)
+		shader_sky.set_shader_parameter("cloud_cover", cloud_cover)
+		shader_sky.set_shader_parameter("cloud_color", NIGHT_CLOUD.lerp(DAY_CLOUD, daylight).lerp(DUSK_CLOUD, dusk * 0.5))
+	var procedural := env.sky.sky_material as ProceduralSkyMaterial
+	if procedural:
+		procedural.sky_top_color = top
+		procedural.sky_horizon_color = horizon
+		procedural.ground_horizon_color = horizon
+`
+
+/** Builds static collision for tree trunks and rocks from the MultiMesh metadata written by the exporter. */
+export const VEGETATION_GD = `extends Node3D
+## FrameRonin vegetation: MultiMesh trees, shrubs and rocks. When the scene starts, tree trunks and rocks get static
+## collision (shrubs stay walk-through) from each MultiMeshInstance3D's metadata/colliders: x, y, z, radius and
+## height per plant, height 0 meaning a sphere. Set collision to false to skip it.
+
+@export var collision := true
+
+func _ready() -> void:
+\tif collision:
+\t\tbuild_collision()
+
+## Adds a StaticBody3D named Collision with one shape per trunk or rock.
+func build_collision() -> void:
+\tvar body := StaticBody3D.new()
+\tbody.name = "Collision"
+\tfor child in get_children():
+\t\tvar instance := child as MultiMeshInstance3D
+\t\tif instance == null or not instance.has_meta("colliders"):
+\t\t\tcontinue
+\t\tvar data: PackedFloat32Array = instance.get_meta("colliders")
+\t\tfor k in range(0, data.size() - 4, 5):
+\t\t\tvar shape: Shape3D = null
+\t\t\tif data[k + 4] > 0.0:
+\t\t\t\tvar cylinder := CylinderShape3D.new()
+\t\t\t\tcylinder.radius = data[k + 3]
+\t\t\t\tcylinder.height = data[k + 4]
+\t\t\t\tshape = cylinder
+\t\t\telse:
+\t\t\t\tvar sphere := SphereShape3D.new()
+\t\t\t\tsphere.radius = data[k + 3]
+\t\t\t\tshape = sphere
+\t\t\tvar shape_id := body.create_shape_owner(body)
+\t\t\tbody.shape_owner_add_shape(shape_id, shape)
+\t\t\tbody.shape_owner_set_transform(shape_id, instance.transform * Transform3D(Basis.IDENTITY, Vector3(data[k], data[k + 1], data[k + 2])))
+\tif body.get_shape_owners().is_empty():
+\t\tbody.free()
 \t\treturn
-\tenv.ambient_light_energy = 0.25 + daylight * 0.75
-\tenv.background_energy_multiplier = 0.2 + daylight * 0.8
-\tvar horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, daylight).lerp(DUSK_HORIZON, dusk * 0.6)
-\tenv.fog_light_color = horizon
-\tif env.sky and env.sky.sky_material is ProceduralSkyMaterial:
-\t\tvar sky_material := env.sky.sky_material as ProceduralSkyMaterial
-\t\tsky_material.sky_top_color = NIGHT_SKY.lerp(DAY_SKY, daylight)
-\t\tsky_material.sky_horizon_color = horizon
-\t\tsky_material.ground_horizon_color = horizon
+\tadd_child(body)
 `
 
 /** Animated water used by the sea plane, rivers and lakes. */
@@ -217,16 +204,32 @@ void fragment() {
 }
 `
 
-export function worldReadme(sizes: { heightmap: number; side: number }): string {
+export interface WorldReadmeInfo {
+  heightmap: number; side: number
+  /** Side of the detail grid behind heightmap.r16, or 0 when it is resampled from the terrain grid. */
+  detail: number
+  /** The terrain came back refined from the Terrain Editor with paint layers. */
+  painted: boolean
+}
+
+export function worldReadme(sizes: WorldReadmeInfo): string {
   return [
     'FrameRonin world export (Godot 4)',
     '',
-    'world.tscn          Terrain (GLB + HeightMapShape3D collision), sea, rivers, lakes, roads, sites, hotspots, vegetation.',
-    'environment.tscn    WorldEnvironment with a procedural sky, fog, a day/night sun and optional rain or snow.',
-    'terrain_data.gd     $World/TerrainData.get_height(pos), get_normal(pos) and get_biome(pos) in global coordinates.',
+    'world.tscn          Terrain (GLB + HeightMapShape3D collision), sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
+    'environment.tscn    WorldEnvironment with a cloud sky (sky.gdshader), fog, a day/night sun and rain or snow;',
+    '                    environment.gd set_weather("clear" | "rain" | "snow") and set_cloud_cover(0..1) change it at run time,',
+    '                    and the terrain material darkens under the drifting clouds.',
+    'terrain_data.gd     $World/TerrainData.get_height(pos), get_normal(pos) and get_biome(pos) in global coordinates;',
+    '                    set_height(pos, y), deform(pos, radius, metres) and flatten(pos, radius, y) edit the ground at run time',
+    '                    (the mesh and the HeightMapShape3D follow, and terrain_changed(rect) is emitted).',
+    ...(sizes.painted ? ['terrain_layers.gd   Paint layers refined in the Terrain Editor: is_hole, get_material, paint_material and set_hole.'] : []),
+    'navigation.gd       NavigationRegion3D baked at start from the ground, buildings, trunks and rocks above the sea; it re-bakes after edits.',
+    'vegetation.gd       Static collision for tree trunks and rocks from the vegetation MultiMesh metadata.',
     'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres.',
     'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
-    'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief).',
+    'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief)'
+      + (sizes.detail ? ', from a ' + sizes.detail + 'x' + sizes.detail + ' detail grid generated with extra noise octaves.' : '.'),
     'heightmap16.png     The same heights as a 16-bit greyscale PNG.',
     'control.png         Splat weights per sample: R grass, G rock, B snow, A sand (control.png.import keeps it lossless).',
     'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the four slots of materials/ by control.png;',

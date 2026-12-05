@@ -90,7 +90,8 @@ test('one seed drives the world and the town, and the project JSON round-trips w
   const doc = JSON.parse(wuxiaProjectJson(base))
   const bad = (change: (d: Record<string, unknown>) => unknown) => () => readWuxiaProject(JSON.stringify(change(structuredClone(doc))))
   expect(bad(d => ({ ...d, format: 'other' }))).toThrow('Not a Wuxia Dream project')
-  expect(bad(d => ({ ...d, version: 2 }))).toThrow('Unsupported Wuxia project version')
+  expect(bad(d => ({ ...d, version: 3 }))).toThrow('Unsupported Wuxia project version')
+  expect(bad(d => ({ ...d, version: 2, terrain: { side: 129, relief: 50, heights: 'AAAA' } }))).toThrow('Invalid Wuxia project: terrain')
   expect(bad(d => ({ ...d, world: { ...(d.world as object), seed: 'drifted' } }))).toThrow('Invalid Wuxia project: world')
   expect(bad(d => ({ ...d, world: { ...(d.world as object), exportScale: 2 } }))).toThrow('Invalid Wuxia project: world')
   expect(bad(d => ({ ...d, roster: (d.roster as unknown[]).slice(0, 3) }))).toThrow('roster')
@@ -625,6 +626,8 @@ test('a plain World Generator export imports and runs in Godot without errors', 
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
+  // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.
+  await page.getByText('World Generator DLC', { exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'town sites' })).toBeVisible()
   await page.getByLabel('Seed', { exact: true }).fill('Godot smoke')
   await page.getByLabel('Weather').selectOption('rain')

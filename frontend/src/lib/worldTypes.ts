@@ -1,5 +1,6 @@
 // Typed data model shared by the world generator, its previews and its Godot export.
 import type { Surface, Terrain } from './terrain'
+import type { TerrainPaint } from './terrainPaint'
 
 export const WORLD_SHAPES = ['island', 'mainland', 'archipelago', 'peninsula'] as const
 export const WORLD_CLIMATES = ['temperate', 'arid', 'cold', 'volcanic'] as const
@@ -126,6 +127,22 @@ export interface WorldRoad {
 
 export interface VegetationInstance { kind: VegetationKind; x: number; y: number; z: number; rotation: number; scale: number; tint: [number, number, number] }
 
+/**
+ * A terrain refined in the Terrain Editor that a world is generated on instead of its own landform: drainage, climate,
+ * town pads, hotspots and roads then run on these heights, and paint layers (materials, holes, plants) are kept.
+ */
+export interface TerrainOverride {
+  side: typeof WORLD_SIDES[number]
+  /** Normalised landform heights (0-1), side × side, before rivers, pads and roads are carved. */
+  heights: Float32Array
+  /** Height range in metres. */
+  relief: number
+  paint?: TerrainPaint
+}
+
+/** Finer height grid behind 2048 and 4096 exports: the terrain plus noise octaves the generator grid cannot hold. */
+export interface DetailGrid { side: number; heights: Float32Array }
+
 export interface GeneratedWorld {
   version: 2
   options: WorldOptions
@@ -148,6 +165,10 @@ export interface GeneratedWorld {
   sites: WorldSite[]
   hotspots: WorldHotspot[]
   vegetation: VegetationInstance[]
+  /** Heights as the landform left them, before rivers, town pads and roads were carved (same grid as terrain). */
+  landform: Float32Array
+  /** Present when the 16-bit heightmap export asks for 2048 or more. */
+  detail?: DetailGrid
   /** Terrain height in metres at world position (x, z), bilinear between samples. */
   heightAt(x: number, z: number): number
   /** Unit surface normal at (x, z). */

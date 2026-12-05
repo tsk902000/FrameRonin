@@ -13,7 +13,14 @@ export type PaintOptions = {
   texture?: HTMLCanvasElement | null; selected?: string | null; projection?: Projection | null; background?: string
   /** Draws the curved eave meshes instead of the primitive skirts and corner pieces. */
   curvedEaves?: boolean
+  /** Ambient brightness of the night preview in percent (DEFAULT_NIGHT_AMBIENT when omitted). */
+  ambient?: number
 }
+
+/** Night ambient brightness (percent) that gives the original night tint; the slider ranges from 10 to 100. */
+export const DEFAULT_NIGHT_AMBIENT = 35
+export const MIN_NIGHT_AMBIENT = 10
+export const MAX_NIGHT_AMBIENT = 100
 
 const AXES: Record<View, { u: Vec3; v: Vec3; toward: Vec3 }> = {
   iso: { u: [0.866, 0, -0.866], v: [0.42, -1, 0.42], toward: [0.607, 0.51, 0.607] },
@@ -108,11 +115,12 @@ export function toScreen(p: Vec3, pr: Projection): [number, number] {
   return [pr.width / 2 + (dot(p, u) - pr.midU) * pr.scale, pr.height / 2 + (dot(p, v) - pr.midV) * pr.scale]
 }
 
-function faceColour(face: Face, night: boolean): [number, number, number] {
+function faceColour(face: Face, night: boolean, ambient: number): [number, number, number] {
   const rgb = rgbOf(face.color)
   if (night && face.glow) return [rgb[0] * 1.2 + 40, rgb[1] * 1.15 + 30, rgb[2] + 10]
   const light = face.normal[1] > 0.99 ? 0.92 : 0.5 + 0.5 * Math.max(0, dot(face.normal, LIGHT))
-  return [0, 1, 2].map(k => rgb[k] * light * (night ? NIGHT_TINT[k] : 1)) as [number, number, number]
+  const scale = ambient / DEFAULT_NIGHT_AMBIENT
+  return [0, 1, 2].map(k => rgb[k] * light * (night ? Math.min(1, NIGHT_TINT[k] * scale) : 1)) as [number, number, number]
 }
 
 function textureOf(canvas: HTMLCanvasElement): Texture | null {
@@ -162,13 +170,14 @@ export function paintTown(canvas: HTMLCanvasElement, town: Town, view: View, o: 
   const pr = o.projection && o.projection.view === view ? o.projection : fit(drawables, view, width, height)
   if (!ctx) return { projection: pr, faces: new Int32Array(0), owners: [], width, height }
   const night = town.night
+  const ambient = Math.min(MAX_NIGHT_AMBIENT, Math.max(MIN_NIGHT_AMBIENT, o.ambient ?? DEFAULT_NIGHT_AMBIENT))
   const raster = createRaster(width, height, rgbOf(o.background ?? (night ? '#0f1424' : '#202a31')))
   const texture = o.texture ? textureOf(o.texture) : null, toward = AXES[view].toward
   const normals = new Float32Array(drawables.length * 3)
   drawables.forEach(({ face }, index) => {
     normals.set(face.normal, index * 3)
     const pts = face.pts.map(p => { const [x, y] = toScreen(p, pr); return [x, y, dot(p, toward)] as const })
-    fillPolygon(raster, pts, { index, rgb: faceColour(face, night), glow: night && face.glow, texture: face.wall ? texture : null })
+    fillPolygon(raster, pts, { index, rgb: faceColour(face, night, ambient), glow: night && face.glow, texture: face.wall ? texture : null })
   })
   outlineEdges(raster, normals)
   ctx.putImageData(new ImageData(raster.color, width, height), 0, 0)

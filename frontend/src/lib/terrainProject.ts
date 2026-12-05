@@ -1,13 +1,19 @@
 // Versioned Terrain Editor project files. Version 2 adds the paint layers (base64, one byte per sample)
-// to the version 1 height grid; version 1 files still load and simply have no paint.
+// to the version 1 height grid; version 3 adds painted plants. Version 1 files still load without paint and
+// version 2 files load with no plants.
 import type { Terrain } from './terrain'
+import { plantsJson, readPlants } from './terrainPlants'
 import {
   MAX_NAME_LENGTH, MAX_REGIONS, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES,
   type MaterialSlot, type Rgb, type TerrainPaint, type TerrainRegion,
 } from './terrainPaint'
 
-export const TERRAIN_FORMAT = 'frameronin-terrain-2'
+export const TERRAIN_FORMAT = 'frameronin-terrain-3'
+/** Paint layers without plants. */
+export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
 export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
+/** Formats whose files may carry a paint block. */
+export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT]
 /** Upper bound for a project file: a 257 × 257 grid, its layers and up to 16 embedded textures. */
 export const MAX_PROJECT_BYTES = 48_000_000
 export const MAX_TEXTURE_CHARS = 3_000_000
@@ -49,16 +55,18 @@ export function isTextureDataUrl(value: unknown): value is string {
   return width > 0 && height > 0 && width <= MAX_TEXTURE_SIDE && height <= MAX_TEXTURE_SIDE
 }
 
-function paintJson(paint: TerrainPaint) {
+/** The paint block of a project file (also embedded in Wuxia Dream projects). */
+export function paintJson(paint: TerrainPaint) {
   return {
     slots: paint.slots.map(s => ({ name: s.name, color: s.color, tile: s.tile, ...(s.texture ? { texture: s.texture } : {}) })),
     material: bytesToBase64(paint.material), tint: bytesToBase64(paint.tint),
     wetness: bytesToBase64(paint.wetness), holes: bytesToBase64(paint.holes),
     regions: paint.regions.map(({ id, name, x0, z0, x1, z1 }) => ({ id, name, x0, z0, x1, z1 })),
+    plants: plantsJson(paint.plants),
   }
 }
 
-/** The project file the editor saves and the World Generator exports (format frameronin-terrain-2). */
+/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3). */
 export function terrainProjectJson(t: Terrain): string {
   const { surface, side, seed, span, relief, heights, paint } = t
   return JSON.stringify({ format: TERRAIN_FORMAT, surface, side, seed, span, relief, heights: Array.from(heights), ...(paint ? { paint: paintJson(paint) } : {}) })
@@ -99,7 +107,7 @@ function readLayer(value: unknown, length: number, max: number): Uint8Array {
   return bytes
 }
 
-/** Validates the paint block of a version 2 project for a side × side grid. */
+/** Validates the paint block of a version 2 or 3 project for a side × side grid (version 2 has no plants). */
 export function readPaint(value: unknown, side: number): TerrainPaint {
   if (!isRecord(value) || !Array.isArray(value.slots) || !Array.isArray(value.regions)) fail('layers')
   if (value.slots.length < 1 || value.slots.length > MAX_SLOTS || value.regions.length > MAX_REGIONS) fail('slot or region count')
@@ -111,5 +119,6 @@ export function readPaint(value: unknown, side: number): TerrainPaint {
     slots, regions,
     material: readLayer(value.material, cells, slots.length - 1), tint: readLayer(value.tint, cells * 4, 255),
     wetness: readLayer(value.wetness, cells, 255), holes: readLayer(value.holes, cells, 1),
+    plants: value.plants === undefined ? [] : readPlants(value.plants),
   }
 }

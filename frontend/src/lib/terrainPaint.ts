@@ -1,6 +1,7 @@
 // Paint layers of a Terrain Editor project: material slots, colour tint, wetness, holes and named regions.
 // Every layer stores one value per height sample (row-major, side × side).
 import type { Terrain } from './terrain'
+import type { PlantInstance } from './terrainPlants'
 
 export const MAX_SLOTS = 16
 export const DEFAULT_SLOT_COUNT = 8
@@ -37,6 +38,8 @@ export interface TerrainPaint {
   /** 1 where the sample is cut out of the mesh and the collision. */
   holes: Uint8Array
   regions: TerrainRegion[]
+  /** Painted trees, shrubs and rocks (positions relative to the terrain, so they need no resampling). */
+  plants: PlantInstance[]
 }
 
 export type PaintBrush = 'material' | 'tint' | 'wetness' | 'hole'
@@ -76,7 +79,7 @@ export function createPaint(t: Terrain, stops: readonly (readonly number[])[], n
   const cells = t.side * t.side
   return {
     slots: defaultSlots(stops, names), material: autoMaterials(t), tint: new Uint8Array(cells * 4),
-    wetness: new Uint8Array(cells), holes: new Uint8Array(cells), regions: [],
+    wetness: new Uint8Array(cells), holes: new Uint8Array(cells), regions: [], plants: [],
   }
 }
 

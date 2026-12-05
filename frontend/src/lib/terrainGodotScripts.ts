@@ -4,16 +4,15 @@ import { MAX_SPLAT_SAMPLERS } from './terrainSplat'
 /**
  * Extends the world terrain_data.gd lookups with the paint layers and, when the terrain has holes, replaces the
  * HeightMapShape3D collision with a trimesh of the imported terrain.glb triangles (which already leave the holes open).
+ * At run time paint_material and set_hole change the layers, the splat control maps, the mesh and the collision.
  */
 export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
 ## Paint layers of a FrameRonin terrain: material slots, wetness, holes and named regions.
 ## HeightMapShape3D cannot have holes. terrain.tscn keeps one on Ground so the terrain always has collision (also
-## in the editor, and when the terrain data cannot load); when mesh_path is set, _ready replaces the shape at
+## in the editor, and when the terrain data cannot load); when the terrain has holes, _ready replaces the shape at
 ## collision_path with a ConcavePolygonShape3D of the meshes under mesh_path, which terrain.glb cuts at every hole.
-
-@export var collision_path: NodePath
-## Node holding the imported terrain.glb; the exporter sets it only when the terrain has holes.
-@export var mesh_path: NodePath
+## Run-time edits: paint_material(pos, radius, slot) repaints the splat control maps; set_hole(pos, radius, cut)
+## cuts or fills the ground, rebuilding the mesh and switching the collision between trimesh and height map.
 
 var slot_names := PackedStringArray()
 var materials := PackedByteArray()
@@ -22,13 +21,21 @@ var holes := PackedByteArray()
 var hole_count := 0
 var regions: Array[Dictionary] = []
 
+var _height_shape: HeightMapShape3D = null
+var _height_transform := Transform3D.IDENTITY
+var _control_images: Array[Image] = []
+var _control_textures: Array[ImageTexture] = []
+var _weights := PackedFloat32Array()
+
 func _ready() -> void:
 \tsuper._ready()
-\tif mesh_path.is_empty() or collision_path.is_empty():
-\t\treturn
 \tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
 \tif shape_node == null:
 \t\tpush_warning("No CollisionShape3D at %s" % collision_path)
+\t\treturn
+\t_height_shape = shape_node.shape as HeightMapShape3D
+\t_height_transform = shape_node.transform
+\tif hole_count == 0 or mesh_path.is_empty():
 \t\treturn
 \tvar shape := build_collision_shape(shape_node.get_parent() as Node3D)
 \tif shape == null:
@@ -130,24 +137,162 @@ func build_collision_shape(body: Node3D) -> ConcavePolygonShape3D:
 \tshape.backface_collision = true
 \tshape.set_faces(faces)
 \treturn shape
+
+# ---------- run-time painting ----------
+
+## Paints material slot \`slot\` in a circle of \`radius\` metres (hard edge, like the editor brush).
+func paint_material(world_position: Vector3, radius: float, slot: int) -> void:
+\tif not load_data() or materials.size() != side * side or slot_names.is_empty():
+\t\treturn
+\tvar value := clampi(slot, 0, slot_names.size() - 1)
+\tvar rect := _visit_circle(world_position, radius)
+\tfor i in _circle_cells:
+\t\tmaterials[i] = value
+\t_update_controls(rect.grow(1).intersection(Rect2i(0, 0, side, side)))
+\t_mark(rect)
+
+## Cuts (cut = true) or fills the ground in a circle of \`radius\` metres; the mesh, collision and is_hole follow.
+func set_hole(world_position: Vector3, radius: float, cut := true) -> void:
+\tif not load_data():
+\t\treturn
+\tif holes.size() != side * side:
+\t\tholes.resize(side * side)
+\t\tholes.fill(0)
+\tvar rect := _visit_circle(world_position, radius)
+\tfor i in _circle_cells:
+\t\tholes[i] = 1 if cut else 0
+\thole_count = holes.count(1)
+\t_indices_dirty = true
+\t_mark(rect)
+
+func _is_cut(index: int) -> bool:
+\treturn index < holes.size() and holes[index] != 0
+
+func _update_collision(rect: Rect2i) -> void:
+\tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
+\tif shape_node == null:
+\t\treturn
+\tif hole_count > 0:
+\t\tvar trimesh := build_collision_shape(shape_node.get_parent() as Node3D)
+\t\tif trimesh:
+\t\t\tshape_node.transform = Transform3D.IDENTITY
+\t\t\tshape_node.shape = trimesh
+\t\treturn
+\tif _height_shape and shape_node.shape != _height_shape:
+\t\tshape_node.shape = _height_shape
+\t\tshape_node.transform = _height_transform
+\t\trect = Rect2i(0, 0, side, side)
+\tsuper._update_collision(rect)
+
+func _splat_material() -> ShaderMaterial:
+\tvar root := get_node_or_null(mesh_path)
+\tif root and "material" in root and root.get("material") is ShaderMaterial:
+\t\treturn root.get("material") as ShaderMaterial
+\tvar mesh := _terrain_mesh()
+\treturn mesh.material_override as ShaderMaterial if mesh else null
+
+## Recomputes the splat control maps (3 x 3 blend of the slot per sample, weights summing to 255) inside rect.
+func _update_controls(rect: Rect2i) -> void:
+\tvar material := _splat_material()
+\tif material == null:
+\t\treturn
+\tvar maps := ceili(slot_names.size() / 4.0)
+\tif _control_images.is_empty():
+\t\tfor k in maps:
+\t\t\t_control_images.append(_control_image(material, k))
+\tfor z in range(rect.position.y, rect.end.y):
+\t\tfor x in range(rect.position.x, rect.end.x):
+\t\t\t_control_texel(x, z)
+\tfor k in maps:
+\t\tif k < _control_textures.size():
+\t\t\t_control_textures[k].update(_control_images[k])
+\t\telse:
+\t\t\tvar texture := ImageTexture.create_from_image(_control_images[k])
+\t\t\t_control_textures.append(texture)
+\t\t\tmaterial.set_shader_parameter("control_map_%d" % k, texture)
+
+func _control_image(material: ShaderMaterial, k: int) -> Image:
+\tvar texture := material.get_shader_parameter("control_map_%d" % k) as Texture2D
+\tvar image: Image = null
+\tif texture:
+\t\timage = texture.get_image()
+\tif image and image.get_width() == side and image.get_height() == side:
+\t\timage = image.duplicate() as Image
+\t\timage.decompress()
+\t\timage.convert(Image.FORMAT_RGBA8)
+\t\treturn image
+\timage = Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+\tfor z in side:
+\t\tfor x in side:
+\t\t\t_control_texel_into(image, k, x, z)
+\treturn image
+
+func _control_texel(x: int, z: int) -> void:
+\tfor k in _control_images.size():
+\t\t_control_texel_into(_control_images[k], k, x, z)
+
+func _control_texel_into(image: Image, map: int, x: int, z: int) -> void:
+\tvar count := slot_names.size()
+\t_weights.resize(count)
+\t_weights.fill(0.0)
+\tvar total := 0.0
+\tfor dz in range(-1, 2):
+\t\tfor dx in range(-1, 2):
+\t\t\tvar nx := x + dx
+\t\t\tvar nz := z + dz
+\t\t\tif nx < 0 or nz < 0 or nx >= side or nz >= side:
+\t\t\t\tcontinue
+\t\t\tvar w := float(4 >> (absi(dx) + absi(dz)))
+\t\t\t_weights[mini(count - 1, materials[nz * side + nx])] += w
+\t\t\ttotal += w
+\tvar largest := 0
+\tvar sum := 0
+\tvar bytes := PackedInt32Array()
+\tbytes.resize(count)
+\tfor s in count:
+\t\tbytes[s] = roundi(_weights[s] / total * 255.0)
+\t\tsum += bytes[s]
+\t\tif bytes[s] > bytes[largest]:
+\t\t\tlargest = s
+\tbytes[largest] += 255 - sum
+\tvar color := Color(0.0, 0.0, 0.0, 0.0)
+\tfor channel in 4:
+\t\tvar s := map * 4 + channel
+\t\tif s < count:
+\t\t\tcolor[channel] = (bytes[s] + 0.5) / 255.0
+\timage.set_pixel(x, z, color)
 `
 
-export interface TerrainReadmeInfo { side: number; heightmap: number; slots: number; textures: number; droppedTextures: number; regions: number; holes: number }
+/** TERRAIN_LAYERS_GD for a project folder ('terrain' for the Terrain Editor, 'world' for a refined world). */
+export function terrainLayersScript(dir: string): string {
+  return TERRAIN_LAYERS_GD.replace('extends "res://terrain/terrain_data.gd"', `extends "res://${dir}/terrain_data.gd"`)
+}
+
+export interface TerrainReadmeInfo {
+  side: number; heightmap: number; slots: number; textures: number; droppedTextures: number; regions: number; holes: number
+  plants: number; textureArray: boolean; water: boolean
+}
 
 export function terrainReadme(info: TerrainReadmeInfo): string {
   return [
     'FrameRonin terrain export (Godot 4)',
     '',
-    'main.tscn                    Terrain, light, environment and an overview camera.',
-    'terrain/terrain.tscn         Mesh (terrain.glb + splat material), Ground collision, TerrainData and Regions.',
+    'main.tscn                    Terrain, the environment (terrain/environment.tscn) and an overview camera.',
+    'terrain/terrain.tscn         Mesh (terrain.glb + splat material), Ground collision, TerrainData, Regions, Vegetation, Navigation'
+      + (info.water ? ' and Sea.' : '.'),
     'terrain/terrain.glb          Height grid ' + info.side + 'x' + info.side + ' with baked colours; triangles touching a hole are cut.',
     'terrain/terrain_splat.tres   ShaderMaterial (terrain_splat.gdshader) blending ' + info.slots + ' material slots by control.png'
-      + (info.slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255).',
-    'terrain/materials/           Material library: library.json (names, colours, tiling, control channel) and ' + info.textures + ' texture(s).',
+      + (info.slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255), with cloud shadows.',
+    'terrain/materials/           Material library: library.json (names, colours, tiling, control channel) and ' + info.textures + ' texture(s)'
+      + (info.textureArray ? '; slot_array.png packs all of them into one Texture2DArray.' : '.'),
     'terrain/tint.png, wetness.png Colour tint (RGB + amount) and wetness maps, written only when painted.',
     '                             Data maps ship .import files (lossless, no mipmaps, no alpha-border fix) so Godot keeps the weights exact.',
-    'terrain/terrain_layers.gd    TerrainData: get_height, get_normal, is_hole, get_material, get_wetness, get_region.',
-    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-2); reopen it in FrameRonin to keep editing.',
+    'terrain/terrain_layers.gd    TerrainData: get_height, get_normal, is_hole, get_material, get_wetness, get_region;',
+    '                             run-time edits: set_height, deform, flatten, paint_material and set_hole (mesh and collision follow).',
+    'terrain/environment.tscn     Cloud sky, fog, a day/night sun and rain or snow; environment.gd set_weather() and set_cloud_cover().',
+    'terrain/navigation.gd        NavigationRegion3D baked at start from the ground, trunks and rocks; it bakes again after terrain edits.',
+    'terrain/vegetation.gd        ' + info.plants + ' painted plant(s) as MultiMesh; trunks and rocks get static collision.',
+    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-3); reopen it in FrameRonin to keep editing.',
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes
@@ -156,6 +301,7 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
       : 'Holes: none, so Ground uses a HeightMapShape3D.',
     'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, tint.png, wetness.png, then slot textures).'
       + ' WebGL 2 and many mobile GPUs give a shader 16 texture units, and the Compatibility renderer binds its own textures down to unit 7.'
+      + (info.textureArray ? ' More textured slots than separate samplers allow, so every slot texture is one layer of materials/slot_array.png.' : '')
       + (info.droppedTextures ? ' ' + info.droppedTextures + ' textured slot(s) over that budget use their colour; their textures stay in terrain.project.json.' : ''),
     'Regions: ' + info.regions + ' named Area3D box(es) under Terrain/Regions (metadata/name, metadata/region_id); get_region(pos) returns the name.',
     'Add *.json to the export filter of your export preset so TerrainData can read its files in exported builds.',
