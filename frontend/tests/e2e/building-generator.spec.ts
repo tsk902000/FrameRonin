@@ -1,0 +1,385 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import {
+  applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, defaultBuildingRecipe, facing,
+  generateTown, getClass, layoutDocument, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass, rectPointDistance,
+  renderTownScene, searchPresets, type BuildingRecipe, type Town, type TownItem,
+} from '../../src/lib/buildingGenerator'
+import { distanceToSegment, footprintCorners, footprintsOverlap } from '../../src/lib/buildingMath'
+import { rectSegmentDistance } from '../../src/lib/townLayout'
+
+const single = (classId: string): BuildingRecipe => ({ ...recipeForClass(defaultBuildingRecipe, classId), layout: 'single' })
+const town = (patch: Partial<BuildingRecipe>): BuildingRecipe => ({ ...defaultBuildingRecipe, layout: 'lane', count: 14, seed: 7, mixClasses: true, ...patch })
+
+function streetDistance(t: Town, x: number, z: number): { x: number; z: number; dist: number; width: number } {
+  let best = { x: 0, z: 0, dist: Infinity, width: 0 }
+  for (const s of t.streets) for (let i = 1; i < s.points.length; i++) {
+    const a = s.points[i - 1], b = s.points[i], dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz || 1
+    const k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len))
+    const p = { x: a.x + dx * k, z: a.z + dz * k }
+    const dist = Math.hypot(p.x - x, p.z - z)
+    if (dist < best.dist) best = { ...p, dist, width: s.width }
+  }
+  return best
+}
+
+/** Walks from the building centre along its facing direction and reports whether a street is reached. */
+function facesStreet(t: Town, b: TownItem): boolean {
+  const [fx, fz] = facing(b.rotY)
+  for (let d = 0; d <= b.footprint.d / 2 + 6; d += 0.25) {
+    const s = streetDistance(t, b.x + fx * d, b.z + fz * d)
+    if (s.dist <= s.width / 2) return true
+  }
+  return false
+}
+
+function transformOf(scene: string, node: string): number[] {
+  const at = scene.indexOf(`[node name="${node}"`)
+  expect(at, node).toBeGreaterThan(-1)
+  const match = /transform = Transform3D\(([^)]*)\)/.exec(scene.slice(at))
+  return match![1].split(',').map(Number)
+}
+
+test('wuxia classes build finite, uniquely named Chinese geometry with curved roofs and no chimneys', () => {
+  const wuxia = BUILDING_CLASSES.filter(c => c.style === 'wuxia')
+  expect(wuxia.length).toBeGreaterThanOrEqual(18)
+  for (const cls of wuxia) {
+    const b = buildTown(single(cls.id)).buildings[0]
+    const names = b.parts.map(p => p.name)
+    expect(new Set(names).size, cls.id).toBe(names.length)
+    expect(names.some(n => /Chimney/.test(n)), cls.id).toBe(false)
+    for (const p of b.parts) for (const v of [p.x, p.y, p.z, p.w, p.h, p.d, p.rx ?? 0, p.ry ?? 0, p.rz ?? 0]) expect(Number.isFinite(v), `${cls.id}/${p.name}`).toBe(true)
+    expect(b.footprint.w).toBeGreaterThan(1)
+  }
+  const parts = (id: string, patch: Partial<BuildingRecipe> = {}) => buildTown({ ...single(id), ...patch }).buildings[0].parts.map(p => p.name)
+  expect(parts('wx-inn')).toEqual(expect.arrayContaining(['Balcony', 'Signboard', 'Banner', 'LanternL', 'RoofGable', 'GablePanelR']))
+  expect(parts('wx-inn').filter(n => n.startsWith('FlyingEave'))).toHaveLength(4)
+  expect(parts('wx-temple')).toEqual(expect.arrayContaining(['LowerEaveFront', 'Clerestory', 'Plinth', 'Step0', 'Censer']))
+  expect(parts('wx-residence', { roof: 'yingshan' })).toEqual(expect.arrayContaining(['GableWallL', 'GableWallR', 'RidgeEndL']))
+  expect(parts('wx-shop', { roof: 'wudian' })).toEqual(expect.arrayContaining(['Roof', 'RoofHip0', 'RoofHip1']))
+  expect(parts('wx-pagoda').filter(n => /^Tier\d$/.test(n)).length).toBeGreaterThanOrEqual(5)
+  expect(parts('wx-pavilion-hex').filter(n => n.startsWith('Column'))).toHaveLength(6)
+  expect(parts('wx-courtyard')).toEqual(expect.arrayContaining(['MainWalls0', 'WingLWalls0', 'WingRWalls0', 'GateDoorLeft', 'BackWall']))
+  const flying = buildTown(single('wx-teahouse')).buildings[0].parts.find(p => p.name === 'FlyingEave0')!
+  expect(flying.rx!).toBeLessThan(0)
+})
+
+test('every class builds positive part sizes across the parameter extremes', () => {
+  const def = (key: string) => PARAMS.find(d => d.key === key)!
+  const range = (key: string): number[] => { const d = def(key); return d.kind === 'int' || d.kind === 'number' ? [d.min, d.max] : [] }
+  const options = (key: string): readonly string[] => { const d = def(key); return d.kind === 'enum' ? d.options : [] }
+  const smallest = { width: range('width')[0], depth: range('depth')[0], floors: range('floors')[1] }
+  const patches: Partial<BuildingRecipe>[] = []
+  for (const width of range('width')) for (const depth of range('depth')) for (const floors of range('floors'))
+    for (const doubleEave of [false, true]) for (const balcony of [false, true]) for (const columns of [false, true]) patches.push({ width, depth, floors, doubleEave, balcony, columns })
+  for (const d of PARAMS) if ((d.kind === 'int' || d.kind === 'number') && ['body', 'roof', 'openings'].includes(d.group)) for (const value of [d.min, d.max]) patches.push({ ...smallest, doubleEave: true, [d.key]: value })
+  for (const roof of options('roof')) for (const door of options('door')) patches.push({ ...smallest, roof: roof as BuildingRecipe['roof'], door: door as BuildingRecipe['door'] })
+  const bad: string[] = []
+  for (const cls of BUILDING_CLASSES) {
+    const base: BuildingRecipe = { ...recipeForClass({ ...defaultBuildingRecipe, style: 'mixed' }, cls.id), layout: 'single' }
+    for (const patch of patches) for (const p of buildTown({ ...base, ...patch }).buildings[0].parts) {
+      if (!(p.w > 0 && p.h > 0 && p.d > 0)) bad.push(`${cls.id} ${JSON.stringify(patch)} ${p.name} ${p.w}x${p.h}x${p.d}`)
+    }
+  }
+  expect(bad.length, bad.slice(0, 10).join('\n')).toBe(0)
+})
+
+test('version 1 recipes migrate to version 2 and invalid files are rejected', () => {
+  const v1 = { version: 1, layout: 'grid', roof: 'pavilion', seed: 9, count: 6, width: 6, depth: 6, floors: 1, wall: '#E1D0A8', tile: '#424f63' }
+  const migrated = readBuildingRecipe(v1)
+  expect(migrated).toMatchObject({ version: 2, style: 'wuxia', classId: 'wx-pavilion', roof: 'cuanjian', layout: 'grid', seed: 9, count: 6, wall: '#e1d0a8' })
+  expect(readBuildingRecipe(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated)
+  expect(readBuildingRecipe({ ...v1, roof: 'terrace' })).toMatchObject({ style: 'city', classId: 'ci-townhouse', roof: 'flat' })
+  for (const bad of [{ ...v1, width: 30 }, { ...migrated, classId: 'fo-cottage' }, { ...migrated, center: 'castle' }, { ...migrated, count: 41 }, { ...migrated, wall: 'red' }, { ...migrated, version: 3 }, null, []]) {
+    expect(() => readBuildingRecipe(bad)).toThrow()
+  }
+  const layout = readBuildingLayout(layoutDocument({ recipe: migrated, overrides: { b2: { x: 3, rotY: 90, y: 1.5, floors: 2, classId: 'wx-shop' } } }))
+  expect(layout.overrides).toEqual({ b2: { x: 3, rotY: 90, y: 1.5, floors: 2, classId: 'wx-shop' } })
+  expect(() => readBuildingLayout({ format: 'frameronin-building-layout', version: 2, recipe: migrated, overrides: { hack: {} } })).toThrow()
+  expect(() => readBuildingLayout({ format: 'frameronin-building-layout', version: 2, recipe: migrated, overrides: { b1: { rotY: 'x' } } })).toThrow()
+})
+
+test('every town layout lays real streets with street-facing, non-overlapping mixed plots around a clear plaza', () => {
+  for (const layout of ['lane', 'grid', 'cluster', 'curve'] as const) {
+    const recipe = town({ layout, center: 'well', count: 16 })
+    const t = buildTown(recipe)
+    expect(JSON.stringify(buildTown(recipe))).toBe(JSON.stringify(t))
+    expect(t.streets.length, layout).toBeGreaterThanOrEqual(1)
+    expect(t.buildings.length, layout).toBeGreaterThanOrEqual(13)
+    expect(new Set(t.buildings.map(b => b.classId)).size, layout).toBeGreaterThanOrEqual(3)
+    t.buildings.forEach((b, i) => {
+      const corners = footprintCorners(b)
+      for (const other of t.buildings.slice(i + 1)) expect(footprintsOverlap(corners, footprintCorners(other)), `${layout} ${b.id}/${other.id}`).toBe(false)
+      for (const s of t.streets) for (let k = 1; k < s.points.length; k++) expect(rectSegmentDistance(corners, s.points[k - 1], s.points[k])).toBeGreaterThanOrEqual(s.width / 2)
+      expect(facesStreet(t, b), `${layout} ${b.id} faces a street`).toBe(true)
+      expect(Math.min(...corners.map(([x, z]) => Math.hypot(x, z)))).toBeGreaterThan(4)
+    })
+    expect(t.props.find(p => p.kind === 'landmark')?.classId).toBe('landmark-well')
+  }
+  const pagodaTown = buildTown({ ...single('wx-pagoda'), layout: 'lane', count: 8, seed: 4 })
+  const centre = pagodaTown.props.find(p => p.kind === 'landmark')!
+  expect(centre).toMatchObject({ classId: 'wx-pagoda', x: 0, z: 0 })
+  expect(pagodaTown.buildings).toHaveLength(8)
+  for (const b of pagodaTown.buildings) expect(footprintsOverlap(footprintCorners(b), footprintCorners(centre))).toBe(false)
+})
+
+test('towers stand at the town centre; unmixed towns of non-plot classes use one plot class of that style', () => {
+  for (const id of ['wx-watchtower', 'wl-lookout']) {
+    const t = buildTown({ ...single(id), layout: 'lane', count: 8, mixClasses: false })
+    expect(t.props.find(p => p.kind === 'landmark'), id).toMatchObject({ classId: id, x: 0, z: 0 })
+    expect(t.buildings, id).toHaveLength(8)
+    expect(new Set(t.buildings.map(b => b.classId)).size, id).toBe(1)
+    expect(t.buildings[0].style, id).toBe(getClass(id)!.style)
+  }
+  expect(new Set(buildTown({ ...single('wx-pagoda'), layout: 'grid', count: 6, mixClasses: false }).buildings.map(b => b.classId))).toEqual(new Set(['wx-residence']))
+  for (const id of ['wx-gatetower', 'wx-wall', 'wx-stonebridge', 'wx-woodbridge', 'mx-bridge']) {
+    expect(placedInTown(getClass(id)!), id).toBe(false)
+    const t = buildTown({ ...single(id), layout: 'grid', count: 6, mixClasses: false })
+    expect(new Set(t.buildings.map(b => b.classId)).size, id).toBe(1)
+    expect(t.buildings[0].style, id).toBe(getClass(id)!.style)
+  }
+  expect(BUILDING_CLASSES.filter(c => c.plot || ['sacred', 'civic'].includes(c.category)).every(placedInTown)).toBe(true)
+})
+
+test('enclosed cluster and curve towns keep streets clear of buildings, and cluster streets clear of the plaza', () => {
+  for (const layout of ['cluster', 'curve'] as const) for (const enclosure of ['fence', 'palisade', 'wall'] as const) for (const seed of [1, 3, 7, 12, 20]) {
+    const t = buildTown(town({ layout, enclosure, seed, count: 16, center: 'well' }))
+    const label = `${layout}/${enclosure}/${seed}`, plaza = t.plaza!
+    for (const b of t.buildings) {
+      const corners = footprintCorners(b)
+      for (const s of t.streets) for (let k = 1; k < s.points.length; k++) {
+        expect(rectSegmentDistance(corners, s.points[k - 1], s.points[k]), `${label} ${s.id} through ${b.id}`).toBeGreaterThanOrEqual(s.width / 2)
+      }
+      expect(rectPointDistance(b, plaza.x, plaza.z), `${label} ${b.id} in the plaza`).toBeGreaterThanOrEqual(plaza.radius)
+    }
+    if (layout !== 'cluster') continue
+    for (const s of t.streets) for (let k = 1; k < s.points.length; k++) {
+      expect(distanceToSegment(plaza.x, plaza.z, s.points[k - 1], s.points[k]), `${label} ${s.id} crosses the plaza`).toBeGreaterThanOrEqual(plaza.radius)
+    }
+    expect(t.props.filter(p => p.kind === 'gate'), `${label} one gate per main spoke`).toHaveLength(2)
+  }
+})
+
+test('enclosures follow the town edge with gates where the main street leaves town', () => {
+  const walled = buildTown(town({ enclosure: 'wall', center: 'stage' }))
+  const gates = walled.props.filter(p => p.kind === 'gate')
+  expect(gates.length).toBeGreaterThanOrEqual(2)
+  expect(gates.every(g => g.classId === 'gate-wall' && g.parts.some(p => p.name.startsWith('Bastion')))).toBe(true)
+  for (const g of gates) expect(streetDistance(walled, g.x, g.z).dist).toBeLessThan(0.5)
+  const walls = walled.props.filter(p => p.kind === 'enclosure')
+  expect(walls.length).toBeGreaterThan(6)
+  for (const b of walled.buildings) for (const w of walls) expect(footprintsOverlap(footprintCorners(b), footprintCorners(w))).toBe(false)
+  const forest = recipeForClass({ ...defaultBuildingRecipe, style: 'forest' }, 'fo-cottage')
+  const fenced = buildTown({ ...forest, layout: 'cluster', enclosure: 'palisade', mixClasses: true, count: 12 })
+  expect(fenced.props.filter(p => p.classId === 'gate-palisade').length).toBeGreaterThanOrEqual(2)
+  expect(fenced.buildings.every(b => b.style === 'forest')).toBe(true)
+  for (const [layout, seed] of [['curve', 3], ['curve', 11], ['cluster', 5], ['grid', 8]] as const) {
+    const t = buildTown({ ...defaultBuildingRecipe, style: 'mixed', layout, seed, count: 24, enclosure: 'palisade', center: 'well' })
+    const fence = t.props.filter(p => p.kind === 'enclosure' || p.kind === 'gate')
+    expect(fence.every(p => Number.isFinite(p.rotY) && Number.isFinite(p.x))).toBe(true)
+    for (const b of t.buildings) for (const w of fence) expect(footprintsOverlap(footprintCorners(b), footprintCorners(w)), `${layout}/${seed} ${b.id} vs ${w.id}`).toBe(false)
+  }
+})
+
+test('scene writer places the town at any origin on a height callback with rotation, metadata and night lights', () => {
+  const recipe = town({ count: 6, night: true, center: 'plaza' })
+  const t = applyOverrides(generateTown(recipe), recipe, { b2: { rotY: 90, y: 1.5 } })
+  const origin = { x: 100, y: 5, z: -50 }
+  const scene = renderTownScene(t, { origin, heightAt: () => 7 })
+  expect(transformOf(scene, 'Settlement').slice(9)).toEqual([100, 5, -50])
+  t.buildings.forEach((b, i) => {
+    const m = transformOf(scene, `B${i + 1}_${b.classId.replace(/-/g, '_')}`)
+    expect(m[10]).toBeCloseTo(2 + b.y, 3)
+    // Godot Transform3D text: basis rows, then origin. A yaw of θ has row 0 = (cos θ, 0, sin θ).
+    const radians = b.rotY * Math.PI / 180
+    expect(m[0]).toBeCloseTo(Math.cos(radians), 3)
+    expect(m[2]).toBeCloseTo(Math.sin(radians), 3)
+    expect(m[6]).toBeCloseTo(-Math.sin(radians), 3)
+    expect(m[9]).toBeCloseTo(b.x, 3)
+  })
+  expect(t.buildings[1]).toMatchObject({ rotY: 90, y: 1.5, overridden: true })
+  expect(scene).toContain(`metadata/frameronin_class = "${t.buildings[0].classId}"`)
+  expect(scene).toContain('emission_enabled = true')
+  expect(scene).toMatch(/type="OmniLight3D"/)
+  const sloped = renderTownScene(t, { heightAt: x => x * 0.2 })
+  const b = t.buildings[0], m = transformOf(sloped, `B1_${b.classId.replace(/-/g, '_')}`)
+  expect(m[10]).toBeGreaterThanOrEqual(b.x * 0.2 - 0.01)
+  expect(sloped).toContain('[node name="Footing" type="MeshInstance3D"')
+  expect(() => renderTownScene(t, { heightAt: () => Number.NaN })).toThrow()
+})
+
+test('preset catalogue covers six styles with searchable categories, features and favourites', () => {
+  expect(BUILDING_PRESETS.length).toBeGreaterThanOrEqual(120)
+  for (const style of buildingStyles) expect(BUILDING_PRESETS.some(p => p.style === style), style).toBe(true)
+  const balcony = searchPresets(BUILDING_PRESETS, { query: 'balcony' })
+  expect(balcony.length).toBeGreaterThan(3)
+  expect(balcony.every(p => p.params.balcony)).toBe(true)
+  expect(searchPresets(BUILDING_PRESETS, { query: '客栈' }).every(p => p.classId === 'wx-inn')).toBe(true)
+  expect(searchPresets(BUILDING_PRESETS, { query: '歇山', style: 'wuxia', category: 'inn' }).length).toBeGreaterThan(0)
+  const favourites = new Set(['wx-pagoda:1', 'fo-tavern:0'])
+  expect(searchPresets(BUILDING_PRESETS, { favourites }).map(p => p.id).sort()).toEqual([...favourites].sort())
+  for (const preset of BUILDING_PRESETS) expect(readBuildingRecipe(JSON.parse(JSON.stringify(applyPreset(defaultBuildingRecipe, preset)))).classId).toBe(preset.classId)
+})
+
+async function openGenerator(page: Page) {
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button', { name: 'Feature index', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Building generator', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Building generator', exact: true })).toBeVisible()
+}
+
+async function choose(page: Page, label: string, option: string) {
+  await page.getByLabel(label, { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByTitle(option, { exact: true }).click()
+}
+
+async function downloaded(page: Page, button: string): Promise<string> {
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: button, exact: true }).click()
+  return readFile((await (await pending).path())!, 'utf8')
+}
+
+/** Decodes the preview canvas: drawn pixels, selection-outline pixels, glow pixels and mean brightness. */
+function canvasStats(canvas: Locator) {
+  return canvas.evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    let filled = 0, outline = 0, bright = 0, sum = 0
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2]
+      if (Math.abs(r - 0x20) + Math.abs(g - 0x2a) + Math.abs(b - 0x31) > 18 && Math.abs(r - 0x0f) + Math.abs(g - 0x14) + Math.abs(b - 0x24) > 18) filled++
+      if (r > 240 && g > 190 && g < 225 && b < 110) outline++
+      if (r + g + b > 560) bright++
+      sum += r + g + b
+    }
+    return { filled, outline, bright, mean: sum / (d.length / 4) / 3 }
+  })
+}
+
+test('builds a walled wuxia town from presets and grouped parameters, exports it and keeps favourites', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const canvas = page.getByLabel('Building preview')
+  const search = page.getByLabel('Search presets (name, roof, floors, balcony…)')
+  await search.fill('pagoda')
+  await page.getByRole('button', { name: 'Add to favourites: Octagonal pagoda · Grand' }).click()
+  await expect(page.getByRole('button', { name: 'Remove from favourites: Octagonal pagoda · Grand' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand' }).click()
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({ style: 'wuxia', classId: 'wx-pagoda', floors: 9 })
+  await page.getByLabel('Search parameters').fill('upturn')
+  await expect(page.getByLabel('Eave upturn')).toBeVisible()
+  await expect(page.getByLabel('Width (m)')).toHaveCount(0)
+  await page.getByLabel('Search parameters').fill('')
+  await search.fill('客栈')
+  await page.getByRole('button', { name: 'Use preset: Inn with balcony · Standard' }).click()
+  await choose(page, 'Town layout', 'Main street')
+  await choose(page, 'Town centre', 'Well')
+  await choose(page, 'Enclosure', 'City wall with gates')
+  await expect(page.getByRole('status').filter({ hasText: 'buildings' })).toContainText('10 buildings')
+  const saved = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(saved).toMatchObject({ format: 'frameronin-building-layout', version: 2, recipe: { classId: 'wx-inn', layout: 'lane', center: 'well', enclosure: 'wall', mixClasses: true }, overrides: {} })
+  const day = await canvasStats(canvas)
+  expect(day.filled).toBeGreaterThan(30_000)
+  const scene = await downloaded(page, 'Export Godot scene')
+  expect(scene.match(/type="StaticBody3D" parent="Buildings"/g)).toHaveLength(10)
+  expect(scene).toContain('metadata/frameronin_class = "gate-wall"')
+  expect(scene).toContain('metadata/frameronin_class = "landmark-well"')
+  expect(scene).toContain('[node name="Street1_0" type="MeshInstance3D" parent="Streets"]')
+  expect(scene).not.toContain('emission_enabled')
+  await page.getByLabel('Night lighting').click()
+  const night = await canvasStats(canvas)
+  expect(night.mean).toBeLessThan(day.mean)
+  expect(night.bright).toBeGreaterThan(50)
+  const nightScene = await downloaded(page, 'Export Godot scene')
+  expect(nightScene).toContain('emission_enabled = true')
+  expect(nightScene).toMatch(/type="OmniLight3D" parent="Lights"/)
+  await page.reload()
+  await openGenerator(page)
+  await page.getByRole('checkbox', { name: 'Favourites only' }).check()
+  await expect(page.getByRole('button', { name: /^Use preset: / })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand' })).toBeVisible()
+})
+
+test('selects, drags, rotates and raises a building with undo and redo, then round-trips the layout JSON', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const canvas = page.getByLabel('Building preview')
+  await page.getByRole('button', { name: 'Top', exact: true }).click()
+  const box = (await canvas.boundingBox())!
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2
+  await page.mouse.move(cx, cy)
+  await page.mouse.down()
+  await page.mouse.move(cx + 90, cy, { steps: 6 })
+  await page.mouse.up()
+  expect((await canvasStats(canvas)).outline).toBeGreaterThan(40)
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('0')
+  await page.getByRole('heading', { name: 'Building generator', exact: true }).click()
+  await page.keyboard.press('r')
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('90')
+  await page.keyboard.press('Control+z')
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('0')
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('90')
+  await page.getByLabel('Height offset (m)').fill('1.5')
+  await page.getByLabel('Height offset (m)').press('Tab')
+  const layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  const moved = layout.overrides.b1
+  expect(moved).toMatchObject({ z: 0, rotY: 90, y: 1.5 })
+  expect(moved.x).toBeGreaterThan(1)
+  expect(moved.x % 0.5).toBe(0)
+  const scene = await downloaded(page, 'Export Godot scene')
+  const m = transformOf(scene, 'B1_wx_inn')
+  expect(m[0]).toBeCloseTo(0, 4)
+  expect(m[2]).toBeCloseTo(1, 4)
+  expect(m[6]).toBeCloseTo(-1, 4)
+  expect(m.slice(9)).toEqual([moved.x, 1.5, 0])
+  const edited = { ...layout, overrides: { b1: { ...moved, rotY: 45 } } }
+  const loader = page.getByLabel('Load layout JSON')
+  await loader.setInputFiles({ name: 'layout.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(edited)) })
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON'))).toEqual(edited)
+  const v1 = { version: 1, layout: 'grid', roof: 'pavilion', seed: 9, count: 6, width: 6, depth: 6, floors: 1, wall: '#e1d0a8', tile: '#424f63' }
+  await loader.setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v1)) })
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({ version: 2, style: 'wuxia', classId: 'wx-pavilion', layout: 'grid', count: 6 })
+  await loader.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-building-layout","version":2}') })
+  await expect(page.getByRole('alert')).toContainText('Choose a valid building layout or recipe (.json).')
+  await testInfo.attach('settlement.tscn', { body: scene, contentType: 'text/plain' })
+})
+
+test('colour and lighting changes keep building edits, geometry changes drop them in one undoable step', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const canvas = page.getByLabel('Building preview'), heading = page.getByRole('heading', { name: 'Building generator', exact: true })
+  await page.getByRole('button', { name: 'Top', exact: true }).click()
+  const box = (await canvas.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await heading.click()
+  await page.keyboard.press('r')
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('90')
+  const search = page.getByLabel('Search parameters')
+  await search.fill('wall colour')
+  await page.getByLabel('Wall colour').fill('#336699')
+  await page.getByLabel('Night lighting').click()
+  let layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe).toMatchObject({ wall: '#336699', night: true })
+  expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  await search.fill('overhang')
+  await page.getByLabel('Eave overhang (m)').fill('1.5')
+  await heading.click()
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe.overhang).toBe(1.5)
+  expect(layout.overrides).toEqual({})
+  await page.keyboard.press('Control+z')
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe.overhang).toBe(0.7)
+  expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  await expect(page.getByRole('note')).toHaveCount(0)
+  await page.getByLabel('Building type', { exact: true }).click()
+  await page.keyboard.type('City wall')
+  await page.locator('.ant-select-dropdown:visible').getByTitle('City wall segment', { exact: true }).click()
+  await search.fill('')
+  await choose(page, 'Town layout', 'Main street')
+  await expect(page.getByRole('note')).toContainText('not placed in towns')
+})

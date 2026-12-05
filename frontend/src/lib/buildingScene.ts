@@ -1,0 +1,162 @@
+import type { Part, Street, Town, TownItem } from './buildingTypes'
+import { apply, compose, eulerYXZ, footprintCorners, itemTransform, partTransform, rotationY, type Affine } from './buildingMath'
+import { STONE } from './buildingParts'
+
+/** Writes a Godot 4 .tscn (text scene) for a generated town, optionally placed on terrain. */
+
+export type SceneOptions = {
+  /** World position of the Settlement root node. */
+  origin?: { x: number; y: number; z: number }
+  /** Ground height at a world position (origin + local x/z); buildings, props and streets follow it. */
+  heightAt?: (x: number, z: number) => number
+  useWallTexture?: boolean
+  rootName?: string
+  /** Emissive windows and lamps plus OmniLight3D nodes; defaults to town.night. */
+  night?: boolean
+  maxLights?: number
+}
+
+const fmt = (n: number) => {
+  const v = Number(n.toFixed(4))
+  return Object.is(v, -0) ? '0' : String(v)
+}
+const vec = (x: number, y: number, z: number) => `Vector3(${fmt(x)}, ${fmt(y)}, ${fmt(z)})`
+const colour = (hex: string) => `Color(${[1, 3, 5].map(i => fmt(parseInt(hex.slice(i, i + 2), 16) / 255)).join(', ')}, 1)`
+const nodeName = (raw: string) => raw.replace(/[^A-Za-z0-9_]/g, '_')
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const
+
+/** Godot's text format lists the basis row by row (Basis(xx, xy, xz, yx, ...)), then the origin. */
+export function transform3D(t: Affine): string {
+  return `Transform3D(${[...t.basis, ...t.origin].map(fmt).join(', ')})`
+}
+
+type Resources = { blocks: string[]; mesh: (p: Part) => string; shape: (p: Part) => string }
+
+function createResources(night: boolean, textured: boolean): Resources {
+  const blocks: string[] = [], keys = new Map<string, string>()
+  const add = (key: string, type: string, body: string): string => {
+    const known = keys.get(key)
+    if (known) return known
+    const id = `${type}_${keys.size + 1}`
+    keys.set(key, id)
+    blocks.push(`[sub_resource type="${type}" id="${id}"]\n${body}`)
+    return id
+  }
+  const material = (p: Part): string => {
+    const glow = night && p.role === 'glow', wall = textured && p.role === 'wall'
+    const lines = [`albedo_color = ${colour(p.color)}`]
+    if (wall) lines.push('albedo_texture = ExtResource("WallTexture")', 'uv1_triplanar = true', 'uv1_scale = Vector3(0.35, 0.35, 0.35)')
+    if (glow) lines.push('emission_enabled = true', `emission = ${colour(p.color)}`, 'emission_energy_multiplier = 2.5')
+    return add(`m|${p.color}|${glow}|${wall}`, 'StandardMaterial3D', lines.join('\n'))
+  }
+  const mesh = (p: Part): string => {
+    const m = `material = SubResource("${material(p)}")`
+    switch (p.shape) {
+      case 'prism': return add(`p|${p.w}|${p.h}|${p.d}|${p.apex ?? 0.5}|${m}`, 'PrismMesh', `${m}\nleft_to_right = ${fmt(p.apex ?? 0.5)}\nsize = ${vec(p.w, p.h, p.d)}`)
+      case 'cylinder': return add(`c|${p.h}|${p.top ?? 1}|${p.segments ?? 8}|${m}`, 'CylinderMesh',
+        `${m}\ntop_radius = ${fmt(p.top ?? 1)}\nbottom_radius = 1.0\nheight = ${fmt(p.h)}\nradial_segments = ${p.segments ?? 8}\nrings = 0`)
+      case 'dome': return add(`d|${p.segments ?? 10}|${m}`, 'SphereMesh', `${m}\nradius = 1.0\nheight = 1.0\nradial_segments = ${p.segments ?? 10}\nrings = 6\nis_hemisphere = true`)
+      default: return add(`b|${p.w}|${p.h}|${p.d}|${m}`, 'BoxMesh', `${m}\nsize = ${vec(p.w, p.h, p.d)}`)
+    }
+  }
+  const shape = (p: Part): string => {
+    if (p.shape === 'cylinder') {
+      const radius = Math.min(p.w, p.d) / 2
+      return add(`sc|${radius}|${p.h}`, 'CylinderShape3D', `radius = ${fmt(radius)}\nheight = ${fmt(p.h)}`)
+    }
+    return add(`sb|${p.w}|${p.h}|${p.d}`, 'BoxShape3D', `size = ${vec(p.w, p.h, p.d)}`)
+  }
+  return { blocks, mesh, shape }
+}
+
+type Light = { x: number; y: number; z: number }
+type Writer = { res: Resources; nodes: string[]; lights: Light[]; options: SceneOptions }
+
+function partNodes(w: Writer, parent: string, parts: readonly Part[], frame: Affine): void {
+  for (const p of parts) {
+    w.nodes.push(`[node name="${p.name}" type="MeshInstance3D" parent="${parent}"]\ntransform = ${transform3D(partTransform(p))}\nmesh = SubResource("${w.res.mesh(p)}")`)
+    if (p.solid && p.shape !== 'prism' && p.shape !== 'dome') {
+      const t: Affine = { basis: eulerYXZ(p.rx, p.ry, p.rz), origin: [p.x, p.y, p.z] }
+      w.nodes.push(`[node name="${p.name}Collision" type="CollisionShape3D" parent="${parent}"]\ntransform = ${transform3D(t)}\nshape = SubResource("${w.res.shape(p)}")`)
+    }
+    if (p.role === 'glow' && /Lantern|Lamp/.test(p.name)) {
+      const at = compose(frame, { basis: IDENTITY, origin: [p.x, p.y, p.z] }).origin
+      w.lights.push({ x: at[0], y: at[1] - 0.3, z: at[2] })
+    }
+  }
+}
+
+/** Ground height under an item: the highest footprint sample, so nothing is buried; plus the lowest for a footing. */
+function groundUnder(item: TownItem, o: SceneOptions): { top: number; low: number } {
+  const heightAt = o.heightAt
+  if (!heightAt) return { top: 0, low: 0 }
+  const origin = o.origin ?? { x: 0, y: 0, z: 0 }
+  const inset = -Math.min(item.footprint.w, item.footprint.d) * 0.15
+  const samples = [...footprintCorners(item, inset), [item.x, item.z] as [number, number]].map(([x, z]) => heightAt(origin.x + x, origin.z + z) - origin.y)
+  if (samples.some(h => !Number.isFinite(h))) throw Error('heightAt returned a non-finite height')
+  return { top: Math.max(...samples), low: Math.min(...samples) }
+}
+
+function itemNodes(w: Writer, group: string, item: TownItem, name: string): void {
+  const ground = groundUnder(item, w.options)
+  const frame = itemTransform(item, ground.top)
+  const meta = [`metadata/frameronin_id = "${item.id}"`, `metadata/frameronin_class = "${item.classId}"`]
+  w.nodes.push(`[node name="${name}" type="StaticBody3D" parent="${group}"]\ntransform = ${transform3D(frame)}\n${meta.join('\n')}`)
+  const drop = ground.top - ground.low
+  const thin = item.classId === 'enclosure-fence' || item.classId === 'enclosure-palisade'
+  const footing: Part[] = drop > 0.05 && !thin ? [{
+    name: 'Footing', x: 0, y: -(drop + 0.3) / 2, z: 0, w: (item.params?.width ?? item.footprint.w * 0.8) + 0.6,
+    h: drop + 0.3, d: (item.params?.depth ?? item.footprint.d * 0.8) + 0.6, color: STONE, solid: true,
+  }] : []
+  partNodes(w, `${group}/${name}`, [...footing, ...item.parts], frame)
+}
+
+function streetNodes(w: Writer, street: Street, index: number): void {
+  const origin = w.options.origin ?? { x: 0, y: 0, z: 0 }, heightAt = w.options.heightAt
+  const h = (x: number, z: number) => heightAt ? heightAt(origin.x + x, origin.z + z) - origin.y : 0
+  let piece = 0
+  street.points.forEach((b, i) => {
+    if (i === 0) return
+    const a = street.points[i - 1], length = Math.hypot(b.x - a.x, b.z - a.z)
+    const steps = heightAt ? Math.max(1, Math.ceil(length / 4)) : 1
+    for (let k = 0; k < steps; k++) {
+      const x0 = a.x + (b.x - a.x) * k / steps, z0 = a.z + (b.z - a.z) * k / steps
+      const x1 = a.x + (b.x - a.x) * (k + 1) / steps, z1 = a.z + (b.z - a.z) * (k + 1) / steps
+      const y0 = h(x0, z0), y1 = h(x1, z1), run = length / steps
+      const part: Part = { name: `Street${index}_${piece++}`, x: 0, y: 0, z: 0, w: street.width, h: 0.06, d: Math.hypot(run, y1 - y0) + 0.3, color: street.color }
+      const t: Affine = { basis: eulerYXZ(-Math.atan2(y1 - y0, run), Math.atan2(x1 - x0, z1 - z0)), origin: [(x0 + x1) / 2, (y0 + y1) / 2 + 0.03, (z0 + z1) / 2] }
+      w.nodes.push(`[node name="${part.name}" type="MeshInstance3D" parent="Streets"]\ntransform = ${transform3D(t)}\nmesh = SubResource("${w.res.mesh(part)}")`)
+    }
+  })
+}
+
+/** Godot 4 scene for a town. Root "Settlement" sits at `origin`; heightAt receives world x/z. */
+export function renderTownScene(town: Town, options: SceneOptions = {}): string {
+  const night = options.night ?? town.night
+  const w: Writer = { res: createResources(night, !!options.useWallTexture), nodes: [], lights: [], options }
+  const origin = options.origin ?? { x: 0, y: 0, z: 0 }
+  w.nodes.push(`[node name="${nodeName(options.rootName ?? 'Settlement')}" type="Node3D"]\ntransform = ${transform3D({ basis: IDENTITY, origin: [origin.x, origin.y, origin.z] })}`)
+  if (town.streets.length) {
+    w.nodes.push('[node name="Streets" type="Node3D" parent="."]')
+    town.streets.forEach((s, i) => streetNodes(w, s, i + 1))
+  }
+  w.nodes.push('[node name="Buildings" type="Node3D" parent="."]')
+  town.buildings.forEach((b, i) => itemNodes(w, 'Buildings', b, nodeName(`B${i + 1}_${b.classId}`)))
+  if (town.props.length) {
+    w.nodes.push('[node name="Props" type="Node3D" parent="."]')
+    town.props.forEach(p => itemNodes(w, 'Props', p, nodeName(p.id.charAt(0).toUpperCase() + p.id.slice(1))))
+  }
+  if (night && w.lights.length) {
+    w.nodes.push('[node name="Lights" type="Node3D" parent="."]')
+    w.lights.slice(0, options.maxLights ?? 48).forEach((l, i) => w.nodes.push(
+      `[node name="Light${i + 1}" type="OmniLight3D" parent="Lights"]\ntransform = ${transform3D({ basis: IDENTITY, origin: [l.x, l.y, l.z] })}\nlight_color = Color(1, 0.72, 0.45, 1)\nlight_energy = 1.4\nomni_range = 6.0`))
+  }
+  const external = options.useWallTexture ? ['[ext_resource type="Texture2D" path="wall.png" id="WallTexture"]'] : []
+  return [`[gd_scene load_steps=${w.res.blocks.length + external.length + 1} format=3]`, ...external, ...w.res.blocks, ...w.nodes, ''].join('\n\n')
+}
+
+/** Horizontal facing vector (x, z) of the local +z front after a yaw of rotYDegrees. */
+export function facing(rotYDegrees: number): [number, number] {
+  const v = apply(rotationY(rotYDegrees * Math.PI / 180), [0, 0, 1])
+  return [v[0], v[2]]
+}
