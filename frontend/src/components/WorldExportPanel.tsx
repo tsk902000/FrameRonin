@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Flex } from 'antd'
 import { readWorldRecipe, worldProject, worldRecipeJson, worldTerrainJson, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
 import { startRefinement, type RefineSession } from '../lib/worldRefine'
+import { RegionMemoryError } from '../lib/worldRegionPlan'
 import type { worldCopy } from './worldGeneratorCopy'
 
 const MAX_RECIPE_BYTES = 100_000
@@ -34,7 +35,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
     setError('')
     setBusy(true)
     try { download(await worldProject(await worldFor(options)), 'frameronin-world.zip') }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    catch (e) { setError(e instanceof RegionMemoryError ? c.regionMemory(e.megabytes, e.limit) : e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
 

@@ -1,8 +1,9 @@
 // Godot 4 splat material shared by the Terrain Editor and World Generator exports: a generated shader that
-// blends material slots by RGBA control maps (control.png holds slots 1-4, control2.png slots 5-8, ...),
-// optional tint and wetness maps, and a material library folder with each slot's texture.
+// blends material slots by RGBA control maps (control.png holds slots 1-4, control2.png slots 5-8, ...; above 16
+// slots every map is one layer of control_array.png, a Texture2DArray), optional tint and wetness maps, and a
+// material library folder with each slot's texture.
 import type JSZip from 'jszip'
-import { WET_DARKEN } from './terrainPaint'
+import { LEGACY_MAX_SLOTS, WET_DARKEN } from './terrainPaint'
 import { encodePng } from './worldRasters'
 import { CLOUD_NOISE_GLSL, CLOUD_SHADOW_GROUP, cloudShadowUniforms } from './worldSky'
 
@@ -21,7 +22,10 @@ export interface SplatInput {
   dir: string
   side: number
   slots: readonly SplatSlot[]
-  /** RGBA weight maps (side × side × 4); slot s uses channel s % 4 of map floor(s / 4). */
+  /**
+   * RGBA weight maps (side × side × 4); slot s uses channel s % 4 of map floor(s / 4). Above 16 slots they are
+   * written as the layers of one Texture2DArray (control_array.png), so 32 slots need a single control sampler.
+   */
   controls: readonly Uint8Array[]
   /** RGB tint plus amount per sample. */
   tint?: Uint8Array
@@ -43,7 +47,14 @@ export const SPLAT_MATERIAL_FILE = 'terrain_splat.tres'
 export const MATERIAL_SCRIPT_FILE = 'terrain_material.gd'
 export const LIBRARY_FORMAT = 'frameronin-material-library-1'
 export const SLOT_ARRAY_FILE = 'materials/slot_array.png'
+export const CONTROL_ARRAY_FILE = 'control_array.png'
 const CHANNELS = 'rgba'
+
+/** True when the control maps of `slotCount` slots are packed into one Texture2DArray (more than 16 slots). */
+export const usesControlArray = (slotCount: number): boolean => slotCount > LEGACY_MAX_SLOTS
+
+/** Samplers the control maps take: one per 4 slots, or one array above 16 slots. */
+const controlSamplers = (slotCount: number): number => usesControlArray(slotCount) ? 1 : Math.ceil(slotCount / 4)
 
 /**
  * Most samplers the splat shader may declare. WebGL 2 and many mobile GPUs give a fragment shader 16 texture
@@ -52,9 +63,9 @@ const CHANNELS = 'rgba'
  */
 export const MAX_SPLAT_SAMPLERS = 7
 
-/** How many slot textures fit beside the control maps (one per 4 slots) and the optional tint and wetness maps. */
+/** How many slot textures fit beside the control maps (one per 4 slots, or one array) and the optional tint and wetness maps. */
 export function textureBudget(slotCount: number, tint: boolean, wetness: boolean): number {
-  return Math.max(0, MAX_SPLAT_SAMPLERS - Math.ceil(slotCount / 4) - (tint ? 1 : 0) - (wetness ? 1 : 0))
+  return Math.max(0, MAX_SPLAT_SAMPLERS - controlSamplers(slotCount) - (tint ? 1 : 0) - (wetness ? 1 : 0))
 }
 
 /** Keeps the first textures that fit the budget; later textured slots fall back to their colour. */
@@ -70,8 +81,8 @@ export function fitTextureBudget(slots: readonly SplatSlot[], tint: boolean, wet
 
 type ShaderInput = Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness' | 'clouds' | 'slotArray'>
 
-const samplerCount = (input: ShaderInput) =>
-  input.controls.length + (input.tint ? 1 : 0) + (input.wetness ? 1 : 0) + (input.slotArray ? 1 : input.slots.filter(s => s.texture).length)
+const samplerCount = (input: ShaderInput) => controlSamplers(input.slots.length) + (input.tint ? 1 : 0) + (input.wetness ? 1 : 0)
+  + (input.slotArray ? 1 : input.slots.filter(s => s.texture).length)
 
 /** Layer of slot s in the slot array, or -1 when the slot samples its own texture or has none. */
 const arrayLayer = (input: ShaderInput, s: number) => input.slotArray?.layers[s] ?? -1
@@ -148,7 +159,8 @@ export function splatShader(input: ShaderInput): string {
   const uniforms = [
     'uniform float grid_side = 2.0;',
     'uniform float vertex_color_mix : hint_range(0.0, 1.0) = 0.0;',
-    ...controls.map((_, k) => `uniform sampler2D control_map_${k} : hint_default_black, filter_linear, repeat_disable;`),
+    ...(usesControlArray(slots.length) ? ['uniform sampler2DArray control_maps : hint_default_black, filter_linear, repeat_disable;']
+      : controls.map((_, k) => `uniform sampler2D control_map_${k} : hint_default_black, filter_linear, repeat_disable;`)),
     ...(input.tint ? ['uniform sampler2D tint_map : source_color, hint_default_transparent, filter_linear, repeat_disable;'] : []),
     ...(input.wetness ? ['uniform sampler2D wetness_map : hint_default_black, filter_linear, repeat_disable;'] : []),
     ...(input.slotArray ? ['uniform sampler2DArray slot_textures : source_color, filter_linear_mipmap, repeat_enable;'] : []),
@@ -161,7 +173,8 @@ export function splatShader(input: ShaderInput): string {
       : `texture(slot_${s}_texture, local_xz / slot_${s}_tile).rgb`
   const body = [
     '\tvec2 grid_uv = (UV * (grid_side - 1.0) + 0.5) / grid_side;',
-    ...controls.map((_, k) => `\tvec4 w${k} = texture(control_map_${k}, grid_uv);`),
+    ...controls.map((_, k) => usesControlArray(slots.length) ? `\tvec4 w${k} = texture(control_maps, vec3(grid_uv, ${glslFloat(k)}));`
+      : `\tvec4 w${k} = texture(control_map_${k}, grid_uv);`),
     '\tvec3 albedo = vec3(0.0);',
     ...slots.map((_, s) => `\talbedo += ${weight(s)} * ${albedo(s)};`),
     `\talbedo /= max(${slots.map((_, s) => weight(s)).join(' + ')}, 0.0001);`,
@@ -205,7 +218,8 @@ export function splatMaterial(input: SplatInput): string {
   }
   const shader = ext('Shader', SPLAT_SHADER_FILE)
   params.push(`shader_parameter/grid_side = ${glslFloat(input.side)}`, `shader_parameter/vertex_color_mix = ${glslFloat(input.vertexColorMix)}`)
-  input.controls.forEach((_, k) => params.push(`shader_parameter/control_map_${k} = ${ext('Texture2D', controlFileName(k))}`))
+  if (usesControlArray(input.slots.length)) params.push(`shader_parameter/control_maps = ${ext('CompressedTexture2DArray', CONTROL_ARRAY_FILE)}`)
+  else input.controls.forEach((_, k) => params.push(`shader_parameter/control_map_${k} = ${ext('Texture2D', controlFileName(k))}`))
   if (input.tint) params.push(`shader_parameter/tint_map = ${ext('Texture2D', 'tint.png')}`)
   if (input.wetness) params.push(`shader_parameter/wetness_map = ${ext('Texture2D', 'wetness.png')}`)
   if (input.slotArray) params.push(`shader_parameter/slot_textures = ${ext('CompressedTexture2DArray', SLOT_ARRAY_FILE)}`)
@@ -219,17 +233,20 @@ export function splatMaterial(input: SplatInput): string {
   ].join('\n')
 }
 
-/** materials/library.json: every slot with its colour, tiling, texture file and control channel. */
+/** materials/library.json: every slot with its colour, tiling, texture file and control channel (and layer, above 16 slots). */
 export function libraryJson(input: SplatInput): string {
   const hex = (c: readonly number[]) => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')
+  const packed = usesControlArray(input.slots.length)
   return JSON.stringify({
     format: LIBRARY_FORMAT,
     slots: input.slots.map((slot, s) => ({
       index: s, name: slot.name, color: hex(slot.color), tile: slot.tile,
-      texture: slot.texture ? 'materials/' + slotFileName(s, slot.name) : null, control: controlFileName(s >> 2), channel: CHANNELS[s & 3],
+      texture: slot.texture ? 'materials/' + slotFileName(s, slot.name) : null,
+      control: packed ? CONTROL_ARRAY_FILE : controlFileName(s >> 2), ...(packed ? { controlLayer: s >> 2 } : {}), channel: CHANNELS[s & 3],
       ...(arrayLayer(input, s) >= 0 ? { arrayLayer: arrayLayer(input, s) } : {}),
     })),
     ...(input.slotArray ? { slotArray: SLOT_ARRAY_FILE } : {}),
+    ...(packed ? { controlArray: CONTROL_ARRAY_FILE } : {}),
   }, null, 2)
 }
 
@@ -274,12 +291,24 @@ export const DATA_MAP_IMPORT = [
   'compress/mode=0', 'mipmaps/generate=false', 'process/fix_alpha_border=false', 'detect_3d/compress_to=0', '',
 ].join('\n')
 
-/** Import settings for the slot texture array: lossless, mipmapped, one layer per vertical slice. */
-export function slotArrayImport(layers: number): string {
+/** Import settings for a texture array strip: lossless, one layer per vertical slice; mipmaps for colour textures only. */
+function arrayImport(layers: number, mipmaps: boolean): string {
   return [
     '[remap]', '', 'importer="2d_array_texture"', 'type="CompressedTexture2DArray"', '', '[params]', '',
-    'compress/mode=0', 'mipmaps/generate=true', 'slices/horizontal=1', `slices/vertical=${layers}`, '',
+    'compress/mode=0', `mipmaps/generate=${mipmaps}`, 'slices/horizontal=1', `slices/vertical=${layers}`, '',
   ].join('\n')
+}
+
+/** Import settings for the slot texture array: lossless, mipmapped, one layer per vertical slice. */
+export const slotArrayImport = (layers: number): string => arrayImport(layers, true)
+/** Import settings for the control map array: lossless and without mipmaps, so the weights stay exact. */
+export const controlArrayImport = (layers: number): string => arrayImport(layers, false)
+
+/** The control maps stacked as one vertical strip of side × side layers. */
+function controlStrip(controls: readonly Uint8Array[], side: number): Uint8Array {
+  const strip = new Uint8Array(side * side * 4 * controls.length)
+  controls.forEach((map, k) => strip.set(map, k * side * side * 4))
+  return encodePng(side, side * controls.length, 6, 8, strip)
 }
 
 function dataMap(zip: JSZip, path: string, png: Uint8Array): void {
@@ -292,7 +321,10 @@ export function writeSplat(zip: JSZip, input: SplatInput): void {
   const { dir, side, slots } = input
   if (!slots.length || input.controls.length !== Math.ceil(slots.length / 4)) throw new Error('Control maps do not match the material slots')
   if (samplerCount(input) > MAX_SPLAT_SAMPLERS) throw new Error(`The splat material may use at most ${MAX_SPLAT_SAMPLERS} textures (see fitTextureBudget)`)
-  input.controls.forEach((map, k) => dataMap(zip, `${dir}/${controlFileName(k)}`, encodePng(side, side, 6, 8, map)))
+  if (usesControlArray(slots.length)) {
+    zip.file(`${dir}/${CONTROL_ARRAY_FILE}`, controlStrip(input.controls, side))
+    zip.file(`${dir}/${CONTROL_ARRAY_FILE}.import`, controlArrayImport(input.controls.length))
+  } else input.controls.forEach((map, k) => dataMap(zip, `${dir}/${controlFileName(k)}`, encodePng(side, side, 6, 8, map)))
   if (input.tint) dataMap(zip, `${dir}/tint.png`, encodePng(side, side, 6, 8, bleedTint(input.tint, side)))
   if (input.wetness) dataMap(zip, `${dir}/wetness.png`, encodePng(side, side, 0, 8, input.wetness))
   slots.forEach((slot, s) => { if (slot.texture) zip.file(`${dir}/materials/${slotFileName(s, slot.name)}`, slot.texture) })
@@ -326,13 +358,18 @@ export function nameSeed(name: string): number {
   return h
 }
 
-/** Tileable RGBA PNG around `rgb`: two octaves of periodic value noise plus fine grain. */
-export function noiseTexture(rgb: readonly number[], seed: number, size = 128): Uint8Array {
+/** Raw tileable RGBA pixels (size × size × 4) around `rgb`: two octaves of periodic value noise plus fine grain. */
+export function noisePixels(rgb: readonly number[], seed: number, size = 128): Uint8Array {
   const pixels = new Uint8Array(size * size * 4)
   for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
     const coarse = periodicNoise(seed, x / size * 6, z / size * 6, 6), fine = periodicNoise(seed + 1, x / size * 24, z / size * 24, 24)
     const shade = 1 + (coarse - 0.5) * 0.3 + (fine - 0.5) * 0.16 + (hash(seed + 2, x, z) - 0.5) * 0.08
     pixels.set([...rgb.map(c => Math.max(0, Math.min(255, Math.round(c * shade)))), 255], (z * size + x) * 4)
   }
-  return encodePng(size, size, 6, 8, pixels)
+  return pixels
+}
+
+/** Tileable RGBA PNG around `rgb` (noisePixels encoded). */
+export function noiseTexture(rgb: readonly number[], seed: number, size = 128): Uint8Array {
+  return encodePng(size, size, 6, 8, noisePixels(rgb, seed, size))
 }

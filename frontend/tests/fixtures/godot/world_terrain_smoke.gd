@@ -5,9 +5,15 @@ extends Node
 ##   scene, terrain (node with TerrainData, Ground and the mesh), mesh, environment, colliders,
 ##   nav {from, to}, deform {x, z, radius, amount}, paint {x, z, slot, name}, hole {x, z, radius},
 ##   chase {enemy, target}: node paths under the scene; the enemy role must path to the target with a NavigationAgent3D;
-##   array_layers: slot textures expected in the splat material's texture array (an imported CompressedTexture2DArray).
+##   array_layers: slot textures expected in the splat material's texture array (an imported CompressedTexture2DArray);
+##   control_layers, control_texels [{layer, x, z, rgba}]: the imported control map array must keep these weights exactly,
+##   and paint_material must swap it for an editable Texture2DArray;
+##   regions {count, cells, ground [{x, z, y}]}: a region-tiled terrain (the Terrain node is terrain_regions.gd, loaded
+##   with load_all): every region and far mesh is present and styled, neighbouring LOD0 edges meet exactly, and the
+##   collision chunks match the expected heights; deform and hole checks then use the regions.
 
 const HEIGHT_TOLERANCE := 0.05
+const SEAM_TOLERANCE := 0.001
 const NAV_FRAMES := 1200
 
 var failures := PackedStringArray()
@@ -26,9 +32,21 @@ func _expect(ok: bool, what: String) -> void:
 func _run() -> void:
 	var expect: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://smoke_expect.json"))
 	var main: Node = (load(expect["scene"]) as PackedScene).instantiate()
+	var stream: Dictionary = expect["regions"].get("stream", {}) if expect.has("regions") else {}
+	if expect.has("regions"):
+		_prepare_regions(main, main.get_node(str(expect["terrain"]) + "/Terrain"), stream)
 	add_child(main)
 	var terrain := main.get_node(expect["terrain"]) as Node3D
-	await _check_navigation(terrain, expect)
+	if expect.has("control_texels"):
+		_check_control_texels(terrain, expect)
+	if not stream.is_empty():
+		await _check_streaming(main, terrain, stream)
+	if expect.has("regions"):
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		_check_regions(terrain, expect["regions"])
+	if expect.has("nav"):
+		await _check_navigation(terrain, expect)
 	if expect.has("chase"):
 		await _check_chase(main, expect["chase"])
 	_check_environment(main, terrain, expect)
@@ -146,8 +164,12 @@ func _check_deform(terrain: Node3D, expect: Dictionary) -> void:
 	await get_tree().physics_frame
 	var hit := _ray(point)
 	_expect(not hit.is_empty() and absf(hit["position"].y - after) < HEIGHT_TOLERANCE, "collision did not follow the edit (%s vs %.3f)" % [hit.get("position"), after])
-	var mesh := _mesh_instance(terrain, expect)
 	var cell: Vector2i = data.get_cell(point)
+	if expect.has("regions"):
+		var top := _region_top(terrain, cell)
+		_expect(absf(top - after) < HEIGHT_TOLERANCE, "region LOD0 did not follow the edit (%.3f vs %.3f)" % [top, after])
+		return
+	var mesh := _mesh_instance(terrain, expect)
 	var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var vertex := mesh.to_global(vertices[cell.y * int(data.side) + cell.x])
 	_expect(absf(vertex.y - after) < HEIGHT_TOLERANCE, "mesh did not follow the edit (%.3f vs %.3f)" % [vertex.y, after])
@@ -164,6 +186,10 @@ func _check_paint(terrain: Node3D, expect: Dictionary) -> void:
 	data.commit_edits()
 	_expect(data.get_material(point) == expect["paint"]["name"], "paint_material left %s" % data.get_material(point))
 	var splat := (terrain.get_node(expect["mesh"]).get("material")) as ShaderMaterial
+	if expect.has("control_texels"):
+		var array: Variant = splat.get_shader_parameter("control_maps")
+		_expect(array is Texture2DArray and not array is CompressedTexture2DArray, "control map array was not replaced by an editable Texture2DArray")
+		return
 	_expect(splat.get_shader_parameter("control_map_0") is ImageTexture, "control map was not replaced by an editable texture")
 
 
@@ -177,11 +203,205 @@ func _check_hole(terrain: Node3D, expect: Dictionary) -> void:
 	await get_tree().physics_frame
 	_expect(data.is_hole(point), "set_hole did not cut")
 	_expect(_ray(point).is_empty(), "collision remains inside a new hole")
-	_expect((terrain.get_node("Ground/Shape") as CollisionShape3D).shape is ConcavePolygonShape3D, "holes need a trimesh collision")
+	_expect(_ground_shape(terrain, point, expect) is ConcavePolygonShape3D, "holes need a trimesh collision")
 	data.set_hole(point, radius, false)
 	data.commit_edits()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_expect(not data.is_hole(point), "set_hole(false) did not fill")
 	_expect(not _ray(point).is_empty(), "filled hole has no collision")
-	_expect((terrain.get_node("Ground/Shape") as CollisionShape3D).shape is HeightMapShape3D, "a terrain without holes should use its HeightMapShape3D again")
+	_expect(_ground_shape(terrain, point, expect) is HeightMapShape3D, "a terrain without holes should use its HeightMapShape3D again")
+
+
+## The collision shape under a point: Ground/Shape, or the collision chunk of the region holding it.
+func _ground_shape(terrain: Node3D, point: Vector3, expect: Dictionary) -> Shape3D:
+	if not expect.has("regions"):
+		return (terrain.get_node("Ground/Shape") as CollisionShape3D).shape
+	var loader := terrain.get_node("Terrain")
+	var local: Vector3 = loader.to_local(point)
+	var count := int(loader.count)
+	var coords := Vector2i(clampi(floori((local.x / loader.span + 0.5) * count), 0, count - 1), clampi(floori((local.z / loader.span + 0.5) * count), 0, count - 1))
+	var region := loader.loaded.get(coords) as Node3D
+	return (region.get_node("Ground/Shape") as CollisionShape3D).shape if region else null
+
+
+# ---------- region-tiled terrain ----------
+
+## Loads every region at start, or (stream {from, to}) lets the loader follow a StreamTarget node placed at `from`.
+func _prepare_regions(main: Node, loader: Node, stream: Dictionary) -> void:
+	if stream.is_empty():
+		loader.set("load_all", true)
+		return
+	var target := Node3D.new()
+	target.name = "StreamTarget"
+	target.position = Vector3(float(stream["from"]["x"]), 0.0, float(stream["from"]["z"]))
+	main.add_child(target)
+	loader.set("target_path", loader.get_path_to(target))
+
+
+## True when exactly the regions the loader should hold around the target are loaded (none pending).
+func _streamed(loader: Node, target: Node3D) -> bool:
+	var manifest: Dictionary = loader.get("_manifest")
+	var local: Vector3 = (loader as Node3D).to_local(target.global_position)
+	for coords in (loader.get("_entries") as Dictionary).keys():
+		var distance := Vector2(local.x, local.z).distance_to(loader.call("_centre", coords))
+		if distance <= float(manifest["loadRadius"]) and not loader.loaded.has(coords):
+			return false
+		if distance > float(manifest["unloadRadius"]) and loader.loaded.has(coords):
+			return false
+	return (loader.get("_pending") as Dictionary).is_empty()
+
+
+## The loader streams regions on worker threads as its target moves, then loads every region for the other checks.
+func _check_streaming(main: Node, terrain: Node3D, stream: Dictionary) -> void:
+	var loader := terrain.get_node("Terrain")
+	var target := main.get_node("StreamTarget") as Node3D
+	var first: int = loader.loaded.size()
+	_expect(first > 0 and first < int(loader.region_count()), "the first streaming pass loaded %d regions" % first)
+	_expect(_streamed(loader, target), "the regions around the start were not loaded")
+	var start: Array = loader.loaded.keys()
+	target.position = Vector3(float(stream["to"]["x"]), 0.0, float(stream["to"]["z"]))
+	for i in 900:
+		await get_tree().process_frame
+		if _streamed(loader, target):
+			break
+	_expect(_streamed(loader, target), "streaming did not follow the target (%d regions loaded)" % loader.loaded.size())
+	_expect(start.any(func(coords: Vector2i) -> bool: return not loader.loaded.has(coords)), "no region was freed behind the target")
+	loader.set("load_all", true)
+	loader.load_all_regions()
+
+## Top (ground, not skirt) vertex heights of a mesh by rounded local position (centimetres).
+func _tops(mesh: MeshInstance3D) -> Dictionary:
+	var out := {}
+	if mesh == null or mesh.mesh == null or mesh.mesh.get_surface_count() == 0:
+		return out
+	var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for v in vertices:
+		var key := Vector2i(roundi(v.x * 100.0), roundi(v.z * 100.0))
+		out[key] = maxf(float(out.get(key, -INF)), v.y)
+	return out
+
+
+func _check_regions(terrain: Node3D, regions: Dictionary) -> void:
+	var loader := terrain.get_node("Terrain")
+	var count := int(regions["count"])
+	var cells := int(regions["cells"])
+	_expect(loader.region_count() == count * count and loader.loaded.size() == count * count, "%d of %d regions loaded" % [loader.loaded.size(), count * count])
+	var far := loader.get_node("Far").find_children("Far_*", "MeshInstance3D", true, false)
+	_expect(far.size() == count * count, "%d far meshes, expected %d" % [far.size(), count * count])
+	for node in far:
+		var mesh := node as MeshInstance3D
+		_expect(mesh.visibility_range_begin > 0.0 and mesh.material_override is ShaderMaterial, "far mesh %s is not styled" % mesh.name)
+	var tops := {}
+	for coords in loader.loaded.keys():
+		var region := loader.loaded[coords] as Node3D
+		var lod0 := region.find_child("LOD0", true, false) as MeshInstance3D
+		var lod1 := region.find_child("LOD1", true, false) as MeshInstance3D
+		_expect(lod0 != null and lod1 != null, "region %s lacks LOD0 or LOD1" % coords)
+		if lod0 == null or lod1 == null:
+			continue
+		_expect(lod0.material_override is ShaderMaterial and lod1.visibility_range_begin > 0.0 and is_equal_approx(lod1.visibility_range_begin, lod0.visibility_range_end), "region %s levels are not styled" % coords)
+		tops[coords] = _tops(lod0)
+		# The importer drops vertices no triangle uses, so regions cut by holes have fewer.
+		if not bool(loader.get("_entries")[coords].get("holes", false)):
+			_expect(tops[coords].size() == (cells + 1) * (cells + 1), "region %s LOD0 has %d ground vertices" % [coords, tops[coords].size()])
+			_expect(_tops(lod1).size() == ((cells >> 1) + 1) * ((cells >> 1) + 1), "region %s LOD1 has the wrong resolution" % coords)
+		_expect(region.get_node("Ground/Shape") is CollisionShape3D, "region %s has no collision chunk" % coords)
+	_check_seams(tops, count, cells)
+	for point in regions.get("ground", []):
+		var at := _at(terrain, point)
+		var hit := _ground_ray(terrain, at)
+		_expect(not hit.is_empty() and absf(hit["position"].y - terrain.to_global(Vector3(0.0, float(point["y"]), 0.0)).y) < HEIGHT_TOLERANCE,
+			"region collision at %s is %s, expected %.3f" % [at, hit.get("position"), float(point["y"])])
+	for point in regions.get("holes", []):
+		_expect(_ground_ray(terrain, _at(terrain, point)).is_empty(), "region collision inside the hole at %s" % point)
+
+
+## A downward ray that ignores the vegetation colliders (trunks and rocks), so it reports the ground.
+func _ground_ray(terrain: Node3D, origin: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(origin + Vector3.UP * 900.0, origin + Vector3.DOWN * 900.0)
+	var plants := terrain.get_node_or_null("Vegetation/Collision") as CollisionObject3D
+	if plants:
+		query.exclude = [plants.get_rid()]
+	return get_viewport().world_3d.direct_space_state.intersect_ray(query)
+
+
+## Neighbouring LOD0 meshes share every vertex of their common edge at exactly the same height.
+func _check_seams(tops: Dictionary, count: int, cells: int) -> void:
+	for coords in tops.keys():
+		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var other: Vector2i = coords + step
+			if not tops.has(other):
+				continue
+			var a: Dictionary = tops[coords]
+			var b: Dictionary = tops[other]
+			var shared := 0
+			for key in a.keys():
+				if b.has(key):
+					shared += 1
+					_expect(absf(float(a[key]) - float(b[key])) < SEAM_TOLERANCE, "seam between %s and %s at %s" % [coords, other, key])
+			_expect(shared == cells + 1, "regions %s and %s share %d edge vertices, expected %d" % [coords, other, shared, cells + 1])
+
+
+## Global height of the loaded LOD0 ground vertex at a mesh-grid cell.
+func _region_top(terrain: Node3D, cell: Vector2i) -> float:
+	var loader := terrain.get_node("Terrain")
+	var side := int(loader.side)
+	var span := float(loader.span)
+	var key := Vector2i(roundi((float(cell.x) / (side - 1) - 0.5) * span * 100.0), roundi((float(cell.y) / (side - 1) - 0.5) * span * 100.0))
+	for region in loader.loaded.values():
+		var top := _tops((region as Node3D).find_child("LOD0", true, false) as MeshInstance3D)
+		if top.has(key):
+			return (loader as Node3D).to_global(Vector3(0.0, float(top[key]), 0.0)).y
+	return NAN
+
+
+## The imported control map array keeps every weight exactly (lossless, no mipmaps, no colour conversion).
+func _check_control_texels(terrain: Node3D, expect: Dictionary) -> void:
+	var splat := (terrain.get_node(expect["mesh"]).get("material")) as ShaderMaterial
+	var array: TextureLayered = null
+	if splat:
+		array = splat.get_shader_parameter("control_maps") as TextureLayered
+	_expect(array != null and array.get_layers() == int(expect["control_layers"]), "control map array has %d layers" % (array.get_layers() if array else -1))
+	if array == null:
+		return
+	var layers := _imported_layers(array.resource_path)
+	_expect(layers.size() == int(expect["control_layers"]), "the imported control array file holds %d layers" % layers.size())
+	for texel in expect["control_texels"]:
+		var layer := int(texel["layer"])
+		if layer >= layers.size():
+			continue
+		var color := layers[layer].get_pixel(int(texel["x"]), int(texel["z"]))
+		var wanted: Array = texel["rgba"]
+		var got := [roundi(color.r * 255.0), roundi(color.g * 255.0), roundi(color.b * 255.0), roundi(color.a * 255.0)]
+		_expect(got == [int(wanted[0]), int(wanted[1]), int(wanted[2]), int(wanted[3])], "control texel %s is %s" % [texel, got])
+
+
+## The layers of an imported texture array, decoded on the CPU from the WebP (or PNG) blocks of its .ctexarray file:
+## the dummy renderer of --headless keeps no texture data to read back through get_layer_data.
+func _imported_layers(source: String) -> Array[Image]:
+	var layers: Array[Image] = []
+	var config := ConfigFile.new()
+	if config.load(source + ".import") != OK:
+		return layers
+	var bytes := FileAccess.get_file_as_bytes(str(config.get_value("remap", "path", "")))
+	var at := 0
+	while at + 12 <= bytes.size():
+		var image := Image.new()
+		if bytes.slice(at, at + 4).get_string_from_ascii() == "RIFF" and bytes.slice(at + 8, at + 12).get_string_from_ascii() == "WEBP":
+			var size := bytes.decode_u32(at + 4) + 8
+			if image.load_webp_from_buffer(bytes.slice(at, at + size)) == OK:
+				layers.append(image)
+			at += size
+		elif bytes[at] == 0x89 and bytes.slice(at + 1, at + 4).get_string_from_ascii() == "PNG":
+			var end := bytes.find(0x49, at)
+			while end >= 0 and bytes.slice(end, end + 4).get_string_from_ascii() != "IEND":
+				end = bytes.find(0x49, end + 1)
+			if end < 0:
+				break
+			if image.load_png_from_buffer(bytes.slice(at, end + 8)) == OK:
+				layers.append(image)
+			at = end + 8
+		else:
+			at += 1
+	return layers

@@ -1,13 +1,17 @@
 @tool
 extends RefCounted
-## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, or -3 with painted plants),
-## the terrain.project.json that the Terrain Editor saves and exports. Everything is validated before use; writing
-## keeps every other key of the file (plants included), so the web Terrain Editor can open it again with "Load project".
+## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -4
+## with 17 to 32 material slots), the terrain.project.json that the Terrain Editor saves and exports. Everything is
+## validated before use; writing keeps every other key of the file (plants included), so the web Terrain Editor can
+## open it again with "Load project".
 
-const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3"]
-const MAX_BYTES := 48000000
+const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-4"]
+const WIDE_FORMAT := "frameronin-terrain-4"
+const MAX_BYTES := 100000000
 const MAX_SIDE := 1025
-const MAX_SLOTS := 16
+## Material slots of a format 4 file; formats 2 and 3 hold at most LEGACY_SLOTS.
+const MAX_SLOTS := 32
+const LEGACY_SLOTS := 16
 const HEIGHT_DECIMALS := 0.000001
 
 
@@ -60,7 +64,7 @@ static func parse(doc: Dictionary) -> Dictionary:
 		"materials": PackedByteArray(), "holes": PackedByteArray(), "slot_names": PackedStringArray(), "slot_colors": PackedColorArray()}
 	if doc.get("paint") == null:
 		return result
-	var paint := _paint(doc["paint"], side)
+	var paint := _paint(doc["paint"], side, MAX_SLOTS if str(doc.get("format", "")) == WIDE_FORMAT else LEGACY_SLOTS)
 	if paint.has("error"):
 		return paint
 	result.merge(paint, true)
@@ -104,13 +108,13 @@ static func _slot_color(slot: Variant) -> Variant:
 	return Color8(int(color[0]), int(color[1]), int(color[2]))
 
 
-static func _paint(value: Variant, side: int) -> Dictionary:
+static func _paint(value: Variant, side: int, slot_limit: int) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or typeof((value as Dictionary).get("slots")) != TYPE_ARRAY:
 		return _fail("Terrain paint layers are invalid")
 	var paint: Dictionary = value
 	var slots: Array = paint["slots"]
-	if slots.is_empty() or slots.size() > MAX_SLOTS:
-		return _fail("Terrain paint needs 1 to %d material slots" % MAX_SLOTS)
+	if slots.is_empty() or slots.size() > slot_limit:
+		return _fail("Terrain paint needs 1 to %d material slots" % slot_limit)
 	var names := PackedStringArray()
 	var colors := PackedColorArray()
 	for slot in slots:

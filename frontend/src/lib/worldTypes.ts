@@ -8,6 +8,9 @@ export const WORLD_WEATHER = ['clear', 'rain', 'snow'] as const
 export const WORLD_SIDES = [65, 129, 257] as const
 export const HEIGHTMAP_SIZES = [0, 512, 1024, 2048, 4096] as const
 export const PAD_SHAPES = ['circle', 'rect'] as const
+/** Region-tiled terrain output: 'auto' tiles large exports, 'off' keeps one terrain.glb, a number is N × N regions. */
+export const REGION_TILES = ['auto', 'off', 2, 4, 8, 16] as const
+export type RegionTiles = typeof REGION_TILES[number]
 
 export type WorldShape = typeof WORLD_SHAPES[number]
 export type WorldClimate = typeof WORLD_CLIMATES[number]
@@ -41,12 +44,17 @@ export interface WorldOptions {
   exportScale: number
   /** 16-bit heightmap resolution; 0 keeps the generator grid. */
   heightmapSize: typeof HEIGHTMAP_SIZES[number]
+  /** Terrain output as N × N regions (per-region GLB with LOD meshes and collision chunks, plus a loader scene). */
+  regionTiles: RegionTiles
+  /** Tiled regions take their meshes and collision from the 513/1025 detail grid of 2048/4096 heightmaps. */
+  regionDetail: boolean
 }
 
 export const defaultWorld: WorldOptions = {
   seed: 'Jade Coast', shape: 'island', climate: 'temperate', side: 129, span: 384, water: 28, siteCount: 4,
   density: 50, ridges: 45, terraces: 25, erosion: 40, rivers: 50,
   padRadius: 14, padShape: 'circle', padAspect: 0.65, weather: 'clear', exportScale: 1, heightmapSize: 0,
+  regionTiles: 'auto', regionDetail: true,
 }
 
 export const BIOMES = ['sea', 'coast', 'grassland', 'forest', 'plateau', 'desert', 'snowfield', 'volcano'] as const
@@ -215,7 +223,8 @@ export function readWorldOptions(input: unknown): WorldOptions {
   }
   if (typeof raw.seed !== 'string' || raw.seed.length > 128) throw new Error('Invalid world parameter: seed')
   if (!oneOf(WORLD_SHAPES, raw.shape) || !oneOf(WORLD_CLIMATES, raw.climate) || !oneOf(WORLD_WEATHER, raw.weather) ||
-    !oneOf(WORLD_SIDES, raw.side) || !oneOf(HEIGHTMAP_SIZES, raw.heightmapSize) || !oneOf(PAD_SHAPES, raw.padShape)) {
+    !oneOf(WORLD_SIDES, raw.side) || !oneOf(HEIGHTMAP_SIZES, raw.heightmapSize) || !oneOf(PAD_SHAPES, raw.padShape) ||
+    !oneOf(REGION_TILES, raw.regionTiles) || typeof raw.regionDetail !== 'boolean') {
     throw new Error('Invalid world parameters')
   }
   if (raw.padRadius * 2 > raw.span * 0.4) throw new Error('Invalid world parameter: padRadius')

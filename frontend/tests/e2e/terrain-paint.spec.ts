@@ -7,6 +7,7 @@ import { NodeIO } from '@gltf-transform/core'
 import JSZip from 'jszip'
 import { expect, test, type Page } from '@playwright/test'
 import { generateWorld, worldProject } from '../../src/lib/godotWorld'
+import { WORLD_SLOTS } from '../../src/lib/worldMaterials'
 import { generateTerrain, readProject, terrainGLB, terrainTriangles, withHeights, withPaint, type Terrain } from '../../src/lib/terrain'
 import { regionNodeNames, terrainGodotProject } from '../../src/lib/terrainGodot'
 import {
@@ -82,6 +83,8 @@ async function runInGodot(zip: JSZip, dir: string, expectations: Record<string, 
   expect(dataMaps.length, `${label} ships import settings for its control maps`).toBeGreaterThan(0)
   for (const name of dataMaps) {
     const settings = await readFile(join(dir, name), 'utf8')
+    // Texture arrays (slot and control arrays) use the layered importer and its own lossless settings.
+    if (settings.includes('importer="2d_array_texture"')) continue
     for (const kept of ['compress/mode=0', 'process/fix_alpha_border=false', 'detect_3d/compress_to=0']) expect(settings, `${name} after import`).toContain(kept)
   }
   const run = await runGodot(['--headless', '--path', dir, '--quit-after', '90'])
@@ -348,11 +351,12 @@ test('a painted terrain export imports and runs in Godot with the splat material
 test('a 4096 world export streams the R16 and runs in Godot with the splat material library', async () => {
   const testInfo = test.info()
   test.setTimeout(8 * 60_000)
-  const world = generateWorld({ seed: 'Splat coast', side: 65, heightmapSize: 4096 })
+  // The single-mesh export (a 4096 heightmap otherwise tiles into regions, see world-terrain-scale.spec.ts).
+  const world = generateWorld({ seed: 'Splat coast', side: 65, heightmapSize: 4096, regionTiles: 'off' })
   const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
   expect((await zip.file('world/heightmap.r16')!.async('uint8array')).length).toBe(4096 * 4096 * 2)
   const library = JSON.parse(await zip.file('world/materials/library.json')!.async('string'))
-  expect(library.slots.map((s: { name: string }) => s.name)).toEqual(['Grass', 'Rock', 'Snow', 'Sand'])
+  expect(library.slots.map((s: { name: string }) => s.name)).toEqual(WORLD_SLOTS.map(s => s.name))
   for (const slot of library.slots) expect(decodePng(await zip.file('world/' + slot.texture)!.async('uint8array')).width).toBe(128)
   expect(await zip.file('world/world.tscn')!.async('string')).toContain('res://world/terrain_splat.tres')
   expect(await zip.file('world/terrain_splat.tres')!.async('string')).toContain('shader_parameter/vertex_color_mix = 0.5')
@@ -361,7 +365,7 @@ test('a 4096 world export streams the R16 and runs in Godot with the splat mater
   const t = world.terrain
   await runInGodot(zip, testInfo.outputPath('godot-world-splat'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', shader: 'res://world/terrain_splat.gdshader', side: 65,
-    uniforms: ['control_map_0', 'slot_0_texture', 'slot_3_texture'], textured_slots: [0, 1, 2, 3],
+    uniforms: ['control_map_0', 'control_map_2', 'slot_textures'], textured_slots: [],
     ground: [sample(t, 32, 32), sample(t, 10, 50)],
   }, 'World splat')
 })

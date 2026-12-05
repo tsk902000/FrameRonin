@@ -3,14 +3,15 @@
 // terrain override on which the world is generated again (rivers, town pads, hotspots and roads follow the new
 // ground, the paint and plants are kept).
 import { withHeights, type Terrain } from './terrain'
-import { resamplePaint, type MaterialSlot, type TerrainPaint } from './terrainPaint'
+import { LEGACY_MAX_SLOTS, resamplePaint, type MaterialSlot, type TerrainPaint } from './terrainPaint'
 import { PLANT_KINDS, plantsFromVegetation, readPlants, type PlantInstance } from './terrainPlants'
 import { base64ToBytes, bytesToBase64, paintJson, readPaint } from './terrainProject'
 import { noiseTextureUrl } from './terrainTexture'
 import { surfaceColors } from './worldClimate'
-import { WORLD_BIOME_MIX, WORLD_SLOTS } from './worldGodotExport'
+import { WORLD_BIOME_MIX } from './worldGodotExport'
+import { strongestSlots, WORLD_SLOTS, worldControlMaps } from './worldMaterials'
 import { clamp01 } from './worldNoise'
-import { controlMap, resampleHeights } from './worldRasters'
+import { resampleHeights } from './worldRasters'
 import { worldField } from './worldSample'
 import { readWorldOptions, WORLD_SIDES, type GeneratedWorld, type TerrainOverride, type WorldOptions } from './worldTypes'
 
@@ -28,7 +29,7 @@ export interface Refinement { options: WorldOptions; terrain: TerrainOverride }
 
 const WORLD_TILE_METRES = 8
 
-/** Material slots of the world splat material (grass, rock, snow, sand) with the same tileable noise textures. */
+/** Material slots of the world splat material (the 12 biome slots) with the same tileable noise textures. */
 function worldSlots(): MaterialSlot[] {
   return WORLD_SLOTS.map(slot => ({ name: slot.name, color: [slot.color[0], slot.color[1], slot.color[2]], tile: WORLD_TILE_METRES,
     texture: noiseTextureUrl([slot.color[0], slot.color[1], slot.color[2]], slot.name) }))
@@ -40,11 +41,9 @@ function worldSlots(): MaterialSlot[] {
  */
 export function seedWorldPaint(world: GeneratedWorld): TerrainPaint {
   const { side, span } = world.terrain, cells = side * side
-  const control = controlMap(world), colors = surfaceColors(worldField(world), world.biomes)
-  const material = new Uint8Array(cells), tint = new Uint8Array(cells * 4)
+  const colors = surfaceColors(worldField(world), world.biomes)
+  const material = strongestSlots(worldControlMaps(world), cells), tint = new Uint8Array(cells * 4)
   for (let i = 0; i < cells; i++) {
-    const weights = Array.from(control.subarray(i * 4, i * 4 + 4))
-    material[i] = weights.indexOf(Math.max(...weights))
     tint.set([Math.round(colors[i * 3]), Math.round(colors[i * 3 + 1]), Math.round(colors[i * 3 + 2]), Math.round(WORLD_BIOME_MIX * 255)], i * 4)
   }
   return {
@@ -163,8 +162,11 @@ function readOverrideHeights(text: string, cells: number): Float32Array {
   return heights
 }
 
-/** Validates a saved terrain override; throws on anything malformed. */
-export function readTerrainOverride(value: unknown): TerrainOverride {
+/**
+ * Validates a saved terrain override; throws on anything malformed. `maxSlots` is the slot limit of the document that
+ * holds it (16, or 32 for a Wuxia version 3 project).
+ */
+export function readTerrainOverride(value: unknown, maxSlots: number = LEGACY_MAX_SLOTS): TerrainOverride {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid terrain override')
   const raw = value as Record<string, unknown>
   const side = raw.side
@@ -173,7 +175,7 @@ export function readTerrainOverride(value: unknown): TerrainOverride {
   if (typeof raw.heights !== 'string') throw new Error('Invalid terrain override: heights')
   const heights = readOverrideHeights(raw.heights, side * side)
   if (raw.plants !== undefined && raw.paint === undefined) throw new Error('Invalid terrain override: plants')
-  const layers = raw.paint === undefined ? undefined : readPaint(raw.paint, side)
+  const layers = raw.paint === undefined ? undefined : readPaint(raw.paint, side, maxSlots)
   // Earlier drafts kept the plants inside the paint block, in the project file form.
   const paint = layers && raw.plants !== undefined ? { ...layers, plants: unpackPlants(raw.plants) } : layers
   return { side: side as WorldSide, relief: raw.relief, heights, ...(paint ? { paint } : {}) }

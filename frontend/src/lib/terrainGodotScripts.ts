@@ -1,5 +1,5 @@
 // GDScript and README written next to a Terrain Editor export (original FrameRonin code).
-import { MAX_SPLAT_SAMPLERS } from './terrainSplat'
+import { CONTROL_ARRAY_FILE, MAX_SPLAT_SAMPLERS, usesControlArray } from './terrainSplat'
 
 /**
  * Extends the world terrain_data.gd lookups with the paint layers and, when the terrain has holes, replaces the
@@ -11,8 +11,9 @@ export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
 ## HeightMapShape3D cannot have holes. terrain.tscn keeps one on Ground so the terrain always has collision (also
 ## in the editor, and when the terrain data cannot load); when the terrain has holes, _ready replaces the shape at
 ## collision_path with a ConcavePolygonShape3D of the meshes under mesh_path, which terrain.glb cuts at every hole.
-## Run-time edits: paint_material(pos, radius, slot) repaints the splat control maps; set_hole(pos, radius, cut)
-## cuts or fills the ground, rebuilding the mesh and switching the collision between trimesh and height map.
+## Run-time edits: paint_material(pos, radius, slot) repaints the splat control maps (or the layers of the control
+## map array above 16 slots); set_hole(pos, radius, cut) cuts or fills the ground, rebuilding the mesh and switching
+## the collision between trimesh and height map. In a region-tiled world the region loader rebuilds both.
 
 var slot_names := PackedStringArray()
 var materials := PackedByteArray()
@@ -25,6 +26,7 @@ var _height_shape: HeightMapShape3D = null
 var _height_transform := Transform3D.IDENTITY
 var _control_images: Array[Image] = []
 var _control_textures: Array[ImageTexture] = []
+var _control_array: Texture2DArray = null
 var _weights := PackedFloat32Array()
 
 func _ready() -> void:
@@ -37,6 +39,8 @@ func _ready() -> void:
 
 ## Keeps the height-map shape at collision_path and, with holes, swaps in a trimesh of the meshes under mesh_path.
 func _bind_collision() -> void:
+\tif collision_path.is_empty():
+\t\treturn
 \tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
 \tif shape_node == null:
 \t\tpush_warning("No CollisionShape3D at %s" % collision_path)
@@ -211,6 +215,9 @@ func _update_controls(rect: Rect2i) -> void:
 \tfor z in range(rect.position.y, rect.end.y):
 \t\tfor x in range(rect.position.x, rect.end.x):
 \t\t\t_control_texel(x, z)
+\tif material.get_shader_parameter("control_maps") is TextureLayered:
+\t\t_update_control_array(material)
+\t\treturn
 \tfor k in maps:
 \t\tif k < _control_textures.size():
 \t\t\t_control_textures[k].update(_control_images[k])
@@ -219,11 +226,26 @@ func _update_controls(rect: Rect2i) -> void:
 \t\t\t_control_textures.append(texture)
 \t\t\tmaterial.set_shader_parameter("control_map_%d" % k, texture)
 
+## Above 16 slots the control maps are the layers of one Texture2DArray; the first edit swaps in an editable copy.
+func _update_control_array(material: ShaderMaterial) -> void:
+\tif _control_array == null:
+\t\t_control_array = Texture2DArray.new()
+\t\t_control_array.create_from_images(_control_images)
+\t\tmaterial.set_shader_parameter("control_maps", _control_array)
+\t\treturn
+\tfor k in _control_images.size():
+\t\t_control_array.update_layer(_control_images[k], k)
+
 func _control_image(material: ShaderMaterial, k: int) -> Image:
-\tvar texture := material.get_shader_parameter("control_map_%d" % k) as Texture2D
 \tvar image: Image = null
-\tif texture:
-\t\timage = texture.get_image()
+\tvar layered := material.get_shader_parameter("control_maps") as TextureLayered
+\tif layered:
+\t\tif k < layered.get_layers():
+\t\t\timage = layered.get_layer_data(k)
+\telse:
+\t\tvar texture := material.get_shader_parameter("control_map_%d" % k) as Texture2D
+\t\tif texture:
+\t\t\timage = texture.get_image()
 \tif image and image.get_width() == side and image.get_height() == side:
 \t\timage = image.duplicate() as Image
 \t\timage.decompress()
@@ -281,6 +303,14 @@ export interface TerrainReadmeInfo {
   plants: number; textureArray: boolean; water: boolean
 }
 
+/** README line for the splat material: separate control maps, or one control map array above 16 slots. */
+function splatLine(slots: number): string {
+  const head = 'terrain/terrain_splat.tres   ShaderMaterial (terrain_splat.gdshader) blending ' + slots + ' material slots by '
+  return usesControlArray(slots)
+    ? head + CONTROL_ARRAY_FILE + ', a Texture2DArray with one RGBA layer per 4 slots (weights sum to 255), with cloud shadows.'
+    : head + 'control.png' + (slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255), with cloud shadows.'
+}
+
 export function terrainReadme(info: TerrainReadmeInfo): string {
   return [
     'FrameRonin terrain export (Godot 4)',
@@ -289,8 +319,7 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     'terrain/terrain.tscn         Mesh (terrain.glb + splat material), Ground collision, TerrainData, Regions, Vegetation, Navigation'
       + (info.water ? ' and Sea.' : '.'),
     'terrain/terrain.glb          Height grid ' + info.side + 'x' + info.side + ' with baked colours; triangles touching a hole are cut.',
-    'terrain/terrain_splat.tres   ShaderMaterial (terrain_splat.gdshader) blending ' + info.slots + ' material slots by control.png'
-      + (info.slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255), with cloud shadows.',
+    splatLine(info.slots),
     'terrain/materials/           Material library: library.json (names, colours, tiling, control channel) and ' + info.textures + ' texture(s)'
       + (info.textureArray ? '; slot_array.png packs all of them into one Texture2DArray.' : '.'),
     'terrain/tint.png, wetness.png Colour tint (RGB + amount) and wetness maps, written only when painted.',
@@ -300,14 +329,16 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     'terrain/environment.tscn     Cloud sky, fog, a day/night sun and rain or snow; environment.gd set_weather() and set_cloud_cover().',
     'terrain/navigation.gd        NavigationRegion3D baked at start from the ground, trunks and rocks; it bakes again after terrain edits.',
     'terrain/vegetation.gd        ' + info.plants + ' painted plant(s) as MultiMesh; trunks and rocks get static collision.',
-    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-3); reopen it in FrameRonin to keep editing.',
+    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-' + (usesControlArray(info.slots) ? 4 : 3)
+      + '); reopen it in FrameRonin to keep editing.',
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes
       ? 'Holes: ' + info.holes + ' sample(s) are cut. Ground ships a HeightMapShape3D (no holes), so there is always collision, also in the editor;'
         + ' when the scene runs, terrain_layers.gd replaces it with a ConcavePolygonShape3D of the terrain.glb triangles, which leave the holes open.'
       : 'Holes: none, so Ground uses a HeightMapShape3D.',
-    'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, tint.png, wetness.png, then slot textures).'
+    'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, or one control array above 16'
+      + ' slots, tint.png, wetness.png, then slot textures).'
       + ' WebGL 2 and many mobile GPUs give a shader 16 texture units, and the Compatibility renderer binds its own textures down to unit 7.'
       + (info.textureArray ? ' More textured slots than separate samplers allow, so every slot texture is one layer of materials/slot_array.png.' : '')
       + (info.droppedTextures ? ' ' + info.droppedTextures + ' textured slot(s) over that budget use their colour; their textures stay in terrain.project.json.' : ''),

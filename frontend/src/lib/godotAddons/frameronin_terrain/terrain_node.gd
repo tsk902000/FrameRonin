@@ -57,6 +57,7 @@ var _live_material: ShaderMaterial
 var _fallback_material: StandardMaterial3D
 var _control_maps: Array[PackedByteArray] = []
 var _control_textures: Array[ImageTexture] = []
+var _control_array: Texture2DArray
 var _controls_dirty := false
 var _mesh_pending := false
 
@@ -343,9 +344,18 @@ func save() -> Error:
 	return OK
 
 
-## Paths of the control maps the splat material reads (control.png, control2.png, ...).
+## True when the splat material reads its control maps from one Texture2DArray (exports with more than 16 slots).
+func uses_control_array() -> bool:
+	return material is ShaderMaterial and (material as ShaderMaterial).get_shader_parameter("control_maps") is TextureLayered
+
+
+## Paths of the control maps the splat material reads (control.png, control2.png, ... or the one control_array.png).
 func control_map_paths() -> PackedStringArray:
 	var paths := PackedStringArray()
+	if uses_control_array():
+		var array := (material as ShaderMaterial).get_shader_parameter("control_maps") as Resource
+		paths.append(array.resource_path if array.resource_path.begins_with("res://") else data_path.get_base_dir().path_join("control_array.png"))
+		return paths
 	for k in ceili(slot_names.size() / 4.0):
 		var texture: Variant = (material as ShaderMaterial).get_shader_parameter("control_map_%d" % k) if material is ShaderMaterial else null
 		if texture is Resource and (texture as Resource).resource_path.begins_with("res://"):
@@ -357,6 +367,15 @@ func control_map_paths() -> PackedStringArray:
 
 func _save_control_maps() -> Error:
 	var paths := control_map_paths()
+	if uses_control_array():
+		var strip := Image.create_empty(side, side * _control_maps.size(), false, Image.FORMAT_RGBA8)
+		for k in _control_maps.size():
+			var layer := Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, _control_maps[k])
+			strip.blit_rect(layer, Rect2i(0, 0, side, side), Vector2i(0, k * side))
+		var saved := strip.save_png(paths[0])
+		if saved == OK:
+			_controls_dirty = false
+		return saved
 	for k in _control_maps.size():
 		var image := Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, _control_maps[k])
 		var error := image.save_png(paths[k])
@@ -435,6 +454,10 @@ func _update_controls(area: Rect2i) -> void:
 	_controls_dirty = true
 	if _live_material == null and material is ShaderMaterial:
 		_live_material = (material as ShaderMaterial).duplicate() as ShaderMaterial
+	if uses_control_array():
+		_update_control_array()
+		_apply_material()
+		return
 	for k in _control_maps.size():
 		var image := Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, _control_maps[k])
 		if k < _control_textures.size():
@@ -444,3 +467,18 @@ func _update_controls(area: Rect2i) -> void:
 		if _live_material != null:
 			_live_material.set_shader_parameter("control_map_%d" % k, _control_textures[k])
 	_apply_material()
+
+
+## Above 16 slots: the control maps become the layers of an editable Texture2DArray on the live material.
+func _update_control_array() -> void:
+	var images: Array[Image] = []
+	for k in _control_maps.size():
+		images.append(Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, _control_maps[k]))
+	if _control_array == null or _control_array.get_layers() != images.size():
+		_control_array = Texture2DArray.new()
+		_control_array.create_from_images(images)
+	else:
+		for k in images.size():
+			_control_array.update_layer(images[k], k)
+	if _live_material != null:
+		_live_material.set_shader_parameter("control_maps", _control_array)

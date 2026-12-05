@@ -1,7 +1,6 @@
-// Raster exports: 16-bit heightmaps (R16 and PNG), splat control map and biome index map.
-import { slopeAt } from './worldClimate'
+// Raster exports: 16-bit heightmaps (R16 and PNG) and the biome index map (the splat control maps are in worldMaterials).
 import { clamp01 } from './worldNoise'
-import { BIOMES, type GeneratedWorld, type WorldField } from './worldTypes'
+import type { GeneratedWorld } from './worldTypes'
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -142,29 +141,6 @@ export function heightmap16(heights: Float32Array, side: number, requested: numb
     }
   })
   return { size, r16, png }
-}
-
-const SPLAT: Readonly<Record<typeof BIOMES[number], readonly [number, number, number, number]>> = {
-  sea: [0, 0, 0, 1], coast: [0.15, 0, 0, 0.85], grassland: [1, 0, 0, 0], forest: [1, 0, 0, 0],
-  plateau: [0.45, 0.55, 0, 0], desert: [0, 0.1, 0, 0.9], snowfield: [0, 0.1, 0.9, 0], volcano: [0, 1, 0, 0],
-}
-
-/** RGBA splat weights (grass, rock, snow, sand) per sample, summing to 255. */
-export function controlMap(world: GeneratedWorld): Uint8Array {
-  const { terrain, biomes, seaLevel, step } = world
-  const field: WorldField = { side: terrain.side, span: terrain.span, relief: terrain.relief, step, sea: seaLevel / terrain.relief, heights: terrain.heights }
-  const out = new Uint8Array(biomes.length * 4)
-  for (let i = 0; i < biomes.length; i++) {
-    const base = SPLAT[BIOMES[biomes[i]]]
-    const rock = clamp01((slopeAt(field, i) - 0.55) * 1.8)
-    const weights = base.map((w, c) => w * (1 - rock) + (c === 1 ? rock : 0))
-    const total = weights.reduce((sum, w) => sum + w, 0) || 1
-    const bytes = weights.map(w => Math.round(w / total * 255))
-    const largest = bytes.indexOf(Math.max(...bytes))
-    bytes[largest] += 255 - bytes.reduce((sum, b) => sum + b, 0)
-    out.set(bytes, i * 4)
-  }
-  return out
 }
 
 export function biomePng(world: GeneratedWorld): Uint8Array {

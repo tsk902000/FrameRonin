@@ -2,6 +2,7 @@
 import type { BiomeName, HotspotType, WorldClimate, WorldShape, WorldWeather } from '../lib/worldTypes'
 
 export interface WorldSummary { sites: number; wanted: number; rivers: number; lakes: number; roadKm: string; plants: number; hotspots: number }
+export interface RegionPlanCopy { count: number; cells: number; side: number; detail: boolean; megabytes: number }
 
 interface WorldCopy {
   back: string; title: string; intro: string; overview: string; preview3d: string
@@ -10,6 +11,11 @@ interface WorldCopy {
   sites: string; density: string; ridges: string; terraces: string; erosion: string; rivers: string
   padRadius: string; padShape: string; circle: string; rect: string; padAspect: string
   weather: string; exportScale: string; heightmapSize: string; nativeGrid: string; largeHeightmap: (mb: number) => string
+  /** Region-tiled terrain export: the select, its auto and off choices, the detail-grid switch and the plan summary. */
+  regionTiles: string; regionAuto: string; regionOff: string; regionDetail: string; regionSingle: string
+  regionPlan: (p: RegionPlanCopy) => string
+  /** Shown (and the export refused) when a tiled export would need more memory than this device should give it. */
+  regionMemory: (mb: number, limit: number) => string
   baseMap: string; relief: string; height: string; biomeMap: string; temperature: string; moisture: string
   water: string; roads: string; ecology: string; hotspots: string; pads: string; legend: string
   mapLabel: string; preview3dLabel: string; webgl: string
@@ -33,6 +39,11 @@ const en: WorldCopy = {
   rect: 'Rectangle along the slope', padAspect: 'Rectangle depth ratio', weather: 'Weather', exportScale: 'Export scale',
   heightmapSize: '16-bit heightmap size', nativeGrid: 'Generator grid',
   largeHeightmap: mb => `4096 × 4096 adds about ${mb} MB of R16 and 16-bit PNG data. The browser needs several hundred MB of free memory while it writes the ZIP; close other heavy tabs first.`,
+  regionTiles: 'Terrain regions', regionAuto: 'Auto (large worlds)', regionOff: 'Off (one terrain mesh)',
+  regionDetail: 'Region meshes and collision use the 513/1025 detail grid of 2048/4096 heightmaps',
+  regionSingle: 'The terrain exports as one mesh. Auto tiles worlds from 2048 m wide (width × export scale) and worlds with a 2048 or 4096 heightmap on the detail grid.',
+  regionPlan: p => `The terrain exports as ${p.count} × ${p.count} regions of ${p.cells} × ${p.cells} cells on the ${p.side} × ${p.side} ${p.detail ? 'detail' : 'generator'} grid: LOD0 and LOD1 meshes with a collision chunk per region, an always-loaded far LOD2 mesh, and a loader scene that streams regions around the camera (about ${p.megabytes} MB of memory while exporting).`,
+  regionMemory: (mb, limit) => `This tiled export needs about ${mb} MB, more than the ${limit} MB this device should give it. Switch off the detail grid or choose a smaller heightmap size.`,
   baseMap: 'Base map', relief: 'Relief', height: 'Heightmap', biomeMap: 'Biome regions', temperature: 'Temperature', moisture: 'Moisture',
   water: 'Water', roads: 'Roads', ecology: 'Vegetation', hotspots: 'Hotspots', pads: 'Town pads', legend: 'Legend',
   mapLabel: 'World overview', preview3dLabel: 'World 3D preview', webgl: 'WebGL is unavailable in this browser.',
@@ -62,6 +73,11 @@ const zh: WorldCopy = {
   rect: '沿等高线的矩形', padAspect: '矩形进深比例', weather: '天气', exportScale: '导出比例',
   heightmapSize: '16 位高度图尺寸', nativeGrid: '生成网格',
   largeHeightmap: mb => `4096 × 4096 会增加约 ${mb} MB 的 R16 和 16 位 PNG 数据。写入 ZIP 时浏览器需要数百 MB 空闲内存，请先关闭其他占用内存的标签页。`,
+  regionTiles: '地形分区', regionAuto: '自动（大型世界）', regionOff: '关闭（单个地形网格）',
+  regionDetail: '分区网格与碰撞使用 2048/4096 高度图的 513/1025 细节网格',
+  regionSingle: '地形导出为单个网格。自动模式会对宽度达 2048 米（宽度 × 导出比例）的世界，以及使用 2048 或 4096 高度图且开启细节网格的世界分区。',
+  regionPlan: p => `地形导出为 ${p.count} × ${p.count} 个分区，每区 ${p.cells} × ${p.cells} 格，基于 ${p.side} × ${p.side} ${p.detail ? '细节' : '生成'}网格：每区含 LOD0、LOD1 网格与一块碰撞，另有常驻的远景 LOD2 网格和按相机位置流式加载分区的加载场景（导出时约需 ${p.megabytes} MB 内存）。`,
+  regionMemory: (mb, limit) => `此分区导出约需 ${mb} MB 内存，超过此设备可用的 ${limit} MB。请关闭细节网格或选择更小的高度图尺寸。`,
   baseMap: '底图', relief: '地形晕渲', height: '高度图', biomeMap: '生态区域', temperature: '温度', moisture: '湿度',
   water: '水系', roads: '道路', ecology: '植被', hotspots: '热点', pads: '城镇平台', legend: '图例',
   mapLabel: '世界总览', preview3dLabel: '世界 3D 预览', webgl: '此浏览器无法使用 WebGL。',
@@ -91,6 +107,11 @@ const ja: WorldCopy = {
   rect: '等高線に沿った長方形', padAspect: '長方形の奥行き比', weather: '天気', exportScale: '書き出し倍率',
   heightmapSize: '16 ビット高さマップのサイズ', nativeGrid: '生成グリッド',
   largeHeightmap: mb => `4096 × 4096 では R16 と 16 ビット PNG が約 ${mb} MB 増えます。ZIP の書き出し中はブラウザに数百 MB の空きメモリが必要です。重いタブは先に閉じてください。`,
+  regionTiles: '地形リージョン', regionAuto: '自動（大きなワールド）', regionOff: 'オフ（地形メッシュ 1 つ）',
+  regionDetail: 'リージョンのメッシュとコリジョンに 2048/4096 高さマップの 513/1025 詳細グリッドを使う',
+  regionSingle: '地形は 1 つのメッシュとして書き出されます。自動では幅 2048 m 以上（幅 × 書き出し倍率）のワールドと、詳細グリッド付きの 2048・4096 高さマップのワールドをリージョンに分けます。',
+  regionPlan: p => `地形を ${p.count} × ${p.count} のリージョン（各 ${p.cells} × ${p.cells} セル、${p.side} × ${p.side} の${p.detail ? '詳細' : '生成'}グリッド）として書き出します。リージョンごとに LOD0・LOD1 メッシュとコリジョン、常に読み込まれる遠景用 LOD2 メッシュ、カメラ周辺のリージョンをストリーミングするローダーシーンが付きます（書き出し中に約 ${p.megabytes} MB のメモリを使います）。`,
+  regionMemory: (mb, limit) => `このリージョン書き出しには約 ${mb} MB が必要で、この端末で使える ${limit} MB を超えます。詳細グリッドをオフにするか、高さマップのサイズを小さくしてください。`,
   baseMap: 'ベースマップ', relief: '陰影起伏', height: '高さマップ', biomeMap: 'バイオーム区分', temperature: '気温', moisture: '湿度',
   water: '水系', roads: '道', ecology: '植生', hotspots: 'スポット', pads: '町の造成地', legend: '凡例',
   mapLabel: 'ワールド全体図', preview3dLabel: 'ワールド 3D プレビュー', webgl: 'このブラウザーでは WebGL を利用できません。',

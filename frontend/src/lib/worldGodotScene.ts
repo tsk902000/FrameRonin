@@ -1,5 +1,6 @@
 // Text .tscn builders for the exported world, its environment and the overview scene.
 import { addNavigation } from './worldNavigation'
+import { REGION_FAR_FILE, REGION_HEIGHTS_FILE, REGION_LOADER_SCRIPT } from './worldRegionScript'
 import { CLOUD_COVER } from './worldSky'
 import type { GeneratedWorld, VegetationInstance, WorldPoint, WorldWeather } from './worldTypes'
 
@@ -191,36 +192,73 @@ export function addVegetationNodes(scene: SceneText, vegetation: readonly Vegeta
   }
 }
 
-export interface WorldSceneFiles { water: boolean; roads: boolean }
+/** A region-tiled terrain: whether its meshes and collision use the detail grid (TerrainData then reads its heights). */
+export interface RegionSceneInfo { detail: boolean }
+
+export interface WorldSceneFiles {
+  water: boolean
+  roads: boolean
+  /** Region-tiled terrain (terrain_regions.gd and regions/) instead of terrain.glb with one HeightMapShape3D. */
+  regions?: RegionSceneInfo
+}
 
 /** A refined world with paint layers reads them (holes, materials) through terrain_layers.gd. */
 const WORLD_LAYER_PROPS: readonly string[] = ['data_path = "res://world/terrain.project.json"', 'world_data_path = "res://world/world.data.json"']
 
-/** world/world.tscn: terrain, collision, data node, water, roads, paths, markers and vegetation. */
-export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
+/** Terrain nodes to add under the world root, and the TerrainData properties that point at them. */
+interface TerrainNodes { add: () => void; dataProps: string[] }
+
+/** terrain.glb with the splat material and one HeightMapShape3D on Ground. */
+function singleTerrain(scene: SceneText, world: GeneratedWorld): TerrainNodes {
   const { side, span, heights, relief } = world.terrain
   const step = span / (side - 1)
-  const scene = new SceneText()
   const terrain = scene.ext('PackedScene', 'res://world/terrain.glb')
   const terrainScript = scene.ext('Script', 'res://world/terrain_material.gd')
   const terrainMaterial = scene.ext('Material', 'res://world/terrain_splat.tres')
+  const ground = scene.sub('HeightMapShape3D', 'GroundShape', ['map_width = ' + side, 'map_depth = ' + side,
+    'map_data = PackedFloat32Array(' + Array.from(heights, h => (h * relief / step).toFixed(6)).join(',') + ')'])
+  return {
+    add: () => {
+      scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + terrainMaterial])
+      scene.node('Ground', { type: 'StaticBody3D' }, '.')
+      scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
+    },
+    dataProps: ['collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")'],
+  }
+}
+
+/** The region loader with the always-loaded far meshes; the near region scenes (and their collision) stream in. */
+function tiledTerrain(scene: SceneText, regions: RegionSceneInfo): TerrainNodes {
+  const script = scene.ext('Script', 'res://world/' + REGION_LOADER_SCRIPT)
+  const material = scene.ext('Material', 'res://world/terrain_splat.tres')
+  const far = scene.ext('PackedScene', 'res://world/' + REGION_FAR_FILE)
+  return {
+    add: () => {
+      scene.node('Terrain', { type: 'Node3D' }, '.', ['script = ' + script, 'material = ' + material])
+      scene.node('Far', { instance: far }, 'Terrain')
+    },
+    dataProps: ['regions_path = NodePath("../Terrain")', 'mesh_path = NodePath("../Terrain")',
+      ...(regions.detail ? [`height_path = "res://world/${REGION_HEIGHTS_FILE}"`] : [])],
+  }
+}
+
+/** world/world.tscn: terrain (one mesh or regions), collision, data node, water, roads, paths, markers and vegetation. */
+export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
+  const { span, relief } = world.terrain
+  const scene = new SceneText()
+  const terrain = files.regions ? tiledTerrain(scene, files.regions) : singleTerrain(scene, world)
   const rootScript = scene.ext('Script', 'res://world/world.gd')
   const dataScript = scene.ext('Script', world.terrain.paint ? 'res://world/terrain_layers.gd' : 'res://world/terrain_data.gd')
   const shader = scene.ext('Shader', 'res://world/water.gdshader')
   const waterScene = files.water ? scene.ext('PackedScene', 'res://world/water.glb') : ''
   const roadScene = files.roads ? scene.ext('PackedScene', 'res://world/roads.glb') : ''
-  const ground = scene.sub('HeightMapShape3D', 'GroundShape', ['map_width = ' + side, 'map_depth = ' + side,
-    'map_data = PackedFloat32Array(' + Array.from(heights, h => (h * relief / step).toFixed(6)).join(',') + ')'])
   const waterMaterial = scene.sub('ShaderMaterial', 'WaterMaterial', ['render_priority = 0', 'shader = ' + shader,
     'shader_parameter/wave_scale = ' + num(0.08 * 192 / Math.max(32, span))])
   const sea = scene.sub('PlaneMesh', 'SeaMesh', ['material = ' + waterMaterial, `size = Vector2(${num(span)}, ${num(span)})`,
     'subdivide_width = 48', 'subdivide_depth = 48'])
   scene.node('World', { type: 'Node3D' }, null, ['script = ' + rootScript])
-  scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + terrainMaterial])
-  scene.node('Ground', { type: 'StaticBody3D' }, '.')
-  scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
-  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...(world.terrain.paint ? WORLD_LAYER_PROPS : []),
-    'collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")'])
+  terrain.add()
+  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...(world.terrain.paint ? WORLD_LAYER_PROPS : []), ...terrain.dataProps])
   scene.node('Sea', { type: 'MeshInstance3D' }, '.', ['position = ' + vec3(0, world.seaLevel, 0), 'mesh = ' + sea])
   if (waterScene) scene.node('Water', { instance: waterScene }, '.')
   if (roadScene) scene.node('Roads', { instance: roadScene }, '.')

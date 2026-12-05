@@ -90,7 +90,8 @@ test('one seed drives the world and the town, and the project JSON round-trips w
   const doc = JSON.parse(wuxiaProjectJson(base))
   const bad = (change: (d: Record<string, unknown>) => unknown) => () => readWuxiaProject(JSON.stringify(change(structuredClone(doc))))
   expect(bad(d => ({ ...d, format: 'other' }))).toThrow('Not a Wuxia Dream project')
-  expect(bad(d => ({ ...d, version: 3 }))).toThrow('Unsupported Wuxia project version')
+  // Version 3 is a refined terrain with more than 16 material slots (world-terrain-scale.spec.ts); 4 does not exist.
+  expect(bad(d => ({ ...d, version: 4 }))).toThrow('Unsupported Wuxia project version')
   expect(bad(d => ({ ...d, version: 2, terrain: { side: 129, relief: 50, heights: 'AAAA' } }))).toThrow('Invalid Wuxia project: terrain')
   expect(bad(d => ({ ...d, world: { ...(d.world as object), seed: 'drifted' } }))).toThrow('Invalid Wuxia project: world')
   expect(bad(d => ({ ...d, world: { ...(d.world as object), exportScale: 2 } }))).toThrow('Invalid Wuxia project: world')

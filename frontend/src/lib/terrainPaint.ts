@@ -3,7 +3,10 @@
 import type { Terrain } from './terrain'
 import type { PlantInstance } from './terrainPlants'
 
-export const MAX_SLOTS = 16
+/** Material slots a terrain may hold; slots 17-32 need project format 4 and a control-map texture array in Godot. */
+export const MAX_SLOTS = 32
+/** Slots a format 2 or 3 project (and a Wuxia version 2 terrain) may hold. */
+export const LEGACY_MAX_SLOTS = 16
 export const DEFAULT_SLOT_COUNT = 8
 export const MAX_REGIONS = 64
 export const MAX_NAME_LENGTH = 48

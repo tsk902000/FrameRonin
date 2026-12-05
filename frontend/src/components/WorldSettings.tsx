@@ -5,6 +5,7 @@ import {
   HEIGHTMAP_SIZES, PAD_SHAPES, WORLD_CLIMATES, WORLD_SHAPES, WORLD_SIDES, WORLD_WEATHER, type WorldOptions,
 } from '../lib/worldTypes'
 import { randomSeed, worldCopy } from './worldGeneratorCopy'
+import WorldRegionSettings from './WorldRegionSettings'
 
 type NumberKey = 'span' | 'water' | 'siteCount' | 'density' | 'ridges' | 'terraces' | 'erosion' | 'rivers' | 'padRadius' | 'padAspect' | 'exportScale'
 type ChoiceKey = 'shape' | 'climate' | 'side' | 'padShape' | 'weather' | 'heightmapSize'
@@ -15,6 +16,8 @@ interface Props {
   onChange: <K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) => void
   /** Options whose controls are left out (for example when another tool fixes them). */
   hidden?: readonly (keyof WorldOptions)[]
+  /** The world is generated on a terrain refined in the Terrain Editor (its regions stay on that grid). */
+  refined?: boolean
 }
 
 const block: CSSProperties = { display: 'block' }
@@ -28,7 +31,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Every world option, grouped into world, landform, water and roads, towns, environment and export. */
-export default function WorldSettings({ options, copy: c, onChange, hidden = [] }: Props) {
+export default function WorldSettings({ options, copy: c, onChange, hidden = [], refined = false }: Props) {
   const range = (key: NumberKey, title: string, min: number, max: number, step: number) => hidden.includes(key) ? null :
     <label style={block}>{title} <output>{options[key]}</output>
       <input type="range" min={min} max={max} step={step} value={options[key]} aria-label={title} style={slider}
@@ -74,6 +77,7 @@ export default function WorldSettings({ options, copy: c, onChange, hidden = [] 
       {choice('heightmapSize', c.heightmapSize, HEIGHTMAP_SIZES, v => v ? `${v} × ${v}` : c.nativeGrid)}
       {!hidden.includes('heightmapSize') && options.heightmapSize >= LARGE_HEIGHTMAP &&
         <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(options.heightmapSize))} />}
+      {!hidden.includes('regionTiles') && <WorldRegionSettings options={options} copy={c} onChange={onChange} refined={refined} />}
     </Section>
   </Flex>
 }

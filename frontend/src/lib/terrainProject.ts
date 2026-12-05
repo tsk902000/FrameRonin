@@ -1,21 +1,24 @@
 // Versioned Terrain Editor project files. Version 2 adds the paint layers (base64, one byte per sample)
-// to the version 1 height grid; version 3 adds painted plants. Version 1 files still load without paint and
-// version 2 files load with no plants.
+// to the version 1 height grid; version 3 adds painted plants; version 4 allows 17 to 32 material slots. Version 1
+// files still load without paint, version 2 files load with no plants, and a project with at most 16 slots is still
+// written as version 3 so earlier builds keep opening it.
 import type { Terrain } from './terrain'
 import { plantsJson, readPlants } from './terrainPlants'
 import {
-  MAX_NAME_LENGTH, MAX_REGIONS, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES,
+  LEGACY_MAX_SLOTS, MAX_NAME_LENGTH, MAX_REGIONS, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES,
   type MaterialSlot, type Rgb, type TerrainPaint, type TerrainRegion,
 } from './terrainPaint'
 
 export const TERRAIN_FORMAT = 'frameronin-terrain-3'
+/** Projects with more than 16 material slots (up to 32). */
+export const WIDE_TERRAIN_FORMAT = 'frameronin-terrain-4'
 /** Paint layers without plants. */
 export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
 export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
 /** Formats whose files may carry a paint block. */
-export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT]
-/** Upper bound for a project file: a 257 × 257 grid, its layers and up to 16 embedded textures. */
-export const MAX_PROJECT_BYTES = 48_000_000
+export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT, WIDE_TERRAIN_FORMAT]
+/** Upper bound for a project file: a 257 × 257 grid, its layers and up to 32 embedded textures. */
+export const MAX_PROJECT_BYTES = 100_000_000
 export const MAX_TEXTURE_CHARS = 3_000_000
 export const MAX_TEXTURE_SIDE = 1024
 export const PNG_DATA_URL = 'data:image/png;base64,'
@@ -66,10 +69,17 @@ export function paintJson(paint: TerrainPaint) {
   }
 }
 
-/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3). */
+/** Most material slots a project of this format may hold. */
+export const slotLimit = (format: unknown): number => format === WIDE_TERRAIN_FORMAT ? MAX_SLOTS : LEGACY_MAX_SLOTS
+
+/** Format a terrain is saved in: version 4 only when it has more than 16 slots, otherwise version 3. */
+export const terrainFormatFor = (t: Pick<Terrain, 'paint'>): string =>
+  (t.paint?.slots.length ?? 0) > LEGACY_MAX_SLOTS ? WIDE_TERRAIN_FORMAT : TERRAIN_FORMAT
+
+/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -4 above 16 slots). */
 export function terrainProjectJson(t: Terrain): string {
   const { surface, side, seed, span, relief, heights, paint } = t
-  return JSON.stringify({ format: TERRAIN_FORMAT, surface, side, seed, span, relief, heights: Array.from(heights), ...(paint ? { paint: paintJson(paint) } : {}) })
+  return JSON.stringify({ format: terrainFormatFor(t), surface, side, seed, span, relief, heights: Array.from(heights), ...(paint ? { paint: paintJson(paint) } : {}) })
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -107,10 +117,14 @@ function readLayer(value: unknown, length: number, max: number): Uint8Array {
   return bytes
 }
 
-/** Validates the paint block of a version 2 or 3 project for a side × side grid (version 2 has no plants). */
-export function readPaint(value: unknown, side: number): TerrainPaint {
+/**
+ * Validates the paint block of a version 2, 3 or 4 project for a side × side grid (version 2 has no plants).
+ * `maxSlots` is the slot limit of the file's format: 16, or 32 for version 4 (see slotLimit).
+ */
+export function readPaint(value: unknown, side: number, maxSlots: number = LEGACY_MAX_SLOTS): TerrainPaint {
   if (!isRecord(value) || !Array.isArray(value.slots) || !Array.isArray(value.regions)) fail('layers')
-  if (value.slots.length < 1 || value.slots.length > MAX_SLOTS || value.regions.length > MAX_REGIONS) fail('slot or region count')
+  const limit = Math.min(MAX_SLOTS, maxSlots)
+  if (value.slots.length < 1 || value.slots.length > limit || value.regions.length > MAX_REGIONS) fail('slot or region count')
   const slots = value.slots.map(readSlot)
   const regions = value.regions.map(r => readRegion(r, side))
   if (new Set(regions.map(r => r.id)).size !== regions.length) fail('duplicate region id')

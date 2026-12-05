@@ -116,7 +116,7 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
         {world && <HotspotList world={world} c={c} />}
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
-        <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} />
+        <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} refined={Boolean(terrain)} />
         <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)} />
       </Flex>
     </Flex>

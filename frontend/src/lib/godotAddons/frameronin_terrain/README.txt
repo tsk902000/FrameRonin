@@ -2,13 +2,14 @@ FrameRonin Terrain add-on (Godot 4.2 or later)
 
 What it does
 - FrameRoninTerrain (terrain_node.gd) is a Node3D that reads a FrameRonin terrain project (terrain.project.json,
-  format frameronin-terrain-1, -2 or -3) and builds the terrain mesh and ground collision from it, in the editor and
+  format frameronin-terrain-1, -2, -3, or -4 with up to 32 material slots) and builds the terrain mesh and ground collision from it, in the editor and
   in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
 - With the plugin enabled (Project > Project Settings > Plugins > FrameRonin Terrain), select the node and use the
   brush toolbar above the 3D viewport: Raise, Lower, Smooth, Flatten and Paint material. Click and drag on the
   terrain. [ and ] change the radius, Ctrl+click picks the Flatten height. Every stroke is one undo step.
 - Saving the scene (or "Save terrain") writes the heights and the material layer back to terrain.project.json and
-  rewrites the control maps (control.png, control2.png, ...) that the splat material reads. Reopen the same file
+  rewrites the control maps (control.png, control2.png, ..., or the one control_array.png Texture2DArray strip of an
+  export with more than 16 slots) that the splat material reads. Reopen the same file
   in the FrameRonin Terrain Editor with "Load project" to keep editing it there.
 
 Scripting
