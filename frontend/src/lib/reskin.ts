@@ -1,12 +1,15 @@
 import { matteGrid } from './localMatte'
 import { decodeBoundedRaster, rasterDimensions } from './rasterDimensions'
 import { readMotionGifWithMetadata, readSequenceSheet, sequenceAtlas, type SequenceFrame } from './sequenceFrames'
+import { PIXEL_CELL_LIMIT, type RenderPlan, type ReskinAa } from './reskinOptions'
+import { outputCell, outputSheets, placePage, renderPage, type ReskinPage } from './reskinPages'
+import { applyAa, removeConnectedColor, removeExactColor, rgbOf } from './reskinPost'
 
 export const reskinColors = {
   white: 0xffffff, green: 0x00ff00, blue: 0x0000ff, purple: 0x800080,
   red: 0xff0000, yellow: 0xffff00, cyan: 0x00ffff, magenta: 0xff00ff,
 }
-type ReskinColor = keyof typeof reskinColors
+export type ReskinColor = keyof typeof reskinColors
 export type ReskinBackground = 'transparent' | 'auto' | ReskinColor
 
 export async function chooseReskinColor(files: File[]): Promise<ReskinColor> {
@@ -68,7 +71,7 @@ function occupiedRuns(occupied: Uint8Array, gap: number) {
   return result
 }
 
-async function splitAlpha(file: File, size: { width: number; height: number }, gap: number, remaining: number): Promise<ReskinSource> {
+async function splitAlpha(file: File, size: { width: number; height: number }, gap: number, remaining: number, maxCell: number): Promise<ReskinSource> {
   if (size.width * size.height > 16_000_000 || Math.max(size.width, size.height) > 16384) throw new Error('16 MP / 16384 px')
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
@@ -89,7 +92,7 @@ async function splitAlpha(file: File, size: { width: number; height: number }, g
     }
     for (const column of occupiedRuns(columnsUsed, gap)) {
       const w = column.end - column.start, h = row.end - row.start
-      if (w > 64 || h > 64) throw new Error(file.name + ': ' + w + ' × ' + h + ' px (64 × 64 max)')
+      if (w > maxCell || h > maxCell) throw new Error(file.name + ': ' + w + ' × ' + h + ' px (' + maxCell + ' × ' + maxCell + ' max)')
       boxes.push({ x: column.start, y: row.start, w, h })
       if (boxes.length > remaining) throw new Error('Frame limit: ' + remaining)
     }
@@ -106,16 +109,16 @@ async function splitAlpha(file: File, size: { width: number; height: number }, g
   return { file, sheet: await pngFile(atlas, file.name + '-split.png'), width, height, columns, rows, delays: boxes.map(() => 100) }
 }
 
-export async function prepareReskinSource(file: File, columns: number, rows: number, remainingFrames: number, alphaGap?: number): Promise<ReskinSource> {
+export async function prepareReskinSource(file: File, columns: number, rows: number, remainingFrames: number, alphaGap?: number, maxCell = PIXEL_CELL_LIMIT): Promise<ReskinSource> {
   if (!file.size || file.size > 20 * 1024 * 1024) throw new Error('20 MB')
   const bytes = await file.arrayBuffer()
   const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name)
   const view = new DataView(bytes)
   const size = gif ? { width: view.getUint16(6, true), height: view.getUint16(8, true) } : rasterDimensions(bytes, file.type)
-  if (!gif && alphaGap !== undefined) return splitAlpha(file, size, Math.max(1, Math.min(64, Math.round(alphaGap))), remainingFrames)
+  if (!gif && alphaGap !== undefined) return splitAlpha(file, size, Math.max(1, Math.min(64, Math.round(alphaGap))), remainingFrames, maxCell)
   const width = size.width / (gif ? 1 : columns)
   const height = size.height / (gif ? 1 : rows)
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 64 || height > 64) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > maxCell || height > maxCell) {
     throw new Error(`${file.name}: ${size.width} × ${size.height} px / ${gif ? '1 × 1' : columns + ' × ' + rows} = ${width} × ${height} px`)
   }
   if (!gif) {
@@ -174,44 +177,103 @@ export async function validateReskinOverlay(file: File, width: number, height: n
   } finally { bitmap.close() }
 }
 
-export async function unpackReskin(file: File, sources: ReskinSource[], width: number, height: number, effect?: File, cutoutColor?: ReskinColor | 'ai', signal?: AbortSignal) {
-  if (cutoutColor === 'ai' && (sources.reduce((n,s) => n + s.delays.length, 0) > 1000 ||
-      Math.max(width,height) > 16384 || width * height > 32_000_000)) throw Error('Local AI limit: 1000 frames / 32 MP.')
-  if (file.size > 64 * 1024 * 1024) throw new Error('64 MiB')
-  const size = rasterDimensions(await file.arrayBuffer(), file.type)
-  if (size.width * height !== size.height * width) throw new Error(`Aspect ratio: ${size.width} × ${size.height} px (expected proportions of ${width} × ${height} px)`)
-  if (size.width > 16384 || size.height > 16384 || size.width * size.height > 32_000_000) throw new Error('16384 px / 32 MP')
-  const bitmap = await createImageBitmap(file)
+export interface ReskinResult {
+  source: ReskinSource
+  file: File
+  frames: SequenceFrame[]
+}
+
+/** 'ai' runs the local matte model per frame; colour cutouts remove a solid generated backdrop. */
+export type ReskinCutoutRequest = { kind: 'ai' } | { kind: 'exact' | 'connected'; color: ReskinColor }
+
+export interface ReskinPostOptions {
+  effect?: File
+  cutout?: ReskinCutoutRequest
+  aa?: ReskinAa
+  signal?: AbortSignal
+}
+
+/** Add transparent space around every cell so complex HD designs can extend past the source silhouette. */
+export async function padReskinSource(source: ReskinSource, margin: number): Promise<ReskinSource> {
+  if (!margin) return source
+  const width = source.width + 2 * margin, height = source.height + 2 * margin
+  const canvas = document.createElement('canvas')
+  canvas.width = width * source.columns
+  canvas.height = height * source.rows
+  const ctx = canvas.getContext('2d')!
+  const bitmap = await createImageBitmap(source.sheet)
+  try {
+    for (let i = 0; i < source.columns * source.rows; i++) {
+      const col = i % source.columns, row = Math.floor(i / source.columns)
+      ctx.drawImage(bitmap, col * source.width, row * source.height, source.width, source.height,
+        col * width + margin, row * height + margin, source.width, source.height)
+    }
+  } finally { bitmap.close() }
+  return { ...source, sheet: await pngFile(canvas, source.file.name + '-margin.png'), width, height }
+}
+
+async function cutout(canvas: HTMLCanvasElement, source: ReskinSource, request: ReskinCutoutRequest | undefined, signal?: AbortSignal) {
+  if (!request) return
+  if (request.kind === 'ai') return matteGrid(canvas, source.columns, source.rows, source.delays.length, signal)
+  const rgb = rgbOf(reskinColors[request.color])
+  if (request.kind === 'exact') removeExactColor(canvas, rgb)
+  else removeConnectedColor(canvas, source.columns, source.rows, rgb)
+}
+
+/** Remove the backdrop, composite the overlay, split frames and apply AA for each rebuilt source sheet. */
+export async function finishReskin(sheets: HTMLCanvasElement[], sources: ReskinSource[], options: ReskinPostOptions): Promise<ReskinResult[]> {
   let overlay: ImageBitmap | undefined
   try {
-    if (effect) overlay = await createImageBitmap(effect)
+    if (options.effect) overlay = await createImageBitmap(options.effect)
     let top = 0
-    const results = []
-    for (const source of sources) {
-      const canvas = document.createElement('canvas')
-      canvas.width = source.width * source.columns
-      canvas.height = source.height * source.rows
-      const ctx = canvas.getContext('2d')!
-      ctx.imageSmoothingEnabled = false
-      ctx.drawImage(bitmap, 0, -top, width, height)
-      if (cutoutColor === 'ai') {
-        await matteGrid(canvas, source.columns, source.rows, source.delays.length, signal)
-      } else if (cutoutColor) {
-        const rgb = reskinColors[cutoutColor]
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
-        for (let i = 0; i < pixels.data.length; i += 4) {
-          const data = pixels.data
-          if (data[i] === (rgb >> 16) && data[i+1] === ((rgb >> 8) & 255) && data[i+2] === (rgb & 255)) data[i+3] = 0
-        }
-        ctx.putImageData(pixels, 0, 0)
-      }
-      if (overlay) ctx.drawImage(overlay, 0, -top)
+    const results: ReskinResult[] = []
+    for (const [index, source] of sources.entries()) {
+      const canvas = sheets[index]
+      await cutout(canvas, source, options.cutout, options.signal)
+      if (overlay) canvas.getContext('2d')!.drawImage(overlay, 0, -top)
       top += canvas.height
       const sheet = await pngFile(canvas, source.file.name + '-reskin.png')
       const cells = await readSequenceSheet(sheet, source.columns, source.rows)
-      const frames: SequenceFrame[] = source.delays.map((delay, index) => ({...cells[index], delay}))
-      results.push({source, file: sheet, frames})
+      const frames = source.delays.map((delay, i): SequenceFrame => ({ ...cells[i], delay }))
+      results.push({ source, file: sheet, frames: applyAa(frames, options.aa ?? 'none') })
     }
-    return { results, generatedSize: size }
-  } finally { overlay?.close(); bitmap.close() }
+    return results
+  } finally { overlay?.close() }
+}
+
+function checkAiLimit(sources: ReskinSource[], factor: number, cutoutRequest?: ReskinCutoutRequest) {
+  if (cutoutRequest?.kind !== 'ai') return
+  const frames = sources.reduce((n, s) => n + s.delays.length, 0)
+  const pixels = sources.reduce((n, s) => {
+    const cell = outputCell(s, factor)
+    return n + cell.width * cell.height * s.columns * s.rows
+  }, 0)
+  if (frames > 1000 || pixels > 32_000_000) throw Error('Local AI limit: 1000 frames / 32 MP.')
+}
+
+/** Rebuild every source from its rendered pages (one generated image per page). */
+export async function unpackReskinPages(files: File[], pages: ReskinPage[], sources: ReskinSource[], plan: RenderPlan, post: Omit<ReskinPostOptions, 'aa'> = {}) {
+  checkAiLimit(sources, plan.factor, post.cutout)
+  if (files.length !== pages.length) throw new Error('Missing page result')
+  const sheets = outputSheets(sources, plan.factor)
+  const generated: { width: number; height: number }[] = []
+  for (const [index, page] of pages.entries()) {
+    const rendered = await renderPage(files[index], page, plan)
+    placePage(rendered.canvas, page, sources, sheets, plan.factor)
+    generated.push(rendered.generated)
+  }
+  return { results: await finishReskin(sheets, sources, { ...post, aa: plan.aa }), generated }
+}
+
+const PIXEL_PLAN: RenderPlan = { factor: 1, smooth: false, exactAspect: true, aa: 'none', bigPixel: false }
+
+export function singlePage(sources: ReskinSource[], width: number, height: number): ReskinPage {
+  return { segments: sources.map((source, i) => ({ source: i, rowStart: 0, rowEnd: source.rows })), width, height, outWidth: width, outHeight: height, block: 1 }
+}
+
+/** Single-page pixel reskin (the hosted-compatible layout): one generated atlas for every source. */
+export async function unpackReskin(file: File, sources: ReskinSource[], width: number, height: number, effect?: File, cutoutColor?: ReskinColor | 'ai', signal?: AbortSignal) {
+  const cutoutRequest: ReskinCutoutRequest | undefined = cutoutColor === 'ai' ? { kind: 'ai' } : cutoutColor ? { kind: 'exact', color: cutoutColor } : undefined
+  const { results, generated } = await unpackReskinPages([file], [singlePage(sources, width, height)], sources, PIXEL_PLAN, { effect, cutout: cutoutRequest, signal })
+  return { results, generatedSize: generated[0] }
 }

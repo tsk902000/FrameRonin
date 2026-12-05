@@ -30,6 +30,26 @@ export interface Pack {
   refs: Partial<Record<Direction, File>>
   jobs: PackJob[]
   delay: number
+  /** Per-action motion direction; packs saved before this field use the defaults. */
+  prompts?: Partial<Record<Action, string>>
+}
+
+export const ACTION_PROMPT_LIMIT = 1000
+const defaultPrompts: Record<Action, string> = {
+  walk: 'Build a seamless walking loop with alternating steps and a natural arm swing.',
+  run: 'Build a seamless running loop with a clear airborne phase and forward lean.',
+  idle: 'Build a subtle seamless idle loop with breathing and small weight shifts.',
+  attack: 'Show anticipation, strike, follow-through and recovery in one attack.',
+}
+
+export function defaultActionPrompt(action: Action): string {
+  return defaultPrompts[action]
+}
+
+/** The editable motion instruction for one action, falling back to the default when empty. */
+export function actionPrompt(prompts: Pack['prompts'], action: Action): string {
+  const text = prompts?.[action]?.trim().slice(0, ACTION_PROMPT_LIMIT)
+  return text || defaultPrompts[action]
 }
 
 function png(canvas: HTMLCanvasElement) {

@@ -14,6 +14,7 @@ from itertools import chain
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
+from production_plan import action_prompts, layout_record, reskin_subject, write_prepared
 from render import normalized_image
 import sequence_presets
 
@@ -386,6 +387,7 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             raise ValueError("independent must be true or false.")
         backdrop = sequence_presets.backdrop(plan, [poses[i] for i in CELLS.values()], choose_reskin_color)
         surface = "Square-cell atlas" if backdrop.rgb else "Transparent square-cell atlas"
+        prompts = action_prompts(plan, prompt)
         for direction, index in CELLS.items():
             if direction in MIRRORS and not independent:
                 continue
@@ -442,7 +444,7 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
 
                 yield job(
                     (action + "-" + direction).lower(),
-                    f"Animate the supplied {direction} pose for {action}. {surface}, 6 columns and {rows} rows, {6 * rows} distinct frames row-major. {backdrop.phrase()}{prompt}",
+                    f"Animate the supplied {direction} pose for {action}. {surface}, 6 columns and {rows} rows, {6 * rows} distinct frames row-major. {backdrop.phrase()}{prompts[action]}",
                     [target],
                     export,
                 )
@@ -513,11 +515,14 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             raise ValueError("Packed reference exceeds 16 MP.")
         packed = Image.new("RGBA", size)
         y = 0
-        for _, sheet, *_ in sources:
+        layout = []
+        for name, sheet, w, h, cols, _, delays in sources:
             packed.paste(sheet, (0, y))
+            layout.append(layout_record(name, y, sheet, (w, h), cols, len(delays)))
             y += sheet.height
         target = prep / "motion-layout.png"
         packed.save(target)
+        (prep / "motion-layout.json").write_text(json.dumps(layout), encoding="utf8")
         overlay = None
         if plan.get("effect"):
             with Image.open(path(plan["effect"])) as effect:
@@ -528,6 +533,7 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
         no_items = plan.get("noHeldItems", False)
         if type(no_items) is not bool:
             raise ValueError("noHeldItems must be true or false.")
+        opening = reskin_subject(plan, no_items)
 
         appearances = refs(plan)
         background = plan.get("backgroundColor", "transparent")
@@ -579,7 +585,7 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             pair.save(pair_path)
             appearances = [pair_path, appearances[2]]
             roles = "The second reference shows front appearance on the left and back appearance on the right. The third reference shows side appearance. "
-        recipe = "Replace the character in the first reference, preserving its exact atlas layout, frame positions, poses and transparency. " + roles
+        recipe = opening + roles
         if background != "transparent":
             rgb = "#%02X%02X%02X" % RESKIN_BACKGROUNDS[background]
             recipe = recipe.replace("poses and transparency.", "poses and subject silhouettes.")
@@ -671,10 +677,12 @@ def file_digest(path):
 
 
 def run(
-    kind, plan_file, out, agent, repo, resume=False, retry=None, renderer=signed_render
+    kind, plan_file, out, agent, repo, resume=False, retry=None, renderer=signed_render, prepare_only=False
 ):
     from tempfile import TemporaryDirectory
 
+    if prepare_only and (resume or retry):
+        raise ValueError("--prepare-only starts a new output directory; dispatch it later with --resume.")
     check_output_tree(out)
     snapshot = out / "inputs" / "plan.json"
     if resume:
@@ -792,6 +800,9 @@ def run(
                     "jobs": {n: {"status": "pending", "attempts": 0} for n in names},
                 }
                 write_json(manifest, state)
+                if prepare_only:
+                    # Frozen plan, manifest and previews only; --resume later dispatches these exact jobs.
+                    return write_prepared(out, kind, agent, dispatch_jobs, Path(scratch))
             if retry and (not resume or retry not in names):
                 raise ValueError("--retry requires --resume and a valid job ID.")
             for name, prompt, refs, export in dispatch_jobs:
@@ -921,6 +932,11 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--retry", metavar="JOB_ID")
+    parser.add_argument(
+        "--prepare-only",
+        action="store_true",
+        help="Validate and freeze the plan, write prepared/request.json (and preview.png for reskins), and exit without generating.",
+    )
     args = parser.parse_args()
     try:
         print(
@@ -932,6 +948,7 @@ def main():
                 args.repo,
                 args.resume,
                 args.retry,
+                prepare_only=args.prepare_only,
             ).resolve()
         )
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
