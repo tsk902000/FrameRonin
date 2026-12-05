@@ -1,10 +1,12 @@
 import { Document, WebIO } from '@gltf-transform/core'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { rasterDimensions } from './rasterDimensions'
+import { createPaint, paintColors, resamplePaint, type TerrainPaint } from './terrainPaint'
+import { LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, readPaint, TERRAIN_FORMAT } from './terrainProject'
 
 export const palettes = {highlands:[[65,100,74],[121,146,92],[215,210,189]],desert:[[141,79,46],[208,152,90],[247,213,162]],alpine:[[49,89,72],[108,106,102],[244,246,250]]} as const
 export type Surface = keyof typeof palettes
-export interface Terrain { surface?: Surface;  side: number; seed: string; span: number; relief: number; heights: Float32Array }
+export interface Terrain { surface?: Surface;  side: number; seed: string; span: number; relief: number; heights: Float32Array; paint?: TerrainPaint }
 export type Brush = 'raise' | 'lower' | 'smooth' | 'flatten'
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 export const sides = [33, 65, 129, 257]
@@ -35,16 +37,26 @@ export function blendLayer(t: Terrain, seed:string, weight:number): Terrain {
   return {...t,heights:t.heights.map((h,i)=>clamp(h+(layer.heights[i]-0.5)*weight))}
 }
 
+/** Reads a saved project; version 1 files (heights only) load without paint layers. */
 export function readProject(text: string): Terrain {
-  if (text.length > 2_000_000) throw new Error('Project too large')
+  if (text.length > MAX_PROJECT_BYTES) throw new Error('Project too large')
   const p = JSON.parse(text)
-  if (p?.format !== 'frameronin-terrain-1' || !sides.includes(p.side) || typeof p.seed !== 'string' ||
+  if ((p?.format !== LEGACY_TERRAIN_FORMAT && p?.format !== TERRAIN_FORMAT) || !sides.includes(p.side) || typeof p.seed !== 'string' ||
     p.seed.length > 128 || !Number.isFinite(p.span) || p.span < 1 || p.span > 4096 ||
     !Number.isFinite(p.relief) || p.relief < 0 || p.relief > 1024 || !Array.isArray(p.heights) ||
     p.heights.length !== p.side ** 2 || !p.heights.every((h: unknown) => typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 1)) throw new Error('Invalid terrain project')
   const surface = p.surface ?? 'highlands'
   if (typeof surface!=='string' || !Object.hasOwn(palettes,surface)) throw new Error('Invalid surface')
-  return { surface:surface as Surface, side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
+  const terrain: Terrain = { surface:surface as Surface, side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
+  return p.format === TERRAIN_FORMAT && p.paint !== undefined ? { ...terrain, paint: readPaint(p.paint, p.side) } : terrain
+}
+/** The terrain with paint layers, creating them (slots from the surface palette, materials by height and slope) when missing. */
+export function withPaint(t: Terrain, slotNames?: readonly string[]): Terrain & { paint: TerrainPaint } {
+  return t.paint ? { ...t, paint: t.paint } : { ...t, paint: createPaint(t, palettes[t.surface ?? 'highlands'], slotNames) }
+}
+/** Replaces the height grid; paint layers follow a change of grid size. */
+export function withHeights(t: Terrain, side: number, heights: Float32Array): Terrain {
+  return { ...t, side, heights, ...(t.paint ? { paint: resamplePaint(t.paint, t.side, side) } : {}) }
 }
 export function applyBrush(t: Terrain, cx: number, cz: number, brush: Brush, radius: number, strength: number, target: number) {
   const {side, heights} = t
@@ -102,39 +114,55 @@ function biome(h:number,surface:Surface='highlands') {
   const stops=palettes[surface], k=h<0.5 ? 0 : 1, f=2*h-k
   return stops[k].map((v,c)=>v+(stops[k+1][c]-v)*f)
 }
+const HOLE_COLOR = [18, 18, 22]
+/** Hillshaded preview: paint colours (holes in near-black) when the terrain has paint, else the elevation palette. */
 export function renderTerrain(canvas: HTMLCanvasElement,t: Terrain, grayscale = false) {
-  const {side, heights, span, relief} = t
+  const {side, heights, span, relief, paint} = t
   canvas.width = canvas.height = side
   const ctx = canvas.getContext('2d')!, image = ctx.createImageData(side,side)
   const gradient = (side-1)*relief/(2*span)
+  const painted = !grayscale && paint ? paintColors(paint) : undefined
   for (let i=0; i<heights.length; i++) {
     const h=heights[i], x=i%side, z=Math.floor(i/side)
     const dx=(heights[z*side+Math.min(side-1,x+1)]-heights[z*side+Math.max(0,x-1)])*gradient
     const dz=(heights[Math.min(side-1,z+1)*side+x]-heights[Math.max(0,z-1)*side+x])*gradient
     const light = 0.48+0.65*Math.max(0,(0.65+0.55*dx+0.52*dz)/Math.hypot(1,dx,dz))
-    const color = grayscale ? [255*h,255*h,255*h] : biome(h,t.surface).map(c=>c*light)
+    const color = grayscale ? [255*h,255*h,255*h] : paint?.holes[i] ? HOLE_COLOR
+      : (painted ? Array.from(painted.subarray(i*3,i*3+3)) : biome(h,t.surface)).map(c=>c*light)
     image.data.set([...color,255],i*4)
   }
   ctx.putImageData(image,0,0)
 }
-/** Heightfield GLB; `vertexColors` (sRGB 0-255, 3 per sample) overrides the elevation palette. */
-export async function terrainGLB({side, heights, span, relief, surface}: Terrain, vertexColors?: Float32Array) {
+/** Index list of the grid triangles, leaving out every triangle that touches a hole sample. */
+export function terrainTriangles(side: number, holes?: Uint8Array): Uint32Array<ArrayBuffer> {
+  const indices = new Uint32Array((side-1)**2*6)
+  let offset = 0
+  const keep = (a:number,b:number,c:number) => { if (!holes || !(holes[a]||holes[b]||holes[c])) { indices.set([a,b,c],offset); offset+=3 } }
+  for (let z=0;z<side-1;z++) for(let x=0;x<side-1;x++) {
+    const i=z*side+x
+    keep(i,i+side,i+1); keep(i+1,i+side,i+side+1)
+  }
+  return indices.slice(0,offset)
+}
+/**
+ * Heightfield GLB; `vertexColors` (sRGB 0-255, 3 per sample) overrides the paint or elevation colours.
+ * Triangles touching a hole sample are cut; normals still come from the full grid so hole rims stay smooth.
+ */
+export async function terrainGLB({side, heights, span, relief, surface, paint}: Terrain, vertexColors?: Float32Array) {
   if (vertexColors && vertexColors.length !== side*side*3) throw new Error('Vertex colour count mismatch')
   const positions = new Float32Array(side*side*3), uv = new Float32Array(side*side*2)
   const colors = new Float32Array(side*side*3)
   const linear = (byte:number) => { const s=byte/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
-  const indices = new Uint32Array((side-1)**2*6)
-  let offset = 0
+  const source = vertexColors ?? (paint ? paintColors(paint) : undefined)
   for (let z=0;z<side;z++) for(let x=0;x<side;x++) {
     const i=z*side+x, u=x/(side-1), v=z/(side-1)
     positions.set([(u-0.5)*span,heights[i]*relief,(v-0.5)*span],i*3)
     uv.set([u,v],i*2)
-    colors.set(vertexColors ? Array.from(vertexColors.subarray(i*3,i*3+3),linear) : biome(heights[i],surface).map(linear),i*3)
-    if (x+1<side && z+1<side) {
-      indices.set([i,i+side,i+1,i+1,i+side,i+side+1],offset); offset+=6
-    }
+    colors.set(source ? Array.from(source.subarray(i*3,i*3+3),linear) : biome(heights[i],surface).map(linear),i*3)
   }
-  const geometry = new BufferGeometry().setAttribute('position',new BufferAttribute(positions,3)).setIndex(new BufferAttribute(indices,1))
+  const indices = terrainTriangles(side, paint?.holes)
+  if (!indices.length) throw new Error('Every triangle is cut by holes')
+  const geometry = new BufferGeometry().setAttribute('position',new BufferAttribute(positions,3)).setIndex(new BufferAttribute(terrainTriangles(side),1))
   geometry.computeVertexNormals()
   const doc = new Document(), buffer = doc.createBuffer()
   const prim = doc.createPrimitive()

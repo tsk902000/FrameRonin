@@ -36,6 +36,8 @@ func load_data() -> bool:
 \trelief = float(data["relief"])
 \theights = grid
 \tside = size
+\tif not FileAccess.file_exists(world_data_path):
+\t\treturn true
 \tvar extra: Variant = JSON.parse_string(FileAccess.get_file_as_string(world_data_path))
 \tif typeof(extra) == TYPE_DICTIONARY:
 \t\tvar world: Dictionary = extra
@@ -221,7 +223,10 @@ export function worldReadme(sizes: { heightmap: number; side: number }): string 
     'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
     'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief).',
     'heightmap16.png     The same heights as a 16-bit greyscale PNG.',
-    'control.png         Splat weights per sample: R grass, G rock, B snow, A sand.',
+    'control.png         Splat weights per sample: R grass, G rock, B snow, A sand (control.png.import keeps it lossless).',
+    'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the four slots of materials/ by control.png;',
+    '                    terrain_material.gd applies it to the Terrain GLB meshes. vertex_color_mix keeps some biome colour.',
+    'materials/          Material library: library.json (slot names, colours, tiling, control channel) and tileable textures.',
     'biome_map.png       8-bit biome index per sample; names are listed in world.data.json (biomeNames).',
     '',
     'Sites/SiteN markers carry metadata/footprint_* (metres, rotation in radians) and metadata/entrances.',

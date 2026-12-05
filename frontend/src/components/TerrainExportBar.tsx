@@ -1,0 +1,74 @@
+// Terrain Editor files: project save/load, heightmap PNG, mesh GLB and the Godot 4 terrain project.
+import { useState } from 'react'
+import { Alert, Button, Flex } from 'antd'
+import type { TerrainCopy } from './terrainEditorCopy'
+import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
+import { terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainHeightmapSize } from '../lib/terrainGodot'
+import { MAX_PROJECT_BYTES, terrainProjectJson } from '../lib/terrainProject'
+import { heightmapMegabytes, LARGE_HEIGHTMAP } from '../lib/worldRasters'
+
+export type Localize = (en: string, zh: string, ja: string) => string
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a')
+  a.href = url; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+interface Props {
+  terrain: Terrain
+  model?: Uint8Array<ArrayBuffer>
+  c: TerrainCopy
+  l: Localize
+  run: (fn: () => Promise<void>) => Promise<boolean>
+  onLoad: (terrain: Terrain) => void
+}
+
+export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: Props) {
+  const [heightmapSize, setHeightmapSize] = useState<TerrainHeightmapSize>(0)
+  const [status, setStatus] = useState('')
+  const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
+
+  function loadProject(file: File) {
+    void run(async () => {
+      if (file.size > MAX_PROJECT_BYTES) throw new Error('Project too large')
+      onLoad(readProject(await file.text()))
+    })
+  }
+  function exportHeightmap() {
+    void run(async () => {
+      const canvas = document.createElement('canvas')
+      renderTerrain(canvas, terrain, true)
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve))
+      if (!blob) throw new Error('Could not encode the heightmap')
+      download(blob, 'terrain-heightmap.png')
+    })
+  }
+  function exportGodot() {
+    setStatus('')
+    void run(async () => {
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames)
+      download(blob, 'frameronin-terrain.zip')
+      setStatus(c.exported(summary))
+    })
+  }
+
+  return <Flex vertical gap={10}>
+    <Flex gap={10} wrap align="center">
+      <Button onClick={() => download(new Blob([terrainProjectJson(terrain)], { type: 'application/json' }), 'terrain.project.json')}>{l('Save project', '保存工程', 'プロジェクトを保存')}</Button>
+      <label>{loadLabel} <input type="file" aria-label={loadLabel} accept=".json" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadProject(f) }} /></label>
+      <Button onClick={exportHeightmap}>{l('Export heightmap PNG', '导出高度图 PNG', '高さマップ PNG を出力')}</Button>
+      <Button type="primary" onClick={() => void run(async () => { download(new Blob([model ?? await terrainGLB(terrain)], { type: 'model/gltf-binary' }), 'terrain.glb') })}>
+        {l('Export mesh GLB', '导出网格 GLB', 'メッシュ GLB を出力')}</Button>
+    </Flex>
+    <Flex gap={10} wrap align="center">
+      <label>{c.heightmapSize} <select aria-label={c.heightmapSize} value={heightmapSize}
+        onChange={e => setHeightmapSize(TERRAIN_HEIGHTMAP_SIZES.find(v => String(v) === e.target.value) ?? 0)}>
+        {TERRAIN_HEIGHTMAP_SIZES.map(v => <option key={v} value={v}>{v ? `${v} × ${v}` : c.editorGrid}</option>)}
+      </select></label>
+      <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
+    </Flex>
+    {heightmapSize >= LARGE_HEIGHTMAP && <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(heightmapSize))} />}
+    {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
+  </Flex>
+}

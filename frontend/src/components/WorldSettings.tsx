@@ -1,5 +1,6 @@
-import { Button, Flex, Typography } from 'antd'
+import { Alert, Button, Flex, Typography } from 'antd'
 import type { CSSProperties, ReactNode } from 'react'
+import { heightmapMegabytes, LARGE_HEIGHTMAP } from '../lib/worldRasters'
 import {
   HEIGHTMAP_SIZES, PAD_SHAPES, WORLD_CLIMATES, WORLD_SHAPES, WORLD_SIDES, WORLD_WEATHER, type WorldOptions,
 } from '../lib/worldTypes'
@@ -71,6 +72,8 @@ export default function WorldSettings({ options, copy: c, onChange, hidden = [] 
       {choice('weather', c.weather, WORLD_WEATHER, v => c.weathers[v])}
       {range('exportScale', c.exportScale, 0.25, 8, 0.25)}
       {choice('heightmapSize', c.heightmapSize, HEIGHTMAP_SIZES, v => v ? `${v} × ${v}` : c.nativeGrid)}
+      {!hidden.includes('heightmapSize') && options.heightmapSize >= LARGE_HEIGHTMAP &&
+        <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(options.heightmapSize))} />}
     </Section>
   </Flex>
 }

@@ -162,6 +162,8 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   const step = span / (side - 1)
   const scene = new SceneText()
   const terrain = scene.ext('PackedScene', 'res://world/terrain.glb')
+  const terrainScript = scene.ext('Script', 'res://world/terrain_material.gd')
+  const terrainMaterial = scene.ext('Material', 'res://world/terrain_splat.tres')
   const rootScript = scene.ext('Script', 'res://world/world.gd')
   const dataScript = scene.ext('Script', 'res://world/terrain_data.gd')
   const shader = scene.ext('Shader', 'res://world/water.gdshader')
@@ -174,7 +176,7 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   const sea = scene.sub('PlaneMesh', 'SeaMesh', ['material = ' + waterMaterial, `size = Vector2(${num(span)}, ${num(span)})`,
     'subdivide_width = 48', 'subdivide_depth = 48'])
   scene.node('World', { type: 'Node3D' }, null, ['script = ' + rootScript])
-  scene.node('Terrain', { instance: terrain }, '.')
+  scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + terrainMaterial])
   scene.node('Ground', { type: 'StaticBody3D' }, '.')
   scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
   scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript])
