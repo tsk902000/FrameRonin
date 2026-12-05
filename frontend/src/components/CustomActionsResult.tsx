@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState } from 'react'
+import { PauseOutlined, CaretRightOutlined } from '@ant-design/icons'
+import { Button, Flex, InputNumber, Segmented, Select, Switch, Typography, message } from 'antd'
+import { useLanguage } from '../i18n/context'
+import { CUSTOM_COPY, fill } from '../lib/customActions/copy'
+import { actionGrips, buildLayers, loadCanvas, type LayerSet } from '../lib/customActions/layers'
+import { maxPlusOneClips, resultClips } from '../lib/customActions/manifest'
+import type { CustomResult, WeaponConfig } from '../lib/customActions/result'
+import { setFrameGrip, stepAssignment } from '../lib/customActions/weaponConfig'
+import { variantById } from '../lib/customActions/weapons'
+import CustomActionsDownloads from './CustomActionsDownloads'
+import CustomActionsPlayer, { FIT_BOX } from './CustomActionsPlayer'
+import CustomActionsWeapons from './CustomActionsWeapons'
+
+interface Props { result: CustomResult; onChange: (result: CustomResult) => void; onSave: (result: CustomResult) => void }
+type Zoom = 1 | 2 | 3 | 4 | 'fit'
+
+function typing() {
+  const element = document.activeElement
+  return element instanceof HTMLElement && (element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName))
+}
+
+function useSheetCanvas(file?: File): HTMLCanvasElement | null {
+  const [state, setState] = useState<{ file?: File; canvas: HTMLCanvasElement | null }>({ canvas: null })
+  useEffect(() => {
+    if (!file) return
+    let alive = true
+    loadCanvas(file).then(canvas => { if (alive) setState({ file, canvas }) })
+      .catch(error => { if (alive) void message.error(error instanceof Error ? error.message : String(error)) })
+    return () => { alive = false }
+  }, [file])
+  return state.file === file ? state.canvas : null
+}
+
+export default function CustomActionsResult({ result, onChange, onSave }: Props) {
+  const { lang } = useLanguage()
+  const copy = CUSTOM_COPY[lang]
+  const back = useSheetCanvas(result.atlas)
+  const maxCanvas = useSheetCanvas(result.maxPlusOne)
+  const [clipIndex, setClipIndex] = useState(0)
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  const [zoom, setZoom] = useState<Zoom>(2)
+  const [showWeapon, setShowWeapon] = useState(true)
+  const clips = useMemo(() => [...resultClips(result, lang), ...(result.maxPlusOne ? maxPlusOneClips() : [])], [result, lang])
+  const layers: LayerSet | null = useMemo(() => back ? buildLayers(back, result.rows, result.cell, result.weapon) : null, [back, result.rows, result.cell, result.weapon])
+  const clip = clips[Math.min(clipIndex, clips.length - 1)]
+  const custom = clipIndex < result.rows.length
+  const row = custom ? result.rows[clipIndex] : undefined
+  const current = frame % clip.frames.length
+  const rect = clip.frames[current]
+  const armed = custom && result.weapon.enabled && !!row && !!variantById(result.weapon.assignments[row.id])
+  const grip = armed && row ? actionGrips(row, result.cell, result.weapon)[current] : undefined
+  const scale = zoom === 'fit' ? Math.min(FIT_BOX / rect.w, FIT_BOX / rect.h) : zoom
+  const source = custom ? (layers ? (showWeapon && result.weapon.enabled ? layers.composite : layers.back) : null) : maxCanvas
+  const setWeapon = (weapon: WeaponConfig) => onChange({ ...result, weapon })
+
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setInterval(() => setFrame(value => value + 1), 1000 / result.fps)
+    return () => window.clearInterval(timer)
+  }, [playing, result.fps])
+
+  useEffect(() => {
+    if (!custom || !row || !result.weapon.enabled) return
+    const onKey = (event: KeyboardEvent) => {
+      if (typing() || event.ctrlKey || event.metaKey || event.altKey || (event.code !== 'BracketLeft' && event.code !== 'BracketRight')) return
+      event.preventDefault()
+      onChange({ ...result, weapon: stepAssignment(result.weapon, row.id, event.code === 'BracketLeft' ? -1 : 1) })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [custom, row, result, onChange])
+
+  return <section className="ca-section" aria-labelledby="ca-result">
+    <Typography.Title level={4} id="ca-result">{copy.result} · {result.name}</Typography.Title>
+    <Flex gap={16} wrap align="start">
+      <CustomActionsPlayer source={source} rect={rect} scale={scale} grip={grip} label={`${copy.previewAlt} · ${clip.label}`}
+        onPick={armed && row ? (x, y) => setWeapon(setFrameGrip(result.weapon, row.id, current, [Math.round(x), Math.round(y)])) : undefined} />
+      <Flex vertical gap={10} style={{ minWidth: 260, flex: 1 }}>
+        <label>{copy.action} <Select aria-label={copy.action} value={clipIndex} style={{ minWidth: 240 }}
+          onChange={value => { setClipIndex(value); setFrame(0) }} options={clips.map((item, index) => ({ value: index, label: item.label }))} /></label>
+        <Flex gap={8} align="center" wrap>
+          <Button icon={playing ? <PauseOutlined /> : <CaretRightOutlined />} onClick={() => setPlaying(!playing)}>{playing ? copy.pause : copy.play}</Button>
+          <Typography.Text role="status">{fill(copy.frame, { i: current + 1, n: clip.frames.length })}</Typography.Text>
+        </Flex>
+        <Segmented<Zoom> aria-label={copy.zoom} value={zoom} onChange={setZoom}
+          options={[...([1, 2, 3, 4] as const).map(value => ({ value: value as Zoom, label: `${value}×` })), { value: 'fit' as Zoom, label: copy.fit }]} />
+        <Flex gap={12} align="center" wrap>
+          <label>{copy.fps} <InputNumber aria-label={copy.fps} min={1} max={30} precision={0} value={result.fps}
+            onChange={value => { if (value !== null) onChange({ ...result, fps: value }) }} /></label>
+          <Flex gap={6} align="center"><Switch aria-label={copy.weapons} checked={result.weapon.enabled}
+            onChange={enabled => setWeapon({ ...result.weapon, enabled })} />{copy.weapons}</Flex>
+        </Flex>
+      </Flex>
+    </Flex>
+    {custom && row && result.weapon.enabled && <div style={{ marginTop: 12 }}>
+      <Typography.Title level={5}>{copy.weapons}</Typography.Title>
+      <CustomActionsWeapons config={result.weapon} actionId={row.id} cell={result.cell} showWeapon={showWeapon} onShowWeapon={setShowWeapon} onChange={setWeapon} />
+    </div>}
+    {layers && <div style={{ marginTop: 16 }}>
+      <CustomActionsDownloads result={result} layers={layers} onSave={() => onSave(result)}
+        onReplaceAtlas={atlas => onChange({ ...result, atlas })} />
+    </div>}
+  </section>
+}

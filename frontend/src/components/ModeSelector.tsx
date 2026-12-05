@@ -3,6 +3,7 @@ import { Card, Row, Col, Typography, Space, Button, Tooltip } from 'antd'
 import { ArrowsAltOutlined, AppstoreOutlined, BlockOutlined, BugOutlined, EnvironmentOutlined, FileImageOutlined, PictureOutlined, VideoCameraOutlined, ThunderboltOutlined, BorderOuterOutlined, ScissorOutlined, SafetyOutlined, ShareAltOutlined, ControlOutlined, RocketOutlined } from '@ant-design/icons'
 import RpgBattlerStudio from './RpgBattlerStudio'
 import { canvasText } from '../i18n/freeImageCanvas'
+import { CUSTOM_COPY } from '../lib/customActions/copy'
 import { useLanguage } from '../i18n/context'
 import { useGemImagePreset, zombieB1Climb } from '../lib/gemImagePrompts'
 import { useAgentImageGenerator } from '../agentImage/context'
@@ -66,6 +67,7 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'starterCharacter', title: 'starterCharacterTitle', description: 'starterCharacterIntro', Icon: PictureOutlined },
   { mode: 'turnaround', title: 'sequenceTurnaroundTitle', description: 'sequenceTurnaroundIntro', Icon: ArrowsAltOutlined },
   { mode: 'actionPack', title: 'actionPackTitle', description: 'actionPackIntro', Icon: ArrowsAltOutlined },
+  { mode: 'customActions', title: 'customActionsTitle', description: 'customActionsIntro', Icon: AppstoreOutlined },
   { mode: 'skeletalAnimator', title: 'skeletalAnimatorTitle', description: 'skeletalAnimatorIntro', Icon: BlockOutlined },
   { mode: 'terrainEditor', title: 'terrainEditorTitle', description: 'terrainEditorIntro', Icon: EnvironmentOutlined },
   { mode: 'scenePlayground', title: 'scenePlaygroundTitle', description: 'scenePlaygroundIntro', Icon: EnvironmentOutlined },
@@ -131,7 +133,8 @@ export default function ModeSelector({ onSelect }: Props) {
     key === 'apiCatalogIntro' ? {en:'One Image action sheets, Free Sequence and Quick Reskin.',zh:'一图系列动作图集、自由序列与快速换皮。',ja:'1枚絵アクションシート、自由シーケンス、クイック着せ替え。'}[lang] :
     key === 'uiIconsTitle' ? {en:'UI & Icons', zh:'UI&图标', ja:'UI＆アイコン'}[lang] :
     key === 'uiIconsIntro' ? {en:'Extract one UI element from a screenshot or generate a transparent game icon.',zh:'从截图中提取单个 UI 元素，或生成透明游戏图标。',ja:'スクリーンショットから UI 要素を抽出、または透明なゲームアイコンを生成。'}[lang] :
-    key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
+    key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) :
+    key === 'customActionsTitle' || key === 'customActionsIntro' ? CUSTOM_COPY[lang][key === 'customActionsTitle' ? 'title' : 'card'] : t(key)
   const openPreset = useGemImagePreset()
   const { openGenerator } = useAgentImageGenerator()
   const climbTitle = { en: 'Zombie B1 · Climb', zh: '僵尸 B1 · 攀爬', ja: 'ゾンビ B1 · はしご登り' }[lang]
