@@ -9,12 +9,21 @@ export interface EffectUiCopy {
   continueDraft: string
   clearDraft: string
   draftSaved: string
+  /** Card heart toggle; {name} is the effect name. */
+  addFavorite: string
+  removeFavorite: string
+  noFavorites: string
+  playPreview: string
+  pausePreview: string
 }
 
 export const effectUiCopy: Record<Lang, EffectUiCopy> = {
-  zh: { gallery: '特效卡片', playAll: '播放全部动图', pauseAll: '暂停全部动图，显示代表帧', styles: '风格版本', swatches: '配色预设', continueDraft: '继续草稿', clearDraft: '清除自定义草稿', draftSaved: '上次的自定义草稿已保存' },
-  en: { gallery: 'Effect cards', playAll: 'Play all GIFs', pauseAll: 'Pause all GIFs (show still frames)', styles: 'Styles', swatches: 'Colour presets', continueDraft: 'Continue draft', clearDraft: 'Clear custom draft', draftSaved: 'A saved customization draft is available' },
-  ja: { gallery: 'エフェクトカード', playAll: 'すべての GIF を再生', pauseAll: 'すべての GIF を停止（代表フレーム表示）', styles: 'スタイル', swatches: '配色プリセット', continueDraft: '下書きを再開', clearDraft: 'カスタム下書きを削除', draftSaved: '保存したカスタマイズ下書きがあります' },
+  zh: { gallery: '特效卡片', playAll: '播放全部动图', pauseAll: '暂停全部动图，显示代表帧', styles: '风格版本', swatches: '配色预设', continueDraft: '继续草稿', clearDraft: '清除自定义草稿', draftSaved: '上次的自定义草稿已保存',
+    addFavorite: '收藏 {name}', removeFavorite: '取消收藏 {name}', noFavorites: '还没有符合条件的收藏。点卡片右上角的爱心即可收藏。', playPreview: '播放详情预览', pausePreview: '暂停详情预览' },
+  en: { gallery: 'Effect cards', playAll: 'Play all GIFs', pauseAll: 'Pause all GIFs (show still frames)', styles: 'Styles', swatches: 'Colour presets', continueDraft: 'Continue draft', clearDraft: 'Clear custom draft', draftSaved: 'A saved customization draft is available',
+    addFavorite: 'Add {name} to favorites', removeFavorite: 'Remove {name} from favorites', noFavorites: 'No favorites match yet. Use the heart on a card to add one.', playPreview: 'Play detail preview', pausePreview: 'Pause detail preview' },
+  ja: { gallery: 'エフェクトカード', playAll: 'すべての GIF を再生', pauseAll: 'すべての GIF を停止（代表フレーム表示）', styles: 'スタイル', swatches: '配色プリセット', continueDraft: '下書きを再開', clearDraft: 'カスタム下書きを削除', draftSaved: '保存したカスタマイズ下書きがあります',
+    addFavorite: '{name} をお気に入りに追加', removeFavorite: '{name} をお気に入りから外す', noFavorites: '条件に合うお気に入りはまだありません。カードのハートで追加できます。', playPreview: '詳細プレビューを再生', pausePreview: '詳細プレビューを一時停止' },
 }
 
 export interface ColorPreset {

@@ -152,11 +152,18 @@ test('saving refuses a document the loader would reject, and themed sheets widen
   await expect(saveTileMapProject({ ...doc, terrainProxies: {}, variations: { 0: [1] }, variationWeights: { 0: { 0: 0, 1: 0 } } }, atlas))
     .rejects.toThrow('INVALID_TILE_PROJECT')
 
-  expect(themeSheetColumns({ tileWidth: 16, tileHeight: 16 })).toBe(8)
-  expect(themeSheetColumns({ tileWidth: 64, tileHeight: 32 })).toBe(8)
-  expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 })).toBe(16)
-  expect(themeSheetColumns({ tileWidth: 170, tileHeight: 256 })).toBe(16)
-  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 256 })).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 16, tileHeight: 16 }, 192)).toBe(8)
+  expect(themeSheetColumns({ tileWidth: 64, tileHeight: 32 }, 192)).toBe(8)
+  expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 192)).toBe(16)
+  expect(themeSheetColumns({ tileWidth: 170, tileHeight: 256 }, 192)).toBe(16)
+  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 256 }, 192)).toBeUndefined()
+  // The full nine-grid sheet (316 tiles) does not fit at 200 px, 170 × 256 or 256 × 128 iso; its flat-only sheet
+  // (the old 192 tiles) still does, and so does the full Tile16 sheet (188 tiles).
+  expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 170, tileHeight: 256 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 128 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 128 }, 192)).toBe(8)
+  expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 188)).toBe(16)
 })
 
 test('linked props restore their background when painted over and lines between pointer events have no gaps', () => {

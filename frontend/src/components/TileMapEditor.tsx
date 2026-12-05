@@ -11,7 +11,7 @@ import {
   createProp, paletteRange, propAnchorOffset, propRangeError, TILE_MAP_MAX_PROPS, TILE_PROP_MAX_SIDE, type PropRangeError,
 } from '../lib/tileProps'
 import { terrainIndex } from '../lib/tileTerrain'
-import { THEME_GROUPS, THEME_SET_COLUMNS, THEME_SET_TILES, THEME_SHEET_TILES, themeSheetColumns, type ThemeGroup } from '../lib/tileThemeAtlas'
+import { themeTileProps, type ThemePlan } from '../lib/tileThemeAtlas'
 import type { TileExportInput } from '../lib/tileExport/shared'
 import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
@@ -26,7 +26,7 @@ import TilePalette, { type PaletteAtlas } from './tileMap/TilePalette'
 import TileProjectBar, { TileAutosaveOffer } from './tileMap/TileProjectBar'
 import TilePropsPanel from './tileMap/TilePropsPanel'
 import TileRelationsPanel from './tileMap/TileRelationsPanel'
-import TileThemeAtlas from './tileMap/TileThemeAtlas'
+import TileThemeAtlas, { type ThemeSheet } from './tileMap/TileThemeAtlas'
 import TileToolbar, { type BrushAction } from './tileMap/TileToolbar'
 import TileVariationsPanel from './tileMap/TileVariationsPanel'
 import { emptyTileDoc, savedDocument } from './tileMap/tileDoc'
@@ -270,14 +270,17 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     }, 'image/png')
   }
 
-  const themeColumns = themeSheetColumns(grid) ?? THEME_SET_COLUMNS
-  /** Four Blob 47 sets of a themed atlas sheet, added as terrain relations in one undo step; resolves how many. */
-  async function addThemeSets(file: File, groups: readonly ThemeGroup[]): Promise<number> {
-    const sets = groups.map((group, index) => ({
-      relation: { kind: 'blob' as const, base: group.base, border: group.border, fill: 0, full: 0, edge: 25, style: 'straight' as const, outline: false },
-      local: index * THEME_SET_TILES,
-    }))
-    return (await project.addTerrainSheet(file, sets, THEME_SHEET_TILES, themeColumns))?.length ?? 0
+  /** Terrain sets and props of a themed atlas sheet, added in one undo step; resolves how many sets were added. */
+  async function addThemeSheet({ file, plan, columns }: ThemeSheet): Promise<number> {
+    const sets = plan.sets.map(set => ({ relation: { ...set.relation, fill: 0, full: 0, edge: 25, style: 'straight' as const, outline: false }, local: set.local }))
+    const added = await project.addTerrainSheet(file, sets, plan.tiles, columns,
+      (current, first) => ({ ...current, props: [...current.props, ...themeTileProps(plan, first)].slice(0, TILE_MAP_MAX_PROPS) }))
+    return added?.length ?? 0
+  }
+
+  function themeRefusal(plan: ThemePlan, columns: number): string | undefined {
+    if (props.length + plan.props.length > TILE_MAP_MAX_PROPS) return propNotice('propLimit')
+    return project.terrainSheetRefusal(plan.sets.length, plan.tiles, columns)
   }
 
   /** Restore the offered autosave; the offer (and the autosave pause) ends only once it has opened. */
@@ -297,7 +300,9 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   } : undefined
   const busy = loading || !atlas
   const atlasSource = atlas ? { id: ATLAS_SOURCE_ID, name: atlas.file.name, width: atlas.bitmap.width, height: atlas.bitmap.height } : undefined
-  const facePiece = range?.columns === 3 && range.rows === 3 ? range.tiles : undefined
+  // A 3 × 3 palette selection, or a selected 3 × 3 prop (such as a themed atlas's cliff or wall face), is the face piece.
+  const facePiece = range?.columns === 3 && range.rows === 3 ? range.tiles
+    : activeProp?.columns === 3 && activeProp.rows === 3 ? activeProp.tiles : undefined
   const selectedRelation = terrainIndex(doc.relations, doc.terrainProxies).get(selectedTile)?.relation
   const stamp = action === 'paint' && activeProp
     ? { columns: activeProp.columns, rows: activeProp.rows, ...propAnchorOffset(activeProp, propAnchor) } : undefined
@@ -354,8 +359,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               onUseImage: project.buildTexture })} />
           <TileBorderBuilder grid={grid} shape={shape} selectedTile={selectedTile} disabled={loading} onBuilt={project.addBorderSet}
             atlas={atlas && layout ? { bitmap: atlas.bitmap, columns: layout.columns } : undefined} />
-          <TileThemeAtlas grid={grid} shape={shape} disabled={loading} onDownload={download} onSheet={addThemeSets}
-            refusal={project.terrainSheetRefusal(THEME_GROUPS, THEME_SHEET_TILES, themeColumns)} />
+          <TileThemeAtlas grid={grid} shape={shape} disabled={loading} onDownload={download} onSheet={addThemeSheet} refusal={themeRefusal} />
           <TileRelationsPanel relations={doc.relations} atlas={paletteAtlas} disabled={loading}
             onPaint={tile => pickTile(tile, false, true)} onRemove={project.removeRelation} />
           {paletteAtlas && <>
@@ -392,7 +396,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
             onCopy={raw => void selection.copy(raw)} onPaste={() => void selection.paste()} onClear={selection.clear} />
           {!activeLayer.visible && <Typography.Text type="warning">{text('hiddenLayer')}</Typography.Text>}
           <TileMapCanvas canvasRef={preview} label={t('tileMapCanvas')} describedBy={`${id}-controls`} grid={grid} shape={shape}
-            layers={layers} variations={doc.variations} variationWeights={doc.variationWeights} atlas={atlas?.bitmap} cursor={cursor}
+            layers={layers} variations={doc.variations} variationWeights={doc.variationWeights} tileProps={props} atlas={atlas?.bitmap} cursor={cursor}
             anchor={selecting ? selection.anchor : anchor} tool={tool} brushSize={prefs.brushSize} stamp={stamp}
             selection={selection.selection} moveOffset={selection.moveOffset} showGrid={prefs.showGrid} interactive={!!atlas && !loading}
             active={!adjust} onCursor={setCursor}

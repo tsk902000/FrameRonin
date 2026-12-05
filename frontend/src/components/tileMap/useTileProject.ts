@@ -293,13 +293,10 @@ export function useTileProject(options: TileProjectOptions) {
     try {
       if (file.size > TILE_MAP_MAX_ATLAS_BYTES) throw new Error('texture')
       const { grid } = doc
-      if (iso && grid.tileWidth !== grid.tileHeight * 2) {
-        void message.warning(text('isoBorderSize'))
-        return false
-      }
+      // Isometric textures are laid out as squares (side = tile height) and projected to the map's diamonds at any allowed ratio.
       const side = grid.tileHeight
       const square = await textureAtlas(file, options.choice, iso ? side : grid.tileWidth, side)
-      const sheet = iso ? await projectAtlasFile(square, side) : square
+      const sheet = iso ? await projectAtlasFile(square, side, grid) : square
       if (request !== requestId.current) return false
       return await importAtlas(sheet, { rule: options.choice, tileSize: iso ? { tileWidth: grid.tileWidth, tileHeight: grid.tileHeight } : undefined })
     } catch {
@@ -325,9 +322,11 @@ export function useTileProject(options: TileProjectOptions) {
 
   /**
    * Write generated terrain sets into the tile set next to existing tiles (one new source sheet) and add their
-   * relations, all in one undo step. Resolves the placed relations, or undefined when nothing was added.
+   * relations, all in one undo step. `extra` adds more from the same sheet (for example props), given the index of
+   * the sheet's first tile. Resolves the placed relations, or undefined when nothing was added.
    */
-  async function addTerrainSheet(file: File, sets: readonly SheetSet[], count: number, columns: number): Promise<TerrainRelation[] | undefined> {
+  async function addTerrainSheet(file: File, sets: readonly SheetSet[], count: number, columns: number,
+    extra?: (doc: TileDoc, first: number) => TileDoc): Promise<TerrainRelation[] | undefined> {
     const refusal = terrainSheetRefusal(sets.length, count, columns)
     if (refusal) {
       void message.warning(refusal)
@@ -336,7 +335,10 @@ export function useTileProject(options: TileProjectOptions) {
     const ids = sets.map(() => newRelationId())
     const place = (first: number) => sets.map((set, index) => placeRelation(set.relation, first + set.local, ids[index]))
     const ruled = !!doc.autoRule
-    const result = await tileSets.appendSheet(file, count, columns, (current, appended) => withTerrainSets(current, place(appended.first), sets, appended.first))
+    const result = await tileSets.appendSheet(file, count, columns, (current, appended) => {
+      const withSets = withTerrainSets(current, place(appended.first), sets, appended.first)
+      return extra ? extra(withSets, appended.first) : withSets
+    })
     if (typeof result === 'string') {
       const size = { tileWidth: doc.grid.tileWidth, tileHeight: doc.grid.tileHeight }
       void message.warning(tileSetFailureText(modelText, result, doc.tileSet?.model.columns ?? columns, size))

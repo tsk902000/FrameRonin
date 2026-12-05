@@ -98,6 +98,34 @@ export function coveredCells(placements: readonly PropPlacement[] | undefined, p
   return covered
 }
 
+/** Every position covered by a placed prop, with or without a background. */
+export function placedCells(placements: readonly PropPlacement[] | undefined, props: readonly TileProp[],
+  grid: { columns: number; rows: number }): Set<number> {
+  const cells = new Set<number>()
+  if (!placements?.length) return cells
+  const byId = new Map(props.map(prop => [prop.id, prop]))
+  for (const placement of placements) {
+    const prop = byId.get(placement.prop)
+    if (prop) for (const { position } of stampPlacements(prop, placement.x, placement.y, grid)) cells.add(position)
+  }
+  return cells
+}
+
+/** The eight-neighbour ring around a footprint, inside the map and outside the footprint, in reading order. */
+export function ringPositions(footprint: readonly number[], grid: { columns: number; rows: number }): number[] {
+  const inside = new Set(footprint)
+  const ring = new Set<number>()
+  for (const position of footprint) {
+    const x = position % grid.columns, y = Math.floor(position / grid.columns)
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy
+      const neighbour = ny * grid.columns + nx
+      if (nx >= 0 && ny >= 0 && nx < grid.columns && ny < grid.rows && !inside.has(neighbour)) ring.add(neighbour)
+    }
+  }
+  return [...ring].sort((a, b) => a - b)
+}
+
 export interface SettledPlacements {
   cells: number[]
   placements: readonly PropPlacement[]

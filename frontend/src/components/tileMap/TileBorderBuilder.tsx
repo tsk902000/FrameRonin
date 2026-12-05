@@ -5,7 +5,7 @@ import { decodeBoundedRaster } from '../../lib/rasterDimensions'
 import {
   buildBorderAtlas, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderEdgeStyle, type BorderKind, type BuiltBorderSet,
 } from '../../lib/tileBorders'
-import { projectAtlasFile, type TileMapShape } from '../../lib/tileIsometric'
+import { projectAtlasFile, unprojectIsoTile, type TileMapShape } from '../../lib/tileIsometric'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from '../../lib/tileMapLimits'
 import type { TileMapGrid } from '../../lib/tileMapProject'
 import { useTileText, type TileTextKey } from './tileMapText'
@@ -40,12 +40,21 @@ function useTerrainSource() {
   return [source, setSource] as const
 }
 
-async function tileSource(atlas: { bitmap: ImageBitmap; columns: number }, index: number, grid: TileMapGrid): Promise<TerrainSource> {
-  const bitmap = await createImageBitmap(atlas.bitmap, (index % atlas.columns) * grid.tileWidth,
-    Math.floor(index / atlas.columns) * grid.tileHeight, grid.tileWidth, grid.tileHeight)
-  const canvas = new OffscreenCanvas(grid.tileWidth, grid.tileHeight)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-  return { bitmap, url: URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' })) }
+/**
+ * A palette tile as a terrain texture. On an isometric map the diamond is un-projected into a square texture
+ * (its side is the tile height), so borders can be built from tiles already in an iso tile set at any ratio.
+ */
+async function tileSource(atlas: { bitmap: ImageBitmap; columns: number }, index: number, grid: TileMapGrid, iso: boolean): Promise<TerrainSource> {
+  const { tileWidth: w, tileHeight: h } = grid
+  const canvas = new OffscreenCanvas(w, h)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
+  ctx.drawImage(atlas.bitmap, (index % atlas.columns) * w, Math.floor(index / atlas.columns) * h, w, h, 0, 0, w, h)
+  const texture = iso ? unprojectIsoTile(ctx.getImageData(0, 0, w, h), h) : ctx.getImageData(0, 0, w, h)
+  const square = new OffscreenCanvas(texture.width, texture.height)
+  square.getContext('2d')!.putImageData(texture, 0, 0)
+  const bitmap = await createImageBitmap(texture)
+  return { bitmap, url: URL.createObjectURL(await square.convertToBlob({ type: 'image/png' })) }
 }
 
 function terrainPrompt(name: string) {
@@ -86,7 +95,7 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
   async function takeSelected(slot: Slot) {
     if (!atlas) return
     try {
-      const source = await tileSource(atlas, selectedTile, grid)
+      const source = await tileSource(atlas, selectedTile, grid, iso)
       if (slot === 'base') setBase(source)
       else setBorder(source)
     } catch {
@@ -99,17 +108,14 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
       void message.warning(text('needBothTiles'))
       return
     }
-    if (iso && grid.tileWidth !== grid.tileHeight * 2) {
-      void message.warning(text('isoBorderSize'))
-      return
-    }
     setBusy(true)
     try {
+      // Isometric sets are built from square textures (side = tile height) and projected to the map's diamonds (2:1, 3:1, 4:1 …).
       const size = iso ? { tileWidth: grid.tileHeight, tileHeight: grid.tileHeight } : grid
       const terrainNames = { base: names.base.trim() || text('baseDefault'), border: names.border.trim() || text('borderDefault') }
       const set = await buildBorderAtlas(base.bitmap, border.bitmap,
         { kind, tileWidth: size.tileWidth, tileHeight: size.tileHeight, edge, style, outline, variants }, terrainNames)
-      await onBuilt(iso ? { ...set, file: await projectAtlasFile(set.file, grid.tileHeight) } : set)
+      await onBuilt(iso ? { ...set, file: await projectAtlasFile(set.file, grid.tileHeight, grid) } : set)
     } catch {
       void message.error(text('needBothTiles'))
     } finally {
@@ -127,7 +133,7 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
         onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void loadFile(key, file); event.currentTarget.value = '' }} />
       <Flex wrap="wrap" gap={4}>
         <Button size="small" disabled={disabled || busy} onClick={() => input.current?.click()}>{text('uploadImage')}</Button>
-        <Button size="small" disabled={disabled || busy || !atlas || iso} onClick={() => void takeSelected(key)}>{text('useSelected')}</Button>
+        <Button size="small" disabled={disabled || busy || !atlas} onClick={() => void takeSelected(key)}>{text('useSelected')}</Button>
         <Button size="small" disabled={disabled || busy} onClick={() => openGenerator({
           title: text(label), initialPrompt: terrainPrompt(names[key]), onUseImage: file => loadFile(key, file),
         })}>{text('generate')}</Button>

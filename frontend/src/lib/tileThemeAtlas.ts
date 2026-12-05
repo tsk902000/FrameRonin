@@ -1,103 +1,134 @@
 import { ruleLayout } from './autotiles'
+import { borderAnchors, type BorderKind } from './tileBorders'
 import { projectAtlasFile } from './tileIsometric'
+import { createProp, type TileProp } from './tileProps'
 import { TILE_MAP_MAX_IMAGE_PIXELS, TILE_MAP_MAX_IMAGE_SIDE } from './tileMapLimits'
+import {
+  drawThemeReference, THEME_CELL, THEME_FEATURES, THEME_GROUPS, THEME_LAYOUTS, themeReferenceSize, wangPictureMask,
+  type ThemeCell, type ThemeLayoutId, type ThemeNames,
+} from './tileThemeLayouts'
 
 /**
- * Themed terrain atlas (lab "tile 16/47"): an original 128 × 128 layout reference of four 3 × 3 "island"
- * samples (base terrain surrounded by a border terrain) on a 16 px grid. A local image agent restyles it;
- * the result is hard-scaled back to 128 px and every group is expanded into a Blob 47 set (plus the pure
- * border tile) by quarter-tile composition, so four terrain relations come out of one image.
- * Scope: flat two-terrain transitions only; cliff, wall, notch and decoration groups are not produced.
+ * Themed terrain atlas (lab "tile 16/47"): a local image agent restyles an original layout reference (see
+ * tileThemeLayouts); the result is hard-scaled back to the reference size and split into its groups:
+ * - four flat transition sets: Blob 47 (plus the pure border tile) composed from nine-grid islands by quarter
+ *   tiles, or Wang 16 cut straight from the continuous Wang pictures;
+ * - mountain/cliff: a Blob 47 plateau-top set over the ground and a 3 × 3 cliff face piece (for the faces tool);
+ * - notches: a cave notch and an uphill (stairway) notch, 1 × 3 props stamped into a cliff face;
+ * - wall: a Blob 47 wall-top set over the ground and a 3 × 3 wall face piece;
+ * - decoration: four single-tile props standing on group 1's inside terrain.
+ * A 'flat' sheet holds only the four flat sets (the smaller sheet for large tiles or nearly full projects).
  */
-export const THEME_REFERENCE_SIZE = 128
-export const THEME_CELL = 16
-export const THEME_GROUPS = 4
-export const THEME_SET_TILES = 48
+export const BLOB_SET_TILES = 48
+export const WANG_SET_TILES = 16
 export const THEME_SET_COLUMNS = 8
-export const THEME_SHEET_TILES = THEME_SET_TILES * THEME_GROUPS
 /** Sheet widths in tiles, narrowest first: large tiles need a wider sheet to stay within the image side limit. */
 const THEME_COLUMN_CHOICES = [THEME_SET_COLUMNS, 16, 24, 48, 96]
-const GROUP_SIDE = 3
 const NOTCH_DIVISOR = 4
+const FACE_SIDE = 3
+/** How far (relative) a restyled image's aspect ratio may drift from the reference's before its grid no longer lines up. */
+export const THEME_ASPECT_TOLERANCE = 0.03
 
-export interface ThemeGroup {
-  base: string
-  border: string
+/** Which groups a themed sheet holds: everything, or only the four flat transition sets. */
+export type ThemeScope = 'full' | 'flat'
+export type ThemePropKind = 'cliffFace' | 'notch' | 'uphillNotch' | 'wallFace' | 'decoration'
+export type ThemeSetRole = 'flat' | 'cliff' | 'wall'
+
+export interface ThemeSetSpec {
+  role: ThemeSetRole
+  relation: { kind: BorderKind; base: string; border: string }
+  /** Sheet index of the set's first tile. */
+  local: number
 }
 
-/** Placeholder colours of the reference, per group: [base, border]. */
-const REFERENCE_COLOURS: readonly [string, string][] = [
-  ['#4f9e3a', '#c9a36a'], ['#4f9e3a', '#3c78c8'], ['#8a8a86', '#4f9e3a'], ['#e0c27a', '#3c78c8'],
-]
-
-type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
-
-/** Cell (column, row) of the reference where a group's nine-grid starts: top-left, top-right, bottom-left, bottom-right. */
-export function groupOrigin(group: number): { x: number; y: number } {
-  return { x: 1 + (group % 2) * GROUP_SIDE, y: 1 + Math.floor(group / 2) * GROUP_SIDE }
+export interface ThemePropSpec {
+  kind: ThemePropKind
+  name: string
+  /** 0-based number among props of the same kind (decorations). */
+  index: number
+  columns: number
+  rows: number
+  /** Sheet tile indices, row-major. */
+  tiles: number[]
+  /** Sheet tile index of the background (decorations stand on group 1's inside terrain). */
+  background?: number
 }
 
-function hash(x: number, y: number) {
-  let h = Math.imul(x + 0x3c6ef372, 0x9e3779b1) ^ Math.imul(y + 0x1b873593, 0x85ebca6b)
-  h ^= h >>> 13
-  return (Math.imul(h, 0xc2b2ae35) >>> 0) % 5
+/** What one themed sheet adds: its tiles in order, the terrain sets and the props, all as sheet tile indices. */
+export interface ThemePlan {
+  layout: ThemeLayoutId
+  scope: ThemeScope
+  tiles: number
+  sets: ThemeSetSpec[]
+  props: ThemePropSpec[]
 }
 
-/** A little deterministic texture so the agent reads the samples as materials, not flat colour. */
-function shade(ctx: Context2D, x0: number, y0: number, side: number) {
-  for (let y = y0; y < y0 + side; y++) for (let x = x0; x < x0 + side; x++) {
-    const n = hash(x, y)
-    if (n > 1) continue
-    ctx.fillStyle = n === 0 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.1)'
-    ctx.fillRect(x, y, 1, 1)
+function range(from: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => from + i)
+}
+
+/** The sheet plan of a layout: sets and props in the order `buildThemeSheet` writes their tiles. */
+export function themePlan(id: ThemeLayoutId, names: ThemeNames, propName: (kind: ThemePropKind, index: number) => string,
+  scope: ThemeScope = 'full'): ThemePlan {
+  const kind = THEME_LAYOUTS[id].flat
+  const span = kind === 'blob' ? BLOB_SET_TILES : WANG_SET_TILES
+  const ground = names.groups[0]?.base ?? ''
+  const sets: ThemeSetSpec[] = names.groups.slice(0, THEME_GROUPS).map((group, index) => ({
+    role: 'flat', relation: { kind, base: group.base, border: group.border }, local: index * span,
+  }))
+  let next = THEME_GROUPS * span
+  if (scope === 'flat') return { layout: id, scope, tiles: next, sets, props: [] }
+  sets.push({ role: 'cliff', relation: { kind: 'blob', base: names.cliff, border: ground }, local: next })
+  sets.push({ role: 'wall', relation: { kind: 'blob', base: names.wall, border: ground }, local: next + BLOB_SET_TILES })
+  next += BLOB_SET_TILES * 2
+  const take = (count: number) => {
+    const tiles = range(next, count)
+    next += count
+    return tiles
   }
-}
-
-/** Draw the layout reference: an empty checkered ring and four nine-grid islands. */
-export function drawThemeReference(ctx: Context2D): void {
-  const size = THEME_REFERENCE_SIZE
-  ctx.clearRect(0, 0, size, size)
-  for (let y = 0; y < size / THEME_CELL; y++) for (let x = 0; x < size / THEME_CELL; x++) {
-    ctx.fillStyle = (x + y) % 2 ? '#d9d9d9' : '#f2f2f2'
-    ctx.fillRect(x * THEME_CELL, y * THEME_CELL, THEME_CELL, THEME_CELL)
-  }
-  REFERENCE_COLOURS.forEach(([base, border], group) => {
-    const origin = groupOrigin(group)
-    const x0 = origin.x * THEME_CELL, y0 = origin.y * THEME_CELL, side = GROUP_SIDE * THEME_CELL
-    const band = THEME_CELL / NOTCH_DIVISOR
-    ctx.fillStyle = border
-    ctx.fillRect(x0, y0, side, side)
-    ctx.fillStyle = base
-    ctx.beginPath()
-    ctx.roundRect(x0 + band, y0 + band, side - band * 2, side - band * 2, band)
-    ctx.fill()
-    shade(ctx, x0, y0, side)
+  const groundTile = borderAnchors(kind).full
+  const piece = (kind: ThemePropKind, columns: number, rows: number, index = 0, background?: number): ThemePropSpec => ({
+    kind, name: propName(kind, index), index, columns, rows, tiles: take(columns * rows), ...(background === undefined ? {} : { background }),
   })
+  const props = [
+    piece('cliffFace', FACE_SIDE, FACE_SIDE), piece('notch', 1, FACE_SIDE), piece('uphillNotch', 1, FACE_SIDE), piece('wallFace', FACE_SIDE, FACE_SIDE),
+    ...range(0, THEME_FEATURES.decorations.count).map(index => piece('decoration', 1, 1, index, groundTile)),
+  ]
+  return { layout: id, scope, tiles: next, sets, props }
+}
+
+/** The plan's props as tile set props, once the sheet's first tile has landed at `first`. */
+export function themeTileProps(plan: ThemePlan, first: number): TileProp[] {
+  return plan.props.map(spec => createProp(spec.name, { columns: spec.columns, rows: spec.rows, tiles: spec.tiles.map(tile => tile + first) },
+    spec.background === undefined ? undefined : spec.background + first))
 }
 
 /** The reference as a PNG file (sent to the image agent and offered for download). */
-export async function themeReferenceFile(): Promise<File> {
-  const canvas = new OffscreenCanvas(THEME_REFERENCE_SIZE, THEME_REFERENCE_SIZE)
+export async function themeReferenceFile(id: ThemeLayoutId): Promise<File> {
+  const { width, height } = themeReferenceSize(id)
+  const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
-  drawThemeReference(ctx)
-  return new File([await canvas.convertToBlob({ type: 'image/png' })], 'terrain-layout-reference.png', { type: 'image/png' })
+  drawThemeReference(ctx, id)
+  return new File([await canvas.convertToBlob({ type: 'image/png' })], `terrain-layout-${id}.png`, { type: 'image/png' })
 }
 
 type Nine = readonly ImageData[]
 
-/** Nine-grid cells of a group, row-major (NW, N, NE, W, C, E, SW, S, SE), from the 128 px image. */
-function nineGrid(image: ImageData, group: number): Nine {
-  const origin = groupOrigin(group)
-  return Array.from({ length: 9 }, (_, index) => {
-    const cell = new ImageData(THEME_CELL, THEME_CELL)
-    const sx = (origin.x + index % 3) * THEME_CELL, sy = (origin.y + Math.floor(index / 3)) * THEME_CELL
-    for (let y = 0; y < THEME_CELL; y++) {
-      const from = ((sy + y) * image.width + sx) * 4
-      cell.data.set(image.data.subarray(from, from + THEME_CELL * 4), y * THEME_CELL * 4)
-    }
-    return cell
-  })
+function cellPixels(image: ImageData, cell: ThemeCell): ImageData {
+  const out = new ImageData(THEME_CELL, THEME_CELL)
+  const sx = cell.x * THEME_CELL, sy = cell.y * THEME_CELL
+  for (let y = 0; y < THEME_CELL; y++) {
+    const from = ((sy + y) * image.width + sx) * 4
+    out.data.set(image.data.subarray(from, from + THEME_CELL * 4), y * THEME_CELL * 4)
+  }
+  return out
+}
+
+/** Nine-grid cells (NW, N, NE, W, C, E, SW, S, SE) of an island of `columns × rows` cells: its corners, edge middles and centre. */
+function islandNine(image: ImageData, origin: ThemeCell, columns: number, rows: number): Nine {
+  const xs = [0, Math.floor(columns / 2), columns - 1], ys = [0, Math.floor(rows / 2), rows - 1]
+  return Array.from({ length: 9 }, (_, index) => cellPixels(image, { x: origin.x + xs[index % 3], y: origin.y + ys[Math.floor(index / 3)] }))
 }
 
 const NW = 0, N = 1, NE = 2, W = 3, C = 4, E = 5, SW = 6, S = 7, SE = 8
@@ -140,80 +171,114 @@ export function composeBorderTile(nine: Nine): ImageData {
   return out
 }
 
+function blobSet(nine: Nine): ImageData[] {
+  return [...ruleLayout('terrain47').masks.map(mask => composeBlobTile(mask, nine)), composeBorderTile(nine)]
+}
+
+/** A Wang 16 set cut from a 4 × 4 Wang picture: tile `mask` is the picture cell with those corners. */
+function wangSet(image: ImageData, origin: ThemeCell): ImageData[] {
+  const tiles: ImageData[] = Array(WANG_SET_TILES)
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) tiles[wangPictureMask(x, y)] = cellPixels(image, { x: origin.x + x, y: origin.y + y })
+  return tiles
+}
+
+/** Every tile of a layout's sheet in plan order, 16 px each. */
+export function themeTiles(image: ImageData, id: ThemeLayoutId, scope: ThemeScope = 'full'): ImageData[] {
+  const layout = THEME_LAYOUTS[id]
+  const flat = layout.flatOrigins.flatMap(origin => layout.flat === 'blob' ? blobSet(islandNine(image, origin, 3, 3)) : wangSet(image, origin))
+  return scope === 'flat' ? flat : [...flat, ...featureTiles(image, layout.features)]
+}
+
+/** Tiles of the feature block in plan order: cliff top and wall top sets, then the face, notch and decoration props. */
+function featureTiles(image: ImageData, block: ThemeCell): ImageData[] {
+  const f = THEME_FEATURES
+  const at = (x: number, y: number): ThemeCell => ({ x: block.x + x, y: block.y + y })
+  const faceColumn = (column: number) => range(0, FACE_SIDE).map(row => cellPixels(image, at(f.cliffFace.x + column, f.cliffFace.y + row)))
+  const cliffPiece = range(0, FACE_SIDE * FACE_SIDE).map(i => cellPixels(image, at(f.cliffFace.x + f.cliffPiece[i % FACE_SIDE], f.cliffFace.y + Math.floor(i / FACE_SIDE))))
+  const wallPiece = range(0, FACE_SIDE * FACE_SIDE).map(i => cellPixels(image, at(f.wallFace.x + i % FACE_SIDE, f.wallFace.y + Math.floor(i / FACE_SIDE))))
+  return [
+    ...blobSet(islandNine(image, at(f.mesa.x, f.mesa.y), f.mesa.columns, f.mesa.rows)),
+    ...blobSet(islandNine(image, at(f.wall.x, f.wall.y), f.wall.columns, f.wall.rows)),
+    ...cliffPiece, ...faceColumn(f.notch), ...faceColumn(f.uphillNotch), ...wallPiece,
+    ...range(0, f.decorations.count).map(i => cellPixels(image, at(f.decorations.x + i, f.decorations.y))),
+  ]
+}
+
 export interface ThemeSheetOptions {
   tileWidth: number
   tileHeight: number
-  /** Isometric projects get the sets projected into 2:1 diamonds (tile width must be twice the height). */
+  /** Isometric projects get the tiles projected into diamonds of the project's tile size (2:1, 3:1, 4:1 …). */
   isometric: boolean
+  layout: ThemeLayoutId
+  scope: ThemeScope
 }
 
-/** Hard-scale an image to the 128 px reference size (nearest neighbour) and read its pixels. */
-async function referencePixels(image: Blob): Promise<ImageData> {
+/**
+ * The restyled image does not keep the reference's aspect ratio (an agent cropped, padded or re-composed it), so its
+ * 16 px grid would not line up with the reference's once scaled back.
+ */
+export class ThemeAspectError extends Error {
+  readonly width: number
+  readonly height: number
+  constructor(width: number, height: number) {
+    super('THEME_ASPECT_MISMATCH')
+    this.name = 'ThemeAspectError'
+    this.width = width
+    this.height = height
+  }
+}
+
+/** Whether an image of this size keeps the layout reference's aspect ratio, within THEME_ASPECT_TOLERANCE. */
+export function themeAspectFits(size: { width: number; height: number }, id: ThemeLayoutId): boolean {
+  const reference = themeReferenceSize(id)
+  const ratio = (size.width * reference.height) / (size.height * reference.width)
+  return ratio <= 1 + THEME_ASPECT_TOLERANCE && ratio >= 1 / (1 + THEME_ASPECT_TOLERANCE)
+}
+
+/** Hard-scale an image to the layout's reference size (nearest neighbour) and read its pixels; refuses another aspect ratio. */
+async function referencePixels(image: Blob, id: ThemeLayoutId): Promise<ImageData> {
+  const { width, height } = themeReferenceSize(id)
   const bitmap = await createImageBitmap(image)
   try {
-    const canvas = new OffscreenCanvas(THEME_REFERENCE_SIZE, THEME_REFERENCE_SIZE)
+    if (!themeAspectFits(bitmap, id)) throw new ThemeAspectError(bitmap.width, bitmap.height)
+    const canvas = new OffscreenCanvas(width, height)
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(bitmap, 0, 0, THEME_REFERENCE_SIZE, THEME_REFERENCE_SIZE)
-    return ctx.getImageData(0, 0, THEME_REFERENCE_SIZE, THEME_REFERENCE_SIZE)
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    return ctx.getImageData(0, 0, width, height)
   } finally {
     bitmap.close()
   }
 }
 
 /**
- * Tiles per row of the themed sheet for this tile size (8 when it fits), or undefined when four sets of 48 tiles
- * cannot fit in one sheet within the image side and pixel limits at all. Tile i of the sheet is always cell i.
+ * Tiles per row of a themed sheet of `tiles` tiles at this tile size (8 when it fits), or undefined when the sheet
+ * cannot fit within the image side and pixel limits at all. Tile i of the sheet is always cell i.
  */
-export function themeSheetColumns(size: { tileWidth: number; tileHeight: number }): number | undefined {
+export function themeSheetColumns(size: { tileWidth: number; tileHeight: number }, tiles: number): number | undefined {
   return THEME_COLUMN_CHOICES.find(columns => {
-    const width = columns * size.tileWidth, height = Math.ceil(THEME_SHEET_TILES / columns) * size.tileHeight
+    const width = columns * size.tileWidth, height = Math.ceil(tiles / columns) * size.tileHeight
     return width <= TILE_MAP_MAX_IMAGE_SIDE && height <= TILE_MAP_MAX_IMAGE_SIDE && width * height <= TILE_MAP_MAX_IMAGE_PIXELS
   })
 }
 
-/** Compose four Blob 47 sets (48 tiles each: the masks, then the border tile), row-major `columns` per row, at 16 px. */
-function composeSets(pixels: ImageData, columns: number): OffscreenCanvas {
-  const masks = ruleLayout('terrain47').masks
-  const canvas = new OffscreenCanvas(columns * THEME_CELL, Math.ceil(THEME_SHEET_TILES / columns) * THEME_CELL)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
-  for (let group = 0; group < THEME_GROUPS; group++) {
-    const nine = nineGrid(pixels, group)
-    const tiles = [...masks.map(mask => composeBlobTile(mask, nine)), composeBorderTile(nine)]
-    tiles.forEach((tile, index) => {
-      const cell = group * THEME_SET_TILES + index
-      ctx.putImageData(tile, (cell % columns) * THEME_CELL, Math.floor(cell / columns) * THEME_CELL)
-    })
-  }
-  return canvas
-}
-
-/** Turn a restyled reference into one sheet of four terrain sets at the project's tile size, `themeSheetColumns` wide. */
+/** Turn a restyled reference into one sheet at the project's tile size, `themeSheetColumns` wide, in plan order. */
 export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): Promise<File> {
-  const columns = themeSheetColumns(options)
+  const tiles = themeTiles(await referencePixels(image, options.layout), options.layout, options.scope)
+  const columns = themeSheetColumns(options, tiles.length)
   if (!columns) throw new Error('THEME_SHEET_TOO_LARGE')
-  const sets = composeSets(await referencePixels(image), columns)
+  const sets = new OffscreenCanvas(columns * THEME_CELL, Math.ceil(tiles.length / columns) * THEME_CELL)
+  const setsCtx = sets.getContext('2d')
+  if (!setsCtx) throw new Error('CANVAS_UNAVAILABLE')
+  tiles.forEach((tile, cell) => setsCtx.putImageData(tile, (cell % columns) * THEME_CELL, Math.floor(cell / columns) * THEME_CELL))
   const side = options.isometric ? options.tileHeight : undefined
   const width = side ?? options.tileWidth, height = side ?? options.tileHeight
-  const scaled = new OffscreenCanvas(sets.width / THEME_CELL * width, sets.height / THEME_CELL * height)
+  const scaled = new OffscreenCanvas(columns * width, sets.height / THEME_CELL * height)
   const ctx = scaled.getContext('2d')
   if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(sets, 0, 0, scaled.width, scaled.height)
   const file = new File([await scaled.convertToBlob({ type: 'image/png' })], 'themed-terrain.png', { type: 'image/png' })
-  return side ? projectAtlasFile(file, side) : file
-}
-
-/** The agent request: restyle the reference without moving anything. */
-export function themePrompt(theme: string, groups: readonly ThemeGroup[]): string {
-  const where = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
-  return [
-    `Restyle the attached tile layout reference into a ${theme.trim() || 'fantasy'} pixel-art terrain set.`,
-    'It is 128 × 128 pixels on a 16-pixel grid. Keep the layout exactly: the outer ring of cells stays an empty checkerboard,',
-    'and each of the four 3 × 3 groups stays an island of one terrain surrounded by a band of another terrain.',
-    ...groups.map((group, index) => `Group ${index + 1} (${where[index]}): ${group.base} inside, ${group.border} around it.`),
-    'Only change materials and colours. Keep the edges seamless where cells meet. No text, grid lines, objects, characters or new shapes.',
-  ].join('\n')
+  return side ? projectAtlasFile(file, side, { tileWidth: options.tileWidth, tileHeight: options.tileHeight }) : file
 }

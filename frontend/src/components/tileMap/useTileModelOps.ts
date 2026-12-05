@@ -7,6 +7,7 @@ import {
 import { buildFaceCells, FACE_PIECE_SIDE } from '../../lib/tileFaces'
 import { createSyncRegion, placeCells, TILE_MAP_MAX_SYNC_REGIONS, type TileSyncRegion } from '../../lib/tileImageImport'
 import { addVariation, createRawLayer, TILE_MAP_MAX_LAYERS, type TileLayer } from '../../lib/tileLayers'
+import { coveredCells } from '../../lib/tileProps'
 import { ruleTileCount, terrainIndex, validProxy } from '../../lib/tileTerrain'
 import { withCellEdit, type TileDoc } from './tileDoc'
 import type { TileHistoryAction } from './tileHistory'
@@ -191,7 +192,10 @@ export function useTileModelOps(options: TileModelOpsOptions) {
       return
     }
     if (doc.layers.length >= TILE_MAP_MAX_LAYERS) return
-    const cells = buildFaceCells(source.cells, { columns: doc.grid.columns, rows: doc.grid.rows, piece, height, solid: cell => options.solid(source, cell) })
+    // A placed prop counts as its background tile here too, as it does for autotile neighbours.
+    const covered = coveredCells(source.placements, doc.props, doc.grid)
+    const resolved = covered.size ? source.cells.map((cell, position) => covered.get(position) ?? cell) : source.cells
+    const cells = buildFaceCells(resolved, { columns: doc.grid.columns, rows: doc.grid.rows, piece, height, solid: cell => options.solid(source, cell) })
     if (cells.every(cell => cell < 0)) {
       void message.warning(text('noFaces'))
       return

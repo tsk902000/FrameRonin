@@ -2,9 +2,11 @@ import { retile, type AutoRule } from '../../lib/autotiles'
 import type { TileMapShape } from '../../lib/tileIsometric'
 import type { TileLayer, TileVariations, TileVariationWeights } from '../../lib/tileLayers'
 import type { TileMapDocument, TileMapGrid } from '../../lib/tileMapProject'
-import { coveredCells, settlePlacements, TILE_MAP_MAX_PLACEMENTS, type PropPlacement, type TileProp } from '../../lib/tileProps'
+import {
+  coveredCells, placedCells, ringPositions, settlePlacements, TILE_MAP_MAX_PLACEMENTS, type PropPlacement, type TileProp,
+} from '../../lib/tileProps'
 import type { TileSyncRegion } from '../../lib/tileImageImport'
-import { retileTerrain, type TerrainContext, type TerrainProxies, type TerrainRelation } from '../../lib/tileTerrain'
+import { paintPropRing, retileTerrain, type TerrainContext, type TerrainProxies, type TerrainRelation } from '../../lib/tileTerrain'
 import type { TileSetState } from './useTileSet'
 
 /**
@@ -75,6 +77,17 @@ export interface StampedProp {
 }
 
 /**
+ * A newly stamped prop whose background is a Blob terrain tile gets that terrain painted in the ring around it,
+ * on terrain-set layers only; cells of placed props are never painted.
+ */
+function withPropRing(doc: TileDoc, cells: number[], placements: readonly PropPlacement[], stamped: StampedProp): number[] {
+  const prop = doc.props.find(entry => entry.id === stamped.placement.prop)
+  if (prop?.background === undefined || doc.autoRule || !doc.relations.length) return cells
+  return paintPropRing(cells, ringPositions(stamped.positions, doc.grid), prop.background, doc.grid.columns,
+    terrainContext(doc, placements), placedCells(placements, doc.props, doc.grid))
+}
+
+/**
  * Edit one layer's cells, then keep placed props linked (a prop painted over is removed and its background
  * restored) and the autotiles around them consistent. `stamped` records a newly placed prop.
  */
@@ -90,7 +103,8 @@ export function withCellEdit(doc: TileDoc, layerId: string, update: (cells: numb
     if (cells === layer.cells && !added) return layer
     const settled = settlePlacements(cells, layer.placements, doc.props, doc.grid, new Set(stamped?.positions ?? []))
     const placements = added ? [...settled.placements, added].slice(-TILE_MAP_MAX_PLACEMENTS) : settled.placements
-    const retiled = (settled.broken || added) && !layer.raw ? settleTerrain(doc, settled.cells, placements) : settled.cells
+    const terrain = (settled.broken || added) && !layer.raw ? settleTerrain(doc, settled.cells, placements) : settled.cells
+    const retiled = added && stamped && !layer.raw ? withPropRing(doc, terrain, placements, stamped) : terrain
     if (!added && !settled.broken && sameCells(retiled, layer.cells)) return layer
     changed = true
     return layerWith(layer, retiled, placements)

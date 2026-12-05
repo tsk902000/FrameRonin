@@ -237,6 +237,25 @@ export function paintTerrain(cells: number[], positions: readonly number[], pain
   return next.every((cell, index) => cell === cells[index]) ? cells : next
 }
 
+/**
+ * Paint a prop's background terrain into the ring of cells around the stamped prop, so the prop sits on a patch of
+ * its own ground with autotiled edges (hosted "blob background"). Only a background that belongs to a Blob 47 set
+ * does this, and only ring cells showing that set's other terrain change: empty cells, plain tiles, other sets and
+ * `locked` cells (placed props) are left alone. Returns the same array when nothing changed.
+ */
+export function paintPropRing(cells: number[], ring: readonly number[], background: number, columns: number,
+  context: TerrainContext, locked: ReadonlySet<number>): number[] {
+  const index = terrainIndex(context.relations, context.proxies)
+  const member = index.get(background)
+  if (!member || member.relation.kind !== 'blob') return cells
+  const { relation } = member
+  const positions = ring.filter(position => {
+    const other = index.get(cells[position])
+    return !locked.has(position) && other?.relation === relation && other.fill !== member.fill
+  })
+  return paintTerrain(cells, positions, { kind: member.fill ? 'border' : 'base', relation }, columns, context)
+}
+
 /** The relation a palette tile belongs to (for border painting), if any. */
 export function relationOfTile(tile: number, relations: readonly TerrainRelation[], proxies?: TerrainProxies): TerrainRelation | undefined {
   return terrainIndex(relations, proxies).get(tile)?.relation

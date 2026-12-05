@@ -12,7 +12,7 @@ import {
   resizeImageToBlob,
   resizeImageToBlobNearestNeighborPS,
 } from '../components/ParamsStep/utils'
-import { removeGeminiWatermarkFromBlob } from './geminiWatermark'
+import { removeDetectedGeminiWatermark } from './geminiWatermarkDetect'
 import {
   wfEvenSplitStrip,
   wfEvenSplitPerCellEdge,
@@ -605,7 +605,8 @@ async function runOneStep(
     case 'pngToJpg':
       return runPixelNode(blob, node.type, p)
     case 'geminiWatermarkRemove':
-      return p.legacyWatermark === 1 ? removeGeminiWatermarkFromBlob(blob) : blob
+      // Documents before v13 still remove the logo, but only on a confident catalogue match (as the one-click pipelines do).
+      return p.legacyWatermark === 1 ? removeDetectedGeminiWatermark(blob) : blob
     case 'resize': {
       const w = Math.max(1, Math.round(p.w ?? 256))
       const h = Math.max(1, Math.round(p.h ?? 256))
