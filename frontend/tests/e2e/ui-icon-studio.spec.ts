@@ -87,7 +87,9 @@ test('prompt rules keep one element or icon inside the bridge limit', async ({ p
       names: [studio.uiIconFilename('extract', 'abcdef0123', 'download'), studio.uiIconFilename('icon', 'abcdef0123', 'stash')],
     }
   })
-  expect(result.max).toBeLessThanOrEqual(4000)
+  // A full 4,000-character description plus the fixed rules fits the local bridge cap (MAX_PROMPT_LENGTH 5200).
+  expect(result.max).toBeGreaterThan(4000)
+  expect(result.max).toBeLessThanOrEqual(5200)
   expect(result).toMatchObject({ needReference: 'needReference', tooLong: 'tooLong', empty: 'emptyIcon', corners: 'corners',
     names: ['ui-abcdef01.png', '图标-abcdef01.png'] })
 })
@@ -117,7 +119,8 @@ test('extracts one transparent UI element with the screenshot as the only refere
   await page.getByRole('button', { name: 'Button', exact: true }).click()
   const prompt = page.getByLabel('UI extraction prompt')
   await expect(prompt).toHaveValue(/Isolate the main button/)
-  await expect(page.getByText(/^\d+ \/ 2800$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ \/ 4000$/)).toBeVisible()
+  await expect(prompt).toHaveAttribute('maxlength', '4000')
   await chooseOption(page, 'Canvas ratio', '21:9')
   await chooseOption(page, 'Detail', 'Standard')
   await connect(page)

@@ -9,6 +9,8 @@ export interface PresetApply {
   prompt: string
   aspect?: AspectRatio
   transparent?: boolean
+  /** Art direction matching the composed style (e.g. pixel art or cel shading). */
+  artStyle?: string
 }
 
 export interface ComposerPanelProps {

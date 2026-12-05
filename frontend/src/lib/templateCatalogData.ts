@@ -1,3 +1,4 @@
+import { BATTLE_TEMPLATE_ID, PRO_TEMPLATE_ID } from './battleContinuation'
 import type { ApiTemplate, L10n, LayoutGuideSpec } from './templateCatalog'
 import {
   GEM_8DIR_TOPDOWN_URL, GEM_CHAR_V23OT_URL, GEM_HORIZONTAL_CHAR_URL, GEM_HORSE_RIDING_URL, GEM_ILLUST_URL,
@@ -190,6 +191,19 @@ const FULL_CHARACTER: ApiTemplate[] = [
     guide: grid(6, 8, 42, 32, ['IDLE F', 'IDLE B', 'WALK', 'RUN', 'DODGE', 'STRIKE', 'GUARD', 'HIT/KO']), publisherSamples: ['一图全人物2.png'],
     // One generated 6 × 8 atlas; the two-sheet Dfinal blueprint expects a 4 × 4 and a 6 × 4 sheet instead.
     workflow: { presetId: 'direct-yituquandongzuo2', autoRun: false },
+  },
+  {
+    // Original Pro brief; column 1 of rows 1–2 holds the standing front and back views that 续战八 crops for Battle Eight.
+    id: PRO_TEMPLATE_ID, group: 'fullChar', title: t('One Image Pro', '一图全动作 Pro', '全アクション Pro'), kind: 'sheet',
+    subject: 'an original adventurer in practical travel clothes',
+    layout: 'A square character action atlas of 4 columns × 4 rows of equal cells. Row 1 is a front-facing walk, row 2 the same character walking away, fully back-facing, row 3 side-facing movement and row 4 a side-facing dodge. Column 1 of rows 1 and 2 holds the standing front pose and the standing back pose.',
+    guide: grid(4, 4, 48, 48, ['FRONT', 'BACK', 'SIDE', 'DODGE']), defaultAspectRatio: '1:1',
+  },
+  {
+    id: BATTLE_TEMPLATE_ID, group: 'fullChar', title: t('Battle Eight', '一图八方向战斗', '8方向バトル'), kind: 'sheet',
+    subject: 'an original top-down fighter',
+    layout: 'A top-down battle sprite atlas of 4 columns × 8 rows. Rows face south, south-west, west, north-west, north, north-east, east and south-east. Each row holds four consecutive poses: ready, wind-up, action and recovery. When the character image shows a front view beside a back view, follow the front view for the south-facing rows and the back view for the north-facing rows.',
+    guide: grid(4, 8, 48, 48, ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE']),
   },
   {
     id: 'xianxia-dazuo', group: 'fullChar', title: t('Xianxia meditation', 'AI生成一图修仙 · 打坐', '修仙・瞑想'),

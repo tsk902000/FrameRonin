@@ -22,6 +22,7 @@ const strings = {
   high: ['高', 'High', '高'],
   uiBrief: ['游戏界面素材。用清晰的轮廓、统一的光源和留白，让图标在小尺寸下也易于辨认。', 'Game interface artwork with readable silhouettes, consistent lighting, and enough padding to keep icons legible at small sizes.', '小さいサイズでも判別できる形と余白、統一した光源のゲーム UI 素材。'],
   characterBrief: ['全身像素角色。统一像素大小，控制色数，保证脸部、服装与姿势清晰。', 'A full-body game character in pixel art. Use a consistent pixel grid, a limited palette, and a readable face, costume and pose.', '全身のドット絵キャラクター。ピクセルの大きさと色数を揃え、顔や衣装、ポーズを明瞭に。'],
+  characterCelBrief: ['全身游戏角色立绘。干净线稿与两色赛璐璐上色，2000 年代日式 JRPG 设定稿风格，不要像素画。', 'A full-body game character in clean line art with two-tone cel shading, like an early-2000s JRPG model sheet. Not pixel art.', '全身のゲームキャラクター。きれいな線画と2階調のセル塗りで、2000年代の JRPG 設定資料風。ドット絵にしない。'],
   artStyle: ['画风与美术要求', 'Art direction', '画風・アート指示'],
   avoid: ['负面提示词（需避开的内容）', 'Things to avoid', '避けたい要素'],
   ratioGoal: ['期望宽高比', 'Requested aspect ratio', '希望する縦横比'],

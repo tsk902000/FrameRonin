@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, ColorPicker, Space, Typography } from 'antd'
-import { DeleteOutlined, DownloadOutlined, InboxOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
+import { CheckOutlined, DeleteOutlined, DownloadOutlined, InboxOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import { useLanguage } from '../../i18n/context'
 import { useImageStash } from '../../stash/context'
 import { downloadBlob, encodePng } from '../../lib/imageFileInput'
@@ -149,7 +149,7 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
         <Button size="small" icon={<DeleteOutlined />} onClick={() => { setSelection(null); editor.reset() }}>{t('imgFineEditorReset')}</Button>
         <Button size="small" type={bg.on ? 'primary' : 'default'} onClick={() => setBg((b) => ({ ...b, on: !b.on }))}>{bg.on ? t('imgFineEditorBgOn') : t('imgFineEditorBgOff')}</Button>
         {bg.on && <ColorPicker size="small" value={bg.color} onChange={(_: unknown, hex: string) => setBg((b) => ({ ...b, color: hex || '#ffffff' }))} showText />}
-        {onApply && <Button type="primary" disabled={!doc} onClick={async () => {
+        {onApply && <Button type="primary" icon={<CheckOutlined />} disabled={!doc} onClick={async () => {
           const blob = await exportBlob()
           if (blob) await onApply(blob)
         }}>{applyLabel}</Button>}

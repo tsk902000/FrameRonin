@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { PauseOutlined, CaretRightOutlined } from '@ant-design/icons'
-import { Button, Flex, InputNumber, Segmented, Select, Switch, Typography, message } from 'antd'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { EditOutlined, PauseOutlined, CaretRightOutlined } from '@ant-design/icons'
+import { Button, Flex, InputNumber, Segmented, Select, Switch, Tag, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { CUSTOM_COPY, fill } from '../lib/customActions/copy'
 import { actionGrips, buildLayers, loadCanvas, type LayerSet } from '../lib/customActions/layers'
@@ -9,6 +9,7 @@ import type { CustomResult, WeaponConfig } from '../lib/customActions/result'
 import { setFrameGrip, stepAssignment } from '../lib/customActions/weaponConfig'
 import { variantById } from '../lib/customActions/weapons'
 import CustomActionsDownloads from './CustomActionsDownloads'
+import CustomActionsEditModal from './CustomActionsEditModal'
 import CustomActionsPlayer, { FIT_BOX } from './CustomActionsPlayer'
 import CustomActionsWeapons from './CustomActionsWeapons'
 
@@ -37,6 +38,9 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
   const copy = CUSTOM_COPY[lang]
   const back = useSheetCanvas(result.atlas)
   const maxCanvas = useSheetCanvas(result.maxPlusOne)
+  const edited = useSheetCanvas(result.composite)
+  const maxOnly = result.rows.length === 0
+  const [editing, setEditing] = useState<HTMLCanvasElement | null>(null)
   const [clipIndex, setClipIndex] = useState(0)
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(true)
@@ -44,6 +48,8 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
   const [showWeapon, setShowWeapon] = useState(true)
   const clips = useMemo(() => [...resultClips(result, lang), ...(result.maxPlusOne ? maxPlusOneClips() : [])], [result, lang])
   const layers: LayerSet | null = useMemo(() => back ? buildLayers(back, result.rows, result.cell, result.weapon) : null, [back, result.rows, result.cell, result.weapon])
+  // An edited composite replaces the generated one for PNG and composite exports; the separate layers stay original.
+  const exportLayers: LayerSet | null = layers && edited ? { ...layers, composite: edited } : layers
   const clip = clips[Math.min(clipIndex, clips.length - 1)]
   const custom = clipIndex < result.rows.length
   const row = custom ? result.rows[clipIndex] : undefined
@@ -52,8 +58,10 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
   const armed = custom && result.weapon.enabled && !!row && !!variantById(result.weapon.assignments[row.id])
   const grip = armed && row ? actionGrips(row, result.cell, result.weapon)[current] : undefined
   const scale = zoom === 'fit' ? Math.min(FIT_BOX / rect.w, FIT_BOX / rect.h) : zoom
-  const source = custom ? (layers ? (showWeapon && result.weapon.enabled ? layers.composite : layers.back) : null) : maxCanvas
-  const setWeapon = (weapon: WeaponConfig) => onChange({ ...result, weapon })
+  const source = custom ? (layers ? (edited ?? (showWeapon && result.weapon.enabled ? layers.composite : layers.back)) : null) : maxCanvas
+  // Weapon changes redraw the composite, so a hand edit of the old composite no longer applies.
+  const setWeapon = useCallback((weapon: WeaponConfig) => onChange({ ...result, weapon, composite: undefined }), [result, onChange])
+  const saveEdit = (file: File) => onChange(maxOnly ? { ...result, atlas: file, maxPlusOne: file } : { ...result, composite: file })
 
   useEffect(() => {
     if (!playing) return
@@ -66,11 +74,11 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
     const onKey = (event: KeyboardEvent) => {
       if (typing() || event.ctrlKey || event.metaKey || event.altKey || (event.code !== 'BracketLeft' && event.code !== 'BracketRight')) return
       event.preventDefault()
-      onChange({ ...result, weapon: stepAssignment(result.weapon, row.id, event.code === 'BracketLeft' ? -1 : 1) })
+      setWeapon(stepAssignment(result.weapon, row.id, event.code === 'BracketLeft' ? -1 : 1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [custom, row, result, onChange])
+  }, [custom, row, result.weapon, setWeapon])
 
   return <section className="ca-section" aria-labelledby="ca-result">
     <Typography.Title level={4} id="ca-result">{copy.result} · {result.name}</Typography.Title>
@@ -98,9 +106,15 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
       <Typography.Title level={5}>{copy.weapons}</Typography.Title>
       <CustomActionsWeapons config={result.weapon} actionId={row.id} cell={result.cell} showWeapon={showWeapon} onShowWeapon={setShowWeapon} onChange={setWeapon} />
     </div>}
-    {layers && <div style={{ marginTop: 16 }}>
-      <CustomActionsDownloads result={result} layers={layers} onSave={() => onSave(result)}
-        onReplaceAtlas={atlas => onChange({ ...result, atlas })} />
+    {exportLayers && <Flex gap={8} wrap align="center" style={{ marginTop: 16 }}>
+      <Button icon={<EditOutlined />} onClick={() => setEditing(maxOnly ? maxCanvas : exportLayers.composite)}>{copy.editImage}</Button>
+      {result.composite && <><Tag color="gold">{copy.edited}</Tag>
+        <Button size="small" onClick={() => onChange({ ...result, composite: undefined })}>{copy.discardEdit}</Button></>}
+    </Flex>}
+    {exportLayers && <div style={{ marginTop: 16 }}>
+      <CustomActionsDownloads result={result} layers={exportLayers} onSave={() => onSave(result)}
+        onReplaceAtlas={atlas => onChange(maxOnly ? { ...result, atlas, maxPlusOne: atlas } : { ...result, atlas, composite: undefined })} />
     </div>}
+    <CustomActionsEditModal source={editing} maxOnly={maxOnly} onClose={() => setEditing(null)} onSave={saveEdit} />
   </section>
 }

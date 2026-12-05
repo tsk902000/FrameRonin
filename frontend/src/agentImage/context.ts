@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
 import type { ImageJobRunner } from './jobRunner'
-import type { ImageJob } from './jobs'
+import type { ImageJob, ImageJobRequest } from './jobs'
 import type { TemplateHistoryEntry } from './templateHistory'
 
 export class AgentImageImportError extends Error {}
@@ -20,6 +20,9 @@ export interface AgentImageDraw extends AgentImageDrawRequest {
   source: 'agent' | 'import'
 }
 
+/** How one background job of a batch delivers its image and what the dock offers afterwards. */
+export type BackgroundDelivery = Pick<ImageJobRequest, 'onImage' | 'workflow' | 'templateId'>
+
 export interface AgentImageBatch {
   count: number
   onImage: (file: File, draw?: AgentImageDraw) => Promise<void>
@@ -32,6 +35,11 @@ export interface AgentImageBatch {
    * order (each carries its draw index); draws that fail are not repeated on the next run.
    */
   parallel?: boolean
+  /**
+   * Per-job delivery for "Run in background": replaces `onImage` for that job so it keeps working after the
+   * dialog unmounts (e.g. saving to template history) and may add one-click processing to the dock card.
+   */
+  background?: (draw: AgentImageDraw) => BackgroundDelivery
 }
 
 export interface AgentImageGeneratorOptions {
@@ -51,6 +59,10 @@ export interface AgentImageGeneratorOptions {
   templateId?: string
   /** Restores a saved template result into the template dialog. */
   templateRestore?: TemplateHistoryEntry
+  /** Character image preset in the template dialog (e.g. the front and back views for 续战八). */
+  templateRole?: File
+  /** Replaces an open dialog that is not busy instead of keeping it. */
+  replace?: boolean
 }
 
 export interface AgentImageConnection {
@@ -59,7 +71,8 @@ export interface AgentImageConnection {
 }
 
 interface AgentImageLauncher {
-  openGenerator: (options?: AgentImageGeneratorOptions) => void
+  /** Opens the generator; returns false when another dialog stays open (busy, or `replace` not set). */
+  openGenerator: (options?: AgentImageGeneratorOptions) => boolean
 }
 
 interface AgentImageSession {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, App, Button, Card, Flex, Tag, Typography } from 'antd'
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons'
 import type { TemplateHistoryAsset, TemplateHistoryEntry } from '../agentImage/templateHistory'
@@ -21,6 +21,8 @@ interface TemplateResultListProps {
   /** `partnerId` is the result whose sheet feeds image 2 of a two-sheet preset; omitted, this sheet fills both. */
   onProcess: (id: string, processorId: string, partnerId?: string) => void
   onRetrySave: (id: string) => void
+  /** Template-specific actions on each result card, e.g. 续战八 on a One Image Pro sheet. */
+  extra?: (result: TemplateResult) => ReactNode
 }
 
 interface ResultChoice {
@@ -112,7 +114,7 @@ function ProcessControls({ result, template, others, onProcess, text }: {
   )
 }
 
-function ResultCard({ result, number, others, template, onProcess, onRetrySave, text }: Omit<TemplateResultListProps, 'results'> & {
+function ResultCard({ result, number, others, template, onProcess, onRetrySave, extra, text }: Omit<TemplateResultListProps, 'results'> & {
   result: TemplateResult; number: number; others: readonly ResultChoice[]; text: TemplateText
 }) {
   const { lang } = useLanguage()
@@ -133,6 +135,7 @@ function ResultCard({ result, number, others, template, onProcess, onRetrySave, 
         {entry.description && entry.settings.randomEachDraw && <Typography.Text type="secondary">{text.drawCharacter}: {entry.description}</Typography.Text>}
         <Flex gap={16} wrap align="start">{processedFirst ? <>{outputs}{original}</> : <>{original}{outputs}</>}</Flex>
         <ProcessControls result={result} template={template} others={others} onProcess={onProcess} text={text} />
+        {extra?.(result)}
         {result.status === 'error' && <Alert type="error" showIcon title={text.processFailed + (result.error ?? '')} />}
         {result.saved === 'failed' && <Flex gap={8} align="center">
           <Typography.Text type="warning" role="alert">{text.saveFailed}</Typography.Text>
@@ -143,7 +146,7 @@ function ResultCard({ result, number, others, template, onProcess, onRetrySave, 
   )
 }
 
-export default function TemplateResultList({ template, results, onProcess, onRetrySave }: TemplateResultListProps) {
+export default function TemplateResultList({ template, results, onProcess, onRetrySave, extra }: TemplateResultListProps) {
   const { lang } = useLanguage()
   const text = templateText(lang)
   if (!results.length) return null
@@ -153,7 +156,7 @@ export default function TemplateResultList({ template, results, onProcess, onRet
       <Typography.Title level={5}>{text.results}</Typography.Title>
       <Flex vertical gap={12}>
         {results.map((result, index) => <ResultCard key={result.entry.id} result={result} number={index + 1} template={template}
-          others={choices.filter(choice => choice.id !== result.entry.id)} onProcess={onProcess} onRetrySave={onRetrySave} text={text} />)}
+          others={choices.filter(choice => choice.id !== result.entry.id)} onProcess={onProcess} onRetrySave={onRetrySave} extra={extra} text={text} />)}
       </Flex>
     </section>
   )

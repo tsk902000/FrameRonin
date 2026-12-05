@@ -50,10 +50,14 @@ export function JobRow({ entry, state, copy, disabled, onGenerate, onImport }: J
   </div>
 }
 
-interface RunnerProps { copy: CustomCopy; busy: boolean; disabled: boolean; onRun: (provider: ImageAgent, token: string) => void; onStop: () => void }
+interface RunnerProps {
+  copy: CustomCopy; busy: boolean; disabled: boolean; onRun: (provider: ImageAgent, token: string) => void; onStop: () => void
+  /** Run button text, e.g. "Generate One Image Max+1" when only Max+1 is chosen. */
+  runLabel?: string
+}
 
-/** Runs every pending generation through the local agent bridge, one at a time. */
-export function AgentRunner({ copy, busy, disabled, onRun, onStop }: RunnerProps) {
+/** Queues every pending generation in the app-wide job dock; they keep running after the page is left. */
+export function AgentRunner({ copy, busy, disabled, onRun, onStop, runLabel }: RunnerProps) {
   const { t } = useLanguage()
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
   const local = LOCAL_HOSTS.includes(location.hostname)
@@ -65,7 +69,7 @@ export function AgentRunner({ copy, busy, disabled, onRun, onStop }: RunnerProps
         onChange={event => setConnection({ token: event.target.value, agents: null })} /></label>
       {busy
         ? <Button onClick={onStop}>{copy.stop}</Button>
-        : <Button type="primary" disabled={disabled || !local || !connection.token.trim()} onClick={() => onRun(provider, connection.token.trim())}>{copy.runAll}</Button>}
+        : <Button type="primary" disabled={disabled || !local || !connection.token.trim()} onClick={() => onRun(provider, connection.token.trim())}>{runLabel ?? copy.runAll}</Button>}
     </Flex>
     {!local && <Alert type="info" title={copy.localOnly} />}
   </Flex>

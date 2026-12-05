@@ -8,6 +8,7 @@ import { saveRecent } from '../lib/customActions/recent'
 import type { CustomResult } from '../lib/customActions/result'
 import type { SelectedAction } from '../lib/customActions/selection'
 import CustomActionsCatalog from './CustomActionsCatalog'
+import { useRunDraft } from './customActionsRun'
 import CustomActionsFavorites from './CustomActionsFavorites'
 import CustomActionsGenerate from './CustomActionsGenerate'
 import CustomActionsRecent from './CustomActionsRecent'
@@ -31,9 +32,9 @@ function typing(event: KeyboardEvent) {
 export default function CustomActions({ onBack, backLabel }: Props) {
   const { lang, t } = useLanguage()
   const copy = CUSTOM_COPY[lang]
-  const [choices, setChoices] = useState<SelectedAction[]>([])
-  const [maxPlusOne, setMaxPlusOne] = useState(false)
-  const [weaponMode, setWeaponMode] = useState(false)
+  const [choices, setChoices] = useRunDraft<SelectedAction[]>('choices', [])
+  const [maxPlusOne, setMaxPlusOne] = useRunDraft('maxPlusOne', false)
+  const [weaponMode, setWeaponMode] = useRunDraft('weaponMode', false)
   const [result, setResult] = useState<CustomResult | null>(null)
   const [recentVersion, setRecentVersion] = useState(0)
   const resultRef = useRef<HTMLDivElement>(null)
@@ -49,7 +50,7 @@ export default function CustomActions({ onBack, backLabel }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [setWeaponMode])
 
   /** Saves run one after another so an older snapshot never overwrites a newer one. */
   const save = useCallback((next: CustomResult, notify: boolean) => {

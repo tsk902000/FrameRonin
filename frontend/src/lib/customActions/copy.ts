@@ -42,6 +42,12 @@ const en = {
   dx: 'Offset X', dy: 'Offset Y', rot: 'Rotation', scale: 'Scale', clickGrip: 'Click the preview to place the grip for the current frame.',
   resetGrip: 'Reset frame grips', handRadius: 'Hand cover radius', extras: 'Extra appearances in the Godot weapon switcher',
   applyType: 'Use for every {type} action', layersNote: 'Character back, weapon and character front layers play in sync.',
+  continueNote: 'Generation keeps running if you leave this page; come back to see its progress.',
+  maxOnly: 'Generate One Image Max+1', maxAndActions: 'Generate Max+1 and the selected actions',
+  maxOnlyExports: 'This result holds the One Image Max+1 sheet only. Godot projects and the PNG sequence need catalogue actions.',
+  editImage: 'Edit image', editTitle: 'Edit generated result', editApply: 'Save to result',
+  editNote: 'Edits are saved into the composite PNG; the layered Godot project keeps the original layers. Changing weapons afterwards discards the edit.',
+  editMaxNote: 'Edits replace the One Image Max+1 sheet of this result.', edited: 'Composite edited', discardEdit: 'Discard edit', editSaved: 'Edit saved to the result',
 }
 
 export type CustomCopy = typeof en
@@ -88,6 +94,12 @@ const zh: CustomCopy = {
   dx: '水平偏移', dy: '垂直偏移', rot: '旋转', scale: '缩放', clickGrip: '点击预览可设置当前帧的握持点。',
   resetGrip: '重置逐帧握持点', handRadius: '手部覆盖半径', extras: 'Godot 武器切换中的额外外观',
   applyType: '用于所有{type}动作', layersNote: '角色后层、武器层、角色前层同步播放。',
+  continueNote: '离开页面后任务会继续，返回即可查看进度。',
+  maxOnly: '生成一图 Max+1', maxAndActions: '生成 Max+1 和所选动作',
+  maxOnlyExports: '此结果只有一图 Max+1；Godot 工程和 PNG 序列需要动作库中的动作。',
+  editImage: '编辑图片', editTitle: '编辑生成结果', editApply: '保存到生成结果',
+  editNote: '修图保存到合成 PNG；分层 Godot 工程保留原始图层。之后更改武器会丢弃此次修图。',
+  editMaxNote: '修图会替换此结果的一图 Max+1。', edited: '合成图已修改', discardEdit: '丢弃修图', editSaved: '修图已保存到生成结果',
 }
 
 const ja: CustomCopy = {
@@ -132,6 +144,12 @@ const ja: CustomCopy = {
   dx: '横オフセット', dy: '縦オフセット', rot: '回転', scale: '拡大率', clickGrip: 'プレビューをクリックすると現在のコマの持ち手位置を設定できます。',
   resetGrip: 'コマごとの持ち手をリセット', handRadius: '手の重なり半径', extras: 'Godot の武器切替に加える外見',
   applyType: 'すべての{type}動作に使う', layersNote: 'キャラクター背面・武器・前面レイヤーは同期して再生します。',
+  continueNote: 'ページを離れても生成は続きます。戻ると進行状況を確認できます。',
+  maxOnly: '一枚絵 Max+1 を生成', maxAndActions: 'Max+1 と選択した動作を生成',
+  maxOnlyExports: 'この結果は一枚絵 Max+1 のみです。Godot プロジェクトと PNG 連番には動作の選択が必要です。',
+  editImage: '画像を編集', editTitle: '生成結果を編集', editApply: '結果に保存',
+  editNote: '編集は合成 PNG に保存され、レイヤー版 Godot プロジェクトは元のレイヤーを使います。後で武器を変えると編集は破棄されます。',
+  editMaxNote: '編集はこの結果の一枚絵 Max+1 を置き換えます。', edited: '合成画像を編集済み', discardEdit: '編集を破棄', editSaved: '編集を結果に保存しました',
 }
 
 export const CUSTOM_COPY: Record<Lang, CustomCopy> = { en, zh, ja }

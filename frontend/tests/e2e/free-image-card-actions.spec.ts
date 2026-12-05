@@ -235,18 +235,39 @@ test('lasso repaint, replace character and copy prompt run as background jobs', 
   await expect(history.locator('[data-history-status="done"]')).toHaveCount(3)
 })
 
-test('cards hand off to the fine editor and to Perfect Directions', async ({ page }) => {
+test('cards run the fine editor inside the canvas and hand off to Perfect Directions', async ({ page }) => {
   await openFreeImage(page)
   const art = await drawPng(page, 16, 16, [[4, 4, 8, 8, '#3366ff']])
   await page.locator('input[multiple]').setInputFiles({ name: 'knight.png', mimeType: 'image/png', buffer: art })
+  const knightId = await page.getByRole('article').first().getAttribute('data-card-id')
   await page.getByRole('article').first().getByLabel('Send card to').selectOption('fine')
-  await expect(page.getByTestId('fine-replace-strip')).toContainText('knight.png')
-  await expect(page.getByTestId('fine-editor-layers')).toBeVisible()
+  const fine = page.getByRole('dialog', { name: 'Fine edit: the result becomes a branch card' })
+  await expect(fine.getByTestId('fine-editor-layers')).toBeVisible()
+  await fine.getByRole('button', { name: 'Save to canvas' }).click()
+  await expect(fine).toBeHidden()
+  const branch = page.getByRole('article', { name: /knight-fine\.png/ })
+  await expect(branch).toHaveAttribute('data-parent-card-id', knightId!)
+  await expect(branch).toContainText('16 × 16')
+  await page.getByRole('article').first().getByRole('button', { name: 'Fine edit' }).click()
+  await expect(page.getByRole('dialog', { name: 'Fine edit: the result becomes a branch card' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
+  // A reload restores the unsaved canvas from the browser cache.
+  await expect.poll(() => page.evaluate(() => new Promise<number>(resolve => {
+    const request = indexedDB.open('frameronin-free-image', 1)
+    request.onsuccess = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains('canvas')) { db.close(); resolve(0); return }
+      const get = db.transaction('canvas').objectStore('canvas').get('current')
+      get.onsuccess = () => { db.close(); resolve(typeof get.result === 'string' ? JSON.parse(get.result).cards.length : 0) }
+    }
+    request.onerror = () => resolve(-1)
+  }))).toBe(2)
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
-  await page.locator('input[multiple]').setInputFiles({ name: 'knight.png', mimeType: 'image/png', buffer: art })
+  await expect(page.getByTestId('canvas-cache')).toHaveText('Restored the unsaved canvas from the browser cache')
+  await expect(page.getByRole('article')).toHaveCount(2)
   await page.getByRole('article').first().getByLabel('Send card to').selectOption('turnaround')
   // Character Turnaround is Perfect Directions; the card arrives as its source character.
   await expect(page.getByRole('button', { name: 'Choose character image' })).toBeVisible()
@@ -256,7 +277,7 @@ test('cards hand off to the fine editor and to Perfect Directions', async ({ pag
   // The hand-off must not discard the unsaved canvas.
   await page.getByRole('button', { name: 'Back to home' }).click()
   await page.keyboard.press('z')
-  await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByRole('article')).toHaveCount(2)
   await expect(page.getByRole('article').first()).toContainText('knight.png')
 })
 

@@ -9,7 +9,24 @@ export interface ImageCard {
   height: number
   /** The request text that produced a generated card, for "copy prompt". */
   prompt?: string
+  /** Free position on the canvas board in board pixels; cards without one are placed in the auto grid. */
+  x?: number
+  y?: number
 }
+
+/** An uploaded reference image kept in the reference tray (not a card). */
+export interface ReferenceImage {
+  id: string
+  name: string
+  data: string
+  width: number
+  height: number
+}
+
+/** Uploaded references the tray keeps; the newest ones stay when more are added. */
+export const MAX_UPLOADED_REFERENCES = 4
+/** The local image agent bridge accepts at most three reference images per request. */
+export const MAX_SENT_REFERENCES = 3
 export const canvasPresets = ['custom', 'ui', 'character', 'map', 'items'] as const
 export type CanvasPreset = typeof canvasPresets[number]
 export const resolutionGoals = ['', '1K', '1.5K', '2K', '4K'] as const
@@ -39,14 +56,28 @@ export interface ImageProject {
   cards: ImageCard[]
   prompt: string
   content: string | null
-  style: string | null
+  /** Cards used as style references, in the order they were chosen. */
+  styles: string[]
+  /** Uploaded reference images (up to MAX_UPLOADED_REFERENCES). */
+  references: ReferenceImage[]
   history: HistoryEntry[]
 }
-export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', quality: '', transparent: false, history: [] }
+export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, styles: [], references: [], preset: 'custom', artStyle: '', avoid: '', resolution: '', quality: '', transparent: false, history: [] }
+/** Saved canvas format; version 1 files (a single style card, no tray or positions) still load. */
+export const PROJECT_FORMAT = 'frameronin-image-canvas/2'
+const LEGACY_FORMAT = 'frameronin-image-canvas/1'
+const MAX_POSITION = 1_000_000
 const MiB = 1024 * 1024
 const maxPixels = 16 * MiB
 const maxFile = 12 * MiB
 const maxData = 48 * MiB
+/**
+ * Total size of the uploaded references the tray keeps, as data URL text (about 21 MiB of image files, above the
+ * 20 MiB of references one request may send). Saved canvases include them, so readProject allows for it.
+ */
+export const MAX_REFERENCE_DATA = 28 * MiB
+/** Room in a saved canvas for everything besides image data (names, prompts, history), at up to 3 UTF-8 bytes a character. */
+const maxMetadata = 8 * MiB
 /** Room for a 10 × 10 item sheet split into separate cards. */
 export const maxCards = 200
 const maxHistory = 200
@@ -95,29 +126,73 @@ function readHistory(value: unknown, ids: Set<string>): HistoryEntry[] {
   })
 }
 
+function validPosition(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_POSITION)
+}
+
+async function decodedSize(data: string, name: string): Promise<{ width: number; height: number }> {
+  const bitmap = await decodeBoundedRaster(asFile({ data, name }), maxFile, maxPixels)
+  const { width, height } = bitmap
+  bitmap.close()
+  return { width, height }
+}
+
 async function readCards(list: unknown[]): Promise<ImageCard[]> {
   const cards: ImageCard[] = []
   const ids = new Set<string>()
   for (const c of list as Record<string, unknown>[]) {
     if (!c || typeof c.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(c.id) || ids.has(c.id) ||
         (c.parent !== null && (typeof c.parent !== 'string' || !ids.has(c.parent))) || typeof c.name !== 'string' || !c.name || c.name.length > 200 ||
-        typeof c.data !== 'string' || c.data.split(',').length !== 2 ||
+        typeof c.data !== 'string' || c.data.split(',').length !== 2 || !validPosition(c.x) || !validPosition(c.y) ||
         (c.prompt !== undefined && (typeof c.prompt !== 'string' || c.prompt.length > 4000))) throw new Error('Invalid card')
-    const bitmap = await decodeBoundedRaster(asFile({ data: c.data, name: c.name }), maxFile, maxPixels)
-    const { width, height } = bitmap
-    bitmap.close()
-    cards.push({ id: c.id, parent: c.parent as string | null, data: c.data, name: c.name, width, height, ...(typeof c.prompt === 'string' ? { prompt: c.prompt } : {}) })
+    const { width, height } = await decodedSize(c.data, c.name)
+    const position = typeof c.x === 'number' && typeof c.y === 'number' ? { x: Math.round(c.x), y: Math.round(c.y) } : {}
+    cards.push({ id: c.id, parent: c.parent as string | null, data: c.data, name: c.name, width, height, ...(typeof c.prompt === 'string' ? { prompt: c.prompt } : {}), ...position })
     checkCapacity(cards)
     ids.add(c.id)
   }
   return cards
 }
 
+async function readReferences(value: unknown): Promise<ReferenceImage[]> {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_UPLOADED_REFERENCES) throw new Error('Invalid references')
+  const references: ReferenceImage[] = []
+  let total = 0
+  for (const item of value as Record<string, unknown>[]) {
+    if (!item || typeof item.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(item.id) || typeof item.name !== 'string' || !item.name
+        || item.name.length > 200 || typeof item.data !== 'string' || item.data.split(',').length !== 2) throw new Error('Invalid references')
+    total += item.data.length
+    if (total > MAX_REFERENCE_DATA) throw new Error('Invalid references')
+    references.push({ id: item.id, name: item.name, data: item.data, ...(await decodedSize(item.data, item.name)) })
+  }
+  return references
+}
+
+/** Style card ids: version 2 keeps a list, version 1 a single id (or null). */
+function readStyles(project: Record<string, unknown>, ids: Set<string>): string[] {
+  const raw = project.format === LEGACY_FORMAT ? (project.style === null || project.style === undefined ? [] : [project.style]) : project.styles ?? []
+  if (!Array.isArray(raw) || raw.length > maxCards || raw.some(id => typeof id !== 'string' || !ids.has(id))) throw new Error('Invalid reference')
+  return [...new Set(raw as string[])]
+}
+
+/** Adds uploaded references, keeping the newest ones that fit the tray's count and total size limits. */
+export function keepReferences(current: readonly ReferenceImage[], added: readonly ReferenceImage[]): ReferenceImage[] {
+  const all = [...current, ...added]
+  let start = all.length
+  let total = 0
+  while (start > 0 && all.length - start < MAX_UPLOADED_REFERENCES && total + all[start - 1].data.length <= MAX_REFERENCE_DATA) {
+    start -= 1
+    total += all[start].data.length
+  }
+  return all.slice(start)
+}
+
 /** Validates a saved canvas (all fields untrusted); files from before quality/history existed still load. */
 export async function readProject(file: File): Promise<ImageProject> {
-  if (file.size > maxData + MiB) throw new Error('Project too large')
+  if (file.size > maxData + MAX_REFERENCE_DATA + maxMetadata) throw new Error('Project too large')
   const project = JSON.parse(await file.text())
-  if (project?.format !== 'frameronin-image-canvas/1' || !Array.isArray(project.cards) || project.cards.length > maxCards ||
+  if ((project?.format !== PROJECT_FORMAT && project?.format !== LEGACY_FORMAT) || !Array.isArray(project.cards) || project.cards.length > maxCards ||
       typeof project.prompt !== 'string' || project.prompt.length > 8000) throw new Error('Invalid project')
   const { draws = 1, aspect = '', preset = 'custom', artStyle = '', avoid = '', resolution = '', quality = '', transparent = false } = project
   if (!includes(drawCounts, draws) || !includes(aspectRatios, aspect) || !includes(canvasPresets, preset) || !includes(resolutionGoals, resolution)
@@ -125,9 +200,12 @@ export async function readProject(file: File): Promise<ImageProject> {
     throw new Error('Invalid creative settings')
   const cards = await readCards(project.cards)
   const ids = new Set(cards.map(card => card.id))
-  for (const ref of [project.content, project.style]) if (ref !== null && !ids.has(ref)) throw new Error('Invalid reference')
+  const content = project.content ?? null
+  if (content !== null && !ids.has(content)) throw new Error('Invalid reference')
+  const styles = readStyles(project, ids)
+  const references = await readReferences(project.references)
   const history = readHistory(project.history, ids)
-  return { cards, draws, aspect, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, quality, transparent, history }
+  return { cards, draws, aspect, content, styles, references, prompt: project.prompt, preset, artStyle, avoid, resolution, quality, transparent, history }
 }
 
 /** Removes a card, re-linking its children to its own parent and clearing references to it. */
@@ -138,7 +216,7 @@ export function removeCard(project: ImageProject, id: string): ImageProject {
     ...project,
     cards: project.cards.filter(item => item.id !== id).map(item => item.parent === id ? { ...item, parent: card.parent } : item),
     content: project.content === id ? null : project.content,
-    style: project.style === id ? null : project.style,
+    styles: project.styles.filter(style => style !== id),
     history: project.history.map(entry => entry.cardId === id ? { ...entry, cardId: undefined } : entry),
   }
 }
@@ -163,7 +241,7 @@ export function withoutFailedHistory(project: ImageProject): ImageProject {
 }
 
 export function serializeProject(project: ImageProject): string {
-  return JSON.stringify({ format: 'frameronin-image-canvas/1', ...project })
+  return JSON.stringify({ format: PROJECT_FORMAT, ...project })
 }
 
 /** Downloads a dropped image link (http(s), blob or data URL) as a validated PNG/JPEG/WebP file. */
@@ -209,12 +287,37 @@ const qualityWording: Record<Exclude<QualityGoal, ''>, string> = {
 
 export interface GenerationRequest {
   prompt: string
-  references: ImageCard[]
+  references: Pick<ImageCard, 'data' | 'name'>[]
+  /** References left out because the bridge accepts only MAX_SENT_REFERENCES. */
+  dropped: number
+}
+
+type ReferenceRole = 'content' | 'style' | 'upload'
+
+function numbered(first: number, count: number): string {
+  return count === 1 ? `reference image ${first}` : `reference images ${first}–${first + count - 1}`
+}
+
+const ROLE_WORDING: Record<ReferenceRole, (images: string) => string> = {
+  content: images => `Use ${images} for content.`,
+  style: images => `Use ${images} for style.`,
+  upload: images => `Use ${images} as additional references for the subject and its details.`,
+}
+
+/** Content card first, then style cards, then uploaded references, capped at the bridge's reference limit. */
+function chooseReferences(project: ImageProject): { sent: { ref: Pick<ImageCard, 'data' | 'name'>; role: ReferenceRole }[]; dropped: number } {
+  const byId = (id: string) => project.cards.find(card => card.id === id)
+  const content = project.content ? byId(project.content) : undefined
+  const candidates = [
+    ...(content ? [{ ref: content, role: 'content' as const }] : []),
+    ...project.styles.map(byId).filter((card): card is ImageCard => !!card).map(ref => ({ ref, role: 'style' as const })),
+    ...project.references.map(ref => ({ ref, role: 'upload' as const })),
+  ]
+  return { sent: candidates.slice(0, MAX_SENT_REFERENCES), dropped: Math.max(0, candidates.length - MAX_SENT_REFERENCES) }
 }
 
 /** Builds the agent request from the description, creative goals and the content/style reference cards. */
 export function buildGenerationPrompt(project: ImageProject): GenerationRequest {
-  const references: ImageCard[] = []
   const instructions = [project.prompt]
   if (project.artStyle.trim()) instructions.push('Art direction: ' + project.artStyle.trim())
   if (project.avoid.trim()) instructions.push('Avoid: ' + project.avoid.trim())
@@ -223,14 +326,13 @@ export function buildGenerationPrompt(project: ImageProject): GenerationRequest 
   if (project.aspect) instructions.push('Requested aspect ratio: ' + project.aspect + '.')
   if (project.quality) instructions.push(qualityWording[project.quality])
   if (project.transparent) instructions.push('Return a PNG with transparent background pixels in its alpha channel.')
-  for (const role of ['content', 'style'] as const) {
-    const ref = project.cards.find(c => c.id === project[role])
-    if (ref) {
-      references.push(ref)
-      instructions.push('Use reference image ' + references.length + ' for ' + role + '.')
-    }
+  const { sent, dropped } = chooseReferences(project)
+  for (const role of ['content', 'style', 'upload'] as const) {
+    const first = sent.findIndex(item => item.role === role)
+    const count = sent.filter(item => item.role === role).length
+    if (count) instructions.push(ROLE_WORDING[role](numbered(first + 1, count)))
   }
-  return { prompt: instructions.join('\n'), references }
+  return { prompt: instructions.join('\n'), references: sent.map(item => item.ref), dropped }
 }
 
 

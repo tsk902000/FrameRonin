@@ -3,8 +3,11 @@ import { CloseOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
 import { App, Button, Flex, Progress, Tag, Typography, theme } from 'antd'
 import type { Lang } from '../i18n/locales'
 import { useLanguage } from '../i18n/context'
+import ContinueBattle from '../components/ContinueBattle'
+import { PRO_TEMPLATE_ID } from '../lib/battleContinuation'
 import { useImageStash } from '../stash/context'
 import { useAgentImageJobs } from './context'
+import JobWorkflow from './JobWorkflow'
 import { isActive, isFinished, jobCounts, type ImageJob, type ImageJobStatus } from './jobs'
 import type { ImageJobRunner } from './jobRunner'
 
@@ -21,6 +24,8 @@ const dockText = {
   retry: ['重试', 'Retry', '再試行'],
   deliver: ['加入当前工具', 'Add to tool', 'ツールに追加'],
   delivered: ['已加入工具', 'Added to the tool', 'ツールに追加済み'],
+  saveHistory: ['保存到模板记录', 'Save to template history', 'テンプレート履歴に保存'],
+  savedHistory: ['已保存到模板生成记录', 'Saved to template history', 'テンプレート履歴に保存済み'],
   download: ['下载', 'Download', 'ダウンロード'],
   stash: ['暂存', 'Stash', 'ストック'],
   stashed: ['已加入暂存框', 'Added to the stash', 'ストックに追加しました'],
@@ -88,9 +93,10 @@ function JobResult({ job, runner, tr }: Omit<JobCardProps, 'now'>) {
         addImage(URL.createObjectURL(file), file.name)
         void message.success(tr('stashed'))
       }}>{tr('stash')}</Button>
-      {job.canDeliver && !job.delivered && <Button size="small" type="primary" onClick={() => void runner.deliver(job.id)}>{tr('deliver')}</Button>}
+      {job.canDeliver && !job.delivered && <Button size="small" type="primary" onClick={() => void runner.deliver(job.id)}>
+        {tr(job.templateId ? 'saveHistory' : 'deliver')}</Button>}
     </Flex>
-    {job.delivered && <Typography.Text type="success">{tr('delivered')}</Typography.Text>}
+    {job.delivered && <Typography.Text type="success">{tr(job.templateId ? 'savedHistory' : 'delivered')}</Typography.Text>}
   </Flex>
 }
 
@@ -119,6 +125,8 @@ function JobCard({ job, runner, now, tr }: JobCardProps) {
       <JobProgress job={job} now={now} tr={tr} />
       {job.detail && <Typography.Text type={job.status === 'failed' ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>{job.detail}</Typography.Text>}
       <JobResult job={job} runner={runner} tr={tr} />
+      <JobWorkflow job={job} runner={runner} />
+      {job.templateId === PRO_TEMPLATE_ID && job.result && <ContinueBattle sheet={job.result.file} size="small" />}
       <Flex gap={6} wrap>
         {(job.status === 'failed' || job.status === 'cancelled') && <Button size="small" onClick={() => runner.retry(job.id)}>{tr('retry')}</Button>}
         <Button size="small" type="link" onClick={() => void copyPrompt()}>{tr('copy')}</Button>

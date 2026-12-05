@@ -14,16 +14,20 @@ interface CanvasWorkspaceProps {
   showPrompts: boolean
   onTogglePrompts: () => void
   onFocusNewest: () => void
-  /** Regroups cards so each one is followed by its branches. */
+  /** Regroups cards so each one is followed by its branches and puts them back into the grid. */
   onTidy: () => void
-  children: ReactNode
+  /** Size of the board holding the freely placed cards, in board pixels. */
+  boardWidth: number
+  boardHeight: number
+  /** Renders the cards; receives the zoom so card drags convert screen pixels to board pixels. */
+  children: (zoom: number) => ReactNode
 }
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 }
 
-/** Middle/right drag pans the viewport, Ctrl + wheel zooms, and G toggles prompt overlays. */
+/** Middle/right drag pans the viewport, the wheel zooms, and G toggles prompt overlays. */
 function usePanZoom(onTogglePrompts: () => void) {
   const viewport = useRef<HTMLDivElement>(null)
   const pan = useRef<{ x: number; y: number; left: number; top: number; id: number; moved: boolean } | null>(null)
@@ -32,7 +36,7 @@ function usePanZoom(onTogglePrompts: () => void) {
     const element = viewport.current
     if (!element) return
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return
+      if (!event.deltaY) return
       event.preventDefault()
       setZoom(value => clampZoom(value * (event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)))
     }
@@ -66,7 +70,7 @@ function usePanZoom(onTogglePrompts: () => void) {
   return { viewport, zoom, setZoom, onPointer, panned: () => pan.current?.moved === true }
 }
 
-export default function CanvasWorkspace({ showPrompts, onTogglePrompts, onFocusNewest, onTidy, children }: CanvasWorkspaceProps) {
+export default function CanvasWorkspace({ showPrompts, onTogglePrompts, onFocusNewest, onTidy, boardWidth, boardHeight, children }: CanvasWorkspaceProps) {
   const ct = useCardText()
   const { viewport, zoom, setZoom, onPointer, panned } = usePanZoom(onTogglePrompts)
   return <Flex vertical gap={8}>
@@ -84,8 +88,8 @@ export default function CanvasWorkspace({ showPrompts, onTogglePrompts, onFocusN
       style={{ maxHeight: 'min(80vh, 1100px)', overflow: 'auto', borderRadius: 8, padding: 4, background: 'rgba(128,128,128,.06)' }}
       onPointerDown={event => onPointer(event, 'down')} onPointerMove={event => onPointer(event, 'move')}
       onPointerUp={event => onPointer(event, 'up')} onContextMenu={event => { if (panned()) event.preventDefault() }}>
-      <div style={{ zoom, display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,240px),1fr))', gap: 12 }}>
-        {children}
+      <div data-testid="canvas-board" style={{ zoom, position: 'relative', width: boardWidth, height: boardHeight }}>
+        {children(zoom)}
       </div>
     </div>
   </Flex>

@@ -405,6 +405,7 @@ def main():
     sys.path.insert(0, str(root))
     from backend.app.image_agent_runner import (
         MAX_IMAGE_BYTES,
+        MAX_PROMPT_LENGTH,
         REFERENCE_FILENAMES,
         available_providers,
         generate_image,
@@ -503,8 +504,8 @@ def main():
         )
         or "Generate an image using the supplied reference."
     )
-    if len(prompt) > 4000:
-        parser.error("The complete image prompt exceeds 4,000 characters.")
+    if len(prompt) > MAX_PROMPT_LENGTH:
+        parser.error(f"The complete image prompt exceeds {MAX_PROMPT_LENGTH:,} characters.")
     with TemporaryDirectory(prefix="frameronin-local-") as scratch:
         workspace = Path(scratch).resolve()
         references = []

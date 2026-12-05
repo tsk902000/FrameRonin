@@ -28,6 +28,8 @@ interface PerfectDirectionsProps {
   /** A recovered hosted Perfect Directions job to slice (from Local generation history). */
   initialGrid?: HostedDirectionSheet
   onFollowUp?: CharacterHandoff
+  /** Set when a Free Image card was sent here: the result sheet can go back to it as a branch card. */
+  onReturnToCanvas?: (file: File) => void
 }
 
 const STORAGE_NOTICE = { read: 'historyReadFailed', save: 'historySaveFailed', delete: 'historyDeleteFailed' } as const
@@ -45,7 +47,7 @@ function useBusyRun() {
 }
 
 /** Perfect Eight Directions: a 3×3 direction grid around the original, or the missing 45° views of existing sheets. */
-export default function PerfectDirections({ onBack, backLabel, initialReference, initialGrid, onFollowUp }: PerfectDirectionsProps) {
+export default function PerfectDirections({ onBack, backLabel, initialReference, initialGrid, onFollowUp, onReturnToCanvas }: PerfectDirectionsProps) {
   const { t, lang } = useLanguage()
   const copy = PERFECT_COPY[lang]
   const designer = useCharacterDesigner()
@@ -105,7 +107,7 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
         {notice && <Alert type="warning" showIcon title={notice} closable={{ onClose: () => setNotice('') }} />}
       </Flex>
       <DirectionTabs lang={lang} copy={copy} results={results} emptyText={finished ? copy.emptyFinished : copy.empty} busy={busy}
-        onFollowUp={onFollowUp} onView={record => void run(async () => results.show(await fromDirectionRecord(record)))} />
+        onFollowUp={onFollowUp} onReturn={onReturnToCanvas} onView={record => void run(async () => results.show(await fromDirectionRecord(record)))} />
     </Flex>
     <HostedJobRecovery kind="directions" canOpen={(job, __, file) => opensHostedDirections(job, file)}
       onOpenImage={async (file, job, getFile) => onResult(await hostedDirectionResult(await hostedDirectionSheet(file, job, getFile)))} />

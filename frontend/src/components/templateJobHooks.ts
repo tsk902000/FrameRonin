@@ -145,7 +145,7 @@ export interface TemplateDrawsInput {
   onEntry: (entry: TemplateHistoryEntry, processorId?: string) => void
 }
 
-export type TemplateDraws = Pick<AgentImageBatch, 'onImage' | 'promptForDraw'>
+export type TemplateDraws = Pick<AgentImageBatch, 'onImage' | 'promptForDraw' | 'background'>
 
 /**
  * Builds each draw's request (a fresh random character when enabled) and turns every generated or imported

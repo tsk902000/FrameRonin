@@ -112,6 +112,12 @@ test('item preset edits an equal grid cell by cell and characters offer a three-
   await character.getByRole('button', { name: 'Fill image description' }).click()
   await expect(page.getByLabel('Image description')).toHaveValue(/young mechanic with an orange jacket\. Style: cute chibi pixel character/)
   await expect(page.getByLabel('Requested aspect ratio')).toHaveValue('16:9')
+  await expect(page.getByLabel('Art direction')).toHaveValue(/pixel art/)
+  await character.getByLabel('Character style').selectOption('cel-2000')
+  await character.getByRole('button', { name: 'Fill image description' }).click()
+  await expect(page.getByLabel('Image description')).toHaveValue(/Style: early-2000s Japanese RPG official model-sheet/)
+  await expect(page.getByLabel('Art direction')).toHaveValue(/two-tone cel shading.*Not pixel art\./)
+  await expect(page.getByLabel('Art direction')).not.toHaveValue(/pixel grid/)
 })
 
 test('core goals reach the agent prompt and round-trip through saved canvases', async ({ page }) => {

@@ -141,6 +141,14 @@ export interface CharacterComposerState {
   output: CharacterOutput
 }
 
+/** Character styles drawn as cel-shaded illustrations rather than pixel art. */
+const CEL_CHARACTER_STYLES: ReadonlySet<string> = new Set(['cel-2000', 'cel-portrait'])
+
+/** True when the chosen character style is pixel art, so the art direction may ask for a pixel grid. */
+export function isPixelCharacterStyle(style: string): boolean {
+  return !CEL_CHARACTER_STYLES.has(style)
+}
+
 export function composeCharacterPrompt(state: CharacterComposerState): string {
   const style = optionWording(characterStyles, state.style)
   const who = state.description.trim()

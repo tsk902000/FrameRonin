@@ -20,6 +20,10 @@ function errorText(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'Image generation failed.'
 }
 
+function revokeOutputs(job: ImageJob | undefined): void {
+  for (const output of job?.workflow?.outputs ?? []) URL.revokeObjectURL(output.url)
+}
+
 /**
  * Background generation queue shared by the whole app. Jobs keep running while dialogs are closed;
  * at most `limit` jobs (the bridge's configured concurrency) hold a slot, and "busy" answers are retried
@@ -86,6 +90,7 @@ export class ImageJobRunner {
     if (!job) return
     if (!isFinished(job)) this.cancel(id)
     if (job.result) URL.revokeObjectURL(job.result.url)
+    revokeOutputs(job)
     this.requests.delete(id)
     this.commit(jobs => jobs.filter(item => item.id !== id))
   }
@@ -107,6 +112,28 @@ export class ImageJobRunner {
       this.commit(jobs => patchJob(jobs, id, { delivered: true, detail: '' }))
     } catch (error) {
       this.commit(jobs => patchJob(jobs, id, { detail: errorText(error) }))
+      return
+    }
+    if (request.workflow?.auto) await this.process(id)
+  }
+
+  /** Runs (or re-runs) the job's one-click processing on its generated image and shows the outputs on the card. */
+  async process(id: string): Promise<void> {
+    const job = this.find(id)
+    const workflow = this.requests.get(id)?.workflow
+    const draw = this.requests.get(id)?.draw
+    if (!job?.result || !job.workflow || !workflow || !draw || job.workflow.status === 'processing') return
+    const label = job.workflow.label
+    this.commit(jobs => patchJob(jobs, id, { workflow: { ...job.workflow!, status: 'processing', error: undefined, warning: undefined } }))
+    try {
+      const outcome = await workflow.run(job.result.file, draw)
+      const outputs = outcome.files.map(file => ({ file, url: URL.createObjectURL(file) }))
+      if (!this.find(id)) { outputs.forEach(output => URL.revokeObjectURL(output.url)); return }
+      revokeOutputs(this.find(id))
+      this.commit(jobs => patchJob(jobs, id, { workflow: { label, status: 'done', outputs, warning: outcome.warning } }))
+    } catch (error) {
+      const outputs = this.find(id)?.workflow?.outputs ?? []
+      this.commit(jobs => patchJob(jobs, id, { workflow: { label, status: 'error', outputs, error: errorText(error) } }))
     }
   }
 
@@ -142,18 +169,21 @@ export class ImageJobRunner {
     if (!request) return
     const controller = new AbortController()
     this.controllers.set(id, controller)
+    let generated = false
     try {
       const blob = await this.deps.generate(request.provider, request.prompt, request.token, controller.signal, request.references, request.finishImage)
       const number = this.find(id)?.number ?? 0
       const file = new File([blob], `frameronin-${request.provider}-job-${number}.png`, { type: blob.type || 'image/png' })
       this.commit(jobs => patchJob(jobs, id, { status: 'done', result: { file, url: URL.createObjectURL(file) }, finishedAt: Date.now(), detail: '' }))
-      await this.deliver(id)
+      generated = true
     } catch (error) {
       if (!controller.signal.aborted) this.handleFailure(id, request, error)
     } finally {
       this.controllers.delete(id)
       this.pump()
     }
+    // The bridge slot is free again, so delivery and one-click processing run beside the next queued draw.
+    if (generated) await this.deliver(id)
   }
 
   private handleFailure(id: string, request: ImageJobRequest, error: unknown): void {

@@ -21,7 +21,8 @@ test('local creative presets send editable output goals and both original refere
   const preset = page.getByLabel('Local CLI creative preset')
   await preset.selectOption('character')
   await expect(page.getByLabel('Requested resolution')).toHaveValue('1K')
-  await expect(page.getByLabel('Art direction')).toHaveValue(/pixel grid/)
+  // The character composer fills the art direction for its style, so the preset alone adds no pixel-art wording.
+  await expect(page.getByLabel('Art direction')).toHaveValue('')
   await expect(page.getByLabel('Request transparent PNG alpha')).not.toBeChecked()
   await preset.selectOption('ui')
   await expect(page.getByLabel('Requested resolution')).toHaveValue('4K')

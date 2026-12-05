@@ -27,13 +27,14 @@ export function useCanvasRequests(project: ImageProject, projectRef: RefObject<I
   const generation = useCanvasGeneration()
   function request(): CanvasGenerationRequest | null {
     const { prompt, references } = buildGenerationPrompt(project)
+    // References beyond the bridge's limit are listed in the reference tray notice, not sent.
     if (prompt.length > MAX_PROMPT_LENGTH) { setError(canvasText(lang, 'promptLimit')); return null }
     const files = references.map(asFile)
     if (files.reduce((bytes, file) => bytes + file.size, 0) > MAX_REFERENCE_BYTES) { setError(t('hd2dReferenceTotalLimit')); return null }
     try { checkCapacity(project.cards, project.draws) }
     catch (cause) { setError(String(cause)); return null }
     setError('')
-    return { title: canvasText(lang, 'freeImageTitle'), prompt, references: files, count: project.draws, parent: project.content ?? project.style }
+    return { title: canvasText(lang, 'freeImageTitle'), prompt, references: files, count: project.draws, parent: project.content ?? project.styles[0] ?? null }
   }
   return {
     connected: generation.connected,

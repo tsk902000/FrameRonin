@@ -191,9 +191,17 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   expect(bodies[1]).toContain('Draw and shoot')
 
   await expect(page.getByTestId('ca-weapon-label')).toHaveText('No weapon')
+  // A weapon change made with the keyboard redraws the composite, so it drops a hand edit of the old one.
+  await page.getByRole('button', { name: 'Edit image' }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit generated result' })
+  await expect(editor.getByTestId('fine-editor-canvas')).toBeVisible()
+  await editor.getByRole('button', { name: 'Save to result' }).click()
+  await expect(editor).toBeHidden()
+  await expect(page.getByText('Composite edited')).toBeVisible()
   await blur(page)
   await page.keyboard.press(']')
   await expect(page.getByTestId('ca-weapon-label')).toHaveText('Plain · Wood · Sword · SWD-WN1')
+  await expect(page.getByText('Composite edited')).toHaveCount(0)
   await page.keyboard.press('[')
   await expect(page.getByTestId('ca-weapon-label')).toHaveText('No weapon')
   await page.getByLabel('Action', { exact: true }).click()

@@ -30,6 +30,7 @@ import SequencePromptLibrary from './SequencePromptLibrary'
 import SequenceResultActions, { type ContinueSlot } from './SequenceResultActions'
 import QuickReskin from './QuickReskin'
 import type { LocalResultHandoff } from '../lib/reskinLocalSources'
+import type { PresetId } from '../lib/reskinPresets/presets'
 import GatheringMotions from './GatheringMotions'
 import { motions } from '../lib/gatheringMotions'
 import SequenceMotionLibrary from './SequenceMotionLibrary'
@@ -87,8 +88,12 @@ interface ImageSequenceStudioProps {
   onOpenSheetPro?: () => void
   /** Quick Reskin: a sheet another tool handed over as a local result source. */
   reskinSource?: LocalResultHandoff
+  /** Quick Reskin: an original mannequin preset added as the first source (One Image series routes). */
+  reskinPreset?: PresetId
   /** Character Turnaround: a recovered hosted Perfect Directions job to slice. */
   directionsGrid?: HostedDirectionSheet
+  /** Character Turnaround opened from a Free Image card: returns the sheet to that card as a branch. */
+  onReturnToCanvas?: (file: File) => void
 }
 
 interface SheetGrid {
@@ -132,10 +137,10 @@ function sequencePrompt(
 }
 
 export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
-  if (props.mode === 'reskin') return <QuickReskin onBack={props.onBack} backLabel={props.backLabel} localSource={props.reskinSource} />
+  if (props.mode === 'reskin') return <QuickReskin onBack={props.onBack} backLabel={props.backLabel} localSource={props.reskinSource} initialPreset={props.reskinPreset} />
   if (props.mode === 'turnaround') {
     return <PerfectDirections onBack={props.onBack} backLabel={props.backLabel} initialReference={props.initialReference} initialGrid={props.directionsGrid}
-      onFollowUp={props.onFollowUp} />
+      onFollowUp={props.onFollowUp} onReturnToCanvas={props.onReturnToCanvas} />
   }
   return <SequenceStudio {...props} />
 }

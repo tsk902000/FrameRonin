@@ -32,6 +32,7 @@ import ImageResizeStroke from './components/ImageResizeStroke'
 import ImageModuleEntry from './components/ImageResizeStroke/ImageModuleEntry'
 import ImageFineProcess from './components/ImageResizeStroke/ImageFineProcess'
 import ApiImageCatalog from './components/ApiImageCatalog'
+import { returnToCanvas } from './components/freeImage/canvasSink'
 import ModeSelector from './components/ModeSelector'
 import SpriteSheetTool from './components/SpriteSheetTool'
 import SpriteSheetAdjust from './components/SpriteSheetAdjust'
@@ -160,6 +161,8 @@ function App() {
   const [worldTerrain, setWorldTerrain] = useState<Terrain>()
   const [reskinSource, setReskinSource] = useState<LocalResultHandoff>()
   const [directionsGrid, setDirectionsGrid] = useState<HostedDirectionSheet>()
+  /** The Free Image card sent to Character Turnaround; its direction sheet can come back as a branch card. */
+  const [canvasReturn, setCanvasReturn] = useState<string>()
   /** One-shot data passed from one tool to the next; dropped whenever a tool is left. */
   const clearHandoffs = useCallback(() => {
     setControlAction(undefined)
@@ -170,6 +173,7 @@ function App() {
     setSequenceReference(undefined)
     setReskinSource(undefined)
     setDirectionsGrid(undefined)
+    setCanvasReturn(undefined)
   }, [])
   const {
     mode, setMode, labReturn, wallTiles, hd2dLayout, roninProFeature, setRoninProFeature,
@@ -189,6 +193,7 @@ function App() {
     // A recovered sheet or reskin source was for the tool being left; a later visit must not re-import it.
     setDirectionsGrid(undefined)
     setReskinSource(undefined)
+    setCanvasReturn(undefined)
     if (next === 'fine') {
       setImageHandoffToFine(file)
       setImageSubMode('fine')
@@ -391,7 +396,7 @@ function App() {
               </FeatureIndex>
             </Card>
           ) : mode === 'apiImage' ? (
-            <ApiImageCatalog onBack={goHome} />
+            <ApiImageCatalog onBack={goHome} onFollowUp={handOffCharacter} onOpenSheetPro={() => openTool('roninPro', 'sheetPro')} />
           ) : mode === 'image' ? (
             <Card>
               <div style={{ marginBottom: 16 }}>
@@ -666,15 +671,22 @@ function App() {
             <>{mode === 'reskin' && <Button onClick={() => setMode('replaceCharacter')}>{{ en: 'Replace a single character', zh: '换人物（单帧）', ja: '1コマのキャラクターを交換' }[lang]}</Button>}
             <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate} onFollowUp={handOffCharacter}
               reskinSource={mode === 'reskin' ? reskinSource : undefined} directionsGrid={mode === 'turnaround' ? directionsGrid : undefined}
+              onReturnToCanvas={mode === 'turnaround' && canvasReturn ? file => {
+                setCanvasReturn(undefined)
+                setSequenceReference(undefined)
+                returnToCanvas(file, { parent: canvasReturn, prompt: 'Perfect Directions' }).catch(error => void message.error(String(error)))
+                setMode('freeImage')
+              } : undefined}
               onOpenSheetPro={() => openTool('roninPro', 'sheetPro')}
               onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)
               goHome()
             }} /></>
           ) : mode === 'freeImage' ? (
-            <FreeImageCanvas onBack={() => goHome()} onHandoff={(target, card) => {
+            <FreeImageCanvas onBack={() => goHome()} onHandoff={(target, card, source) => {
               if (target === 'fine') { setImageHandoffToFine(card); setImageSubMode('fine'); setMode('image'); return }
               setSequenceReference(card)
+              setCanvasReturn(target === 'turnaround' ? source.id : undefined)
               setMode(target)
             }} />
           ) : mode === 'starterCharacter' ? (

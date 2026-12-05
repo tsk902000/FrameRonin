@@ -6,8 +6,9 @@ import {
   checkCapacity, emptyProject, fetchImageLink, importCard, readProject, withHistory, type ImageCard, type ImageProject,
 } from '../../lib/freeImageCanvas'
 import type { StashItem } from '../../stash/context'
-import { setCanvasSink } from './canvasSink'
+import { setCanvasSink, takeWaitingReturns, type CanvasSink } from './canvasSink'
 import { storedProject, storeProject } from './projectStore'
+import { useCanvasCache, type CacheNotice } from './useCanvasCache'
 import type { CanvasTask } from './useCanvasTask'
 import { useCardText } from './useCardText'
 
@@ -32,12 +33,14 @@ export interface FreeImageProject extends ProjectImports {
   confirmLoad: (file: File) => void
   /** Starts an empty canvas, asking first when the current canvas has cards. */
   newCanvas: () => void
+  /** State of the browser cache that restores the unsaved canvas after a reload. */
+  cacheNotice: CacheNotice
 }
 
 /** Registers this canvas as the destination for generated images, including background jobs. */
 function useCanvasSink(projectRef: ProjectRef, setProject: SetProject) {
   useEffect(() => {
-    setCanvasSink({
+    const sink: CanvasSink = {
       addGenerated: async (file, meta) => {
         const parent = meta.parent && projectRef.current.cards.some(card => card.id === meta.parent) ? meta.parent : null
         const card: ImageCard = { ...(await importCard(file, parent)), prompt: meta.prompt.slice(0, 4000) }
@@ -47,7 +50,12 @@ function useCanvasSink(projectRef: ProjectRef, setProject: SetProject) {
         setProject(current => ({ ...current, cards: [...current.cards, card], history: withHistory(current.history, { prompt: meta.prompt, status: 'done', cardId: card.id }) }))
       },
       recordFailure: (prompt, detail) => setProject(current => ({ ...current, history: withHistory(current.history, { prompt, status: 'failed', detail }) })),
-    })
+    }
+    setCanvasSink(sink)
+    // Results handed back by other tools while the canvas was closed (e.g. Perfect Directions) become branch cards now.
+    for (const item of takeWaitingReturns()) {
+      sink.addGenerated(item.file, item.meta).catch(error => sink.recordFailure(item.meta.prompt, error instanceof Error ? error.message : String(error)))
+    }
     return () => setCanvasSink(null)
   }, [projectRef, setProject])
 }
@@ -97,6 +105,7 @@ export function useFreeImageProject({ run, setError }: Pick<CanvasTask, 'run' | 
     storeProject(project)
   }, [project])
   useCanvasSink(projectRef, setProject)
+  const cacheNotice = useCanvasCache(project, projectRef, setProject)
   const imports = useProjectImports(projectRef, setProject)
   function confirmDiscard(content: string, action: () => void) {
     if (!projectRef.current.cards.length) action()
@@ -104,7 +113,7 @@ export function useFreeImageProject({ run, setError }: Pick<CanvasTask, 'run' | 
   }
   const loadFile = (file: File) => void run(async () => setProject(await readProject(file)))
   return {
-    ...imports, project, setProject, projectRef, loadFile,
+    ...imports, project, setProject, projectRef, loadFile, cacheNotice,
     confirmLoad: file => confirmDiscard(ct('loadConfirm'), () => loadFile(file)),
     newCanvas: () => confirmDiscard(ct('newConfirm'), () => { setProject(emptyProject); setError('') }),
   }

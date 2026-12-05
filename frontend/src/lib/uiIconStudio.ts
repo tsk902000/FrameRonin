@@ -16,9 +16,9 @@ export const UI_ICON_QUALITIES: readonly UiIconQuality[] = ['low', 'medium', 'hi
 export const DEFAULT_ASPECT_RATIO: UiIconAspectRatio = '1:1'
 export const DEFAULT_QUALITY: UiIconQuality = 'high'
 
-/** The local bridge accepts prompts of at most 4,000 characters, including the fixed rules below. */
-export const AGENT_PROMPT_LIMIT = 4000
-export const DESCRIPTION_LIMIT = 2800
+/** The local bridge accepts fixed rules plus a 4,000-character description (image_agent_runner MAX_PROMPT_LENGTH). */
+export const AGENT_PROMPT_LIMIT = 5200
+export const DESCRIPTION_LIMIT = 4000
 export const REFERENCE_MAX_BYTES = 5 * 1024 * 1024
 export const REFERENCE_MAX_PIXELS = 20_000_000
 export const REFERENCE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']

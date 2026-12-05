@@ -4,6 +4,33 @@ import type { AgentImageDraw } from './context'
 /** Lifecycle of one background generation. `waiting` holds a slot while the bridge reports it is busy. */
 export type ImageJobStatus = 'queued' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
 
+/** What a processing run produced: the files to show, plus a notice such as a history save that failed. */
+export interface ImageJobWorkflowOutcome {
+  files: readonly File[]
+  warning?: string
+}
+
+/** One-click processing a template job offers on its card (一键处理), e.g. a blueprint preset. */
+export interface ImageJobWorkflow {
+  /** Preset name shown on the button. */
+  label: string
+  /** Runs straight after the image was delivered. */
+  auto: boolean
+  /** Processes the generated image; may run again (重新一键处理). */
+  run: (file: File, draw: AgentImageDraw) => Promise<ImageJobWorkflowOutcome>
+}
+
+export type ImageJobWorkflowStatus = 'idle' | 'processing' | 'done' | 'error'
+
+/** Processing state shown on a dock card; output URLs are revoked when the job is removed or re-processed. */
+export interface ImageJobWorkflowState {
+  label: string
+  status: ImageJobWorkflowStatus
+  outputs: readonly ImageJobResult[]
+  error?: string
+  warning?: string
+}
+
 /** What a caller hands the dock. The token and callbacks stay in memory and never enter saved state. */
 export interface ImageJobRequest {
   title: string
@@ -19,6 +46,10 @@ export interface ImageJobRequest {
   onFailure?: (message: string) => void
   /** Optional post-processing of the raw PNG (e.g. compositing a repaint patch). */
   finishImage?: (png: Blob) => Promise<Blob>
+  /** Template the job belongs to; its results are kept in template history. */
+  templateId?: string
+  /** One-click processing offered on the card once the image exists. */
+  workflow?: ImageJobWorkflow
 }
 
 export interface ImageJobResult {
@@ -44,6 +75,8 @@ export interface ImageJob {
   delivered: boolean
   canDeliver: boolean
   collapsed: boolean
+  templateId?: string
+  workflow?: ImageJobWorkflowState
 }
 
 /** Bridge statuses that mean "nothing ran, try again later". Others would spend agent quota again. */
@@ -68,6 +101,8 @@ export function newJob(id: string, number: number, request: ImageJobRequest, now
   return {
     id, number, title: request.title, prompt: request.prompt, provider: request.provider, owner: request.owner,
     status: 'queued', detail: '', busyRetries: 0, createdAt: now, delivered: false, canDeliver: !!request.onImage, collapsed: false,
+    templateId: request.templateId,
+    workflow: request.workflow ? { label: request.workflow.label, status: 'idle', outputs: [] } : undefined,
   }
 }
 

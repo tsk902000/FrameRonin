@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from backend.app import image_agent_runner
+
 ROOT = Path(__file__).resolve().parents[2]
 with patch.object(sys, "path", [str(ROOT / "skills/frameronin-local/scripts"), *sys.path]):
     import ui_icon
@@ -45,7 +47,10 @@ class UiIconSkillTest(unittest.TestCase):
         self.assertLessEqual(max(lengths), ui_icon.PROMPT_LIMIT)
         with self.assertRaisesRegex(ValueError, "requires the screenshot"):
             ui_icon.build_prompt("extract", "button", False)
-        with self.assertRaisesRegex(ValueError, "within 2800"):
+        self.assertEqual(ui_icon.DESCRIPTION_LIMIT, 4000)
+        self.assertEqual(ui_icon.PROMPT_LIMIT, image_agent_runner.MAX_PROMPT_LENGTH)
+        self.assertIn(f"AGENT_PROMPT_LIMIT = {ui_icon.PROMPT_LIMIT}", source)
+        with self.assertRaisesRegex(ValueError, "within 4000"):
             ui_icon.build_prompt("icon", longest + "x", False)
         icon = ui_icon.build_prompt("icon", "A potion", False, "auto", "low")
         self.assertIn("Draw exactly one complete icon", icon)

@@ -24,7 +24,7 @@ function deliveryFor(onUseImage: UseAgentImage | undefined): ImageJobRequest['on
   }
 }
 
-/** One job per remaining draw; a batch keeps its per-draw prompts and delivery callback. */
+/** One job per remaining draw; a batch keeps its per-draw prompts and delivery callback (or its per-job background delivery). */
 export function buildBackgroundRequests(input: BackgroundRequestInput): ImageJobRequest[] {
   const { batch, completed } = input
   const count = batch ? Math.max(0, batch.count - completed) : 1
@@ -34,9 +34,11 @@ export function buildBackgroundRequests(input: BackgroundRequestInput): ImageJob
     const drawRequest = batch?.promptForDraw?.(index)
     const prompt = drawRequest?.prompt ?? input.description
     const draw: AgentImageDraw = { index, prompt, description: drawRequest?.description, source: 'agent' }
+    const delivery = batch?.background?.(draw)
     return {
       title: input.title, prompt, provider: input.provider, token: input.token, references: input.references,
-      draw, owner: input.owner, onImage, onFailure: input.onFailure,
+      draw, owner: input.owner, onImage: delivery ? delivery.onImage : onImage, onFailure: input.onFailure,
+      templateId: delivery?.templateId, workflow: delivery?.workflow,
     }
   })
 }

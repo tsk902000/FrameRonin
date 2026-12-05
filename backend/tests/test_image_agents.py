@@ -103,6 +103,22 @@ class ImageAgentRoutesTest(IsolatedAsyncioTestCase):
             )
             self.assertEqual(response.status_code, 422)
 
+    async def test_prompt_cap_fits_fixed_rules_plus_a_4000_character_description(self):
+        def render(_provider, prompt, directory, _timeout):
+            self.assertEqual(len(prompt), image_agent_runner.MAX_PROMPT_LENGTH)
+            Image.new("RGBA", (1, 1)).save(directory / "image.png")
+
+        self.assertGreaterEqual(image_agent_runner.MAX_PROMPT_LENGTH, 4000 + 1100)
+        longest = "x" * image_agent_runner.MAX_PROMPT_LENGTH
+        with (
+            patch.object(image_agents, "available_providers", return_value={"codex": True}),
+            patch.object(image_agents, "generate_image", side_effect=render),
+        ):
+            accepted = await self.client.post("/image-agents/generate", headers=AUTH, json={**PAYLOAD, "prompt": longest})
+            rejected = await self.client.post("/image-agents/generate", headers=AUTH, json={**PAYLOAD, "prompt": longest + "x"})
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(rejected.status_code, 422)
+
     async def test_reference_upload_is_normalized_inside_the_job(self):
         reference_data = BytesIO()
         metadata = PngImagePlugin.PngInfo()
