@@ -1,26 +1,17 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Flex, Tabs, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
-import {
-  defaultWorld, generateWorld, readWorldRecipe, worldProject, worldRecipeJson, worldTerrainJson,
-  type GeneratedWorld, type WorldOptions,
-} from '../lib/godotWorld'
+import { defaultWorld, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
 import type { Terrain } from '../lib/terrain'
 import { BIOMES, BIOME_COLORS, HOTSPOT_TYPES } from '../lib/worldTypes'
+import { useWorldGeneration } from './useWorldGeneration'
+import WorldExportPanel from './WorldExportPanel'
 import WorldPreview3D from './WorldPreview3D'
 import WorldSettings from './WorldSettings'
 import { worldCopy } from './worldGeneratorCopy'
 import { BASE_LAYERS, HOTSPOT_STYLE, OVERLAYS, paintWorldMap, type BaseLayer, type Overlay, type OverlayState } from './worldMapPainter'
 
 type Copy = typeof worldCopy.en
-
-function download(blob: Blob, name: string) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 2000)
-}
 
 function summarize(world: GeneratedWorld, c: Copy): string {
   return c.summary({
@@ -79,40 +70,21 @@ function HotspotList({ world, c }: MapProps) {
 
 interface Props { onBack: () => void; onOpenTerrain: (terrain: Terrain) => void }
 
+/** Largest flat town pad (half-size in metres) that still fits a world of this width. */
+const padLimit = (span: number) => Math.floor(Math.min(80, span * 0.2))
+
 export default function WorldGenerator({ onBack, onOpenTerrain }: Props) {
   const { lang } = useLanguage()
   const c = worldCopy[lang]
   const [options, setOptions] = useState<WorldOptions>(defaultWorld)
   const [view, setView] = useState<'map' | '3d'>('map')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const deferred = useDeferredValue(options)
-  const generated = useMemo(() => {
-    try { return { world: generateWorld(deferred), failed: false } } catch { return { world: null, failed: true } }
-  }, [deferred])
-  const world = generated.world
+  const { world, failed, pending, worldFor } = useWorldGeneration(options)
 
   function change<K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) {
     setOptions(previous => {
       const next = { ...previous, [key]: value }
-      return { ...next, padRadius: Math.max(4, Math.min(next.padRadius, Math.floor(Math.min(80, next.span * 0.2)))) }
+      return { ...next, padRadius: Math.max(4, Math.min(next.padRadius, padLimit(next.span))) }
     })
-  }
-
-  async function exportProject() {
-    setError('')
-    setBusy(true)
-    try { download(await worldProject(deferred === options && world ? world : generateWorld(options)), 'frameronin-world.zip') }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
-    finally { setBusy(false) }
-  }
-
-  async function loadRecipe(file: File) {
-    setError('')
-    try {
-      if (file.size > 100_000) throw new Error('Recipe too large')
-      setOptions(readWorldRecipe(await file.text()))
-    } catch { setError(c.recipeError) }
   }
 
   return <main style={{ maxWidth: 1180, margin: '0 auto', padding: 22 }}>
@@ -120,25 +92,16 @@ export default function WorldGenerator({ onBack, onOpenTerrain }: Props) {
     <Typography.Title level={2}>{c.title}</Typography.Title>
     <Typography.Paragraph type="secondary">{c.intro}</Typography.Paragraph>
     <Flex gap={28} wrap align="start">
-      <div style={{ flex: '2 1 360px', minWidth: 0 }}>
+      <div style={{ flex: '2 1 360px', minWidth: 0 }} aria-busy={pending}>
         <Tabs activeKey={view} onChange={key => setView(key as 'map' | '3d')} items={[{ key: 'map', label: c.overview }, { key: '3d', label: c.preview3d }]} />
-        {generated.failed && <Alert type="warning" title={c.generateError} />}
+        {failed && <Alert type="warning" title={c.generateError} />}
         {world && (view === 'map' ? <WorldMap world={world} c={c} /> : <WorldPreview3D world={world} label={c.preview3dLabel} unavailable={c.webgl} />)}
         {world && <p role="status" style={{ marginTop: 10 }}>{summarize(world, c)}</p>}
         {world && <HotspotList world={world} c={c} />}
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
         <WorldSettings options={options} copy={c} onChange={change} />
-        <Button type="primary" loading={busy} disabled={!world} onClick={exportProject}>{c.export}</Button>
-        <Flex gap={8} wrap>
-          <Button onClick={() => download(new Blob([worldRecipeJson(options)], { type: 'application/json' }), 'world.recipe.json')}>{c.saveRecipe}</Button>
-          <label>{c.loadRecipe} <input type="file" accept=".json,application/json" aria-label={c.loadRecipe}
-            onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void loadRecipe(file) }} /></label>
-        </Flex>
-        <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(world)], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
-        <Button disabled={!world} onClick={() => world && onOpenTerrain(world.terrain)}>{c.editTerrain}</Button>
-        <a href="https://frameronin.com/terrain-plugin" target="_blank" rel="noreferrer">{c.publisher}</a>
-        {error && <Alert type="error" title={error} />}
+        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={onOpenTerrain} />
       </Flex>
     </Flex>
   </main>

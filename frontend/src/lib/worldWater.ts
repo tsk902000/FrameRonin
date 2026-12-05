@@ -85,12 +85,15 @@ function accumulate(filled: Float32Array, receiver: Int32Array): Float32Array {
   return flow
 }
 
-/** Groups flooded basins into lakes; tiny pits are filled in the terrain instead. */
-function findLakes(field: WorldField, filled: Float32Array, water: Uint8Array): WorldLake[] {
+interface Basins { lakes: WorldLake[]; pits: number[] }
+
+/** Groups flooded basins into lakes and lists the cells of basins too small to hold one. Reads only. */
+function findBasins(field: WorldField, filled: Float32Array, water: Uint8Array): Basins {
   const { side, heights, relief, step, span } = field
   const seen = new Uint8Array(heights.length)
   const minCells = Math.max(4, Math.round(side * side / 2500))
   const lakes: WorldLake[] = []
+  const pits: number[] = []
   for (let start = 0; start < heights.length; start++) {
     if (seen[start] || water[start] || filled[start] - heights[start] < LAKE_DEPTH) continue
     const cells = [start]
@@ -100,9 +103,8 @@ function findLakes(field: WorldField, filled: Float32Array, water: Uint8Array): 
         if (!seen[n] && !water[n] && filled[n] - heights[n] >= LAKE_DEPTH) { seen[n] = 1; cells.push(n) }
       })
     }
-    if (cells.length < minCells) { for (const c of cells) heights[c] = filled[c]; continue }
+    if (cells.length < minCells) { pits.push(...cells); continue }
     const level = cells.reduce((top, c) => Math.max(top, filled[c]), 0)
-    for (const c of cells) water[c] = WATER_LAKE
     const cx = cells.reduce((sum, c) => sum + c % side, 0) / cells.length
     const cz = cells.reduce((sum, c) => sum + Math.floor(c / side), 0) / cells.length
     lakes.push({
@@ -110,7 +112,12 @@ function findLakes(field: WorldField, filled: Float32Array, water: Uint8Array): 
       x: cx * step - span / 2, y: level * relief, z: cz * step - span / 2,
     })
   }
-  return lakes
+  return { lakes, pits }
+}
+
+/** Raises the listed pit cells of field.heights to their spill level (mutates field.heights). */
+function fillPits(field: WorldField, filled: Float32Array, pits: readonly number[]): void {
+  for (const c of pits) field.heights[c] = filled[c]
 }
 
 interface RiverTrace { cells: number[]; outlet: WorldRiver['outlet'] }
@@ -140,12 +147,24 @@ function traceRivers(field: WorldField, receiver: Int32Array, flow: Float32Array
   return traces
 }
 
-/** Lowers each river bed (monotonic downstream) and its banks; returns water-surface metres per cell. */
-function carveRiver(field: WorldField, trace: RiverTrace, flow: Float32Array, threshold: number, surface: Float32Array, water: Uint8Array) {
+/** Water surface above the bed, and the highest bank, as fractions of the channel depth (surface < bank). */
+const SURFACE_FRACTION = 0.35
+const BANK_FRACTION = 0.6
+
+/** Per-cell results of carving every river; banks are shaped afterwards from these. */
+interface Channels {
+  /** Water surface in metres for river cells, NaN elsewhere. */
+  surface: Float32Array
+  /** Highest allowed bank (normalised) for river cells, NaN elsewhere. */
+  bankCap: Float32Array
+}
+
+/** Lowers one river's bed (monotonic downstream) in field.heights and records its surface and bank cap; returns its points. */
+function carveRiverBed(field: WorldField, trace: RiverTrace, flow: Float32Array, threshold: number, channels: Channels, water: Uint8Array) {
   const { side, heights, relief, step, span } = field
   const maxWidth = Math.max(3, step * 2.2)
   let previousBed = Infinity, previousSurface = Infinity
-  const points = trace.cells.map((c, index) => {
+  return trace.cells.map((c, index) => {
     const strength = Math.log2(flow[c] / threshold + 1)
     const width = Math.min(maxWidth, 1.5 + 1.8 * strength)
     const isJoin = trace.outlet === 'river' && index === trace.cells.length - 1
@@ -154,39 +173,72 @@ function carveRiver(field: WorldField, trace: RiverTrace, flow: Float32Array, th
       const bed = Math.max(0, Math.min(heights[c] - depth / relief, previousBed - 1e-5))
       heights[c] = bed
       previousBed = bed
-      forNeighbours(c, side, n => {
-        if (!water[n]) heights[n] = Math.min(heights[n], bed + depth * 0.45 / relief)
-      })
       water[c] = WATER_RIVER
-      surface[c] = Math.min(previousSurface, bed * relief + depth * 0.7)
+      channels.surface[c] = Math.min(previousSurface, bed * relief + depth * SURFACE_FRACTION)
+      channels.bankCap[c] = bed + depth * BANK_FRACTION / relief
     }
-    const y = Number.isNaN(surface[c]) ? previousSurface : Math.min(previousSurface, surface[c])
+    const y = Number.isNaN(channels.surface[c]) ? previousSurface : Math.min(previousSurface, channels.surface[c])
     previousSurface = y
     return { x: (c % side) * step - span / 2, y, z: Math.floor(c / side) * step - span / 2, width }
   })
-  return points
 }
 
-/** Runs the whole drainage pass; mutates field.heights (pit filling and river carving). */
-export function buildWater(field: WorldField, riverAmount: number): WaterResult {
+/**
+ * Lowest normalised height that keeps dry cell i at or above the water surface of every adjacent
+ * river cell; -Infinity away from rivers. Later terrain passes clamp to it so banks never drop below the water.
+ */
+export function riverBankFloor(field: WorldField, water: Uint8Array, surface: Float32Array, i: number): number {
+  let floor = -Infinity
+  forNeighbours(i, field.side, n => { if (water[n] === WATER_RIVER && surface[n] > floor) floor = surface[n] })
+  return floor / field.relief
+}
+
+/**
+ * Shapes every dry cell next to a river (mutates field.heights): cut down to the highest bank cap of its
+ * adjacent river cells (so a lower downstream bed cannot undercut an upstream bank), then raised to the
+ * highest adjacent water surface so the water never floats above its banks.
+ */
+function shapeRiverBanks(field: WorldField, water: Uint8Array, channels: Channels): void {
+  const { heights } = field
+  for (let i = 0; i < heights.length; i++) {
+    if (water[i]) continue
+    let cap = -Infinity
+    forNeighbours(i, field.side, n => { if (water[n] === WATER_RIVER && channels.bankCap[n] > cap) cap = channels.bankCap[n] })
+    if (cap === -Infinity) continue
+    heights[i] = Math.max(Math.min(heights[i], cap), riverBankFloor(field, water, channels.surface, i))
+  }
+}
+
+/** Carves every traced river into field.heights (beds, then banks); returns the rivers and per-cell water surface. */
+function carveRivers(field: WorldField, traces: RiverTrace[], flow: Float32Array, threshold: number, water: Uint8Array) {
+  const channels: Channels = {
+    surface: new Float32Array(field.heights.length).fill(NaN),
+    bankCap: new Float32Array(field.heights.length).fill(NaN),
+  }
+  const rivers: WorldRiver[] = traces.map((trace, index) => ({
+    id: 'River' + (index + 1), cells: trace.cells, points: carveRiverBed(field, trace, flow, threshold, channels, water),
+    outlet: trace.outlet, flow: trace.cells.reduce((top, c) => Math.max(top, flow[c]), 0),
+  }))
+  shapeRiverBanks(field, water, channels)
+  return { rivers, surface: channels.surface }
+}
+
+/**
+ * Drainage pass. Mutates field.heights: fills small pits, then carves river beds and shapes their banks.
+ * Returns the water mask (sea, lakes, rivers) and the river water surface for later passes.
+ */
+export function carveDrainage(field: WorldField, riverAmount: number): WaterResult {
   const water = new Uint8Array(field.heights.length)
   floodSea(field, water)
   const filled = fillDepressions(field, water)
   const receiver = flowReceivers(field, filled, water)
   const flow = accumulate(filled, receiver)
-  const lakes = findLakes(field, filled, water)
-  const surface = new Float32Array(field.heights.length).fill(NaN)
-  const rivers: WorldRiver[] = []
-  if (riverAmount > 0) {
-    const fraction = 0.03 + (0.004 - 0.03) * riverAmount / 100
-    const threshold = Math.max(8, field.side * field.side * fraction)
-    for (const trace of traceRivers(field, receiver, flow, water, threshold)) {
-      const points = carveRiver(field, trace, flow, threshold, surface, water)
-      rivers.push({
-        id: 'River' + (rivers.length + 1), cells: trace.cells, points, outlet: trace.outlet,
-        flow: trace.cells.reduce((top, c) => Math.max(top, flow[c]), 0),
-      })
-    }
-  }
+  const { lakes, pits } = findBasins(field, filled, water)
+  fillPits(field, filled, pits)
+  for (const lake of lakes) for (const c of lake.cells) water[c] = WATER_LAKE
+  if (riverAmount <= 0) return { water, rivers: [], lakes, flow, surface: new Float32Array(field.heights.length).fill(NaN) }
+  const fraction = 0.03 + (0.004 - 0.03) * riverAmount / 100
+  const threshold = Math.max(8, field.side * field.side * fraction)
+  const { rivers, surface } = carveRivers(field, traceRivers(field, receiver, flow, water, threshold), flow, threshold, water)
   return { water, rivers, lakes, flow, surface }
 }

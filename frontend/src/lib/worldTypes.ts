@@ -155,6 +155,9 @@ export interface GeneratedWorld {
   biomeAt(x: number, z: number): BiomeName
 }
 
+/** A generated world without its lookup functions: plain data that can cross a Web Worker boundary. */
+export type WorldData = Omit<GeneratedWorld, 'heightAt' | 'normalAt' | 'biomeAt'>
+
 /** Mutable working state passed through the generation passes. */
 export interface WorldField {
   side: number

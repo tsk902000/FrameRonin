@@ -1,5 +1,5 @@
 // Continuous lookups over a height grid and uniform rescaling of a generated world.
-import type { GeneratedWorld, WorldField, WorldPoint } from './worldTypes'
+import { BIOMES, type GeneratedWorld, type WorldData, type WorldField, type WorldPoint } from './worldTypes'
 
 /** Bilinear height in metres at world coordinates (origin at the world centre). */
 export function sampleHeight(field: WorldField, x: number, z: number): number {
@@ -28,6 +28,28 @@ export function cellAt(field: WorldField, x: number, z: number): number {
   const gx = Math.min(side - 1, Math.max(0, Math.round((x / span + 0.5) * (side - 1))))
   const gz = Math.min(side - 1, Math.max(0, Math.round((z / span + 0.5) * (side - 1))))
   return gz * side + gx
+}
+
+/** Read-only view of a world's terrain as a working field. */
+export function worldField(world: WorldData): WorldField {
+  const { terrain } = world
+  return { side: terrain.side, span: terrain.span, relief: terrain.relief, step: world.step, sea: world.seaLevel / terrain.relief, heights: terrain.heights }
+}
+
+/** Adds the heightAt, normalAt and biomeAt lookups to plain world data (for example after a Web Worker transfer). */
+export function hydrateWorld(data: WorldData): GeneratedWorld {
+  const field = worldField(data)
+  return {
+    ...data,
+    heightAt: (x, z) => sampleHeight(field, x, z),
+    normalAt: (x, z) => sampleNormal(field, x, z),
+    biomeAt: (x, z) => BIOMES[data.biomes[cellAt(field, x, z)]],
+  }
+}
+
+/** The world without its lookup functions, ready for postMessage. */
+export function worldData(world: GeneratedWorld): WorldData {
+  return Object.fromEntries(Object.entries(world).filter(([, value]) => typeof value !== 'function')) as unknown as WorldData
 }
 
 const scalePoint = <T extends WorldPoint>(p: T, k: number): T => ({ ...p, x: p.x * k, y: p.y * k, z: p.z * k })

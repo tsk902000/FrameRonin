@@ -5,11 +5,37 @@ import { NodeIO } from '@gltf-transform/core'
 import JSZip from 'jszip'
 import { generateWorld, readWorldRecipe, scaleWorld, worldRecipeJson } from '../../src/lib/godotWorld'
 import { footprintDistance } from '../../src/lib/worldSites'
+import { MAX_VEGETATION } from '../../src/lib/worldVegetation'
 import { BIOMES, HOTSPOT_TYPES, WATER_LAKE, WATER_RIVER, WATER_SEA, type GeneratedWorld } from '../../src/lib/worldTypes'
 
 const cellXZ = (world: GeneratedWorld, i: number) => {
   const side = world.terrain.side, step = world.step, span = world.terrain.span
   return { gx: i % side, gz: Math.floor(i / side), x: (i % side) * step - span / 2, z: Math.floor(i / side) * step - span / 2 }
+}
+
+/** Water surface in metres of every carved river cell (the joining cell of a tributary belongs to the main river). */
+function riverSurfaces(world: GeneratedWorld): Map<number, number> {
+  const surfaces = new Map<number, number>()
+  for (const river of world.rivers) {
+    river.cells.forEach((c, k) => { if (!(river.outlet === 'river' && k === river.cells.length - 1)) surfaces.set(c, river.points[k].y) })
+  }
+  return surfaces
+}
+
+/** Largest amount (metres) by which a river's water surface stands above one of its dry 8-neighbours, and how many were checked. */
+function worstBankGap(world: GeneratedWorld) {
+  const { side, heights, relief } = world.terrain
+  let worst = -Infinity, checked = 0
+  for (const [c, surface] of riverSurfaces(world)) {
+    const x = c % side, z = Math.floor(c / side)
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, nz = z + dz, n = nz * side + nx
+      if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= side || nz >= side || world.water[n]) continue
+      checked++
+      worst = Math.max(worst, surface - heights[n] * relief)
+    }
+  }
+  return { worst, checked }
 }
 
 function decodePng(bytes: Buffer) {
@@ -90,6 +116,9 @@ test('rivers drain downhill over carved beds into an outlet and lakes are level'
     const { gx, gz } = cellXZ(world, river.cells[river.cells.length - 1])
     if (river.outlet === 'edge') expect([gx, gz].some(v => v === 0 || v === world.terrain.side - 1)).toBe(true)
   }
+  const banks = worstBankGap(world)
+  expect(banks.checked).toBeGreaterThan(100)
+  expect(banks.worst, 'water surface above a dry bank (m)').toBeLessThanOrEqual(1e-3)
   for (const lake of world.lakes) {
     for (const c of lake.cells) {
       expect(world.water[c]).toBe(WATER_LAKE)
@@ -118,6 +147,42 @@ test('roads join the towns along gentle 8-connected paths that avoid the sea and
   for (const site of world.sites) {
     expect(site.entrances.length).toBeGreaterThan(0)
     for (const e of site.entrances) expect(footprintDistance(site.footprint, e.x - site.x, e.z - site.z)).toBeGreaterThan(0)
+  }
+})
+
+test('bridges carry one flat deck above the river with gentle ramps, and banks stay above the water', () => {
+  const world = generateWorld({ seed: 'Mist ford' })
+  const surfaces = riverSurfaces(world)
+  const bridges = world.roads.flatMap(road => road.bridges.map(range => ({ road, range })))
+  expect(bridges.length).toBeGreaterThan(0)
+  for (const { road, range: [a, b] } of bridges) {
+    const deck = road.points[a].y
+    for (let k = a; k <= b; k++) {
+      expect(road.points[k].y).toBeCloseTo(deck, 6)
+      expect(deck).toBeGreaterThanOrEqual(world.terrain.heights[road.cells[k]] * world.terrain.relief - 1e-6)
+      const surface = surfaces.get(road.cells[k])
+      if (surface !== undefined) expect(deck).toBeGreaterThanOrEqual(surface + 1.2 - 1e-6)
+    }
+    for (let k = Math.max(1, a - 2); k <= Math.min(road.points.length - 1, b + 2); k++) {
+      const p = road.points[k], o = road.points[k - 1]
+      expect(Math.abs(p.y - o.y) / Math.hypot(p.x - o.x, p.z - o.z), `grade at ${road.id} point ${k}`).toBeLessThan(0.25)
+    }
+  }
+  // Town pads and road corridors are flattened after the rivers; they must not cut a bank below the water.
+  expect(worstBankGap(world).worst).toBeLessThanOrEqual(1e-3)
+})
+
+test('dense large worlds thin vegetation across the whole map instead of cutting off at the cap', () => {
+  const world = generateWorld({ seed: 'Jade Coast', shape: 'mainland', side: 257, span: 1024, density: 100 })
+  const { span } = world.terrain
+  expect(world.vegetation.length).toBeLessThanOrEqual(MAX_VEGETATION)
+  expect(world.vegetation.length).toBeGreaterThan(MAX_VEGETATION * 0.9)
+  for (const axis of ['x', 'z'] as const) {
+    const values = world.vegetation.map(v => v[axis])
+    const reach = (Math.max(...values) - Math.min(...values)) / span
+    expect(reach, `vegetation extent along ${axis}`).toBeGreaterThanOrEqual(0.9)
+    const farHalf = values.filter(v => v > 0).length / values.length
+    expect(farHalf, `share of vegetation in the +${axis} half`).toBeGreaterThan(0.25)
   }
 })
 

@@ -2,6 +2,7 @@
 import { cellDistance } from './worldClimate'
 import { makeRng, smoothstep } from './worldNoise'
 import { BIOMES, WATER_LAKE, WATER_RIVER, type SiteFootprint, type WorldField, type WorldOptions, type WorldSite } from './worldTypes'
+import { riverBankFloor } from './worldWater'
 
 const PREFIXES = ['Jade', 'Willow', 'Stone', 'Pine', 'Mist', 'Red', 'Cloud', 'Iron', 'Lotus', 'Crane', 'Amber', 'Plum', 'Tiger', 'Silk', 'Bamboo', 'Moon']
 const SUFFIXES = ['ford', 'haven', 'gate', 'field', 'hollow', 'market', 'bridge', 'crest', 'wells', 'reach', 'brook', 'stead']
@@ -71,20 +72,33 @@ function scoreCandidate(field: WorldField, water: Uint8Array, biomes: Uint8Array
   return { x: cx, z: cz, height: Math.max(mean, field.sea + 1.2 / field.relief), footprint, score: unevenness + altitude - nearWater }
 }
 
-function flattenPad(field: WorldField, candidate: Candidate, padMask: Uint8Array): void {
-  const { footprint, height } = candidate
-  forFootprint(field, candidate.x, candidate.z, footprint, (i, d) => {
-    if (d <= 0) { field.heights[i] = height; padMask[i] = 1; return }
-    const blend = smoothstep(0, 1, 1 - d / footprint.skirt)
-    field.heights[i] += (height - field.heights[i]) * blend
-    if (!padMask[i]) padMask[i] = 2
-  })
+export interface PadInput {
+  water: Uint8Array
+  /** River water surface in metres (NaN off-river); skirts never lower a river bank below it. */
+  surface: Float32Array
 }
 
-export interface SitePlan { sites: WorldSite[]; padMask: Uint8Array }
+/**
+ * Flattens each site's pad into field.heights (mutates field.heights) with a blended skirt, in site order.
+ * Returns the pad mask: 1 inside a pad, 2 on a skirt.
+ */
+export function flattenPads(field: WorldField, sites: readonly WorldSite[], input: PadInput): Uint8Array {
+  const padMask = new Uint8Array(field.side * field.side)
+  for (const site of sites) {
+    const { footprint } = site, height = site.y / field.relief
+    forFootprint(field, site.gridX, site.gridZ, footprint, (i, d) => {
+      if (d <= 0) { field.heights[i] = height; padMask[i] = 1; return }
+      const blend = smoothstep(0, 1, 1 - d / footprint.skirt)
+      const blended = field.heights[i] + (height - field.heights[i]) * blend
+      field.heights[i] = Math.max(blended, riverBankFloor(field, input.water, input.surface, i))
+      if (!padMask[i]) padMask[i] = 2
+    })
+  }
+  return padMask
+}
 
-/** Chooses up to siteCount town sites and flattens their pads into field.heights. */
-export function placeSites(field: WorldField, options: WorldOptions, water: Uint8Array, biomes: Uint8Array): SitePlan {
+/** Chooses up to siteCount well-spaced town sites on the current terrain. Reads only; see flattenPads. */
+export function chooseSites(field: WorldField, options: WorldOptions, water: Uint8Array, biomes: Uint8Array): WorldSite[] {
   const { side, step, span, relief } = field
   const freshDistance = cellDistance(side, i => water[i] === WATER_RIVER || water[i] === WATER_LAKE)
   const probe = makeFootprint(options, step, 0)
@@ -101,12 +115,10 @@ export function placeSites(field: WorldField, options: WorldOptions, water: Uint
   candidates.sort((a, b) => a.score - b.score)
   const spacing = 2 * boundRadius(probe) + step
   const random = makeRng(options.seed + ':towns')
-  const padMask = new Uint8Array(side * side)
   const sites: WorldSite[] = []
   for (const candidate of candidates) {
     if (sites.length === options.siteCount) break
     if (sites.some(site => Math.hypot(site.gridX - candidate.x, site.gridZ - candidate.z) * step < spacing)) continue
-    flattenPad(field, candidate, padMask)
     sites.push({
       id: 'Site' + (sites.length + 1), name: placeName(random),
       x: candidate.x * step - span / 2, y: candidate.height * relief, z: candidate.z * step - span / 2,
@@ -114,5 +126,5 @@ export function placeSites(field: WorldField, options: WorldOptions, water: Uint
       score: 1 / (1 + Math.max(0, candidate.score)), entrances: [],
     })
   }
-  return { sites, padMask }
+  return sites
 }

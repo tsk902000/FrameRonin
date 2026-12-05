@@ -118,9 +118,12 @@ export function buildWorldGroup(world: GeneratedWorld): THREE.Group {
   return group
 }
 
+/** Frees every geometry, material and instance buffer in the group, then empties it. */
 export function disposeGroup(group: THREE.Group): void {
   group.traverse(object => {
     const item = object as THREE.Mesh
+    // InstancedMesh.dispose() is what releases the instanceMatrix and instanceColor GPU buffers.
+    if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose()
     item.geometry?.dispose()
     const materials = Array.isArray(item.material) ? item.material : item.material ? [item.material] : []
     for (const material of materials) material.dispose()

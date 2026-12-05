@@ -5,9 +5,9 @@ import { ENVIRONMENT_GD, TERRAIN_DATA_GD, WATER_SHADER, WORLD_GD, worldReadme } 
 import { environmentScene, overviewScene, worldScene } from './worldGodotScene'
 import { lakeMesh, partsGLB, riverMesh, roadMesh } from './worldMeshes'
 import { biomePng, controlPng, heightmap16 } from './worldRasters'
-import { scaleWorld } from './worldSample'
+import { scaleWorld, worldField } from './worldSample'
 import { terrainGLB } from './terrain'
-import { BIOMES, BIOME_COLORS, VEGETATION_KINDS, type GeneratedWorld, type WorldField } from './worldTypes'
+import { BIOMES, BIOME_COLORS, VEGETATION_KINDS, type GeneratedWorld } from './worldTypes'
 
 export const WORLD_DATA_FORMAT = 'frameronin-world-2'
 
@@ -30,10 +30,7 @@ export function worldDataJson(world: GeneratedWorld): string {
   })
 }
 
-export function worldField(world: GeneratedWorld): WorldField {
-  const { terrain } = world
-  return { side: terrain.side, span: terrain.span, relief: terrain.relief, step: world.step, sea: world.seaLevel / terrain.relief, heights: terrain.heights }
-}
+export { worldField } from './worldSample'
 
 /** Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP. */
 export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promise<void> {
