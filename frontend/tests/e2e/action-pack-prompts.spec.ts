@@ -63,7 +63,17 @@ test('each action keeps its own editable prompt, saved in the pack and sent with
   expect(prompts[1]).toContain('Spinning slash that ends in a crouch.')
   expect(prompts[1]).not.toContain('Overhead axe chop')
 
+  // Running with an edited prompt saves it first, so the job sends the text shown in the field.
+  await attack.fill('Low sweeping kick.')
+  await expect(save).toBeEnabled()
+  await page.getByRole('button', { name: 'Run job' }).first().click()
+  await expect(page.getByText('Attack · left · done')).toBeVisible()
+  expect(prompts).toHaveLength(3)
+  expect(prompts[2]).toContain('Low sweeping kick.')
+  expect(prompts[2]).not.toContain('Spinning slash')
+  await expect(save).toBeDisabled()
+
   await open(page)
   await page.getByText('Action prompts', { exact: true }).click()
-  await expect(page.getByLabel('Action prompt · Attack')).toHaveValue('Spinning slash that ends in a crouch.')
+  await expect(page.getByLabel('Action prompt · Attack')).toHaveValue('Low sweeping kick.')
 })

@@ -22,8 +22,12 @@ export const REALISTIC_FACTOR = 4
 export const MAX_MARGIN = 64
 /** Each HD page is rendered by one agent request; keep pages small enough for a faithful image. */
 export const HD_PAGE_OUTPUT_HEIGHT = 1024
+/** Limits for one requested HD or big-pixel page. */
 export const OUTPUT_SIDE_LIMIT = 4096
 export const OUTPUT_PIXEL_LIMIT = 16_000_000
+/** Limits for one source's rebuilt output sheet (and its frame canvases), which can span many pages. */
+export const SOURCE_OUTPUT_SIDE_LIMIT = 16384
+export const SOURCE_OUTPUT_PIXEL_LIMIT = 32_000_000
 const BIG_PIXEL_TARGET_SIDE = 2048
 const BIG_PIXEL_MAX_BLOCK = 8
 

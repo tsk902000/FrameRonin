@@ -273,3 +273,43 @@ test('big pixel snaps blocks to a clean grid, connected removal keeps enclosed c
   expect(result.connected[6]).toBe(255)
   expect(result.warnings).toEqual(['soft.png:blur', 'opaque.png:background'])
 })
+
+test('history keeps JPEG and WebP sheet types, and per-source output sheets are capped before any request', async ({ page }) => {
+  await openReskin(page)
+  const result = await page.evaluate(async () => {
+    const historyPath = '/src/lib/reskinHistory.ts', reskinPath = '/src/lib/reskin.ts', runPath = '/src/lib/reskinRun.ts', optionsPath = '/src/lib/reskinOptions.ts'
+    const history: typeof import('../../src/lib/reskinHistory') = await import(historyPath)
+    const rs: typeof import('../../src/lib/reskin') = await import(reskinPath)
+    const run: typeof import('../../src/lib/reskinRun') = await import(runPath)
+    const options: typeof import('../../src/lib/reskinOptions') = await import(optionsPath)
+    async function encode(width: number, height: number, type: string) {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#204080'
+      ctx.fillRect(1, 1, width - 2, height - 2)
+      return new File([await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), type))], 'still', { type })
+    }
+    const restored = []
+    for (const type of ['image/jpeg', 'image/webp']) {
+      const source = await rs.prepareReskinSource(await encode(8, 4, type), 2, 1, 10)
+      const back = history.restoreSource(history.historySource(source))
+      // Automatic backdrop selection decodes the restored sheet against its declared type.
+      restored.push({ type: back.sheet.type, name: back.sheet.name, file: back.file.type, color: typeof await rs.chooseReskinColor([back.sheet]) })
+    }
+    // Pixel → HD renders 64 px frames at 4×: 16 × 32 frames would rebuild one 4096 × 8192 px (33.5 MP) sheet.
+    const big = { ...await rs.prepareReskinSource(await encode(64, 64, 'image/png'), 1, 1, 10), columns: 16, rows: 32 }
+    const hd = { ...options.defaultReskinSettings, mode: 'realistic' as const }
+    let oversized = ''
+    try { run.previewPages([big], hd) } catch (cause) { oversized = String(cause) }
+    return { restored, oversized, fits: run.previewPages([{ ...big, rows: 16 }], hd).length }
+  })
+  expect(result.restored).toEqual([
+    { type: 'image/jpeg', name: 'still.jpg', file: 'image/jpeg', color: 'string' },
+    { type: 'image/webp', name: 'still.webp', file: 'image/webp', color: 'string' },
+  ])
+  expect(result.oversized).toContain('4096 × 8192 px')
+  expect(result.oversized).toContain('per-source limit')
+  expect(result.fits).toBe(4)
+})

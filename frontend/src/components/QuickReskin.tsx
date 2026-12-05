@@ -1,12 +1,11 @@
 import SequenceMatteOption from './SequenceMatteOption'
 import { HostedJobRecovery } from './HostedJobRecovery'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { AgentImageImportError, useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { reskinColors, type ReskinBackground, prepareReskinSource, type ReskinSource } from '../lib/reskin'
-import { rasterDimensions } from '../lib/rasterDimensions'
 import { readSequenceSheet, sequenceAtlas } from '../lib/sequenceFrames'
 import { downloadBlob } from '../lib/imageFileInput'
 import { restoreSource, type ReskinHistoryEntry } from '../lib/reskinHistory'
@@ -18,7 +17,9 @@ import ReskinQualityNotes from './quickReskin/ReskinQualityNotes'
 import ReskinDraws from './quickReskin/ReskinDraws'
 import ReskinHistoryPanel from './quickReskin/ReskinHistoryPanel'
 import LocalResultSource from './quickReskin/LocalResultSource'
-import { APPEARANCE_ROLES, buildRequest, createRun, inputsKey, type ReskinInputs } from './quickReskin/runFactory'
+import ReskinSourceList from './quickReskin/ReskinSourceList'
+import AppearanceReferences from './quickReskin/AppearanceReferences'
+import { buildRequest, createRun, inputsKey, type ReskinInputs } from './quickReskin/runFactory'
 import { useReskinRuns, type ReskinRun } from './quickReskin/useReskinRuns'
 
 const labels = {
@@ -44,16 +45,6 @@ const MAX_SOURCE_BYTES = 20 * 1024 * 1024
 const MAX_FRAMES = 1000
 const MAX_DRAWS = 20
 const GRID_LIMIT = 64
-
-function Preview({ source }: {source: ReskinSource}) {
-  const image = useRef<HTMLImageElement>(null)
-  useEffect(() => {
-    const url = URL.createObjectURL(source.sheet)
-    if (image.current) image.current.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [source.sheet])
-  return <img ref={image} alt={source.file.name} style={{maxWidth: '100%', maxHeight: 192, objectFit: 'contain', imageRendering: 'pixelated'}} />
-}
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
 
@@ -248,26 +239,12 @@ export default function QuickReskin({ onBack, backLabel }: {onBack: () => void; 
         e.target.value = ''
         void add(files)
       }}/></div>
-      {sources.map((s, i) => <div key={i}><strong>{s.file.name}</strong> · {s.columns} × {s.rows} · {s.width} × {s.height} px · {s.delays.length} {copy.frames}
-        <Button type="text" disabled={busy} onClick={() => setSources(sources.filter((_, j) => i !== j))}>{t('hd2dRemoveReference')}</Button>
-        <details><summary>{copy.preview}</summary><Preview source={s}/></details></div>)}
+      <ReskinSourceList sources={sources} disabled={busy} framesLabel={copy.frames} previewLabel={copy.preview} removeLabel={t('hd2dRemoveReference')}
+        onRemove={index => setSources(sources.filter((_, j) => j !== index))} />
       <ReskinQualityNotes sources={sources} pixelArt={!isHdMode(settings)} copy={extra} />
-      {APPEARANCE_ROLES.map(role => <label key={role}>{t('sequenceStyleReference')} · {copy[role]} <input type="file" accept={types} disabled={busy} onChange={async e => {
-        const file = e.target.files?.[0]
-        e.target.value = ''
-        if (!file) return
-        setBusy(true)
-        try {
-          if (file.size > MAX_SOURCE_BYTES || !types.split(',').includes(file.type)) throw new Error(t('agentImageImportInvalid'))
-          const {width, height} = rasterDimensions(await file.arrayBuffer(), file.type)
-          if (width > 16384 || height > 16384 || width * height > 32_000_000) throw new Error('16384 px / 32 MP')
-          const bitmap = await createImageBitmap(file)
-          bitmap.close()
-          setRefs(current => ({...current, [role]: file}))
-          setError('')
-        } catch (cause) {setError(String(cause))}
-        finally {setBusy(false)}
-      }}/>{refs[role] && <>{refs[role].name}<Button disabled={busy} onClick={() => setRefs({...refs, [role]: undefined})}>{t('hd2dRemoveReference')}</Button></>}</label>)}
+      <AppearanceReferences refs={refs} disabled={busy} accept={types} maxBytes={MAX_SOURCE_BYTES} label={t('sequenceStyleReference')} roleNames={copy}
+        removeLabel={t('hd2dRemoveReference')} invalidMessage={t('agentImageImportInvalid')} onBusy={setBusy} onError={setError}
+        onChange={(role, file) => setRefs(current => ({...current, [role]: file}))} />
       {settings.subject === 'humanoid' && <label><input type="checkbox" checked={settings.noHeldItems}
         onChange={e => setSettings({ ...settings, noHeldItems: e.target.checked })} /> {effectLabels[lang].hands}</label>}
       <label>{effectLabels[lang].file} <input type="file" accept="image/png" disabled={busy}

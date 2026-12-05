@@ -1,6 +1,6 @@
 /** Splits Quick Reskin sources into agent-sized pages and rebuilds each source from the rendered pages. */
 import type { ReskinSource } from './reskin'
-import { bigPixelBlock, HD_PAGE_OUTPUT_HEIGHT, OUTPUT_PIXEL_LIMIT, OUTPUT_SIDE_LIMIT, type RenderPlan } from './reskinOptions'
+import { bigPixelBlock, HD_PAGE_OUTPUT_HEIGHT, OUTPUT_PIXEL_LIMIT, OUTPUT_SIDE_LIMIT, SOURCE_OUTPUT_PIXEL_LIMIT, SOURCE_OUTPUT_SIDE_LIMIT, type RenderPlan } from './reskinOptions'
 import { rasterDimensions } from './rasterDimensions'
 import { reduceCells } from './workflowPixelGrid'
 
@@ -71,14 +71,27 @@ function measure(sources: readonly ReskinSource[], segments: PageSegment[], plan
   const page = { segments, width, height, outWidth, outHeight, block }
   const asked = requestedSize(page)
   if ((plan.smooth || plan.bigPixel) && (Math.max(asked.width, asked.height) > OUTPUT_SIDE_LIMIT || asked.width * asked.height > OUTPUT_PIXEL_LIMIT)) {
-    throw new Error(`Output page ${asked.width} × ${asked.height} px exceeds ${OUTPUT_SIDE_LIMIT} px / 16 MP. Choose a smaller scale.`)
+    throw new Error(`Output page ${asked.width} × ${asked.height} px exceeds the per-page limit of ${OUTPUT_SIDE_LIMIT} px / 16 MP. Choose a smaller scale.`)
   }
   return page
+}
+
+/** Pages bound each request, not the per-source sheet rebuilt from them; check that before anything is submitted. */
+function checkSourceSheets(sources: readonly ReskinSource[], factor: number): void {
+  for (const source of sources) {
+    const cell = outputCell(source, factor)
+    const width = cell.width * source.columns, height = cell.height * source.rows
+    if (Math.max(width, height) > SOURCE_OUTPUT_SIDE_LIMIT || width * height > SOURCE_OUTPUT_PIXEL_LIMIT) {
+      throw new Error(`Output sheet for ${source.file.name} would be ${width} × ${height} px, over the per-source limit of ` +
+        `${SOURCE_OUTPUT_SIDE_LIMIT} px / 32 MP. Choose a smaller scale or split the source into fewer frames.`)
+    }
+  }
 }
 
 /** Pixel reskins render everything on one page; HD modes split rows into pages of at most ~1K output pixels. */
 export function planPages(sources: readonly ReskinSource[], plan: RenderPlan): ReskinPage[] {
   if (!sources.length) return []
+  checkSourceSheets(sources, plan.factor)
   return groupRows(sources, plan.factor, plan.smooth).map(segments => measure(sources, segments, plan))
 }
 

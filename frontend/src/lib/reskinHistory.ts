@@ -113,8 +113,12 @@ export function historySource(source: ReskinSource): ReskinHistorySource {
   return { name: file.name, sheet, columns, rows, width, height, delays: [...delays], gifLoopCount }
 }
 
+/** Still sheets are stored as uploaded, so a restored sheet keeps its own type (decoders check the header against it). */
+const SHEET_EXTENSIONS = new Map([['image/png', '.png'], ['image/jpeg', '.jpg'], ['image/webp', '.webp']])
+
 export function restoreSource(saved: ReskinHistorySource): ReskinSource {
-  const sheet = new File([saved.sheet], saved.name + '.png', { type: 'image/png' })
-  return { file: new File([saved.sheet], saved.name, { type: 'image/png' }), sheet, columns: saved.columns, rows: saved.rows,
+  const type = SHEET_EXTENSIONS.has(saved.sheet.type) ? saved.sheet.type : 'image/png'
+  const sheet = new File([saved.sheet], saved.name + SHEET_EXTENSIONS.get(type), { type })
+  return { file: new File([saved.sheet], saved.name, { type }), sheet, columns: saved.columns, rows: saved.rows,
     width: saved.width, height: saved.height, delays: [...saved.delays], gifLoopCount: saved.gifLoopCount }
 }

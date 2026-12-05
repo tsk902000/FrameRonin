@@ -63,8 +63,8 @@ export const reskinCopy: Record<ReskinLang, ReskinCopy> = {
     modes: { pixel: 'Pixel reskin (default)', realistic: 'Pixel → HD', complex: 'Complex → HD' },
     modeHelp: {
       pixel: 'Frames up to 64 × 64 px; the result keeps the source size.',
-      realistic: 'Frames up to 64 × 64 px rendered at 4× with smooth shading. Tall sheets are split into pages.',
-      complex: 'Frames up to 256 × 256 px at the chosen scale. Tall sheets are split into pages, one request each.',
+      realistic: 'Frames up to 64 × 64 px rendered at 4× with smooth shading. Tall sheets are split into pages. Each page is limited to 4096 px / 16 MP and each finished source sheet to 16384 px / 32 MP.',
+      complex: 'Frames up to 256 × 256 px at the chosen scale. Tall sheets are split into pages, one request each. Each page is limited to 4096 px / 16 MP and each finished source sheet to 16384 px / 32 MP.',
     },
     subject: 'Reskin subject',
     subjects: { humanoid: 'Humanoid', weapon: 'Weapon sequence', ui: 'UI elements', 'non-humanoid': 'Other non-humanoid' },
@@ -118,8 +118,8 @@ export const reskinCopy: Record<ReskinLang, ReskinCopy> = {
     modes: { pixel: '像素换皮（默认）', realistic: '像素换高清', complex: '复杂转高清' },
     modeHelp: {
       pixel: '单帧不超过 64 × 64 像素，结果保持原尺寸。',
-      realistic: '单帧不超过 64 × 64 像素，以 4 倍尺寸平滑绘制。过高的图集会分页。',
-      complex: '单帧不超过 256 × 256 像素，按所选倍率输出。过高的图集分页，每页一次请求。',
+      realistic: '单帧不超过 64 × 64 像素，以 4 倍尺寸平滑绘制。过高的图集会分页。每页上限 4096 像素 / 1600 万像素，每个素材的成品图集上限 16384 像素 / 3200 万像素。',
+      complex: '单帧不超过 256 × 256 像素，按所选倍率输出。过高的图集分页，每页一次请求。每页上限 4096 像素 / 1600 万像素，每个素材的成品图集上限 16384 像素 / 3200 万像素。',
     },
     subject: '换皮对象',
     subjects: { humanoid: '人形', weapon: '武器序列', ui: 'UI 界面', 'non-humanoid': '其他非人形' },
@@ -173,8 +173,8 @@ export const reskinCopy: Record<ReskinLang, ReskinCopy> = {
     modes: { pixel: 'ピクセルリスキン（既定）', realistic: 'ピクセル → 高精細', complex: '複雑 → 高精細' },
     modeHelp: {
       pixel: '各コマ 64 × 64 px まで。結果は元のサイズを保ちます。',
-      realistic: '各コマ 64 × 64 px まで。4 倍で滑らかに描画します。縦長のシートはページに分割します。',
-      complex: '各コマ 256 × 256 px まで。選んだ倍率で出力し、縦長のシートはページごとに 1 回生成します。',
+      realistic: '各コマ 64 × 64 px まで。4 倍で滑らかに描画します。縦長のシートはページに分割します。各ページの上限は 4096 px / 16 MP、各素材の完成シートの上限は 16384 px / 32 MP です。',
+      complex: '各コマ 256 × 256 px まで。選んだ倍率で出力し、縦長のシートはページごとに 1 回生成します。各ページの上限は 4096 px / 16 MP、各素材の完成シートの上限は 16384 px / 32 MP です。',
     },
     subject: 'リスキン対象',
     subjects: { humanoid: '人型', weapon: '武器シーケンス', ui: 'UI 要素', 'non-humanoid': 'その他の非人型' },

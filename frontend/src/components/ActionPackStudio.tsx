@@ -59,7 +59,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     return () => { mounted = false; stop.current = true }
   }, [])
 
-  async function work(fn: () => Promise<void>, readOnly = false) {
+  async function work(fn: () => Promise<unknown>, readOnly = false) {
     if (!ready || active.current) return
     active.current = true
     stop.current = false
@@ -80,10 +80,10 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     finally {active.current = false; setBusy(false)}
   }
 
-  async function save(value: Pack) {
+  async function save(value: Pack): Promise<Pack> {
     const next = {...value, revision:crypto.randomUUID(), jobs:value.jobs.map(j => ({...j}))}
     setPack(next)
-    try {await packCheckpoint(next); lastSaved.current = next.revision; setUnsaved(false)}
+    try {await packCheckpoint(next); lastSaved.current = next.revision; setUnsaved(false); return next}
     catch (e) {setUnsaved(true); throw e}
   }
 
@@ -96,15 +96,19 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     setDraftPrompts({})
   }
 
-  async function savePrompts() {
-    if (!pack) return
-    await save({...pack, prompts: {...pack.prompts, ...draftPrompts}})
+  /** Persist edited prompts first, so a run always sends the text shown in the prompt fields. */
+  async function savePrompts(): Promise<Pack | undefined> {
+    if (!pack || !Object.keys(draftPrompts).length) return pack
+    const saved = await save({...pack, prompts: {...pack.prompts, ...draftPrompts}})
     setDraftPrompts({})
+    return saved
   }
 
   async function run(index?: number) {
     if (!pack || unsaved || !local || !connection.token.trim()) return
-    const next = {...pack, jobs:pack.jobs.map(j => ({...j}))}
+    const base = await savePrompts()
+    if (!base) return
+    const next = {...base, jobs:base.jobs.map(j => ({...j}))}
     for (const [i, job] of next.jobs.entries()) {
       if (stop.current) break
       if (index === undefined ? job.status !== 'pending' : i !== index || job.status === 'done') continue
