@@ -1,4 +1,5 @@
 import type { defaultSequenceOutput } from './sequenceOutput'
+import type { LoopRange } from './sequenceSelection'
 
 export interface SequenceResultArchive {
   name: string
@@ -7,10 +8,13 @@ export interface SequenceResultArchive {
   columns: number
   rows: number
   frames: { sourceIndex: number; delay: number }[]
-  view: { index: number; columns: number }
+  /** Editor view: current frame, export columns, unselected frame indices and the loop range. */
+  view: { index: number; columns: number; excluded?: number[]; loop?: LoopRange | null }
   output: typeof defaultSequenceOutput
   description: string
   character: string
+  /** Epoch milliseconds; missing on entries saved before archive browsing existed. */
+  createdAt?: number
 }
 
 async function access<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>) {
@@ -34,6 +38,8 @@ export const listSequenceResults = () => access('readonly', store => store.getAl
 export const saveSequenceResult = (entry: SequenceResultArchive) => access('readwrite', store => store.add(entry))
 export const openSequenceResult = (name: string): Promise<SequenceResultArchive | undefined> => access('readonly', store => store.get(name))
 export const deleteSequenceResult = (name: string) => access('readwrite', store => store.delete(name))
+export const listSequenceResultEntries = (): Promise<SequenceResultArchive[]> => access('readonly', store => store.getAll())
+export const clearSequenceResults = () => access('readwrite', store => store.clear())
 
 // Prompt history lives in the prompt library module; these re-exports keep older imports working.
 export { PROMPT_LIBRARY_KEY as promptKey, rememberSequencePrompt, sequencePrompts } from './sequencePromptLibrary'

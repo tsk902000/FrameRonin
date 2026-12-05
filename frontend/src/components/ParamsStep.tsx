@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { DownloadOutlined, ExpandOutlined, ReloadOutlined, RetweetOutlined, UndoOutlined } from '@ant-design/icons'
-import { Button, Col, ColorPicker, Divider, Form, Input, InputNumber, message, Modal, Progress, Radio, Row, Slider, Space, Spin, Typography } from 'antd'
+import { Button, Col, ColorPicker, Divider, Form, Input, InputNumber, message, Modal, Progress, Row, Slider, Space, Spin, Typography } from 'antd'
 import JSZip from 'jszip'
 import type { JobParams } from '../api'
 import { useLanguage } from '../i18n/context'
 import { formatError } from '../i18n/locales'
 import FrameAnimationPreview from './ParamsStep/FrameAnimationPreview'
 import FrameThumbnails from './ParamsStep/FrameThumbnails'
+import { MatteModeControls, SimilarFramesBar } from './ParamsStep/VideoFrameTools'
+import { useMatteMode, useSimilarFrames } from './ParamsStep/useVideoFrameTools'
+import { videoFramesCopy } from './ParamsStep/videoFramesCopy'
+import { matteFrameUrl, parseHexColor } from '../lib/videoMatte'
 import {
   analyzeDuplicateFrames,
   applyBrushMask,
-  applyChromaKey,
   applyInnerStroke,
   composeSpriteSheetClient,
   formatTime,
@@ -400,7 +403,7 @@ function MatteBrushEditor({
 }
 
 export default function ParamsStep({ file, params, onParamsChange }: Props) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [form] = Form.useForm()
   const fps = Form.useWatch('fps', form) ?? params.fps ?? 12
   const maxFrames = Form.useWatch('max_frames', form) ?? params.max_frames ?? 300
@@ -823,6 +826,9 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
     }
   }
 
+  const frameCopy = videoFramesCopy[lang]
+  const similarTools = useSimilarFrames(extractedFrames, setFrameSelected, frameCopy)
+  const matteMode = useMatteMode()
   const selectedFrameIndices = extractedFrames.map((_, i) => i).filter((i) => frameSelected[i])
   const previewFrameIndex = selectedFrameIndices[0] ?? 0
   const previewFrame = extractedFrames[previewFrameIndex]
@@ -830,20 +836,16 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
   const [brushMaskDataUrl, setBrushMaskDataUrl] = useState<string | null>(null)
   const [mattePreviewBgSolid, setMattePreviewBgSolid] = useState(false)
 
+  const matteOptions = (color: [number, number, number]) => ({
+    mode: matteMode.mode, color, tolerance: matteTolerance, feather: matteFeather, edge: matteMode.edge,
+  })
+
   const runMattePreview = async () => {
     if (!previewFrame || !bgColor) return
-    const m = bgColor.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i)
-    if (!m) return
-    const bgR = parseInt(m[1], 16)
-    const bgG = parseInt(m[2], 16)
-    const bgB = parseInt(m[3], 16)
+    const color = parseHexColor(bgColor)
+    if (!color) return
     try {
-      const { dataUrl } = await applyChromaKey(
-        previewFrame.dataUrl,
-        bgR, bgG, bgB,
-        matteTolerance,
-        matteFeather
-      )
+      const { dataUrl } = await matteFrameUrl(previewFrame.dataUrl, matteOptions(color))
       setMattePreviewUrl(dataUrl)
       setBrushMaskDataUrl(null)
     } catch {
@@ -856,14 +858,11 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
       message.warning(t('selectFrameForMatte'))
       return
     }
-    const m = bgColor.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i)
-    if (!m) {
+    const color = parseHexColor(bgColor)
+    if (!color) {
       message.warning(t('selectBgColor'))
       return
     }
-    const bgR = parseInt(m[1], 16)
-    const bgG = parseInt(m[2], 16)
-    const bgB = parseInt(m[3], 16)
     setMatting(true)
     setMattedFrames([])
     setMattingProgress(0)
@@ -872,7 +871,7 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
       for (let i = 0; i < selectedFrameIndices.length; i++) {
         const idx = selectedFrameIndices[i]
         const frame = extractedFrames[idx]
-        let r = await applyChromaKey(frame.dataUrl, bgR, bgG, bgB, matteTolerance, matteFeather)
+        let r = await matteFrameUrl(frame.dataUrl, matteOptions(color))
         if (brushMaskDataUrl) {
           r = await applyBrushMask(r.dataUrl, brushMaskDataUrl)
         }
@@ -1271,6 +1270,7 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
                   {t('selectNone')}
                 </Button>
               </Space>
+              <SimilarFramesBar tools={similarTools} copy={frameCopy} disabled={extractedFrames.length < 2} />
               <FrameThumbnails
                 frames={extractedFrames}
                 selected={frameSelected}
@@ -1281,6 +1281,9 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
                     return next
                   })
                 }}
+                onSelectMany={(indices, checked) => setFrameSelected((prev) => prev.map((value, i) => (indices.includes(i) ? checked : value)))}
+                similar={similarTools.similar}
+                onSelectSpan={similarTools.selectSpan}
                 duplicateMarkers={duplicateMarkers}
               />
               <FrameAnimationPreview
@@ -1350,9 +1353,8 @@ export default function ParamsStep({ file, params, onParamsChange }: Props) {
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 12 }}>
                 {t('matteHint')}
               </Text>
-              <Radio.Group value="chromakey" style={{ marginBottom: 16 }}>
-                <Radio value="chromakey">{t('chromaKeyMatte')}</Radio>
-              </Radio.Group>
+              <Text style={{ display: 'block', marginBottom: 4 }}>{t('chromaKeyMatte')}</Text>
+              <MatteModeControls state={matteMode} copy={frameCopy} />
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
                 <div style={{ flex: '1 1 200px', minWidth: 160 }}>
                   <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>{t('bgColor')}</Text>

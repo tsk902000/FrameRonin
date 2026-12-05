@@ -13,6 +13,7 @@ import Npc2000 from './Npc2000'
 import { npc2000Copy } from '../i18n/npc2000'
 import Hd2dGodotExport from './Hd2dGodotExport'
 import MaxMotionExport from './MaxMotionExport'
+import MaxResultViewer from './maxViewer/MaxResultViewer'
 import { maxMotionPrompt } from '../lib/maxMotion'
 import MaxPoseAlignment from './MaxPoseAlignment'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
@@ -436,6 +437,10 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
             setCutout({file, url: URL.createObjectURL(file)})
             if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
           }} />
+          {sheet.rowNames[0] === 'row_01' && <MaxResultViewer key={`viewer-${sheet.version}`} items={[{ name: displayed.file.name, file: displayed.file }]} onReplace={(_, file) => {
+            setCutout({ file, url: URL.createObjectURL(file) })
+            if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
+          }} />}
           {sheet.rowNames[0] === 'row_01'
             ? <MaxMotionExport key={sheet.version} file={displayed.file} url={displayed.url} columns={sheet.columns} rows={sheet.rowNames} />
             : <Hd2dGodotExport key={sheet.version} file={displayed.file} columns={sheet.columns} rows={sheet.rowNames} manifest />}

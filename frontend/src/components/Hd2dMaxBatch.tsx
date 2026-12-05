@@ -8,6 +8,7 @@ import { batchCopy } from '../i18n/hd2dBatch'
 import { batchCheckpoint, batchFilename, batchPrompt, randomBatchRows, type BatchJob, type MaxBatch, type MaxReferences } from '../lib/hd2dMaxBatch'
 import { loadDesign } from '../lib/randomCharacter'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
+import MaxBatchResults from './maxViewer/MaxBatchResults'
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -163,6 +164,14 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
     finally { active.current = false; setBusy(false); setStopping(false) }
   }
 
+  /** Saves an edited sheet from the result viewer into the persisted plan. */
+  async function replaceFile(jobIndex: number, file: File) {
+    if (!plan || active.current) throw new Error(c.busy)
+    const next: MaxBatch = { ...plan, revision: crypto.randomUUID(), jobs: plan.jobs.map((job, i) => i === jobIndex ? { ...job, file } : job) }
+    try { await batchCheckpoint(next) } catch { throw new Error(c.storage) }
+    setPlan(next)
+  }
+
   async function zip() {
     try {
       const archive = new JSZip()
@@ -214,6 +223,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
         {job.file && <Button type="link" onClick={() => download(job.file!, job.file!.name)}>{job.file.name}</Button>}
         {['running', 'uncertain', 'failed'].includes(job.status) && !busy && <Button disabled={!canRun} onClick={() => void execute('run', i)}>{c.retry}</Button>}
       </li>)}</ol>}
+      {plan && <MaxBatchResults jobs={plan.jobs} busy={busy} background={plan.background} onReplace={replaceFile} />}
       {busy ? <Button disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{stopping ? c.waiting : c.stop}</Button>
         : <Button disabled={!canRun || (plan ? !plan.jobs.some(j => j.status === 'pending') : checking || invalid || !jobs.length)} onClick={() => void execute('run')}>{plan ? c.resume : c.run}</Button>}
       {!!completed.length && <Button onClick={() => void zip()}>{c.zip}</Button>}
