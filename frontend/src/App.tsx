@@ -358,7 +358,7 @@ function App() {
           </div>
         </Header>
         <Content
-          className={mode === 'apiImage' ? 'app-content api-image-content' : 'app-content'}
+          className={mode === 'apiImage' ? 'app-content api-image-content' : mode === 'tileMap' || mode === 'tileAdjust' ? 'app-content tile-map-content' : 'app-content'}
           style={
             mode === 'spriteadjust'
               ? { maxWidth: 1120, width: '100%' }

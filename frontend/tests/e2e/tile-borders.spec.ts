@@ -108,8 +108,10 @@ test('builds two-terrain blob borders, paints base over border and exports both 
   await canvas.press('ArrowRight')
   await canvas.press('Space')
   const project = await save(page)
-  expect(project.autoRule).toBe('terrain47')
-  expect(project.relation).toMatchObject({ kind: 'blob', base: 'Grass', border: 'Dirt', fill: 47, full: 46 })
+  // The set is written into the tile set as a terrain relation (version 3); the map has no whole-atlas rule.
+  expect(project.version).toBe(3)
+  expect(project.autoRule).toBeUndefined()
+  expect(project.relations).toEqual([expect.objectContaining({ kind: 'blob', base: 'Grass', border: 'Dirt', offset: 0, fill: 47, full: 46 })])
   const masks = ruleLayout('terrain47').masks
   expect(project.cells[6]).toBe(masks.indexOf(2))
   expect(project.cells[7]).toBe(masks.indexOf(8))
@@ -140,8 +142,8 @@ test('builds corner-based Wang borders and paints by corners with flipped interi
   await canvas.press('ArrowDown')
   await canvas.press('Space')
   const project = await save(page)
-  expect(project.autoRule).toBe('wang16')
-  expect(project.relation).toMatchObject({ kind: 'wang', fill: 0, full: 15 })
+  expect(project.autoRule).toBeUndefined()
+  expect(project.relations).toEqual([expect.objectContaining({ kind: 'wang', offset: 0, fill: 0, full: 15 })])
   expect(project.variations).toEqual({ 0: [18, 19], 15: [16, 17] })
   expect(project.cells).toEqual([2, 6, 4, 0, 3, 15, 12, 0, 1, 9, 8, 0, 0, 0, 0, 0])
   await expect.poll(() => pixel(page, 24, 24)).toEqual([0, 255, 0, 255])

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
+import { emptyTileDoc } from '../../src/components/tileMap/tileDoc'
 import { initialTileHistory, tileHistoryReducer, withLayerCells } from '../../src/components/tileMap/tileHistory'
 import {
   applyPaint, brushPositions, convertRuleCells, createLayer, layerSalt, rectPositions, variantTile,
@@ -28,7 +29,7 @@ test('brush, rectangle, variation and history helpers behave predictably', () =>
   expect(convertRuleCells([0, 15, 0, 0], 2, { rule: 'wang16', fill: 0 }, { rule: 'terrain47', fill: 47 })).toEqual([47, 0, 47, 47])
 
   const layer = createLayer('Ground', 12)
-  let history = initialTileHistory([layer])
+  let history = initialTileHistory(emptyTileDoc('orthogonal', { tileWidth: 16, tileHeight: 16, columns: 4, rows: 3 }, [layer]))
   const paint = (position: number) => tileHistoryReducer(history, {
     type: 'apply', update: layers => withLayerCells(layers, layer.id, current => applyPaint(current, [position], { kind: 'tile', tile: 1 }, { columns: 4 })),
   })
@@ -43,9 +44,18 @@ test('brush, rectangle, variation and history helpers behave predictably', () =>
   expect(history.past).toHaveLength(2)
   history = tileHistoryReducer(history, { type: 'undo' })
   history = tileHistoryReducer(history, { type: 'undo' })
-  expect(history.present[0].cells.slice(0, 3)).toEqual([-1, -1, -1])
+  expect(history.present.layers[0].cells.slice(0, 3)).toEqual([-1, -1, -1])
   history = tileHistoryReducer(history, { type: 'redo' })
-  expect(history.present[0].cells.slice(0, 3)).toEqual([1, 1, -1])
+  expect(history.present.layers[0].cells.slice(0, 3)).toEqual([1, 1, -1])
+
+  // Tile set state (here variations) shares the same history as the map cells.
+  history = tileHistoryReducer(history, { type: 'edit', update: doc => ({ ...doc, variations: { 1: [2] } }) })
+  expect(history.future).toEqual([])
+  history = tileHistoryReducer(history, { type: 'undo' })
+  expect(history.present.variations).toEqual({})
+  expect(history.present.layers[0].cells.slice(0, 3)).toEqual([1, 1, -1])
+  history = tileHistoryReducer(history, { type: 'redo' })
+  expect(history.present.variations).toEqual({ 1: [2] })
 })
 
 test('Wang border and erase brushes keep border tiles around the brushed cell of a two-terrain map', () => {

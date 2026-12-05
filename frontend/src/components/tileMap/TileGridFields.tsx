@@ -9,7 +9,7 @@ const MAP_FIELDS = [['columns', 'tileMapColumns'], ['rows', 'tileMapRows']] as c
 const TILE_FIELDS = [['tileWidth', 'tileMapTileWidth'], ['tileHeight', 'tileMapTileHeight']] as const
 const SPACING_FIELDS = ['marginX', 'marginY', 'gapX', 'gapY'] as const
 const MAX_SPACING = 4096
-const ISO_SIZES = [8, 16, 32, 64, 128].flatMap(h => [1, 2, 3, 4].map(k => ({ tileWidth: h * k, tileHeight: h })))
+const ISO_SIZES = [8, 16, 32, 64, 128, 256].flatMap(h => [1, 2, 3, 4].map(k => ({ tileWidth: h * k, tileHeight: h })))
   .filter(size => !isoTileError(size))
 const SPACING_LABELS = {
   en: ['Atlas import spacing (px)', 'Horizontal margin', 'Vertical margin', 'Horizontal gutter', 'Vertical gutter'],

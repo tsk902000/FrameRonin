@@ -44,7 +44,8 @@ interface TilePaletteProps {
   range?: ReadonlySet<number>
   /** Proxy (alias) tiles, marked in the corner opposite the variation dot. */
   proxies?: ReadonlySet<number>
-  onPick: (index: number, extend: boolean) => void
+  /** `extend`: Shift-click extends a range; `single`: Alt-click picks one tile even when it belongs to a prop. */
+  onPick: (index: number, extend: boolean, single: boolean) => void
 }
 
 export default function TilePalette({ atlas, selectedTile, pressed, picking, variationBases, range, proxies, onPick }: TilePaletteProps) {
@@ -59,7 +60,7 @@ export default function TilePalette({ atlas, selectedTile, pressed, picking, var
     event.preventDefault()
     const next = index + offset
     if (next < 0 || next >= count) return
-    if (!picking) onPick(next, false)
+    if (!picking) onPick(next, false, false)
     event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tile-index="${next}"]`)?.focus()
   }
 
@@ -73,7 +74,7 @@ export default function TilePalette({ atlas, selectedTile, pressed, picking, var
           return (
             <button type="button" key={index} data-tile-index={index} tabIndex={selected ? 0 : -1}
               aria-pressed={selected && pressed} aria-label={t('tileMapTile', { n: index + 1 })}
-              onClick={event => onPick(index, event.shiftKey)} onKeyDown={event => onKey(event, index)}
+              onClick={event => onPick(index, event.shiftKey, event.altKey)} onKeyDown={event => onKey(event, index)}
               style={{
                 position: 'relative', border: `2px solid ${ring}`, borderRadius: 4, padding: 2, cursor: picking ? 'copy' : 'pointer', background: CHECKERBOARD,
               }}>

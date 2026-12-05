@@ -20,12 +20,16 @@ interface TileDefinitionPanelProps {
   disabled: boolean
   baking: boolean
   canPaste: boolean
-  proxyPicking: boolean
+  /** Palette pick in progress for this tile: a pixel link or a terrain proxy target. */
+  picking?: 'link' | 'proxy'
+  /** Terrain proxy target of this tile (it autotiles as that tile and keeps its own pixels). */
+  proxyTarget?: number
   onEdit: (update: ModelUpdate) => void
   onCopy: () => void
   onPaste: () => void
   onDuplicate: () => void
-  onProxyPicking: (picking: boolean) => void
+  onPicking: (kind: 'link' | 'proxy' | undefined) => void
+  onClearLink: () => void
   onClearProxy: () => void
 }
 
@@ -82,9 +86,34 @@ function LayerEditor({ layer, index, count, sources, size, disabled, onPatch, on
   )
 }
 
-/** Live source settings of the selected tile: ordered layers with rotation, flips and per-edge cutoff, plus proxy and clipboard actions. */
+interface RelationButtonsProps {
+  picking?: 'link' | 'proxy'
+  linked: boolean
+  proxied: boolean
+  disabled: boolean
+  onPicking: (kind: 'link' | 'proxy' | undefined) => void
+  onClearLink: () => void
+  onClearProxy: () => void
+}
+
+/** Pixel link (shows another tile's pixels) and terrain proxy (autotiles as another tile) controls. */
+function RelationButtons({ picking, linked, proxied, disabled, onPicking, onClearLink, onClearProxy }: RelationButtonsProps) {
+  const text = useTileModelText()
+  const pick = (kind: 'link' | 'proxy', label: string) => (
+    <Button size="small" type={picking === kind ? 'primary' : 'default'} aria-pressed={picking === kind} disabled={disabled}
+      onClick={() => onPicking(picking === kind ? undefined : kind)}>{picking === kind ? text('cancel') : label}</Button>
+  )
+  return (
+    <>
+      {linked ? <Button size="small" disabled={disabled} onClick={onClearLink}>{text('clearLink')}</Button> : pick('link', text('linkPixels'))}
+      {proxied ? <Button size="small" disabled={disabled} onClick={onClearProxy}>{text('clearProxy')}</Button> : pick('proxy', text('setProxy'))}
+    </>
+  )
+}
+
+/** Live source settings of the selected tile: ordered layers with rotation, flips and per-edge cutoff, plus link, proxy and clipboard actions. */
 export default function TileDefinitionPanel(props: TileDefinitionPanelProps) {
-  const { tile, model, atlasSource, size, palette, disabled, baking, canPaste, proxyPicking, onEdit } = props
+  const { tile, model, atlasSource, size, palette, disabled, baking, canPaste, picking, proxyTarget, onEdit } = props
   const text = useTileModelText()
   const sources = model?.sources ?? (atlasSource ? [atlasSource] : [])
   const definition: TileDefinition | undefined = model?.tiles[tile] ?? (atlasSource ? { layers: [sourceLayer(atlasSource.id, tile)] } : undefined)
@@ -100,8 +129,9 @@ export default function TileDefinitionPanel(props: TileDefinitionPanelProps) {
         {baking && <Typography.Text type="secondary" role="status">{text('baking')}</Typography.Text>}
       </Flex>
       <Typography.Text type="secondary">{text('definitionHint')}</Typography.Text>
-      {target !== undefined && <Typography.Text type="warning" role="status">{text('proxyOf', { n: target + 1 })}</Typography.Text>}
-      {proxyPicking && <Typography.Text type="warning" role="status">{text('proxyPick', n)}</Typography.Text>}
+      {target !== undefined && <Typography.Text type="warning" role="status">{text('linkOf', { n: target + 1 })}</Typography.Text>}
+      {proxyTarget !== undefined && <Typography.Text type="success" role="status">{text('proxyOf', { n: proxyTarget + 1 })}</Typography.Text>}
+      {picking && <Typography.Text type="warning" role="status">{text(picking === 'link' ? 'linkPick' : 'proxyPick', n)}</Typography.Text>}
       {target === undefined && <Typography.Text>{text('composition')}</Typography.Text>}
       {target === undefined && !definition.layers.length && <Typography.Text type="secondary">{text('blankTile')}</Typography.Text>}
       {target === undefined && definition.layers.map((layer, index) => (
@@ -116,10 +146,8 @@ export default function TileDefinitionPanel(props: TileDefinitionPanelProps) {
         <Button size="small" disabled={disabled} onClick={props.onCopy}>{text('copySource')}</Button>
         <Button size="small" disabled={locked || !canPaste} onClick={props.onPaste}>{text('pasteSource')}</Button>
         <Button size="small" disabled={disabled} onClick={props.onDuplicate}>{text('duplicateTile')}</Button>
-        {target !== undefined
-          ? <Button size="small" disabled={disabled} onClick={props.onClearProxy}>{text('clearProxy')}</Button>
-          : <Button size="small" type={proxyPicking ? 'primary' : 'default'} aria-pressed={proxyPicking} disabled={disabled}
-            onClick={() => props.onProxyPicking(!proxyPicking)}>{proxyPicking ? text('cancel') : text('setProxy')}</Button>}
+        <RelationButtons picking={picking} linked={target !== undefined} proxied={proxyTarget !== undefined} disabled={disabled}
+          onPicking={props.onPicking} onClearLink={props.onClearLink} onClearProxy={props.onClearProxy} />
       </Flex>
     </Flex>
   )

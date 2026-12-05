@@ -116,9 +116,10 @@ test('edits tile sources live, composites, copies, proxies and saves a version 2
   await paletteTile(page, 4).click()
   await definition.getByRole('button', { name: 'Paste Source' }).click()
   await paletteTile(page, 2).click()
-  await definition.getByRole('button', { name: 'Set Proxy' }).click()
+  // "Link pixels" is the former pixel-mirroring proxy; "Set Proxy" now makes an autotile proxy (tile-terrain spec).
+  await definition.getByRole('button', { name: 'Link pixels' }).click()
   await paletteTile(page, 1).click()
-  await expect(definition.getByText('Proxy of tile 1', { exact: false })).toBeVisible()
+  await expect(definition.getByText('Linked to tile 1', { exact: false })).toBeVisible()
   await canvas.press('ArrowLeft')
   await canvas.press('Space')
   await expect.poll(() => Promise.all([pixel(page, 24, 1), pixel(page, 24, 12)])).toEqual([GREEN, RED])

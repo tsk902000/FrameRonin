@@ -1,20 +1,32 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
-import { theme } from 'antd'
+import { useEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons'
+import { Button, Flex, Typography, theme } from 'antd'
 import { cellAt, isoDiamond, mapPixelSize, type TileMapShape } from '../../lib/tileIsometric'
-import { brushPositions, rectPositions, type TileLayer, type TileVariations } from '../../lib/tileLayers'
+import { brushPositions, rectPositions, type TileLayer, type TileVariations, type TileVariationWeights } from '../../lib/tileLayers'
 import type { TileMapGrid } from '../../lib/tileMapProject'
 import { drawTileLayers } from '../../lib/tileRender'
+import { useTileText } from './tileMapText'
+import { useTileViewport } from './useTileViewport'
 
 const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'
 const MAX_OVERLAY_SIDE = 4096
-const DISPLAY_TARGET = 640
+const MAX_OVERLAY_SCALE = 4
+const VIEWPORT_MAX_HEIGHT = '70vh'
 
 export interface Cell {
   x: number
   y: number
 }
 
-export type TileTool = 'brush' | 'rect'
+/** A rectangle of map cells. */
+export interface TileSelection {
+  x: number
+  y: number
+  columns: number
+  rows: number
+}
+
+export type TileTool = 'brush' | 'rect' | 'select'
 
 interface TileMapCanvasProps {
   canvasRef: RefObject<HTMLCanvasElement | null>
@@ -24,15 +36,21 @@ interface TileMapCanvasProps {
   shape: TileMapShape
   layers: readonly TileLayer[]
   variations: TileVariations
+  variationWeights?: TileVariationWeights
   atlas?: ImageBitmap
   cursor: Cell
   anchor?: Cell
   tool: TileTool
   brushSize: number
-  /** Footprint of the active prop stamp (top-left at the cursor). */
-  stamp?: { columns: number; rows: number }
+  /** Footprint of the active prop stamp, offset so the anchor tile sits under the cursor. */
+  stamp?: { columns: number; rows: number; dx: number; dy: number }
+  /** The map selection (select tool), drawn shifted by `moveOffset` while it is dragged. */
+  selection?: TileSelection
+  moveOffset?: Cell
   showGrid: boolean
   interactive: boolean
+  /** Whether the map view takes keyboard zoom shortcuts (the editor tab is shown). */
+  active: boolean
   onCursor: (cell: Cell) => void
   onStrokeStart: (cell: Cell) => void
   onStrokeMove: (cell: Cell) => void
@@ -70,32 +88,76 @@ function drawGridLines(ctx: CanvasRenderingContext2D, grid: TileMapGrid, shape: 
   ctx.stroke()
 }
 
+type OutlineInput = Pick<TileMapCanvasProps, 'grid' | 'cursor' | 'anchor' | 'tool' | 'stamp' | 'selection' | 'moveOffset' | 'brushSize'>
+
+/** Cells to outline under the cursor: a rectangle in progress, a moved or kept selection, a stamp, or the brush. */
+function cursorPositions({ grid, cursor, anchor, tool, stamp, selection, moveOffset, brushSize }: OutlineInput): number[] {
+  if ((tool === 'rect' || tool === 'select') && anchor) return rectPositions(anchor, cursor, grid)
+  if (tool === 'select') {
+    if (!selection) return rectPositions(cursor, cursor, grid)
+    const x = selection.x + (moveOffset?.x ?? 0), y = selection.y + (moveOffset?.y ?? 0)
+    return rectPositions({ x, y }, { x: x + selection.columns - 1, y: y + selection.rows - 1 }, grid)
+  }
+  if (stamp) {
+    const x = cursor.x - stamp.dx, y = cursor.y - stamp.dy
+    return rectPositions({ x, y }, { x: x + stamp.columns - 1, y: y + stamp.rows - 1 }, grid)
+  }
+  return brushPositions(cursor.x, cursor.y, tool === 'rect' ? 1 : brushSize, grid)
+}
+
+interface ZoomBarProps {
+  scale: number
+  fitted: boolean
+  onIn: () => void
+  onOut: () => void
+  onFit: () => void
+}
+
+function ZoomBar({ scale, fitted, onIn, onOut, onFit }: ZoomBarProps) {
+  const text = useTileText()
+  return (
+    <Flex gap={4} align="center" wrap="wrap" role="group" aria-label={text('zoom')}>
+      <Button size="small" icon={<ZoomOutOutlined />} aria-label={text('zoomOut')} title={`${text('zoomOut')} (Ctrl+-)`} onClick={onOut} />
+      <Typography.Text type="secondary" data-testid="tile-zoom-level" style={{ minWidth: 48, textAlign: 'center' }}>
+        {fitted ? text('zoomFitted') : `${Math.round(scale * 100)}%`}
+      </Typography.Text>
+      <Button size="small" icon={<ZoomInOutlined />} aria-label={text('zoomIn')} title={`${text('zoomIn')} (Ctrl+=)`} onClick={onIn} />
+      <Button size="small" icon={<ExpandOutlined />} aria-label={text('zoomFit')} title={`${text('zoomFit')} (Ctrl+0)`} disabled={fitted} onClick={onFit} />
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{text('panHint')}</Typography.Text>
+    </Flex>
+  )
+}
+
 export default function TileMapCanvas(props: TileMapCanvasProps) {
-  const { canvasRef, grid, shape, layers, variations, atlas, cursor, anchor, tool, brushSize, stamp, showGrid, interactive } = props
+  const { canvasRef, grid, shape, layers, variations, variationWeights, atlas, cursor, anchor, tool, stamp, selection, moveOffset } = props
+  const { showGrid, interactive, brushSize } = props
   const { token } = theme.useToken()
   const overlay = useRef<HTMLCanvasElement>(null)
   const size = mapPixelSize(grid, shape)
-  const zoom = Math.max(1, Math.min(4, Math.floor(DISPLAY_TARGET / Math.max(size.width, size.height))))
-  const overlayScale = Math.max(size.width, size.height) * zoom <= MAX_OVERLAY_SIDE ? zoom : 1
+  const { viewport, scale, fitted, zoomIn, zoomOut, zoomFit, panStart, panMove, panEnd } = useTileViewport(size, props.active)
+  const overlayScale = Math.max(1, Math.min(MAX_OVERLAY_SCALE, Math.floor(scale)))
+  const drawScale = Math.max(size.width, size.height) * overlayScale <= MAX_OVERLAY_SIDE ? overlayScale : 1
+  const selecting = tool === 'select'
+  const outline = useMemo(() => cursorPositions({ grid, cursor, anchor, tool, stamp, selection, moveOffset, brushSize }),
+    [grid, cursor, anchor, tool, stamp, selection, moveOffset, brushSize])
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) drawTileLayers(ctx, { atlas, grid, shape, layers, variations })
-  }, [canvasRef, atlas, grid, shape, layers, variations])
+    if (ctx) drawTileLayers(ctx, { atlas, grid, shape, layers, variations, variationWeights })
+  }, [canvasRef, atlas, grid, shape, layers, variations, variationWeights])
 
   useEffect(() => {
     const ctx = overlay.current?.getContext('2d')
     if (!ctx) return
-    ctx.clearRect(0, 0, size.width * overlayScale, size.height * overlayScale)
-    if (showGrid) drawGridLines(ctx, grid, shape, overlayScale)
+    ctx.clearRect(0, 0, size.width * drawScale, size.height * drawScale)
+    if (showGrid) drawGridLines(ctx, grid, shape, drawScale)
     if (!interactive) return
-    ctx.strokeStyle = token.colorPrimary
+    ctx.strokeStyle = selecting ? token.colorWarning : token.colorPrimary
     ctx.lineWidth = 2
-    const positions = tool === 'rect' && anchor ? rectPositions(anchor, cursor, grid)
-      : stamp ? rectPositions(cursor, { x: cursor.x + stamp.columns - 1, y: cursor.y + stamp.rows - 1 }, grid)
-        : brushPositions(cursor.x, cursor.y, tool === 'rect' ? 1 : brushSize, grid)
-    outlineCells(ctx, positions, grid, shape, overlayScale)
-  }, [size.width, size.height, overlayScale, showGrid, grid, shape, interactive, tool, anchor, cursor, brushSize, stamp, token.colorPrimary])
+    ctx.setLineDash(selecting ? [4, 3] : [])
+    outlineCells(ctx, outline, grid, shape, drawScale)
+    ctx.setLineDash([])
+  }, [size.width, size.height, drawScale, showGrid, grid, shape, interactive, outline, selecting, token.colorPrimary, token.colorWarning])
 
   function cellFromPointer(event: PointerEvent<HTMLCanvasElement>): Cell | null {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -104,6 +166,7 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (panStart(event)) return
     const cell = cellFromPointer(event)
     if (!cell || event.button !== 0) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -112,10 +175,15 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (panMove(event)) return
     const cell = cellFromPointer(event)
     if (!cell) return
     if (cell.x !== cursor.x || cell.y !== cursor.y) props.onCursor(cell)
     if ((event.buttons & 1) !== 0) props.onStrokeMove(cell)
+  }
+
+  function onPointerUp() {
+    if (!panEnd()) props.onStrokeEnd()
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
@@ -136,29 +204,36 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
   }
 
   return (
-    <div style={{ position: 'relative', background: CHECKERBOARD, width: size.width * zoom, maxWidth: '100%' }}>
-      <canvas
-        ref={canvasRef}
-        width={size.width}
-        height={size.height}
-        aria-label={props.label}
-        aria-describedby={props.describedBy}
-        data-shape={shape}
-        tabIndex={interactive ? 0 : -1}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={props.onStrokeEnd}
-        onPointerCancel={props.onStrokeEnd}
-        onKeyDown={onKeyDown}
-        style={{ display: 'block', width: '100%', imageRendering: 'pixelated', touchAction: 'none' }}
-      />
-      <canvas
-        ref={overlay}
-        aria-hidden
-        width={size.width * overlayScale}
-        height={size.height * overlayScale}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-      />
-    </div>
+    <Flex vertical gap={4}>
+      <ZoomBar scale={scale} fitted={fitted} onIn={zoomIn} onOut={zoomOut} onFit={zoomFit} />
+      <div ref={viewport} data-testid="tile-map-viewport"
+        style={{ overflow: fitted ? 'visible' : 'auto', maxHeight: fitted ? undefined : VIEWPORT_MAX_HEIGHT, maxWidth: '100%' }}>
+        <div style={{ position: 'relative', background: CHECKERBOARD, width: size.width * scale, maxWidth: fitted ? '100%' : undefined }}>
+          <canvas
+            ref={canvasRef}
+            width={size.width}
+            height={size.height}
+            aria-label={props.label}
+            aria-describedby={props.describedBy}
+            data-shape={shape}
+            data-zoom={scale}
+            tabIndex={interactive ? 0 : -1}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onKeyDown={onKeyDown}
+            style={{ display: 'block', width: '100%', imageRendering: 'pixelated', touchAction: 'none', cursor: selecting ? 'crosshair' : undefined }}
+          />
+          <canvas
+            ref={overlay}
+            aria-hidden
+            width={size.width * drawScale}
+            height={size.height * drawScale}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+          />
+        </div>
+      </div>
+    </Flex>
   )
 }

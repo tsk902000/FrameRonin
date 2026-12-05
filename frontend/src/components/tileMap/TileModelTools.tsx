@@ -27,6 +27,8 @@ interface TileModelToolsProps {
   cursor: { x: number; y: number }
   /** Why images cannot be placed on the active layer right now. */
   importBlocked?: string
+  /** Terrain proxy target of the selected tile. */
+  proxyTarget?: number
   disabled: boolean
   onDownload: (blob: Blob, name: string) => void
   onUseAtlas: (file: File, tileWidth: number, tileHeight: number) => void
@@ -43,10 +45,12 @@ export default function TileModelTools(props: TileModelToolsProps) {
     ...(palette ? [{
       key: 'definition', label: text('definition'), children: (
         <TileDefinitionPanel tile={selectedTile} model={model} atlasSource={atlasSource} size={size} palette={palette}
-          disabled={disabled} baking={tileSets.baking} canPaste={!!ops.clipboard} proxyPicking={ops.proxyFor !== undefined}
+          disabled={disabled} baking={tileSets.baking} canPaste={!!ops.clipboard}
+          picking={ops.picking?.tile === selectedTile ? ops.picking.kind : undefined} proxyTarget={props.proxyTarget}
           onEdit={update => ops.edit(update)} onCopy={() => ops.copy(selectedTile)} onPaste={() => ops.paste(selectedTile)}
-          onDuplicate={() => ops.duplicateTile(selectedTile)} onClearProxy={() => ops.clearProxy(selectedTile)}
-          onProxyPicking={picking => ops.setProxyFor(picking ? selectedTile : undefined)} />
+          onDuplicate={() => ops.duplicateTile(selectedTile)} onClearLink={() => ops.clearLink(selectedTile)}
+          onClearProxy={() => ops.clearTerrainProxy(selectedTile)}
+          onPicking={kind => ops.setPicking(kind ? { kind, tile: selectedTile } : undefined)} />
       ),
     }, {
       key: 'sources', label: text('sources'), children: (

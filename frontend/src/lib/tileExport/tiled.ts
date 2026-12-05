@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
-import { cornerBits } from '../autotiles'
-import { exportLayers, terrainKeys, type TerrainKey, type TileExportInput } from './shared'
+import { cornerBits, type AutoRule } from '../autotiles'
+import type { TerrainRelation } from '../tileTerrain'
+import { exportLayers, terrainKeys, type TerrainKey, type TileExportInput, type TileTerrain } from './shared'
 
 const TILED_VERSION = '1.10'
 const TILED_EDITOR_VERSION = '1.10.2'
@@ -8,9 +9,9 @@ const COLORS = ['#5ac85a', '#b88c59']
 
 type WangType = 'mixed' | 'corner' | 'edge'
 
-function wangType(input: TileExportInput): WangType {
-  if (input.rule === 'terrain47') return 'mixed'
-  return input.rule === 'wang16' ? 'corner' : 'edge'
+function wangType(rule: AutoRule | undefined): WangType {
+  if (rule === 'terrain47') return 'mixed'
+  return rule === 'wang16' ? 'corner' : 'edge'
 }
 
 /** Tiled wangid order: top, top-right, right, bottom-right, bottom, bottom-left, left, top-left. */
@@ -25,36 +26,51 @@ function wangId(key: TerrainKey, type: WangType, twoTerrain: boolean): number[] 
   return [pick(1), pick(16), pick(2), pick(32), pick(4), pick(64), pick(8), pick(128)]
 }
 
-function wangSet(input: TileExportInput) {
-  if (!input.rule) return []
-  const type = wangType(input)
-  const twoTerrain = !!input.relation
-  const names = input.relation ? [input.relation.base, input.relation.border] : [input.rule === 'wall16' ? 'Wall' : 'Terrain']
-  const full = input.relation?.full ?? -1
+function ruleWangSet(input: TileExportInput) {
+  const type = wangType(input.rule)
+  const name = input.rule === 'wall16' ? 'Wall' : 'Terrain'
   const wangtiles = [...terrainKeys(input)]
-    .map(([tileid, key]) => ({ tileid, wangid: wangId(key, type, twoTerrain) }))
+    .map(([tileid, terrain]) => ({ tileid, wangid: wangId(terrain.key, type, false) }))
     .filter(tile => tile.wangid.some(value => value > 0))
-  return [{
-    name: names.join(' / '), type, tile: full,
-    colors: names.map((name, index) => ({
-      name, color: COLORS[index], probability: 1, tile: index === 0 ? full : input.relation?.fill ?? -1,
-    })),
+  return { name, type, tile: -1, colors: [{ name, color: COLORS[0], probability: 1, tile: -1 }], wangtiles }
+}
+
+/** One wang set per relation: the base terrain is color 1 and the border terrain color 2. */
+function relationWangSet(relation: TerrainRelation, keys: Map<number, TileTerrain>) {
+  const type = wangType(relation.kind === 'blob' ? 'terrain47' : 'wang16')
+  const names = [relation.base, relation.border]
+  const wangtiles = [...keys]
+    .filter(([, terrain]) => terrain.relation === relation)
+    .map(([tileid, terrain]) => ({ tileid, wangid: wangId(terrain.key, type, true) }))
+  return {
+    name: names.join(' / '), type, tile: relation.full,
+    colors: names.map((name, index) => ({ name, color: COLORS[index], probability: 1, tile: index === 0 ? relation.full : relation.fill })),
     wangtiles,
-  }]
+  }
+}
+
+function wangSets(input: TileExportInput) {
+  if (input.rule) return [ruleWangSet(input)]
+  const keys = terrainKeys(input)
+  return (input.relations ?? []).map(relation => relationWangSet(relation, keys))
 }
 
 function metadata(input: TileExportInput) {
-  return JSON.stringify({ generator: 'FrameRonin', rule: input.rule ?? null, relation: input.relation ?? null, variations: input.variations })
+  return JSON.stringify({
+    generator: 'FrameRonin', rule: input.rule ?? null, relations: input.relations ?? [], proxies: input.proxies ?? {},
+    variations: input.variations, variationWeights: input.variationWeights ?? {},
+  })
 }
 
 function tilesetJson(input: TileExportInput, imageSize: { width: number; height: number }) {
   const { grid, layout } = input
+  const sets = wangSets(input)
   return {
     type: 'tileset', version: TILED_VERSION, tiledversion: TILED_EDITOR_VERSION, name: 'tileset',
     image: 'atlas.png', imagewidth: imageSize.width, imageheight: imageSize.height,
     tilewidth: grid.tileWidth, tileheight: grid.tileHeight, tilecount: layout.columns * layout.rows,
     columns: layout.columns, margin: 0, spacing: 0,
-    ...(input.rule ? { wangsets: wangSet(input) } : {}),
+    ...(sets.length ? { wangsets: sets } : {}),
     properties: [{ name: 'frameronin', type: 'string', value: metadata(input) }],
   }
 }
