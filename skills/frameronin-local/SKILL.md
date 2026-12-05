@@ -69,3 +69,16 @@ Repeat the original command with `--resume`; the plan argument is optional once 
 ```text
 python <skill-directory>/scripts/production.py max-batch --repo . --agent codex --output ./characters --resume --retry mage-plus2
 ```
+
+## Local effects library
+
+The fork’s headless Effects Library uses PNG samples rendered by the local browser library. Run `effects.py list` to see the three templates and their frame timings. Use `sample` to export existing pixels without invoking a model. Use `customize` for one signed-in image generation with the selected atlas as its reference. If export is interrupted after generation, use `export` with the saved original PNG to finish in a new directory without another generation request. Each export command takes a new output directory.
+
+```text
+python <skill-directory>/scripts/effects.py list
+python <skill-directory>/scripts/effects.py sample frost --variant both --godot --output ./frost
+python <skill-directory>/scripts/effects.py customize nova --agent codex --repo . --prompt "Make the amber shockwave violet" --variant transparent --output ./violet-nova
+python <skill-directory>/scripts/effects.py export nova --original ./violet-nova/generated/original.png --variant both --godot --output ./violet-recovered
+```
+
+Each variant includes 12 numbered PNGs, a 4×3 atlas, a GIF preview and JSON timings. Transparent PNGs preserve partial alpha in the glow. Black PNGs composite the same frames over opaque black. Transparent GIF previews approximate soft edges with a fixed dither pattern and a limited palette. Godot 4 ZIPs contain an AnimatedSprite2D scene and atlas; black variants use additive blending. Generated artwork stays in `generated/original.png`. A fully opaque result can be exported with `--variant black`. An entirely invisible result requires a different source. Exported custom frames use the template’s 64×64 resolution and timing. The hosted website’s effects catalog and billing routes are separate.

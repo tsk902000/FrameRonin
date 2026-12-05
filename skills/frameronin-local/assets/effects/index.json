@@ -1,0 +1,62 @@
+{
+  "nova": {
+    "name": "Amber shockwave",
+    "columns": 4,
+    "rows": 3,
+    "delays": [
+      50,
+      50,
+      50,
+      50,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90
+    ],
+    "loop": false
+  },
+  "comet": {
+    "name": "Orbiting comet",
+    "columns": 4,
+    "rows": 3,
+    "delays": [
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70,
+      70
+    ],
+    "loop": true
+  },
+  "frost": {
+    "name": "Frost bloom",
+    "columns": 4,
+    "rows": 3,
+    "delays": [
+      50,
+      50,
+      50,
+      50,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90,
+      90
+    ],
+    "loop": false
+  }
+}

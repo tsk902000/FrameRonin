@@ -73,7 +73,7 @@ test('sends the reference only when enabled and feeds the generated PNG into a d
     expect(body.toString()).toContain(prompt)
     await route.fulfill({ contentType: 'image/png', body: png })
   })
-  await page.locator('input[type="file"][multiple]').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: png })
+  await page.locator('input[type="file"][name="file"][multiple]').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: png })
   await importBlueprint(page, [
     { id: 'generate', type: 'agentImageGenerate', params: {}, x: 150, y: 130,
       agentImage: { provider: 'antigravity', prompt, useReference: false } },
@@ -127,7 +127,7 @@ for (const template of ['text-to-image', 'image-connection', 'image-upload']) {
         name: privateFields.path, mimeType: 'image/png', buffer: png,
       })
     } else if (template === 'image-connection') {
-      await page.locator('input[type="file"][multiple]').setInputFiles({ name: 'input.png', mimeType: 'image/png', buffer: png })
+      await page.locator('input[type="file"][name="file"][multiple]').setInputFiles({ name: 'input.png', mimeType: 'image/png', buffer: png })
     }
     const stored = await page.evaluate(() => JSON.stringify(localStorage))
     for (const value of Object.values(privateFields)) expect(stored).not.toContain(value)
@@ -231,7 +231,7 @@ for (const template of ['text-to-image', 'image-upload', 'image-connection']) {
     await expect(page.getByRole('checkbox', {name: 'One prompt per line'})).toBeChecked()
     if (template !== 'text-to-image') {
       const input = template === 'image-upload' ? page.getByLabel('Choose a reference image for this node') :
-        page.locator('input[type="file"][multiple]')
+        page.locator('input[type="file"][name="file"][multiple]')
       await input.setInputFiles({ name: 'ref.png', mimeType: 'image/png', buffer: png })
     }
     await connect(page)
@@ -274,7 +274,7 @@ test('local batch is opt-in and rejects multiple agents or source files', async 
   ])
   await expect(page.getByRole('button', {name: 'Run workflow', exact: true})).toBeDisabled()
   await importBlueprint(page, [{...node, agentImage: {...node.agentImage, onePromptPerLine: true}}])
-  await page.locator('input[type="file"][multiple]').setInputFiles(
+  await page.locator('input[type="file"][name="file"][multiple]').setInputFiles(
     ['a.png','b.png'].map(name => ({name, mimeType: 'image/png', buffer: png})))
   await expect(page.getByRole('button', {name: 'Run workflow', exact: true})).toBeDisabled()
 })
