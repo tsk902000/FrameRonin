@@ -69,6 +69,8 @@ export interface StarterDrawsState {
   addDraw: (raw: File, context: DrawContext) => Promise<void>
   repair: (draw: StarterDraw) => Promise<void>
   restore: (record: StarterRecord) => void
+  /** Keeps an outside record (e.g. a recovered hosted character) in the local records and shows it. */
+  adopt: (record: StarterRecord) => Promise<void>
   clear: () => void
   records: StarterRecord[]
   removeRecord: (record: StarterRecord) => Promise<void>
@@ -127,6 +129,14 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
     setSelection({ draw: next.length - 1, output: 0 })
   }, [commit, own])
 
+  const adopt = useCallback(async (record: StarterRecord) => {
+    restore(record)
+    try {
+      await starterRecords.put(record)
+      setRecords((await starterRecords.list()).filter(validStarterRecord))
+    } catch { report.current('save') }
+  }, [restore])
+
   const clear = useCallback(() => {
     urls.current.splice(0).forEach(url => URL.revokeObjectURL(url))
     commit([])
@@ -141,5 +151,5 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
   }, [])
 
   const select = useCallback((draw: number, output: number) => setSelection({ draw, output }), [])
-  return { draws, selection, select, addDraw, repair, restore, clear, records, removeRecord }
+  return { draws, selection, select, addDraw, repair, restore, adopt, clear, records, removeRecord }
 }

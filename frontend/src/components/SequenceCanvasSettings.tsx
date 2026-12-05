@@ -6,6 +6,7 @@ import { MAX_SOURCE_SCALE, NAMED_BACKGROUNDS, type EndpointOptions, type PoseLay
 import type { EdgeProtection, PreprocessSettings } from '../lib/sequencePreprocess'
 import SequencePaddingAdvisor from './SequencePaddingAdvisor'
 import SequencePosePreview from './SequencePosePreview'
+import SequenceCanvasSize from './SequenceCanvasSize'
 
 const COPY = {
   en: { title: 'Motion padding and placement', layout: ['Left', 'Right', 'Top', 'Bottom', 'Horizontal offset', 'Vertical offset'], background: 'Background', auto: 'Auto color', transparent: 'Transparent', custom: 'Custom', hex: 'Custom background hex', hexInvalid: 'Enter a 6-digit hex color, e.g. #12ABCD', colors: ['White', 'Green', 'Blue', 'Purple', 'Magenta', 'Cyan', 'Black', 'Gray', 'Red', 'Yellow'], scale: 'Source image scale', scaleHint: 'Nearest-neighbour enlargement of both endpoint images, used for preview and generation.', solid: 'Solid color canvas', solidHint: 'Without a first-frame image, generate on a blank canvas of this size in the background color.', width: 'Canvas width', height: 'Canvas height', pre: 'Pre-processing', remove: 'Remove background', tolerance: 'Background tolerance', interior: 'Minimum enclosed-background pixels', edge: 'Hard-edge protection', edges: { off: 'Off', light: 'Light (recommended)', strong: 'Strong' }, grid: 'Align to pixel grid', preHint: 'Applied to the endpoint images before padding and sending. Enclosed background regions smaller than the minimum (eyes, highlights) are kept; 0 keeps them all.' },
@@ -71,6 +72,11 @@ export default function SequenceCanvasSettings({ start, end, layout, setLayout, 
   const c = COPY[lang]
   const background = resolvedBackground(settings)
   const size = (value: number | null) => Math.max(8, Math.min(SOLID_SIZE_LIMIT, value ?? 64))
+  // Cropping inward only means something on an exact canvas, so negative padding switches it on.
+  const placeLayout = (next: PoseLayout) => {
+    if (!settings.exactCanvas && !settings.gifCanvas && Math.min(next.left, next.right, next.top, next.bottom) < 0) change({ ...settings, exactCanvas: true })
+    setLayout(next)
+  }
   return <>
     {/* The risk warning stays outside the collapsed section so it shows as soon as a reference is chosen. */}
     <SequencePaddingAdvisor start={start} layout={layout} setLayout={setLayout} background={background} options={options} />
@@ -78,9 +84,10 @@ export default function SequenceCanvasSettings({ start, end, layout, setLayout, 
       <Flex vertical gap={10} style={{ marginTop: 8 }}>
         <Flex gap={8} wrap="wrap">
           {(Object.keys(layout) as (keyof PoseLayout)[]).map((key, i) => <label key={key}>{c.layout[i]} <InputNumber
-            aria-label={c.layout[i]} min={key === 'x' || key === 'y' ? -4096 : 0} max={4096} precision={0} value={layout[key]}
-            onChange={(value) => setLayout({ ...layout, [key]: value ?? 0 })} /></label>)}
+            aria-label={c.layout[i]} min={-4096} max={4096} precision={0} value={layout[key]}
+            onChange={(value) => placeLayout({ ...layout, [key]: value ?? 0 })} /></label>)}
         </Flex>
+        <SequenceCanvasSize start={start} layout={layout} setLayout={placeLayout} settings={settings} change={change} options={options} />
         <BackgroundControls settings={settings} change={change} />
         <Flex gap={8} wrap align="center">
           <label title={c.scaleHint}>{c.scale} <InputNumber aria-label={c.scale} min={1} max={MAX_SOURCE_SCALE} precision={0} value={settings.scale}
@@ -93,7 +100,8 @@ export default function SequenceCanvasSettings({ start, end, layout, setLayout, 
         </Flex>
         {settings.solid && <Typography.Text type="secondary">{c.solidHint}</Typography.Text>}
         <PreprocessControls value={settings.preprocess} change={(preprocess) => change({ ...settings, preprocess })} />
-        <SequencePosePreview start={start} end={end} layout={layout} background={background} options={options} change={setLayout} />
+        <SequencePosePreview start={start} end={end} layout={layout} background={background} options={options} change={placeLayout}
+          changeEnd={endOffset => change({ ...settings, endOffset })} />
       </Flex>
     </details>
   </>

@@ -14,6 +14,9 @@ import { npc2000Copy } from '../i18n/npc2000'
 import Hd2dGodotExport from './Hd2dGodotExport'
 import MaxMotionExport from './MaxMotionExport'
 import MaxResultViewer from './maxViewer/MaxResultViewer'
+import { MaxSessionBanner } from './maxViewer/MaxSessionRestore'
+import { useMaxSession } from './maxViewer/useMaxSession'
+import type { MaxSessionRecord } from '../lib/maxSession'
 import { maxMotionPrompt } from '../lib/maxMotion'
 import MaxPoseAlignment from './MaxPoseAlignment'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
@@ -79,7 +82,7 @@ const RESKIN_LABEL = { en: 'Reskin this sheet', zh: '用此图集快速换皮', 
 interface AcceptedSheet {
   file: File
   url: string
-  original?: { url: string; name: string }
+  original?: { url: string; name: string; file: File }
   columns: number
   rows: number
   rowNames: string[]
@@ -125,6 +128,10 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       if (sheet.original) URL.revokeObjectURL(sheet.original.url)
     }
   }, [sheet])
+
+  const maxSheet = sheet?.rowNames[0] === 'row_01' ? sheet : null
+  const session = useMaxSession(maxSheet ? { layout: maxSheet.columns === 6 ? 'max1' : 'max2', sheet: maxSheet.file,
+    original: maxSheet.original?.file, alignment: alignment?.file, edited: cutout?.file } : null)
 
   const max = layout === 'max1' || layout === 'max2'
   const npc = layout === 'npc2000'
@@ -172,12 +179,27 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
     setAlignment(undefined)
     setCutout(undefined)
     const url = URL.createObjectURL(file)
-    const original = raw && { url: URL.createObjectURL(raw), name: raw.name }
+    const original = raw && { url: URL.createObjectURL(raw), name: raw.name, file: raw }
     setSheet(previous => ({ file, url, original, columns: cols, rows: rowNames.length, rowNames, version: (previous?.version ?? 0) + 1 }))
   }
 
   function maxRows(count: number) {
     return Array.from({ length: count }, (_, i) => `row_${String(i + 1).padStart(2, '0')}`)
+  }
+
+  /** Shows an edited Max sheet (cutout, super eraser, eyes, fine processing); the accepted sheet stays the restore baseline. */
+  function showEdited(file: File) {
+    setCutout({ file, url: URL.createObjectURL(file) })
+    if (sheet?.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
+  }
+
+  function restoreSession(record: MaxSessionRecord) {
+    const plus1 = record.layout === 'max1'
+    setLayout(record.layout)
+    acceptSheet(record.sheet, plus1 ? 6 : 10, maxRows(plus1 ? 13 : 14), record.original)
+    if (record.alignment) setAlignment({ file: record.alignment, url: URL.createObjectURL(record.alignment) })
+    if (record.edited) setCutout({ file: record.edited, url: URL.createObjectURL(record.edited) })
+    if (plus1) { ++sourceSelection.current; setMaxSource(record.edited ?? record.alignment ?? record.sheet) }
   }
 
   async function importMaxSource(file: File, version: 1 | 2 = 1) {
@@ -277,6 +299,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
           if (!await importMaxSource(file, version)) throw Error(version === 1 ? copy.error : copy.errorMax2)
           setLayout(version === 1 ? 'max1' : 'max2')
         }} />}
+      <MaxSessionBanner session={session} saving={!!maxSheet} onRestore={restoreSession} />
 
       <Flex gap={16} wrap="wrap" style={{ marginBottom: 16 }}>
         <Flex vertical gap={4}>
@@ -445,10 +468,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
             setCutout({file, url: URL.createObjectURL(file)})
             if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
           }} />
-          {sheet.rowNames[0] === 'row_01' && <MaxResultViewer key={`viewer-${sheet.version}`} items={[{ name: displayed.file.name, file: displayed.file }]} onReplace={(_, file) => {
-            setCutout({ file, url: URL.createObjectURL(file) })
-            if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
-          }} />}
+          {sheet.rowNames[0] === 'row_01' && <MaxResultViewer key={`viewer-${sheet.version}`} items={[{ name: displayed.file.name, file: displayed.file }]}
+            onReplace={(_, file) => showEdited(file)} onFineEdit={(_, file) => showEdited(file)} />}
           {sheet.rowNames[0] === 'row_01'
             ? <MaxMotionExport key={sheet.version} file={displayed.file} url={displayed.url} columns={sheet.columns} rows={sheet.rowNames} />
             : <Hd2dGodotExport key={sheet.version} file={displayed.file} columns={sheet.columns} rows={sheet.rowNames} manifest />}

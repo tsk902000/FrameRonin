@@ -3,7 +3,9 @@ import { Alert, Button, Flex } from 'antd'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 
-type Kind = 'sequence' | 'max' | 'reskin' | 'npc2000' | 'directions'
+type Kind = 'sequence' | 'max' | 'reskin' | 'npc2000' | 'directions' | 'starter'
+/** Hosted task IDs: Starter claims use tg_… IDs, every other kind the shorter job IDs. */
+const JOB_ID: Record<'starter' | 'other', RegExp> = { starter: /^tg_[A-Za-z0-9_-]{1,140}$/, other: /^[A-Za-z0-9_-]{1,100}$/ }
 type SheetLayout = { columns: number; rows: number; frames: number; frameWidth?: number; frameHeight?: number; durationsMs?: number[] }
 type Job = {
   id: string
@@ -34,6 +36,8 @@ const strings = {
     reskin: 'Quick Reskin',
     npc2000: 'Full Action 2000',
     directions: 'Perfect Eight Directions',
+    starter: 'Starter Character',
+    unconfirmed: 'The hosted service has no record of this task yet. Check again later; recovering never generates or charges again.',
     jobId: 'Hosted job ID',
     hostedKey: 'FrameRonin recharge key',
     localToken: 'Local connection token',
@@ -55,6 +59,8 @@ const strings = {
     reskin: '快速换皮',
     npc2000: '全动作 2000',
     directions: '完美八方向',
+    starter: '入门角色',
+    unconfirmed: '云端暂未查到这次任务，请稍后再查。领取不会重新生图或扣费。',
     jobId: '云端任务 ID',
     hostedKey: 'FrameRonin 代充 Key',
     localToken: '本地连接令牌',
@@ -76,6 +82,8 @@ const strings = {
     reskin: '簡易リスキン',
     npc2000: '全アクション 2000',
     directions: 'パーフェクト8方向',
+    starter: 'キャラクター入門',
+    unconfirmed: 'クラウド側でまだこのタスクを確認できません。後でもう一度確認してください。受け取りで再生成や課金は発生しません。',
     jobId: 'クラウドのジョブ ID',
     hostedKey: 'FrameRonin チャージキー',
     localToken: 'ローカル接続トークン',
@@ -90,7 +98,7 @@ const strings = {
     retryReceipt: 'ファイルを保存しました。受領通知は再取得で再試行できます。',
   },
 }
-const kinds: Kind[] = ['sequence', 'max', 'reskin', 'npc2000', 'directions']
+const kinds: Kind[] = ['sequence', 'max', 'reskin', 'npc2000', 'directions', 'starter']
 
 function fileJob(job: Job, filename: string): Job {
   return job.layouts ? { ...job, layout: job.layouts[filename] } : job
@@ -121,7 +129,7 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
 
   const native = ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)
   const base = '/api/studio/hosted-results/' + kind + '/' + encodeURIComponent(id.trim())
-  const ready = native && /^[!-~]{1,4096}$/.test(key.trim()) && !!token.trim() && key.trim() !== token.trim() && /^[A-Za-z0-9_-]{1,100}$/.test(id.trim())
+  const ready = native && /^[!-~]{1,4096}$/.test(key.trim()) && !!token.trim() && key.trim() !== token.trim() && JOB_ID[kind === 'starter' ? 'starter' : 'other'].test(id.trim())
   async function request(action: 'check' | 'recover' | 'download' | 'open', filename?: string) {
     if (!ready || active.current) return
     const controller = new AbortController()
@@ -178,7 +186,7 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
     {!fixedKind && <label>{labels.type} <select value={kind} disabled={busy} onChange={event => { reset(); setKind(event.target.value as Kind) }}>
       {kinds.map(item => <option key={item} value={item}>{labels[item]}</option>)}
     </select></label>}
-    <label>{labels.jobId} <input value={id} maxLength={100} disabled={busy} onChange={e => { reset(); setId(e.target.value) }} /></label>
+    <label>{labels.jobId} <input value={id} maxLength={kind === 'starter' ? 143 : 100} disabled={busy} onChange={e => { reset(); setId(e.target.value) }} /></label>
     <label>{labels.hostedKey} <input type="password" maxLength={4096} autoComplete="off" value={key} disabled={busy} onChange={e => { reset(); setKey(e.target.value) }} /></label>
     <label>{labels.localToken} <input type="password" maxLength={4096} autoComplete="off" value={token} disabled={busy} onChange={e => { reset(); setToken(e.target.value) }} /></label>
     <Flex gap={8} wrap="wrap">
@@ -190,6 +198,7 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
       <div>{job.id} · {job.status}{job.queueAhead != null && ` · ${labels.ahead} ${job.queueAhead}`}</div>
       {job.directory && <div>{labels.directory} <code>{job.directory}</code></div>}
       {job.receiptPending && <p>{labels.retryReceipt}</p>}
+      {job.status === 'unconfirmed' && <p>{labels.unconfirmed}</p>}
       {job.files?.map(file => <Flex gap={8} key={file} align="center" wrap="wrap">
         <span>{file}</span>
         <Button size="small" disabled={busy} onClick={() => void request('download', file)}>{labels.download}</Button>

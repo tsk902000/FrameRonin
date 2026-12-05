@@ -23,7 +23,7 @@ from .image_agents import require_local_token
 router = APIRouter(
     prefix="/studio/hosted-results", dependencies=[Depends(require_local_token)]
 )
-Kind = Literal["sequence", "max", "reskin", "npc2000", "directions"]
+Kind = Literal["sequence", "max", "reskin", "npc2000", "directions", "starter"]
 ORIGIN = "https://api.geminironin.com"
 ROOT = Path.home() / "Downloads" / "FrameRonin" / "Recovered jobs"
 MIB = 1024 * 1024
@@ -43,6 +43,7 @@ STATES = {"queued", "processing", "succeeded", "failed"}
 FILE = re.compile(
     r"(?:result|sequence|original-sequence|animation|original-animation|variant-[0-9]{2})\.(?:png|jpg|gif)|animation-data\.json"
     r"|directions\.png|direction-(?:front|back|left|right|front-left|front-right|back-left|back-right)\.png"
+    r"|character-[0-9]{2}(?:-original)?\.png|starter\.json"
 )
 # Perfect Eight Directions returns a 3x3 sheet: back-left, back, back-right / left, source, right /
 # front-left, front, front-right. The centre cell is the submitted character and is not a direction.
@@ -51,6 +52,10 @@ DIRECTION_CELLS = {
     "right": 5, "front-left": 6, "front": 7, "front-right": 8,
 }
 DIRECTION_STATES = {"queued", "running", "completed", "failed"}
+# Starter claims (tg_ task IDs) report "unconfirmed" while the hosted queue has no record of the submission yet.
+STARTER_STATES = {"queued", "processing", "succeeded", "failed", "unconfirmed"}
+STARTER_ID = re.compile(r"tg_[A-Za-z0-9_-]{1,140}")
+STARTER_LIMIT = 32
 
 
 def require(condition):
@@ -68,7 +73,8 @@ def credentials(request: Request, kind: Kind, id: str):
         raise HTTPException(
             400, "The local bridge token cannot be used as a hosted API key."
         )
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", id):
+    valid = STARTER_ID.fullmatch(id) if kind == "starter" else re.fullmatch(r"[A-Za-z0-9_-]{1,100}", id)
+    if not valid:
         raise HTTPException(400, "Invalid task ID.")
     # Prefix the local component to avoid Windows device names. Hash retains case distinctions.
     directory = (
@@ -128,6 +134,10 @@ def status_data(client, key, kind, id):
     elif kind == "sequence":
         data = payload(client, f"/partner/v1/jobs/{id}?statusOnly=1").get("data")
         allowed = STATES | {"cancelled"}
+    elif kind == "starter":
+        # The claim endpoint returns the task itself (no envelope); finished tasks carry their images inline.
+        data = payload(client, "/api/starter-character/result", body={"apiKey": key, "id": id})
+        allowed = STARTER_STATES
     else:
         response = payload(
             client, "/api/simple-one-click/result", body={"apiKey": key, "id": id}
@@ -295,7 +305,40 @@ def direction_assets(raw):
     return assets
 
 
+def starter_assets(result):
+    """Each claimed character keeps its transparent PNG and, when sent, its original-background PNG."""
+    require(isinstance(result, dict))
+    characters = result.get("characters")
+    require(isinstance(characters, list) and 1 <= len(characters) <= STARTER_LIMIT)
+    assets, summary, seen = {}, [], set()
+    for character in characters:
+        require(isinstance(character, dict))
+        index = character.get("index")
+        require(type(index) is int and 0 <= index < STARTER_LIMIT and index not in seen)
+        seen.add(index)
+        stem = f"character-{index + 1:02}"
+        name, raw = inline({"dataUrl": character.get("image")}, stem, ("image/png",))
+        assets[name] = raw
+        entry = {"index": index, "image": name}
+        if character.get("original") is not None:
+            original, raw = inline({"dataUrl": character["original"]}, stem + "-original", ("image/png",))
+            assets[original] = raw
+            entry["original"] = original
+        rect = character.get("rect")
+        if isinstance(rect, dict) and all(type(rect.get(k)) is int and 0 <= rect[k] <= 16384 for k in ("x", "y", "width", "height")):
+            entry["rect"] = {k: rect[k] for k in ("x", "y", "width", "height")}
+        summary.append(entry)
+    template = result.get("templateId")
+    meta = {"characters": sorted(summary, key=lambda item: item["index"])}
+    if isinstance(template, str) and re.fullmatch(r"[a-z0-9-]{1,80}", template):
+        meta["templateId"] = template
+    assets["starter.json"] = json.dumps(meta, indent=2).encode()
+    return assets
+
+
 def ordinary_assets(client, kind, id, data, state):
+    if kind == "starter":
+        return starter_assets(data.get("result")), data["status"]
     if kind == "directions":
         raw, headers = remote(client, f"/api/perfect-directions/jobs/{id}/image")
         require(headers.get("Content-Type", "").split(";")[0].lower() == "image/png")

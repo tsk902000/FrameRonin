@@ -1,4 +1,5 @@
 import { maxMotionData } from '../../lib/maxMotion'
+import type { MotionData } from '../../lib/npcMotion'
 
 export const VIEWER_ZOOMS = [0.25, 0.5, 1, 2, 3, 4, 6, 8] as const
 export const FPS_PRESETS = [4, 6, 8, 12, 16] as const
@@ -27,21 +28,37 @@ export function stepZoom(current: number, direction: 1 | -1, fit: number): numbe
   return next ?? current
 }
 
+export interface ViewerFrame {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Seconds this frame stays on screen; frames without it follow the frame-rate preset. */
+  duration?: number
+}
+
 export interface ViewerClip {
   label: string
   /** Pixel rectangles of each frame inside the sheet. */
-  frames: { x: number; y: number }[]
+  frames: ViewerFrame[]
 }
 
 /** Standard Max+1 / Max+2 action clips for a sheet size, or none for other sizes. */
 export function viewerClips(width: number, height: number): ViewerClip[] {
   try {
-    return maxMotionData(width, height).animations.map(clip => ({ label: clip.label, frames: clip.frames.map(({ x, y }) => ({ x, y })) }))
+    return maxMotionData(width, height).animations.map(clip => ({
+      label: clip.label, frames: clip.frames.map(({ x, y }) => ({ x, y, width: CELL, height: CELL })),
+    }))
   } catch { return [] }
 }
 
+/** Clips with per-frame rectangles and durations from animation data (e.g. a Full Action 2000 result). */
+export function timedClips(data: MotionData): ViewerClip[] {
+  return data.animations.map(clip => ({ label: clip.label, frames: clip.frames.map(frame => ({ ...frame })) }))
+}
+
 /** Frame `tick` of one clip, or of all clips played back to back when `clip` is null. */
-export function clipFrame(clips: readonly ViewerClip[], clip: number | null, tick: number): { clip: number; x: number; y: number } | null {
+export function clipFrame(clips: readonly ViewerClip[], clip: number | null, tick: number): ({ clip: number } & ViewerFrame) | null {
   if (!clips.length) return null
   if (clip !== null && clips[clip]) {
     const frames = clips[clip]!.frames

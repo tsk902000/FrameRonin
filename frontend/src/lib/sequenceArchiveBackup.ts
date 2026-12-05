@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
-import type { SequenceResultArchive } from './sequenceResultArchive'
+import { ARCHIVED_REFERENCE_ROLES, MAX_ARCHIVED_REFERENCES, type ArchivedReference, type ArchivedReferenceRole, type SequenceResultArchive } from './sequenceResultArchive'
 import { validLoop } from './sequenceSelection'
+import { readCanvasSettings } from './sequenceCanvasSettings'
 
 /** Local ZIP backup of archived Free Sequence results: manifest.json plus one folder of images per entry. */
 export const BACKUP_FORMAT = 'frameronin-sequence-archive'
@@ -14,14 +15,18 @@ const MAX_INFLATED_BYTES = 2 * MAX_BACKUP_BYTES
 const MAX_CELLS = 512
 /** Largest GIF frame delay (65535 centiseconds). */
 const MAX_DELAY_MS = 655350
-const IMAGE_PATH = /^entries\/\d{1,4}\/(original|processed)\.(png|jpg|jpeg|webp)$/
+const IMAGE_PATH = /^entries\/\d{1,4}\/(original|processed|reference-\d)\.(png|jpg|jpeg|webp)$/
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }
+const MAX_NOTE = 400
+/** Version 2 adds each entry's reference images and pose canvas; version 1 backups still import. */
+const BACKUP_VERSION = 2
 
-type EntryMeta = Omit<SequenceResultArchive, 'original' | 'processed'> & { original: string; processed?: string }
+interface ReferenceMeta { role: ArchivedReferenceRole; path: string; note?: string }
+type EntryMeta = Omit<SequenceResultArchive, 'original' | 'processed' | 'references'> & { original: string; processed?: string; references?: ReferenceMeta[] }
 
 interface Manifest {
   format: typeof BACKUP_FORMAT
-  version: 1
+  version: 1 | typeof BACKUP_VERSION
   entries: EntryMeta[]
 }
 
@@ -39,10 +44,15 @@ export async function exportSequenceArchive(entries: readonly SequenceResultArch
     zip.file(original, entry.original)
     const processed = entry.processed ? `${folder}/processed.${extension(entry.processed)}` : undefined
     if (entry.processed && processed) zip.file(processed, entry.processed)
-    meta.push({ ...entry, original, processed })
+    const references = entry.references?.map(({ role, file, note }, at) => {
+      const path = `${folder}/reference-${at}.${extension(file)}`
+      zip.file(path, file)
+      return note ? { role, path, note } : { role, path }
+    })
+    meta.push({ ...entry, original, processed, references })
     progress?.(index + 1)
   }
-  const manifest: Manifest = { format: BACKUP_FORMAT, version: 1, entries: meta }
+  const manifest: Manifest = { format: BACKUP_FORMAT, version: BACKUP_VERSION, entries: meta }
   zip.file('manifest.json', JSON.stringify(manifest, null, 2))
   return zip.generateAsync({ type: 'blob' })
 }
@@ -66,6 +76,22 @@ function validView(value: unknown, frames: number): boolean {
     (view.loop === undefined || view.loop === null || (typeof view.loop === 'object' && validLoop(view.loop as SequenceResultArchive['view']['loop'], frames)))
 }
 
+function validReferences(value: unknown): boolean {
+  if (value === undefined) return true
+  return Array.isArray(value) && value.length <= MAX_ARCHIVED_REFERENCES && value.every(item => item && typeof item === 'object'
+    && ARCHIVED_REFERENCE_ROLES.includes(item.role) && isText(item.path, 64) && IMAGE_PATH.test(item.path) && /\/reference-\d\./.test(item.path)
+    && (item.note === undefined || isText(item.note, MAX_NOTE)))
+}
+
+function validPose(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!value || typeof value !== 'object') return false
+  const { layout, canvas } = value as Record<string, unknown>
+  if (!layout || typeof layout !== 'object' || !canvas || typeof canvas !== 'object') return false
+  const fields = layout as Record<string, unknown>
+  return ['left', 'right', 'top', 'bottom', 'x', 'y'].every(key => isInt(fields[key], -4096, 4096))
+}
+
 /** Checks one manifest entry; returns a reason or null. */
 export function entryProblem(value: unknown): string | null {
   if (!value || typeof value !== 'object') return 'entry'
@@ -80,6 +106,8 @@ export function entryProblem(value: unknown): string | null {
   if (entry.createdAt !== undefined && !isInt(entry.createdAt, 0, 8.64e15)) return 'date'
   if (!isText(entry.original, 64) || !IMAGE_PATH.test(entry.original)) return 'path'
   if (entry.processed !== undefined && (!isText(entry.processed, 64) || !IMAGE_PATH.test(entry.processed))) return 'path'
+  if (!validReferences(entry.references)) return 'references'
+  if (!validPose(entry.pose)) return 'pose'
   return null
 }
 
@@ -156,7 +184,9 @@ export async function readSequenceArchive(file: File): Promise<BackupContents> {
   if (!manifestFile) throw new Error('manifest.json missing')
   const manifest: unknown = JSON.parse(new TextDecoder().decode(await inflateLimited(manifestFile, MAX_MANIFEST_BYTES)))
   const record = manifest as Partial<Manifest> | null
-  if (!record || record.format !== BACKUP_FORMAT || record.version !== 1 || !Array.isArray(record.entries)) throw new Error('Not a Free Sequence backup')
+  if (!record || record.format !== BACKUP_FORMAT || (record.version !== 1 && record.version !== BACKUP_VERSION) || !Array.isArray(record.entries)) {
+    throw new Error('Not a Free Sequence backup')
+  }
   if (record.entries.length > MAX_BACKUP_ENTRIES) throw new Error('Too many entries')
   const budget: Budget = { left: MAX_INFLATED_BYTES }
   const entries: SequenceResultArchive[] = []
@@ -166,7 +196,10 @@ export async function readSequenceArchive(file: File): Promise<BackupContents> {
     try {
       const original = await imageFile(zip, meta.original, budget)
       const processed = meta.processed ? await imageFile(zip, meta.processed, budget) : undefined
-      entries.push({ ...meta, name: meta.name.trim(), original, processed })
+      const references: ArchivedReference[] = []
+      for (const { role, path, note } of meta.references ?? []) references.push({ role, file: await imageFile(zip, path, budget), ...(note ? { note } : {}) })
+      const pose = meta.pose && { layout: { ...meta.pose.layout }, canvas: readCanvasSettings(meta.pose.canvas) }
+      entries.push({ ...meta, name: meta.name.trim(), original, processed, references: references.length ? references : undefined, pose })
     } catch (cause) {
       if (cause instanceof BudgetError) throw cause
       invalid++
@@ -180,6 +213,10 @@ export async function entryHash(entry: SequenceResultArchive): Promise<string> {
   const meta = JSON.stringify([entry.columns, entry.rows, entry.frames, entry.description, entry.character])
   const parts = [new TextEncoder().encode(meta), new Uint8Array(await entry.original.arrayBuffer()),
     new Uint8Array(entry.processed ? await entry.processed.arrayBuffer() : new ArrayBuffer(0))]
+  // Entries without references hash exactly as before, so older backups are still recognised as duplicates.
+  for (const reference of entry.references ?? []) {
+    parts.push(new TextEncoder().encode(reference.role + (reference.note ?? '')), new Uint8Array(await reference.file.arrayBuffer()))
+  }
   const joined = new Uint8Array(parts.reduce((sum, part) => sum + part.length + 1, 0))
   let offset = 0
   for (const part of parts) { joined.set(part, offset); offset += part.length + 1 }

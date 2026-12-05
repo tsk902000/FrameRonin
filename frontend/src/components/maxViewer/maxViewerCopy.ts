@@ -26,6 +26,13 @@ const en = {
   pause: 'Pause',
   failed: 'Could not update the image',
   reskin: 'Reskin this sheet',
+  fine: 'Fine processing',
+  fineTitle: 'Fine processing · {name}',
+  fineSave: 'Save as new result',
+  fineSaved: 'Saved the fine-processed sheet as a new result; the previous one is kept.',
+  fineFailed: 'Could not save the fine-processed sheet',
+  unsupported: 'This image size does not support sequence playback.',
+  durations: 'Timed by the result animation data',
 }
 
 export type MaxViewerCopy = typeof en
@@ -56,6 +63,13 @@ const zh: MaxViewerCopy = {
   pause: '暂停',
   failed: '图片更新失败',
   reskin: '用此图集快速换皮',
+  fine: '精细处理',
+  fineTitle: '精细处理 · {name}',
+  fineSave: '保存为新成果',
+  fineSaved: '已将精细处理后的图集保存为新成果，原成果仍保留。',
+  fineFailed: '无法保存精细处理后的图集',
+  unsupported: '此图片尺寸不支持序列播放。',
+  durations: '按成果的动作数据计时',
 }
 
 const ja: MaxViewerCopy = {
@@ -84,6 +98,13 @@ const ja: MaxViewerCopy = {
   pause: '一時停止',
   failed: '画像を更新できませんでした',
   reskin: 'このシートをクイック着せ替え',
+  fine: '詳細編集',
+  fineTitle: '詳細編集 · {name}',
+  fineSave: '新しい成果として保存',
+  fineSaved: '詳細編集したシートを新しい成果として保存しました。元の成果も残っています。',
+  fineFailed: '詳細編集したシートを保存できません',
+  unsupported: 'この画像サイズはシーケンス再生に対応していません。',
+  durations: '成果のアニメーションデータの表示時間で再生',
 }
 
 export const maxViewerCopy: Record<Lang, MaxViewerCopy> = { en, zh, ja }

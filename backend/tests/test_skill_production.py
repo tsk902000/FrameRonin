@@ -19,6 +19,10 @@ class ProductionTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.plan = self.root / "plan.json"
         self.out = self.root / "out"
+        # Match running production.py from its installed skills directory (render.py imports siblings lazily).
+        search_path = patch.object(sys, "path", [str(SCRIPTS), *sys.path])
+        search_path.start()
+        self.addCleanup(search_path.stop)
 
     def execute(self, kind, plan, renderer):
         self.plan.write_text(json.dumps(plan), encoding="utf8")
@@ -282,6 +286,59 @@ class ProductionTests(unittest.TestCase):
             first = motion["animations"][0]["frames"][0]
             self.assertEqual((first["y"], first["duration"]), (320 if mode == "max1" else 0, 0.125))
 
+    def test_max_batch_keys_requested_backdrop_and_keeps_original(self):
+        def render(agent, repo, prompt, refs, work):
+            self.assertIn("flat #00FF00 background", prompt)
+            work.mkdir()
+            sheet = Image.new("RGBA", (384, 832), (0, 255, 0, 255))
+            sheet.paste((90, 20, 20, 255), (8, 8, 40, 56))
+            sheet.save(work / "original.png")
+
+        jobs = [{"id": "keyed", "workflow": "max1", "prompt": "monk", "backgroundColor": "#00FF00"},
+                {"id": "kept", "workflow": "max1", "prompt": "monk", "backgroundColor": "#00FF00", "removeBackground": False}]
+        self.execute("max-batch", {"jobs": jobs}, Mock(side_effect=render))
+        for name, corner in (("keyed", (0, 0, 0, 0)), ("kept", (0, 255, 0, 255))):
+            with Image.open(self.out / name / "max1.png") as atlas:
+                self.assertEqual(atlas.getpixel((0, 0)), corner)
+                self.assertEqual(atlas.getpixel((20, 20)), (90, 20, 20, 255))
+        originals = list(self.out.glob("**/original.png"))
+        self.assertTrue(originals)
+        with Image.open(originals[0]) as original:
+            self.assertEqual(original.convert("RGBA").getpixel((0, 0)), (0, 255, 0, 255))
+        with self.assertRaisesRegex(ValueError, "removeBackground"):
+            list(production.jobs_for("max-batch", {"jobs": [{**jobs[0], "removeBackground": "no"}]}, self.root, self.root))
+
+    def test_reskin_ai_cutout_uses_local_matte_and_fails_before_dispatch_when_missing(self):
+        import render as skill_render
+
+        Image.new("RGBA", (2, 1), "white").save(self.root / "motion.png")
+        plan = {"aiCutout": True, "backgroundColor": "green",
+                "sequences": [{"id": "action", "source": "motion.png", "columns": 2, "rows": 1}]}
+        raw = self.root / "raw.png"
+        Image.new("RGBA", (2, 1), (0, 255, 0, 255)).save(raw)
+
+        class Matte:
+            @staticmethod
+            def cutout(content):
+                with Image.open(production.BytesIO(content)) as image:
+                    result = image.convert("RGBA")
+                result.putpixel((0, 0), (0, 0, 0, 0))
+                stream = production.BytesIO()
+                result.save(stream, "PNG")
+                return stream.getvalue()
+
+        with patch.object(skill_render, "local_matte", return_value=Matte):
+            _, _, _, export = next(production.jobs_for("quick-reskin", plan, self.root, self.root, repo=self.root))
+            export(raw, self.root / "ai")
+        with Image.open(self.root / "ai" / "action" / "atlas.png") as atlas:
+            self.assertEqual(atlas.getpixel((0, 0))[3], 0)
+            self.assertEqual(atlas.getpixel((1, 0)), (0, 255, 0, 255))
+        dispatch = Mock()
+        with patch.object(skill_render, "local_matte", side_effect=RuntimeError("Install the verified checkpoint")):
+            with self.assertRaisesRegex(RuntimeError, "Install the verified checkpoint"):
+                self.execute("quick-reskin", plan, dispatch)
+        dispatch.assert_not_called()
+
     def test_all_jobs_validate_before_dispatch(self):
         dispatch = Mock()
         with self.assertRaisesRegex(ValueError, "Duplicate job"):
@@ -345,8 +402,8 @@ class ProductionTests(unittest.TestCase):
         Image.new("RGB", (3, 3), "red").save(ref)
         original_jobs_for = production.jobs_for
 
-        def changing_input(kind, plan, base, prep, *, frozen_inputs=False):
-            yield from original_jobs_for(kind, plan, base, prep, frozen_inputs=frozen_inputs)
+        def changing_input(kind, plan, base, prep, *, frozen_inputs=False, **options):
+            yield from original_jobs_for(kind, plan, base, prep, frozen_inputs=frozen_inputs, **options)
             if base == self.root:
                 Image.new("RGB", (3, 3), "blue").save(ref)
 

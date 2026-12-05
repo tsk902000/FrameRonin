@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 from contextlib import contextmanager
+from io import BytesIO
 from itertools import chain
 from pathlib import Path
 
@@ -233,7 +234,7 @@ def gutter_sheet(image, gap, remaining):
     return packed, w, h, cols, len(boxes)
 
 
-def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
+def jobs_for(kind, plan, base, prep, *, frozen_inputs=False, repo=None):
     def path(value):
         if frozen_inputs and (Path(value).name != value or not re.fullmatch(r"[0-9a-f]{64}(?:\.[^/\\]+)?", value)):
             raise ValueError("Invalid file name in saved input plan.")
@@ -288,9 +289,14 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
                         )
             if mode not in ("max1", "max2", "max1-to-max2"):
                 raise ValueError("Choose max1, max2 or max1-to-max2.")
+            keep = item.get("removeBackground", True)
+            if type(keep) is not bool:
+                raise ValueError("removeBackground must be true or false.")
+            # A requested flat backdrop is keyed out of the exported atlas by default; original.png keeps it.
+            keyed = item.get("backgroundColor") if keep else None
 
-            def export(raw, out, mode=mode, palette=palette):
-                normalized_image(raw.read_bytes(), mode, 128, palette=palette).save(
+            def export(raw, out, mode=mode, palette=palette, keyed=keyed):
+                normalized_image(raw.read_bytes(), mode, 128, palette=palette, background=keyed).save(
                     out / (mode + ".png")
                 )
                 save_max_metadata(mode, out)
@@ -544,6 +550,14 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
         cutout = plan.get("removeBackground", True)
         if type(cutout) is not bool:
             raise ValueError("removeBackground must be true or false.")
+        ai = plan.get("aiCutout", False)
+        if type(ai) is not bool:
+            raise ValueError("aiCutout must be true or false.")
+        if ai:
+            from render import ai_cutout, local_matte
+
+            # Fail before any generation when the optional U²-Net matte is not installed.
+            local_matte(repo or Path.cwd())
 
         def export(raw, out):
             image = raster(raw)
@@ -552,7 +566,11 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
                     "Reskin output must preserve packed sheet proportions."
                 )
             image = image.resize(packed.size, Image.Resampling.NEAREST)
-            if background != "transparent" and cutout:
+            if ai:
+                stream = BytesIO()
+                image.save(stream, "PNG")
+                image = raster(BytesIO(ai_cutout(stream.getvalue(), repo or Path.cwd())))
+            elif background != "transparent" and cutout:
                 remove_reskin_color(image, RESKIN_BACKGROUNDS[background])
             if overlay is not None:
                 image.alpha_composite(overlay)
@@ -709,7 +727,7 @@ def run(
         if set(recorded["jobs"]) == {"sequence"}:
             plan["drawCount"] = 1
     with TemporaryDirectory(prefix="frameronin-plan-") as scratch:
-        jobs = list(jobs_for(kind, plan, plan_file.resolve().parent, Path(scratch), frozen_inputs=resume))
+        jobs = list(jobs_for(kind, plan, plan_file.resolve().parent, Path(scratch), frozen_inputs=resume, repo=repo))
         names = [j[0] for j in jobs]
         if len(set(names)) != len(names):
             raise ValueError("Duplicate job IDs.")
@@ -760,7 +778,7 @@ def run(
                         if frozen.get(key):
                             frozen[key] = stash(frozen[key])
                 write_json(snapshot, frozen)
-                jobs = list(jobs_for(kind, frozen, snapshot.parent, Path(scratch), frozen_inputs=True))
+                jobs = list(jobs_for(kind, frozen, snapshot.parent, Path(scratch), frozen_inputs=True, repo=repo))
             # Freeze the exact renderer inputs once and hash those same bytes.
             dispatch_jobs = []
             hashes = {}
@@ -784,6 +802,8 @@ def run(
             }
             if kind != "max-batch" and plan.get("backgroundColor", "transparent") != "transparent":
                 identity["removeBackground"] = plan.get("removeBackground", True)
+            if kind == "quick-reskin" and plan.get("aiCutout"):
+                identity["aiCutout"] = True
             if kind == "quick-reskin" and plan.get("effect"):
                 saved = plan if resume else frozen
                 identity["effectSha256"] = file_digest(snapshot.parent / saved["effect"])

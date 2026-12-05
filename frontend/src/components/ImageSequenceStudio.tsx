@@ -18,7 +18,8 @@ import { rasterDimensions } from '../lib/rasterDimensions'
 import { checkCanvasSize, readSequenceSheet, type SequenceFrame } from '../lib/sequenceFrames'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import { assembleReferences, motionGuideReference, referenceNotes as notesFor, type AgentReference, type AuxiliaryReference } from '../lib/sequenceReferencePack'
-import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, resolvedBackground } from '../lib/sequenceCanvasSettings'
+import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, readCanvasSettings, resolvedBackground } from '../lib/sequenceCanvasSettings'
+import { archivedReferences, restoredReferences } from '../lib/sequenceArchiveRefs'
 import { adoptMotionFrames, type MotionReference } from '../lib/sequenceMotionGif'
 import { balancedColumns, columnChoices } from '../lib/sequenceGrid'
 import SequenceCanvasSettings from './SequenceCanvasSettings'
@@ -670,6 +671,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             : sheet.original !== sheet.file ? sheet.file : undefined,
           columns: sheet.columns, rows: sheet.rows, description, character, view: { ...archiveView.current },
           output: outputSettings, frames: resultFrames.map(frame => ({ sourceIndex: frame.sourceIndex!, delay: frame.delay })),
+          references: archivedReferences(references, auxiliary), pose: { layout: poseLayout, canvas: canvasSettings },
         })}
         restore={async entry => {
           ++batchVersion.current
@@ -681,6 +683,16 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           setFrameCount(entry.columns * entry.rows)
           setPreferredColumns(entry.columns)
           setOutputSettings(entry.output)
+          // Older entries carry no references or canvas; the current ones then stay as they are.
+          if (entry.references?.length) {
+            const restored = restoredReferences(entry.references)
+            setReferences(restored.slots)
+            setAuxiliary(restored.auxiliary)
+          }
+          if (entry.pose) {
+            setPoseLayout(entry.pose.layout)
+            setCanvasSettings(readCanvasSettings(entry.pose.canvas))
+          }
         }}
       />}
     </Card>

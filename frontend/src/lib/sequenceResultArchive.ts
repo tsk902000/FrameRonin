@@ -1,5 +1,25 @@
 import type { defaultSequenceOutput } from './sequenceOutput'
 import type { LoopRange } from './sequenceSelection'
+import type { PoseLayout } from './sequencePoseLayout'
+import type { SequenceCanvasSettings } from './sequenceCanvasSettings'
+
+export type ArchivedReferenceRole = 'primary' | 'start' | 'end' | 'auxiliary'
+export const ARCHIVED_REFERENCE_ROLES: readonly ArchivedReferenceRole[] = ['primary', 'start', 'end', 'auxiliary']
+/** Main, first-frame and last-frame slots plus up to three auxiliary images. */
+export const MAX_ARCHIVED_REFERENCES = 6
+
+export interface ArchivedReference {
+  role: ArchivedReferenceRole
+  file: File
+  /** Role description of an auxiliary image. */
+  note?: string
+}
+
+/** Endpoint canvas used for the generation: padding / offsets and the canvas settings (end offset, exact size…). */
+export interface ArchivedPose {
+  layout: PoseLayout
+  canvas: SequenceCanvasSettings
+}
 
 export interface SequenceResultArchive {
   name: string
@@ -15,6 +35,9 @@ export interface SequenceResultArchive {
   character: string
   /** Epoch milliseconds; missing on entries saved before archive browsing existed. */
   createdAt?: number
+  /** Reference images in the slots when the result was archived; missing on older entries. */
+  references?: ArchivedReference[]
+  pose?: ArchivedPose
 }
 
 async function access<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>) {

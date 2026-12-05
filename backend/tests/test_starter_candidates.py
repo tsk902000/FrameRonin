@@ -1,5 +1,6 @@
 """Exercise local Starter generation, framing and selection without an agent call."""
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -109,6 +110,7 @@ class StarterCandidatesTest(unittest.TestCase):
                     sheet.paste((40 * index, 20, 120, 255), (x, 60 - height, x + width, 60))
                     x += width + 8
                 sheet.paste((0, 0, 0, 255), (120, 5, 121, 7))  # a 1×2 speck that is dropped
+                sheet.putpixel((2, 20), (0, 255, 0, 255))  # a backdrop notch in the tallest character's corner
                 sheet.save(target / "original.png")
 
             with patch.object(sys, "argv", [str(SCRIPT), "generate", "--out", str(out), "--mode", "classic",
@@ -121,6 +123,15 @@ class StarterCandidatesTest(unittest.TestCase):
             self.assertEqual([c["size"] for c in state["characters"]], [list(size) for size in sizes])
             provenance = json.loads((out / "run.json").read_text("utf-8"))
             self.assertEqual((provenance["mode"], provenance["background"]), ("classic", "#00FF00"))
+            # The original keeps the backdrop: it is the same box cut from the unkeyed sheet.
+            self.assertEqual(state["background"], "#00FF00")
+            first = out / "candidates" / "character-1-original.png"
+            with Image.open(first) as original, Image.open(out / "candidates" / "character-1.png") as cutout:
+                self.assertEqual(original.size, cutout.size)
+                self.assertEqual(original.convert("RGBA").getpixel((0, 0)), (0, 255, 0, 255))
+                self.assertEqual(cutout.getpixel((0, 0))[3], 0)
+                self.assertEqual(original.convert("RGBA").getpixel((5, 30)), cutout.getpixel((5, 30)))
+            self.assertEqual(state["characters"][0]["sourceSha256"], hashlib.sha256(first.read_bytes()).hexdigest())
 
     def test_classic_generation_rejects_multiple_counts(self):
         with TemporaryDirectory() as tmp:

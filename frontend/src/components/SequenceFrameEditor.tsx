@@ -15,7 +15,7 @@ import { FrameStrip, SelectionTools } from './sequenceEditor/FrameStrip'
 import { PreviewStage } from './sequenceEditor/PreviewStage'
 import { ResultAdjustments } from './sequenceEditor/ResultAdjustments'
 import type { SequenceSource } from './sequenceEditor/EffectCutoutPanel'
-import { errorText, sequenceDownload, type SequenceDownload } from './sequenceEditor/editorUtils'
+import { errorText, loadExactGif, saveExactGif, sequenceDownload, type SequenceDownload } from './sequenceEditor/editorUtils'
 import { usePlayback } from './sequenceEditor/usePlayback'
 import { useEditHistory } from './sequenceEditor/useEditHistory'
 import { FrameControls, SequenceActions } from './sequenceEditor/EditorControls'
@@ -91,19 +91,30 @@ interface HandoffOptions {
   onOpenSheetPro?: () => void
   /** Offer the stash hand-off (Free Sequence only). */
   stash?: boolean
+  /** Keep exact colours in GIF downloads when a frame has at most 255 of them. */
+  exactGif: boolean
+  /** Notice for GIF frames that had to be quantized ({n} of {total}). */
+  approximatedText: string
 }
 
 /** Downloads of the exported frames plus the Sheet Pro and stash hand-offs of their sheet. */
-function useHandoff(frames: SequenceFrame[], columns: number, { name, gifLoopCount, failure, stashed, task, onOpenSheetPro, stash }: HandoffOptions) {
+function useHandoff(frames: SequenceFrame[], columns: number, { name, gifLoopCount, failure, stashed, task, onOpenSheetPro, stash, exactGif, approximatedText }: HandoffOptions) {
   const { message } = App.useApp()
   const { addImage } = useImageStash()
+  const [notice, setNotice] = useState('')
   const base = name.replace(/\.[^.]+$/, '')
   const sheetFile = async () => new File([await sequenceAtlas(frames, columns)], base + '-sequence.png', { type: 'image/png' })
   async function download(format: SequenceDownload) {
     task.setError('')
-    try { downloadBlob(await sequenceDownload(format, frames, columns, gifLoopCount), base + '-sequence.' + format) } catch (cause) { task.setError(errorText(failure, cause)) }
+    setNotice('')
+    try {
+      const { blob, approximated } = await sequenceDownload(format, frames, columns, gifLoopCount, exactGif)
+      downloadBlob(blob, base + '-sequence.' + format)
+      if (approximated) setNotice(fill(approximatedText, { n: approximated, total: frames.length }))
+    } catch (cause) { task.setError(errorText(failure, cause)) }
   }
   return {
+    notice,
     download: (format: SequenceDownload) => void download(format),
     sheetPro: onOpenSheetPro && (() => task.run(async () => { handOffToSheetPro(await sheetFile()); onOpenSheetPro() })),
     stash: stash ? () => task.run(async () => { addImage(URL.createObjectURL(await sheetFile()), base + '-sequence.png'); message.success(stashed) }) : undefined,
@@ -126,7 +137,9 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, init
   const playback = usePlayback(output, selection.indices, activeLoop, initialView?.index)
   const { index } = playback
   const current = output[index]
-  const handoff = useHandoff(exportFrames, columns, { name, gifLoopCount, failure: labels.failure, stashed: copy.stashed, task, onOpenSheetPro, stash: selectionTools })
+  const [exactGif, setExactGif] = useState(loadExactGif)
+  const handoff = useHandoff(exportFrames, columns, { name, gifLoopCount, failure: labels.failure, stashed: copy.stashed, task, onOpenSheetPro, stash: selectionTools,
+    exactGif, approximatedText: copy.gifApproximated })
   useEffect(() => {
     onViewChange?.({ index, columns, excluded: selection.excludedIndices, loop: activeLoop })
   }, [onViewChange, index, columns, selection.excludedIndices, activeLoop])
@@ -151,7 +164,9 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, init
     </>}
     <SequenceActions labels={labels} copy={copy} index={index} total={frames.length} locked={locked} busy={busy} none={!exportFrames.length} columns={columns} maxColumns={exportFrames.length}
       onMove={move} onRemove={() => history.commit(frames.filter((_, i) => i !== index))} onColumns={setPreferredColumns}
-      onDownload={handoff.download} onSheetPro={handoff.sheetPro} onStash={handoff.stash} />
+      onDownload={handoff.download} onSheetPro={handoff.sheetPro} onStash={handoff.stash}
+      exactGif={exactGif} onExactGif={value => { setExactGif(value); saveExactGif(value) }} />
+    {handoff.notice && <Alert type="warning" showIcon title={handoff.notice} />}
     {!exportFrames.length && <Alert type="warning" title={copy.noneSelected} />}
     {history.count > 0 && <Button disabled={locked} onClick={history.undo}>{fill(copy.undo, { n: history.count })}</Button>}
     {changeOutput && <ResultAdjustments frames={frames} cursor={index} busy={locked} apply={next => { selection.carryOver(frames, next); history.commit(next) }} run={run} copy={copy}

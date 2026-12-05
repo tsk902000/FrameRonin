@@ -10,6 +10,8 @@ import StarterBatchPanel from './starter/StarterBatchPanel'
 import StarterDrawForm from './starter/StarterDrawForm'
 import StarterRecordsPanel from './starter/StarterRecordsPanel'
 import StarterSettingsRow from './starter/StarterSettingsRow'
+import { HostedJobRecovery } from './HostedJobRecovery'
+import { HOSTED_CHARACTER, hostedOriginalName, hostedStarterRecord } from '../lib/hostedStarter'
 import { useStarterDraws } from './starter/useStarterDraws'
 import { useStarterForm, type StarterSettings } from './starter/useStarterForm'
 
@@ -66,6 +68,11 @@ export default function StarterCharacter({ onBack, onUseCandidate }: StarterChar
           onGenerate={() => void form.generate(settings)} onNewGroup={state.clear} />}
       {notice && <Alert type="warning" showIcon title={notice} style={{ marginTop: 12 }} closable={{ onClose: () => setNotice('') }} />}
       <OutputGallery state={state} onUseCandidate={onUseCandidate} />
+      <HostedJobRecovery kind="starter" canOpen={(_, __, file) => HOSTED_CHARACTER.test(file)} onOpenImage={async (file, job, getFile) => {
+        const originalName = hostedOriginalName(file.name)
+        const original = job.files?.includes(originalName) ? await getFile(originalName) : undefined
+        await state.adopt(await hostedStarterRecord(job.id, file, original))
+      }} />
       <StarterRecordsPanel lang={lang} copy={copy} records={state.records} onView={state.restore} onDelete={record => void state.removeRecord(record)} />
     </Card>
   )

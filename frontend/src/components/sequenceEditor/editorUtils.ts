@@ -1,11 +1,30 @@
-import { sequenceArchive, sequenceAtlas, sequenceGif, type SequenceFrame } from '../../lib/sequenceFrames'
+import { encodeSequenceGif, sequenceArchive, sequenceAtlas, type SequenceFrame } from '../../lib/sequenceFrames'
 
 export type SequenceDownload = 'gif' | 'png' | 'zip'
 
+export interface EncodedDownload {
+  blob: Blob
+  /** GIF frames that had more than 255 colours and were quantized although exact colours were asked for. */
+  approximated: number
+}
+
 /** Encodes the exported frames as an animated GIF, a sheet PNG or a ZIP of frames plus timing. */
-export async function sequenceDownload(format: SequenceDownload, frames: SequenceFrame[], columns: number, gifLoopCount?: number | null): Promise<Blob> {
-  if (format === 'gif') return sequenceGif(frames, gifLoopCount === null ? -1 : gifLoopCount)
-  return format === 'png' ? sequenceAtlas(frames, columns) : sequenceArchive(frames, columns, gifLoopCount)
+export async function sequenceDownload(format: SequenceDownload, frames: SequenceFrame[], columns: number, gifLoopCount?: number | null,
+  exactColors = false): Promise<EncodedDownload> {
+  if (format === 'gif') return encodeSequenceGif(frames, gifLoopCount === null ? -1 : gifLoopCount, { exactColors })
+  const blob = format === 'png' ? await sequenceAtlas(frames, columns) : await sequenceArchive(frames, columns, gifLoopCount)
+  return { blob, approximated: 0 }
+}
+
+const EXACT_GIF_KEY = 'frameronin-sequence-exact-gif'
+
+/** Remembered 'keep original colours' choice for GIF downloads; on unless turned off. */
+export function loadExactGif(): boolean {
+  try { return localStorage.getItem(EXACT_GIF_KEY) !== 'off' } catch { return true }
+}
+
+export function saveExactGif(value: boolean): void {
+  try { localStorage.setItem(EXACT_GIF_KEY, value ? 'on' : 'off') } catch { /* The choice is only a convenience. */ }
 }
 
 export const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3] as const

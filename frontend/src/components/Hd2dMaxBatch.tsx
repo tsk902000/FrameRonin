@@ -11,6 +11,9 @@ import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from '.
 import MaxBatchResults from './maxViewer/MaxBatchResults'
 import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 
+/** Name suffix of a batch entry saved from the viewer's fine processing. */
+const FINE_SUFFIX = { en: 'fine', zh: '精细处理', ja: '詳細編集' } as const
+
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -175,6 +178,17 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
     setPlan(next)
   }
 
+  /** Keeps a fine-processed sheet as a new finished entry after the job it came from; that job is untouched. */
+  async function addResult(jobIndex: number, file: File) {
+    const source = plan?.jobs[jobIndex]
+    if (!plan || !source || active.current) throw new Error(c.busy)
+    const entry: BatchJob = { ...source, name: `${source.name} · ${FINE_SUFFIX[lang]}`, status: 'done', raw: undefined, detail: undefined }
+    const named = { ...entry, file: new File([file], batchFilename(entry, plan.jobs.length), { type: 'image/png' }) }
+    const next: MaxBatch = { ...plan, revision: crypto.randomUUID(), jobs: [...plan.jobs, named] }
+    try { await batchCheckpoint(next) } catch { throw new Error(c.storage) }
+    setPlan(next)
+  }
+
   async function zip() {
     try {
       const archive = new JSZip()
@@ -226,7 +240,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
         {job.file && <Button type="link" onClick={() => download(job.file!, job.file!.name)}>{job.file.name}</Button>}
         {['running', 'uncertain', 'failed'].includes(job.status) && !busy && <Button disabled={!canRun} onClick={() => void execute('run', i)}>{c.retry}</Button>}
       </li>)}</ol>}
-      {plan && <MaxBatchResults jobs={plan.jobs} busy={busy} background={plan.background} onReplace={replaceFile} onReskin={onReskin} />}
+      {plan && <MaxBatchResults jobs={plan.jobs} busy={busy} background={plan.background} onReplace={replaceFile} onAddResult={addResult} onReskin={onReskin} />}
       {busy ? <Button disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{stopping ? c.waiting : c.stop}</Button>
         : <Button disabled={!canRun || (plan ? !plan.jobs.some(j => j.status === 'pending') : checking || invalid || !jobs.length)} onClick={() => void execute('run')}>{plan ? c.resume : c.run}</Button>}
       {!!completed.length && <Button onClick={() => void zip()}>{c.zip}</Button>}

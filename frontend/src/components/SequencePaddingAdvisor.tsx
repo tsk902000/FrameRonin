@@ -71,7 +71,7 @@ export default function SequencePaddingAdvisor({ start, layout, setLayout, backg
   if (!remind || !start || dismissed === start || !analysis || !sides.length) return null
   const names = sides.map((side: CanvasSide) => c.sides[side]).join(lang === 'en' ? ', ' : '、')
   const suggested = suggestPadding(layout, analysis.risk)
-  const size = poseCanvasSize(analysis.source, suggested, options.canvas)
+  const size = poseCanvasSize(analysis.source, suggested, options.canvas, options)
   const fits = !options.canvas
   return <Alert type="warning" showIcon title={c.risk(names)}
     description={fits ? c.preview(size.width, size.height) : c.limit}

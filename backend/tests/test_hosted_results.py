@@ -520,3 +520,63 @@ class HostedResultsTest(unittest.TestCase):
         self.assertEqual(complete["files"], ["variant-01.png", "variant-02.png"])
         for name in complete["files"]:
             self.assertEqual(Path(complete["directory"], name).read_bytes(), self.png)
+
+    STARTER_TASK = "tg_fixture-Starter_01"
+
+    def starter_url(self, suffix=""):
+        return "/studio/hosted-results/starter/" + self.STARTER_TASK + suffix
+
+    def starter_character(self, index, *, original=True):
+        entry = {"index": index, "image": asset(self.png, "png")["dataUrl"],
+                 "rect": {"x": 0, "y": 0, "width": 2, "height": 2}}
+        if original:
+            entry["original"] = asset(image("PNG"), "png")["dataUrl"]
+        return entry
+
+    def test_starter_claim_waits_then_saves_every_character(self):
+        stage = {"status": "unconfirmed"}
+        bodies = []
+
+        def handler(req):
+            self.assertEqual((req.method, req.url.path), ("POST", "/api/starter-character/result"))
+            bodies.append(json.loads(req.content))
+            data = {"id": self.STARTER_TASK, "status": stage["status"]}
+            if stage["status"] == "succeeded":
+                data["result"] = {"templateId": "starter-character-fixed-height",
+                                  "characters": [self.starter_character(1), self.starter_character(0, original=False)]}
+            return httpx.Response(200, json=data)
+
+        self.handler = handler
+        self.assertEqual(self.client.get(self.starter_url()).json(), {"id": self.STARTER_TASK, "status": "unconfirmed"})
+        pending = self.client.post(self.starter_url("/recover")).json()
+        self.assertEqual((pending["status"], pending["files"]), ("unconfirmed", []))
+        stage["status"] = "succeeded"
+        result = self.client.post(self.starter_url("/recover")).json()
+        self.assertEqual(bodies[0], {"apiKey": self.key, "id": self.STARTER_TASK})
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(sorted(result["files"]),
+                         ["character-01.png", "character-02-original.png", "character-02.png", "starter.json"])
+        directory = Path(result["directory"])
+        self.assertEqual((directory / "character-02.png").read_bytes(), self.png)
+        meta = json.loads((directory / "starter.json").read_text())
+        self.assertEqual(meta["templateId"], "starter-character-fixed-height")
+        self.assertEqual([c["index"] for c in meta["characters"]], [0, 1])
+        self.assertEqual(meta["characters"][1]["original"], "character-02-original.png")
+        # The key reaches the hosted service only; the disk keeps a fingerprint of it.
+        self.assertNotIn(self.key, str(directory))
+        self.assertNotIn(self.key, (directory / ".recovery.json").read_text())
+        self.handler = lambda req: self.fail("cache hit accessed upstream")
+        self.assertEqual(self.client.post(self.starter_url("/recover")).json()["files"], result["files"])
+        self.assertEqual(self.client.get(self.starter_url("/download/character-01.png")).content, self.png)
+
+    def test_starter_rejects_bad_ids_duplicates_and_failed_claims(self):
+        self.handler = lambda req: self.fail("invalid id reached upstream")
+        for bad in ("task01", "tg_", "tg_" + "a" * 141, "tg_a.b"):
+            self.assertEqual(self.client.post("/studio/hosted-results/starter/" + bad + "/recover").status_code, 400)
+        stage = {"result": {"characters": [self.starter_character(0), self.starter_character(0)]}, "status": "succeeded"}
+        self.handler = lambda req: httpx.Response(200, json={"id": self.STARTER_TASK, **stage})
+        self.assertEqual(self.client.post(self.starter_url("/recover")).status_code, 502)
+        stage.update(status="failed", result=None)
+        self.assertEqual(self.client.post(self.starter_url("/recover")).json()["status"], "failed")
+        stage.update(status="succeeded", result={"characters": [{"index": 0, "image": "data:image/gif;base64,AAAA"}]})
+        self.assertEqual(self.client.post(self.starter_url("/recover")).status_code, 502)
