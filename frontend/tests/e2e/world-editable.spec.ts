@@ -11,14 +11,15 @@ import JSZip from 'jszip'
 import { expect, test, type Page } from '@playwright/test'
 import { addonPluginPath, GODOT_ADDON_DIRS, type GodotAddonFiles, type GodotAddonId } from '../../src/lib/godotAddons'
 import { generateWorld, worldProject } from '../../src/lib/godotWorld'
-import { assetPackJson, makePlantAsset, MAX_ASSET_TOTAL_BYTES, readAssetPack, withAsset, type PlantAssets } from '../../src/lib/plantAssets'
+import { assetPackJson, makePlantAsset, MAX_ASSET_TOTAL_BYTES, MAX_MESH_BYTES, MAX_SPRITE_BYTES, readAssetPack, withAsset, type PlantAssets } from '../../src/lib/plantAssets'
 import { generateTerrain, readProject, withPaint } from '../../src/lib/terrain'
 import { terrainGodotProject } from '../../src/lib/terrainGodot'
-import { ASSET_TERRAIN_FORMAT, TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
+import { ASSET_TERRAIN_FORMAT, MAX_PROJECT_BYTES, MAX_TEXTURE_CHARS, PNG_DATA_URL, TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
+import { MAX_SLOTS } from '../../src/lib/terrainPaint'
+import { controlFileName } from '../../src/lib/terrainSplat'
 import { vegetationRanges } from '../../src/lib/vegetationGodot'
 import { partsGLB } from '../../src/lib/worldMeshes'
-import { WORLD_SLOTS } from '../../src/lib/worldPaint'
-import { controlMap } from '../../src/lib/worldRasters'
+import { WORLD_SLOTS, worldControls } from '../../src/lib/worldPaint'
 
 const GODOT = process.env.FRAMERONIN_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
@@ -73,6 +74,33 @@ function spritePng(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
 }
 
+/** A PNG signature and IHDR chunk padded with zero bytes to `total` bytes (headers are all the validators read). */
+function paddedPng(total: number, width: number, height: number): Buffer {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 6, 0, 0, 0], 8)
+  const head = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header)])
+  return Buffer.concat([head, Buffer.alloc(total - head.length)])
+}
+
+/** A self-contained GLB of exactly `total` bytes: one mesh and a binary chunk of padding. */
+function paddedGlb(total: number): Uint8Array {
+  const sized = (bin: number) => {
+    const json = JSON.stringify({ asset: { version: '2.0' }, meshes: [{ primitives: [] }], buffers: [{ byteLength: bin }] })
+    return json + ' '.repeat((4 - json.length % 4) % 4)
+  }
+  const json = sized(total - 28 - sized(total).length)
+  const bin = total - 28 - json.length
+  const out = new Uint8Array(total)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, total, true)
+  view.setUint32(12, json.length, true); view.setUint32(16, 0x4e4f534a, true)
+  out.set(new TextEncoder().encode(json), 20)
+  view.setUint32(20 + json.length, bin, true); view.setUint32(24 + json.length, 0x004e4942, true)
+  return out
+}
+
 /** A cone of `segments` sides standing on the origin (metres). */
 function cone(segments: number, radius: number, height: number) {
   const positions = [0, height, 0, 0, 0, 0]
@@ -91,6 +119,14 @@ async function treeGlb(): Promise<Uint8Array> {
     { name: 'Pine_LOD0', mesh: cone(12, 1.4, 5), color: [0.15, 0.4, 0.2, 1], roughness: 0.9 },
     { name: 'Pine_LOD1', mesh: cone(4, 1.4, 5), color: [0.15, 0.4, 0.2, 1], roughness: 0.9 },
   ])
+  if (!glb) throw new Error('no GLB')
+  return glb
+}
+
+/** A rock GLB with three artist-made detail levels (Rock_LOD0 to Rock_LOD2); rocks have a single exported range. */
+async function rockGlb(): Promise<Uint8Array> {
+  const glb = await partsGLB([12, 6, 3].map((segments, level) =>
+    ({ name: `Rock_LOD${level}`, mesh: cone(segments, 0.7, 0.8), color: [0.45, 0.43, 0.4, 1] as [number, number, number, number], roughness: 1 })))
   if (!glb) throw new Error('no GLB')
   return glb
 }
@@ -148,10 +184,14 @@ test('every world export carries paint layers, so terrain_layers.gd offers paint
   for (const api of ['extends "res://world/terrain_data.gd"', 'func paint_material(', 'func set_hole(']) expect(layers).toContain(api)
   const project = readProject(await text('world/terrain.project.json'))
   expect(project.paint!.slots.map(s => s.name)).toEqual(WORLD_SLOTS.map(s => s.name))
-  // The default paint keeps the world's look: each sample's strongest control.png channel.
-  const control = controlMap(world)
+  // The default paint keeps the world's look: each sample's strongest splat channel, over the same control maps the
+  // plain export writes (one per four slots), so paint_material's slot names match the control channels.
+  const controls = worldControls(world)
+  expect(controls).toHaveLength(Math.ceil(WORLD_SLOTS.length / 4))
+  controls.forEach((_, map) => expect(zip.file('world/' + controlFileName(map)), controlFileName(map)).not.toBeNull())
+  expect(zip.file('world/' + controlFileName(controls.length))).toBeNull()
   for (const i of [0, 700, 2100, 65 * 65 - 1]) {
-    const weights = Array.from(control.subarray(i * 4, i * 4 + 4))
+    const weights = WORLD_SLOTS.map((_, slot) => controls[slot >> 2][i * 4 + (slot & 3)])
     expect(project.paint!.material[i]).toBe(weights.indexOf(Math.max(...weights)))
   }
   expect(project.paint!.holes.every(h => h === 0)).toBe(true)
@@ -178,7 +218,7 @@ test('an editable world export makes the terrain a FrameRoninTerrain and enables
   // The editable terrain blends its paint layers, with the biome colour as a half-strength tint.
   expect(zip.file('world/tint.png')).not.toBeNull()
   const project = JSON.parse(await text('world/terrain.project.json'))
-  expect(project.paint.slots.map((s: { tile: number }) => s.tile)).toEqual([8, 8, 8, 8])
+  expect(project.paint.slots.map((s: { tile: number }) => s.tile)).toEqual(WORLD_SLOTS.map(() => 8))
   expect(await text('world/README.txt')).toContain('Editable terrain')
   // At export scale 8 the map is 1536 m wide; the add-on accepts the scaled project and the slot tiling follows.
   const scaled = await JSZip.loadAsync(await (await worldProject(generateWorld({ ...WORLD, exportScale: 8 }), { addon: await readAddon('terrain') })).arrayBuffer())
@@ -209,9 +249,14 @@ test('vegetation has flowers, tree detail levels that end, optional far shadows 
   expect(zip.file('world/vegetation/flower.png')).not.toBeNull()
   expect(await zip.file('world/README.txt')!.async('string')).toContain('2 plant asset file(s)')
   expect(await zip.file('world/vegetation.gd')!.async('string')).toMatch(/^@tool\nextends Node3D/)
+  expect(scene).not.toContain('metadata/shadow_proxy')
+  // Shadow proxies: plants with detail levels leave their shadows to vegetation.gd's low-detail ShadowProxy.
+  const proxied = await (await JSZip.loadAsync(await (await worldProject(world, { vegetation: { shadowProxies: true } })).arrayBuffer())).file('world/world.tscn')!.async('string')
+  expect(proxied).toMatch(/\[node name="Broadleaf_\d_\d" type="MultiMeshInstance3D" parent="Vegetation"\]\nmultimesh = SubResource\("[^"]+"\)\ncast_shadow = 0\nvisibility_range_end = [\d.]+\nvisibility_range_end_margin = 8.0\nmetadata\/lod_ranges = PackedFloat32Array\([\d., ]+\)\nmetadata\/lod_meshes = \[[^\]]+\]\nmetadata\/far_shadows = true\nmetadata\/shadow_proxy = true/)
+  expect(proxied).toMatch(/\[node name="Rock_\d_\d" type="MultiMeshInstance3D" parent="Vegetation"\]\nmultimesh = SubResource\("[^"]+"\)\nvisibility_range_end = /)
 })
 
-test('plant assets are validated, round-trip in asset packs and make terrain projects version 4', async () => {
+test('plant assets are validated, round-trip in asset packs and make terrain projects version 5', async () => {
   const assets = await testAssets()
   expect(readAssetPack(assetPackJson(assets))).toEqual(assets)
   const glb = await treeGlb()
@@ -230,7 +275,7 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
   expect(() => makePlantAsset('flower', 'sprite', 'x.png', new Uint8Array(spritePng(8, 8)), 80)).toThrow('size')
   expect(() => withAsset(assets, { ...assets.conifer!, kind: 'rock', data: new Uint8Array(MAX_ASSET_TOTAL_BYTES) })).toThrow('24 MB')
   expect(() => readAssetPack('{"format":"frameronin-plant-assets-1","assets":[{"kind":"tree","type":"mesh","name":"a","size":1,"data":""}]}')).toThrow()
-  // Terrain projects: version 3 without flowers or assets, version 4 with them; version 4 loads its assets back.
+  // Terrain projects: version 3 without flowers or assets, version 5 with them; version 5 loads its assets back.
   const plain = withPaint(generateTerrain('Assets', 33))
   expect(JSON.parse(terrainProjectJson(plain)).format).toBe(TERRAIN_FORMAT)
   const flowered = { ...plain, paint: { ...plain.paint, plants: [{ kind: 'flower' as const, u: 0.5, v: 0.5, scale: 1, rotation: 0 }] } }
@@ -246,6 +291,38 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
   expect(exported.format).toBe(ASSET_TERRAIN_FORMAT)
   expect(exported.plantAssets).toBeUndefined()
   expect(await zip.file('terrain/terrain.tscn')!.async('string')).toContain('res://terrain/vegetation/flower.png')
+})
+
+test('a terrain project with 16 near-limit slot textures and 24 MB of plant assets saves and loads back', async () => {
+  test.setTimeout(180_000)
+  // Version 4 is the large-terrain format (17-32 slots); this package writes version 5, which the add-on reads too.
+  expect(ASSET_TERRAIN_FORMAT).toBe('frameronin-terrain-5')
+  const addonReader = await readFile('src/lib/godotAddons/frameronin_terrain/terrain_file.gd', 'utf8')
+  expect(addonReader).toContain(`"${ASSET_TERRAIN_FORMAT}"]`)
+  expect(addonReader).not.toContain('"frameronin-terrain-4"')
+  expect(addonReader).toMatch(new RegExp(`^const MAX_BYTES := ${MAX_PROJECT_BYTES}\\s`, 'm'))
+  // Slot textures as large as a project may embed (a PNG header padded to just under MAX_TEXTURE_CHARS).
+  const textureBytes = Math.floor((MAX_TEXTURE_CHARS - PNG_DATA_URL.length) / 4) * 3
+  const texture = PNG_DATA_URL + paddedPng(textureBytes, 1024, 1024).toString('base64')
+  expect(texture.length).toBeLessThanOrEqual(MAX_TEXTURE_CHARS)
+  const base = withPaint(generateTerrain('Near limit', 257))
+  const slots = Array.from({ length: MAX_SLOTS }, (_, k) => ({ name: `Slot ${k + 1}`, color: [k * 15, 90, 60] as [number, number, number], tile: 8, texture }))
+  // Plant assets filling MAX_ASSET_TOTAL_BYTES: a 16 MB GLB and two 4 MB sprites.
+  let assets: PlantAssets = withAsset({}, makePlantAsset('conifer', 'mesh', 'big.glb', paddedGlb(MAX_MESH_BYTES)))
+  assets = withAsset(assets, makePlantAsset('broadleaf', 'sprite', 'big.png', new Uint8Array(paddedPng(MAX_SPRITE_BYTES, 2048, 2048))))
+  assets = withAsset(assets, makePlantAsset('shrub', 'sprite', 'rest.png', new Uint8Array(paddedPng(MAX_ASSET_TOTAL_BYTES - MAX_MESH_BYTES - MAX_SPRITE_BYTES, 512, 512))))
+  const terrain = { ...base, paint: { ...base.paint, slots }, plantAssets: assets }
+  const saved = terrainProjectJson(terrain)
+  // Larger than the old 48 MB limit, inside the new one (which the loaders check against).
+  expect(saved.length).toBeGreaterThan(48_000_000)
+  expect(saved.length).toBeLessThanOrEqual(MAX_PROJECT_BYTES)
+  const loaded = readProject(saved)
+  expect(loaded.paint!.slots.every(slot => slot.texture === texture)).toBe(true)
+  for (const kind of ['conifer', 'broadleaf', 'shrub'] as const) {
+    const before = assets[kind]!, after = loaded.plantAssets?.[kind]
+    expect(after && { ...after, data: undefined }, kind).toEqual({ ...before, data: undefined })
+    expect(Buffer.from(after!.data).equals(Buffer.from(before.data)), kind).toBe(true)
+  }
 })
 
 // ---------- tools ----------
@@ -273,13 +350,14 @@ test('World Generator: the Asset Dock takes a GLB and a sprite, and the export b
   await expect(page.getByRole('group', { name: 'Conifer' })).toContainText('Mesh: pine.glb')
   await page.getByText('Include Godot editor add-on (sculpt and paint in Godot)').click()
   await page.getByText('Far detail levels cast shadows').click()
+  await page.getByText('Low-detail shadow proxies').click()
   const zip = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 world' }).click())
   expect(zip.file('world/vegetation/conifer.glb')).not.toBeNull()
   expect(zip.file('world/vegetation/flower.png')).not.toBeNull()
   expect(zip.file('addons/frameronin_terrain/terrain_node.gd')).not.toBeNull()
   const scene = await zip.file('world/world.tscn')!.async('string')
   expect(scene).toContain('res://addons/frameronin_terrain/terrain_node.gd')
-  expect(scene).toContain('metadata/far_shadows = false')
+  expect(scene).toContain('metadata/far_shadows = false\nmetadata/shadow_proxy = true')
   expect(scene).toMatch(/id="Sprite_flower"\]\nmaterial = SubResource\("SpriteMaterial_flower"\)\nsize = Vector2\(0.4, 0.8\)/)
   // The asset pack saves the dock and loads it back after a reset.
   const pending = page.waitForEvent('download')
@@ -291,7 +369,7 @@ test('World Generator: the Asset Dock takes a GLB and a sprite, and the export b
   await expect(page.getByRole('group', { name: 'Conifer' })).toContainText('Mesh: pine.glb')
 })
 
-test('Terrain Editor: plant assets are saved in a version 4 project, survive the World Generator round trip and reach the export', async ({ page }) => {
+test('Terrain Editor: plant assets are saved in a version 5 project, survive the World Generator round trip and reach the export', async ({ page }) => {
   await openWorldGenerator(page)
   await page.getByLabel('Sprite PNG for Rock').setInputFiles({ name: 'stone.png', mimeType: 'image/png', buffer: spritePng(24, 24) })
   await page.getByRole('button', { name: 'Edit this terrain' }).click()
@@ -303,9 +381,12 @@ test('Terrain Editor: plant assets are saved in a version 4 project, survive the
   expect(project.format).toBe(ASSET_TERRAIN_FORMAT)
   expect(project.plantAssets.map((a: { kind: string }) => a.kind)).toEqual(['rock', 'flower'])
   await page.getByText('Far detail levels cast shadows').click()
+  await page.getByText('Low-detail shadow proxies').click()
   const zip = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 terrain' }).click())
   expect(zip.file('terrain/vegetation/rock.png')).not.toBeNull()
-  expect(await zip.file('terrain/terrain.tscn')!.async('string')).toContain('res://terrain/vegetation/flower.png')
+  const terrainScene = await zip.file('terrain/terrain.tscn')!.async('string')
+  expect(terrainScene).toContain('res://terrain/vegetation/flower.png')
+  expect(terrainScene).toContain('metadata/far_shadows = false\nmetadata/shadow_proxy = true')
   // Applying the terrain hands the assets back to the World Generator's dock.
   await page.getByRole('button', { name: 'Apply to World Generator' }).click()
   await expect(page.getByRole('group', { name: 'Flowers' })).toContainText('Sprite: daisy.png (16×32)')
@@ -314,11 +395,14 @@ test('Terrain Editor: plant assets are saved in a version 4 project, survive the
 
 // ---------- Godot (set FRAMERONIN_GODOT to a Godot 4 console binary) ----------
 
-test('Godot runs a plain world with run-time paint and holes, tree detail levels, a GLB asset with its own LODs and a sprite', async () => {
+test('Godot runs a plain world with run-time paint and holes, tree detail levels, GLB assets with their own LODs and a sprite', async () => {
   test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
   test.setTimeout(8 * 60_000)
   const world = generateWorld(WORLD)
-  const zip = await JSZip.loadAsync(await (await worldProject(world, { vegetation: { assets: await testAssets(), farShadows: false } })).arrayBuffer())
+  expect(world.vegetation.some(v => v.kind === 'rock')).toBe(true)
+  // A rock (one exported range) with three artist levels: they must spread over the range, not collapse at its end.
+  const assets = withAsset(await testAssets(), makePlantAsset('rock', 'mesh', 'rock.glb', await rockGlb()))
+  const zip = await JSZip.loadAsync(await (await worldProject(world, { vegetation: { assets, farShadows: false } })).arrayBuffer())
   const site = world.sites[0]
   const entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   await runtimeSmoke(zip, test.info().outputPath('godot-world-paint'), {
@@ -327,15 +411,15 @@ test('Godot runs a plain world with run-time paint and holes, tree detail levels
     nav: { from: { x: site.x, z: site.z }, to: { x: entrance.x, z: entrance.z } },
     deform: { x: site.x, z: site.z, radius: 5, amount: 1.5 },
     paint: { x: site.x + 6, z: site.z, slot: 2, name: 'Snow' }, hole: { x: site.x - 8, z: site.z, radius: 3 },
-    levels: { far_shadows: false, asset_levels: 2, sprite: true },
+    levels: { far_shadows: false, asset_levels: { conifer: 2, rock: 3 }, sprite: true, shadow_proxy: false },
   }, 'World paint')
 })
 
-test('Godot runs the editable world: FrameRoninTerrain collision, navigation, deform, paint and holes', async () => {
+test('Godot runs the editable world: FrameRoninTerrain collision, navigation, deform, paint, holes and shadow proxies', async () => {
   test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
   test.setTimeout(8 * 60_000)
   const world = generateWorld(WORLD)
-  const zip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain') })).arrayBuffer())
+  const zip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain'), vegetation: { shadowProxies: true } })).arrayBuffer())
   const site = world.sites[0]
   const entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   await runtimeSmoke(zip, test.info().outputPath('godot-world-editable'), {
@@ -344,7 +428,7 @@ test('Godot runs the editable world: FrameRoninTerrain collision, navigation, de
     nav: { from: { x: site.x, z: site.z }, to: { x: entrance.x, z: entrance.z } },
     deform: { x: site.x, z: site.z, radius: 5, amount: 1.5 },
     paint: { x: site.x + 6, z: site.z, slot: 1, name: 'Rock' }, hole: { x: site.x - 8, z: site.z, radius: 3 },
-    levels: { far_shadows: true, asset_levels: 0, sprite: false },
+    levels: { far_shadows: true, asset_levels: {}, sprite: false, shadow_proxy: true },
   }, 'Editable world')
 })
 

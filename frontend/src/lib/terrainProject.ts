@@ -1,7 +1,8 @@
 // Versioned Terrain Editor project files. Version 2 adds the paint layers (base64, one byte per sample)
-// to the version 1 height grid; version 3 adds painted plants; version 4 adds the flower plant kind and plant assets
+// to the version 1 height grid; version 3 adds painted plants; version 5 adds the flower plant kind and plant assets
 // (GLB meshes and sprites of the Asset Dock). Version 1 files still load without paint, version 2 files load with no
-// plants, and a file is only written as version 4 when it uses what version 4 adds.
+// plants, and a file is only written as version 5 when it uses what version 5 adds. frameronin-terrain-4 is the
+// large-terrain format (17 to 32 material slots), so the two never share a format name.
 import { BASE64, base64ToBytes, bytesToBase64 } from './base64'
 import type { Terrain } from './terrain'
 import { assetsJson, hasAssets } from './plantAssets'
@@ -13,7 +14,7 @@ import {
 
 export const TERRAIN_FORMAT = 'frameronin-terrain-3'
 /** Flower plants or plant assets (Asset Dock), which version 3 readers do not know. */
-export const ASSET_TERRAIN_FORMAT = 'frameronin-terrain-4'
+export const ASSET_TERRAIN_FORMAT = 'frameronin-terrain-5'
 /** Paint layers without plants. */
 export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
 export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
@@ -21,8 +22,11 @@ export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
 export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT, ASSET_TERRAIN_FORMAT]
 /** Plant kinds a version 3 file can hold (kind indices below this). */
 const VERSION_3_PLANT_KINDS = 4
-/** Upper bound for a project file: a 257 × 257 grid, its layers, up to 16 embedded textures and the plant assets. */
-export const MAX_PROJECT_BYTES = 48_000_000
+/**
+ * Upper bound for a project file: a 257 × 257 grid with its layers and plants (about 3 MB), up to 16 embedded slot
+ * textures (48 MB) and the plant assets as base64 (up to 33.6 MB), with room to spare.
+ */
+export const MAX_PROJECT_BYTES = 100_000_000
 export const MAX_TEXTURE_CHARS = 3_000_000
 export const MAX_TEXTURE_SIDE = 1024
 export const PNG_DATA_URL = 'data:image/png;base64,'
@@ -60,13 +64,13 @@ export function paintJson(paint: TerrainPaint) {
   }
 }
 
-/** The format a terrain is saved as: version 4 only when it has flowers or plant assets. */
+/** The format a terrain is saved as: version 5 only when it has flowers or plant assets. */
 export function terrainFormat(t: Pick<Terrain, 'paint' | 'plantAssets'>): string {
   const newer = hasAssets(t.plantAssets) || !!t.paint?.plants.some(p => PLANT_KINDS.indexOf(p.kind) >= VERSION_3_PLANT_KINDS)
   return newer ? ASSET_TERRAIN_FORMAT : TERRAIN_FORMAT
 }
 
-/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -4). */
+/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -5). */
 export function terrainProjectJson(t: Terrain): string {
   const { surface, side, seed, span, relief, heights, paint, plantAssets } = t
   return JSON.stringify({ format: terrainFormat(t), surface, side, seed, span, relief, heights: Array.from(heights),

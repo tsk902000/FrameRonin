@@ -1,6 +1,7 @@
 // Vegetation of world and terrain exports (original FrameRonin code): chunked MultiMeshInstance3D nodes per plant
-// part with detail levels (visibility ranges, no never-culled trees), optional far-level shadow casting, imported
-// plant assets (GLB meshes, sprite billboards) and the trunk and rock collision data vegetation.gd builds at start.
+// part with detail levels (visibility ranges, no never-culled trees), optional far-level shadow casting and shadow
+// proxies, imported plant assets (GLB meshes, sprite billboards) and the trunk and rock collision data vegetation.gd
+// builds at start.
 import type JSZip from 'jszip'
 import { assetFileName, assetList, type PlantAsset, type PlantAssets } from './plantAssets'
 import type { SceneText } from './worldGodotScene'
@@ -9,12 +10,17 @@ import type { VegetationInstance, VegetationKind } from './worldTypes'
 export const FLOATS_PER_INSTANCE = 16
 export const VEGETATION_ASSET_DIR = 'vegetation'
 
-/** Export settings of the vegetation: the Asset Dock slots and whether far detail levels cast shadows. */
+/** Export settings of the vegetation: the Asset Dock slots and how detail levels cast shadows. */
 export interface VegetationExportOptions {
   /** Imported GLB meshes or sprite PNGs that replace the procedural shape of their plant kind. */
   assets?: PlantAssets
   /** False: only the nearest detail level casts shadows (cheaper). Default true. */
   farShadows?: boolean
+  /**
+   * True: plants with detail levels cast their shadows from a shadow-only copy of their lowest-detail mesh (a shadow
+   * proxy) instead of the visible levels (cheaper). Default false.
+   */
+  shadowProxies?: boolean
 }
 
 export interface VegetationNodeOptions extends VegetationExportOptions {
@@ -54,7 +60,7 @@ const isTree = (kind: VegetationKind) => TREES.includes(kind)
 /**
  * End distance (metres) of each detail level of a part on a map `span` metres wide. Trees have three levels and are
  * culled beyond the last (far enough for the overview camera); trunks drop out after the second; shrubs, rocks and
- * flowers have one level.
+ * flowers have one level (vegetation.gd spreads the artist-made levels of a GLB asset over it).
  */
 export function vegetationRanges(part: Part, span: number): number[] {
   const tree = [Math.max(50, span * 0.15), Math.max(120, span * 0.5), Math.max(300, span * 2.5)]
@@ -169,16 +175,17 @@ class VegetationResources {
 /** Node properties of a group: detail levels for procedural parts and meshes, one level for sprites. */
 function levelProps(group: Group, resources: VegetationResources, asset: PlantAsset | undefined, o: VegetationNodeOptions): string[] {
   const ranges = vegetationRanges(group.part, o.span), far = ranges[ranges.length - 1]
-  const shadows = 'metadata/far_shadows = ' + (o.farShadows ?? true)
+  const shadows = ['metadata/far_shadows = ' + (o.farShadows ?? true), ...(o.shadowProxies ? ['metadata/shadow_proxy = true'] : [])]
   if (asset?.type === 'sprite') return ['cast_shadow = 0', `visibility_range_end = ${num(far)}`, `visibility_range_end_margin = ${RANGE_MARGIN}.0`]
   const lodRanges = 'metadata/lod_ranges = PackedFloat32Array(' + ranges.map(num).join(', ') + ')'
   if (asset) {
     return [`metadata/asset = ${text(`res://${o.dir}/${VEGETATION_ASSET_DIR}/${assetFileName(asset)}`)}`,
-      'metadata/fallback_mesh = ' + resources.mesh(group.part), lodRanges, shadows]
+      'metadata/fallback_mesh = ' + resources.mesh(group.part), lodRanges, ...shadows]
   }
   const lods = PARTS[group.part].lods.map((_, k) => resources.mesh(group.part, k + 1))
-  return [`visibility_range_end = ${num(ranges[0])}`, `visibility_range_end_margin = ${RANGE_MARGIN}.0`,
-    ...(lods.length ? [lodRanges, 'metadata/lod_meshes = [' + lods.join(', ') + ']', shadows] : [])]
+  // With a shadow proxy, level 0 (this node's own mesh) leaves its shadow to the proxy as well.
+  return [...(lods.length && o.shadowProxies ? ['cast_shadow = 0'] : []), `visibility_range_end = ${num(ranges[0])}`,
+    `visibility_range_end_margin = ${RANGE_MARGIN}.0`, ...(lods.length ? [lodRanges, 'metadata/lod_meshes = [' + lods.join(', ') + ']', ...shadows] : [])]
 }
 
 function multimesh(scene: SceneText, key: string, group: Group, mesh: string | null): string {

@@ -7,8 +7,8 @@ import { TERRAIN_DATA_GD, VEGETATION_GD, WATER_SHADER, WORLD_GD, worldReadme } f
 import { overviewScene, worldScene } from './worldGodotScene'
 import { lakeMesh, partsGLB, riverMesh, roadMesh } from './worldMeshes'
 import { NAVIGATION_GD, NAVIGATION_SCRIPT } from './worldNavigation'
-import { paintedWorldTerrain, WORLD_BIOME_MIX, WORLD_SLOTS, WORLD_TILE_METRES } from './worldPaint'
-import { biomePng, controlMap, heightmap16 } from './worldRasters'
+import { paintedWorldTerrain, WORLD_BIOME_MIX, WORLD_SLOTS, WORLD_TILE_METRES, worldControls } from './worldPaint'
+import { biomePng, heightmap16 } from './worldRasters'
 import { scaleWorld, worldField } from './worldSample'
 import { terrainGLB, type Terrain } from './terrain'
 import { writePaintedSplat } from './terrainGodot'
@@ -97,7 +97,7 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, option
   const clouds = cloudSettings(environment)
   if (painted) await writePaintedSplat(zip, 'world', layered, clouds)
   else writeSplat(zip, {
-    dir: 'world', side: terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: [controlMap(world)], vertexColorMix: WORLD_BIOME_MIX, clouds,
+    dir: 'world', side: terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: worldControls(world), vertexColorMix: WORLD_BIOME_MIX, clouds,
   })
   zip.file('world/biome_map.png', biomePng(world))
   zip.file('world/world.gd', WORLD_GD)

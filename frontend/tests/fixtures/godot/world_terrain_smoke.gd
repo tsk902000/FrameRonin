@@ -8,11 +8,16 @@ extends Node
 ##   array_layers: slot textures expected in the splat material's texture array (an imported CompressedTexture2DArray);
 ##   collision: ground CollisionShape3D under the terrain node (default "Ground/Shape"; an editable add-on terrain has
 ##   "Terrain/TerrainBody/Shape");
-##   levels {far_shadows, asset_levels, sprite}: vegetation detail levels built by vegetation.gd, the levels of a GLB
-##   plant asset (0 when there is none) and whether a sprite asset is expected.
+##   levels {far_shadows, asset_levels, sprite, shadow_proxy}: vegetation detail levels built by vegetation.gd, the
+##   levels of each GLB plant asset ({kind: levels}, each kind must be found), whether a sprite asset is expected and
+##   whether plants with detail levels cast their shadows from a ShadowProxy.
 
 const HEIGHT_TOLERANCE := 0.05
 const NAV_FRAMES := 1200
+## Built nodes of vegetation.gd: metadata frameronin_level is the detail level, or -1 for the shadow proxy.
+const LEVEL_META := "frameronin_level"
+## Narrowest distance band (metres) a detail level must be visible over (vegetation.gd's hand-over margin).
+const MIN_LEVEL_BAND := 8.0
 
 var failures := PackedStringArray()
 var changed_rects: Array[Rect2i] = []
@@ -195,24 +200,39 @@ func _check_hole(terrain: Node3D, expect: Dictionary) -> void:
 
 
 ## Detail levels (internal children named LOD<n>) of each vegetation MultiMesh: trees are culled beyond their last
-## level, far levels cast no shadows when far_shadows is false, a GLB asset brings its own levels, a sprite is a quad.
+## level, far levels cast no shadows when far_shadows is false, a GLB asset brings its own levels, a sprite is a quad,
+## and with shadow_proxy a ShadowProxy of the lowest level casts the shadows instead of the visible levels.
 func _check_levels(terrain: Node3D, levels: Dictionary) -> void:
-	var seen := {"tree": false, "asset": int(levels.get("asset_levels", 0)) == 0, "sprite": not bool(levels.get("sprite", false))}
+	var assets: Dictionary = levels.get("asset_levels", {})
+	var proxies_wanted := bool(levels.get("shadow_proxy", false))
+	var seen := {"tree": false, "sprite": not bool(levels.get("sprite", false)), "shadow proxy": not proxies_wanted}
+	for kind in assets:
+		seen["%s asset" % kind] = false
 	for child in terrain.get_node("Vegetation").get_children():
 		var source := child as MultiMeshInstance3D
 		if source == null:
 			continue
 		var built: Array[MultiMeshInstance3D] = []
+		var proxies: Array[MultiMeshInstance3D] = []
 		for node in source.get_children(true):
-			if node.has_meta("frameronin_level"):
+			if not node.has_meta(LEVEL_META):
+				continue
+			if int(node.get_meta(LEVEL_META)) < 0:
+				proxies.append(node as MultiMeshInstance3D)
+			else:
 				built.append(node as MultiMeshInstance3D)
 		for level in built:
 			_expect(level.visibility_range_end > 0.0 and level.multimesh.instance_count == source.multimesh.instance_count, "%s/%s is never culled or lost instances" % [source.name, level.name])
-			if not bool(levels["far_shadows"]) and int(level.get_meta("frameronin_level")) > 0:
+			if not bool(levels["far_shadows"]) and int(level.get_meta(LEVEL_META)) > 0:
 				_expect(level.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s/%s casts shadows" % [source.name, level.name])
+		_check_proxies(source, built, proxies, proxies_wanted)
+		if not proxies.is_empty():
+			seen["shadow proxy"] = true
 		if source.has_meta("asset"):
-			seen["asset"] = true
-			_check_asset_levels(source, built, int(levels["asset_levels"]))
+			var kind := str(source.get_meta("kind"))
+			seen["%s asset" % kind] = true
+			_expect(assets.has(kind), "unexpected %s asset" % kind)
+			_check_asset_levels(source, built, int(assets.get(kind, 1)))
 		elif source.multimesh.mesh is QuadMesh:
 			seen["sprite"] = true
 			var material := (source.multimesh.mesh as QuadMesh).material as StandardMaterial3D
@@ -234,3 +254,31 @@ func _check_asset_levels(source: MultiMeshInstance3D, built: Array[MultiMeshInst
 		var far := built[1].multimesh.mesh as ArrayMesh
 		_expect(near != null and far != null and near != far and near.get_faces().size() > far.get_faces().size(), "%s LOD0 and LOD1 are not the GLB's own levels" % source.name)
 		_expect(built[0].visibility_range_begin == 0.0 and built[1].visibility_range_begin > 0.0, "%s levels do not hand over by distance" % source.name)
+		# Every level stays visible over a real distance band; LOD0 must not run almost to the cut-off.
+		var last := built[built.size() - 1].visibility_range_end
+		_expect(built[0].visibility_range_end <= 0.5 * last, "%s LOD0 reaches %.1f m of %.1f m, so its lower levels are hardly seen" % [source.name, built[0].visibility_range_end, last])
+		for level in built:
+			var band := level.visibility_range_end - level.visibility_range_begin
+			_expect(band >= MIN_LEVEL_BAND, "%s/%s is visible over %.1f m only" % [source.name, level.name, band])
+
+
+## With shadow proxies a plant with two or more distinct meshes has one ShadowProxy: shadow-only, the lowest-detail
+## mesh, from 0 m; its visible levels (and its own level-0 mesh) cast no shadows. Otherwise there is no proxy.
+func _check_proxies(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3D], proxies: Array[MultiMeshInstance3D], wanted: bool) -> void:
+	var meshes := {}
+	if source.multimesh.mesh != null:
+		meshes[source.multimesh.mesh] = true
+	for level in built:
+		meshes[level.multimesh.mesh] = true
+	var expected := 1 if wanted and meshes.size() >= 2 else 0
+	_expect(proxies.size() == expected, "%s has %d shadow proxies, expected %d" % [source.name, proxies.size(), expected])
+	if proxies.size() != 1 or built.is_empty():
+		return
+	var proxy := proxies[0]
+	_expect(proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "%s shadow proxy is not shadow-only" % source.name)
+	_expect(proxy.multimesh.mesh == built[built.size() - 1].multimesh.mesh, "%s shadow proxy is not the lowest detail level" % source.name)
+	_expect(proxy.visibility_range_begin == 0.0 and proxy.visibility_range_end > 0.0, "%s shadow proxy does not start at the camera or is never culled" % source.name)
+	_expect(proxy.multimesh.instance_count == source.multimesh.instance_count, "%s shadow proxy lost instances" % source.name)
+	for level in built:
+		_expect(level.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s/%s casts its own shadow next to the proxy" % [source.name, level.name])
+	_expect(source.multimesh.mesh == null or source.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s level 0 casts its own shadow next to the proxy" % source.name)

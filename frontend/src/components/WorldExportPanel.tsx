@@ -39,13 +39,14 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
   const [error, setError] = useState('')
   const [withAddon, setWithAddon] = useState(false)
   const [farShadows, setFarShadows] = useState(true)
+  const [shadowProxies, setShadowProxies] = useState(false)
 
   async function exportProject() {
     setError('')
     setBusy(true)
     try {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
-      download(await worldProject(await worldFor(options), { addon, vegetation: { assets, farShadows } }), 'frameronin-world.zip')
+      download(await worldProject(await worldFor(options), { addon, vegetation: { assets, farShadows, shadowProxies } }), 'frameronin-world.zip')
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
 
@@ -62,6 +63,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
       <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
       {withAddon && <small>{c.addonHint}</small>}
       <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
+      <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
     </Flex>
     <Button type="primary" loading={busy} disabled={!world} onClick={exportProject}>{c.export}</Button>
     <Flex gap={8} wrap>

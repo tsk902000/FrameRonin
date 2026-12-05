@@ -1,13 +1,16 @@
-// vegetation.gd for world and terrain exports (original FrameRonin GDScript): detail levels, imported plant assets
-// (GLB meshes, artist-made *_LOD0..*_LOD9 levels) and static collision for trunks and rocks.
+// vegetation.gd for world and terrain exports (original FrameRonin GDScript): detail levels, shadow proxies, imported
+// plant assets (GLB meshes, artist-made *_LOD0..*_LOD9 levels) and static collision for trunks and rocks.
 
-/** Detail levels, imported plant meshes and trunk and rock collision for the vegetation MultiMeshes. */
+/** Detail levels, shadow proxies, imported plant meshes and trunk and rock collision for the vegetation MultiMeshes. */
 export const VEGETATION_GD = `@tool
 extends Node3D
 ## FrameRonin vegetation: chunked MultiMesh trees, shrubs, flowers and rocks.
 ## Detail levels: a MultiMeshInstance3D with metadata/lod_ranges (end distance of each level, metres) shows its own
 ## mesh up to the first distance, and the meshes in metadata/lod_meshes take over up to the next ones. Beyond the last
 ## distance the plants are culled. metadata/far_shadows = false keeps shadows on the first level only.
+## Shadow proxies: with metadata/shadow_proxy = true the visible levels cast no shadows; a shadow-only copy of the
+## lowest-detail mesh (node ShadowProxy) casts them instead, up to the last distance (the first one when far_shadows
+## is false). A plant with a single mesh keeps its own shadows.
 ## Plant assets: metadata/asset names an imported GLB scene; its meshes replace the stand-in. Mesh nodes named
 ## *_LOD0 ... *_LOD9 become the detail levels (artist-made LODs); a GLB without them uses one mesh for every level.
 ## metadata/fallback_mesh shows when the GLB cannot be loaded.
@@ -17,7 +20,9 @@ extends Node3D
 
 const MAX_LEVELS := 10
 const LEVEL_MARGIN := 8.0
+## Metadata of the built nodes: the detail level, or PROXY_LEVEL for the shadow proxy.
 const LEVEL_META := "frameronin_level"
+const PROXY_LEVEL := -1
 
 @export var collision := true
 
@@ -56,24 +61,30 @@ func _build_source(source: MultiMeshInstance3D, cache: Dictionary) -> void:
 \tif meshes.is_empty() or ranges.is_empty():
 \t\treturn
 \tvar ends := level_ends(ranges, meshes.size())
+\tvar proxy: bool = source.get_meta("shadow_proxy", false) and meshes.size() > 1
 \tfor level in range(first, ends.size()):
 \t\tvar mesh: Mesh = meshes[mini(level, meshes.size() - 1)]
 \t\tvar begin := 0.0 if level == 0 else ends[level - 1]
-\t\t_add_level(source, level, mesh, begin, ends[level], far_shadows or level == 0)
+\t\tvar shadows := not proxy and (far_shadows or level == 0)
+\t\t_add_level(source, level, mesh, begin, ends[level], GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+\tif proxy:
+\t\tvar reach := ends[ends.size() - 1] if far_shadows else ends[0]
+\t\t_add_level(source, PROXY_LEVEL, meshes[meshes.size() - 1], 0.0, reach, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 
-## End distance of each level: the exported ranges, or more levels spread between the first and last range
-## (geometrically) when an asset brings more artist-made levels than there are ranges.
+## End distance of each level: the exported ranges, or, when an asset brings more artist-made levels than there are
+## ranges, that many ends spread geometrically up to the last range. They start at the first range when there are
+## several, or at the single range divided by the level count (shrubs, rocks and flowers have one range).
 static func level_ends(ranges: PackedFloat32Array, levels: int) -> PackedFloat32Array:
 \tif levels <= ranges.size():
 \t\treturn ranges
+\tvar far := ranges[ranges.size() - 1]
+\tvar near := ranges[0] if ranges.size() > 1 and ranges[0] < far else far / float(levels)
 \tvar ends := PackedFloat32Array()
-\tvar near := ranges[0]
-\tvar far := maxf(ranges[ranges.size() - 1], near + 1.0)
 \tfor k in levels:
 \t\tends.append(near * pow(far / near, float(k) / float(levels - 1)))
 \treturn ends
 
-func _add_level(source: MultiMeshInstance3D, level: int, mesh: Mesh, begin: float, end: float, shadows: bool) -> void:
+func _add_level(source: MultiMeshInstance3D, level: int, mesh: Mesh, begin: float, end: float, shadows: GeometryInstance3D.ShadowCastingSetting) -> void:
 \tvar multimesh := MultiMesh.new()
 \tmultimesh.transform_format = MultiMesh.TRANSFORM_3D
 \tmultimesh.use_colors = source.multimesh.use_colors
@@ -81,13 +92,13 @@ func _add_level(source: MultiMeshInstance3D, level: int, mesh: Mesh, begin: floa
 \tmultimesh.mesh = mesh
 \tmultimesh.buffer = source.multimesh.buffer
 \tvar node := MultiMeshInstance3D.new()
-\tnode.name = "LOD%d" % level
+\tnode.name = "ShadowProxy" if level == PROXY_LEVEL else "LOD%d" % level
 \tnode.multimesh = multimesh
 \tnode.visibility_range_begin = begin
 \tnode.visibility_range_begin_margin = LEVEL_MARGIN if begin > 0.0 else 0.0
 \tnode.visibility_range_end = end
 \tnode.visibility_range_end_margin = LEVEL_MARGIN
-\tnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+\tnode.cast_shadow = shadows
 \tnode.set_meta(LEVEL_META, level)
 \tsource.add_child(node, false, Node.INTERNAL_MODE_BACK)
 

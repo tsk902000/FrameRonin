@@ -34,6 +34,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   const [environment, setEnvironment] = useState<TerrainEnvironmentOptions>(DEFAULT_TERRAIN_ENVIRONMENT)
   const [withAddon, setWithAddon] = useState(false)
   const [farShadows, setFarShadows] = useState(true)
+  const [shadowProxies, setShadowProxies] = useState(false)
   const [status, setStatus] = useState('')
   const { lang } = useLanguage()
   const pc = plantAssetCopy[lang]
@@ -58,7 +59,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
     setStatus('')
     void run(async () => {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows })
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows, shadowProxies })
       download(blob, 'frameronin-terrain.zip')
       setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
@@ -88,6 +89,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
         style={{ width: 64 }} onChange={e => setEnvironment({ ...environment, waterLevel: Math.min(MAX_WATER_LEVEL, Math.max(0, Math.round(+e.target.value) || 0)) })} /></label>
       <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
       <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
+      <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
       <Button onClick={exportAddon}>{c.addonOnly}</Button>
     </Flex>

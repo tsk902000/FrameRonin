@@ -24,6 +24,8 @@ export interface PlantAssetCopy {
   invalidSize: string
   farShadows: string
   farShadowsHint: string
+  shadowProxies: string
+  shadowProxiesHint: string
 }
 
 const en: PlantAssetCopy = {
@@ -49,6 +51,8 @@ const en: PlantAssetCopy = {
   invalidSize: 'Mesh scale must be 0.05–20; sprite height 0.1–50 m.',
   farShadows: 'Far detail levels cast shadows',
   farShadowsHint: 'Off: only the nearest detail level of trees and asset meshes casts shadows, which renders faster.',
+  shadowProxies: 'Low-detail shadow proxies',
+  shadowProxiesHint: 'On: trees and asset meshes with detail levels cast their shadows from a shadow-only copy of their lowest detail level instead of the visible meshes, which renders faster.',
 }
 
 const zh: PlantAssetCopy = {
@@ -74,6 +78,8 @@ const zh: PlantAssetCopy = {
   invalidSize: '网格缩放须为 0.05–20；精灵高度须为 0.1–50 米。',
   farShadows: '远处细节层投射阴影',
   farShadowsHint: '关闭后只有最近一级的树木与资产网格投射阴影，渲染更快。',
+  shadowProxies: '低细节阴影替身',
+  shadowProxiesHint: '开启后，带细节层的树木与资产网格不再由可见网格投射阴影，而由最低细节层的仅阴影副本代为投射，渲染更快。',
 }
 
 const ja: PlantAssetCopy = {
@@ -99,6 +105,8 @@ const ja: PlantAssetCopy = {
   invalidSize: 'メッシュ倍率は 0.05〜20、スプライトの高さは 0.1〜50 m です。',
   farShadows: '遠くの詳細レベルも影を落とす',
   farShadowsHint: 'オフにすると、木とアセットメッシュは最も近い詳細レベルだけが影を落とし、描画が速くなります。',
+  shadowProxies: '低詳細の影の代役',
+  shadowProxiesHint: 'オンにすると、詳細レベルを持つ木とアセットメッシュは、見えているメッシュではなく最も低い詳細レベルの影専用コピーから影を落とし、描画が速くなります。',
 }
 
 export const plantAssetCopy: Readonly<Record<'en' | 'zh' | 'ja', PlantAssetCopy>> = { en, zh, ja }

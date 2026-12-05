@@ -2,8 +2,8 @@ FrameRonin Terrain add-on (Godot 4.2 or later)
 
 What it does
 - FrameRoninTerrain (terrain_node.gd) is a Node3D that reads a FrameRonin terrain project (terrain.project.json,
-  format frameronin-terrain-1 to -4) and builds the terrain mesh and ground collision from it, in the editor and
-  in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
+  format frameronin-terrain-1, -2, -3 or -5) and builds the terrain mesh and ground collision from it, in the editor
+  and in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
 - Terrain Editor, World Generator and Wuxia Dream exports with "Include Godot editor add-on" already use it:
   terrain/terrain.tscn, or the Terrain node of world/world.tscn (water, roads, sites, vegetation, navigation and a
   Wuxia town stay in place around it).

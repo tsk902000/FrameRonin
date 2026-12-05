@@ -29,16 +29,38 @@ export function worldSlots(tileScale = 1): MaterialSlot[] {
 }
 
 /**
+ * RGBA control maps of the world splat in WORLD_SLOTS order (slot s: channel s % 4 of map floor(s / 4)). The plain
+ * export's splat and the seeded paint both read them, so the paint's slot names always match the control channels.
+ */
+export function worldControls(world: GeneratedWorld): Uint8Array[] {
+  return [controlMap(world)]
+}
+
+/** The strongest slot of every sample; throws when the control maps do not hold exactly the WORLD_SLOTS channels. */
+function strongestWorldSlots(maps: readonly Uint8Array[], cells: number): Uint8Array {
+  if (maps.length !== Math.ceil(WORLD_SLOTS.length / 4) || maps.some(map => map.length !== cells * 4)) {
+    throw new Error('World control maps do not match the world material slots')
+  }
+  const out = new Uint8Array(cells)
+  for (let i = 0; i < cells; i++) {
+    let best = -1
+    for (let s = 0; s < WORLD_SLOTS.length; s++) {
+      const weight = maps[s >> 2][i * 4 + (s & 3)]
+      if (weight > best) { best = weight; out[i] = s }
+    }
+  }
+  return out
+}
+
+/**
  * Paint layers that reproduce a world's look in the editor and in a painted export: the strongest splat channel per
  * sample as its material, the biome surface colour as a half-strength tint, and the vegetation as plants.
  */
 export function seedWorldPaint(world: GeneratedWorld, tileScale = 1): TerrainPaint {
   const { side, span } = world.terrain, cells = side * side
-  const control = controlMap(world), colors = surfaceColors(worldField(world), world.biomes)
-  const material = new Uint8Array(cells), tint = new Uint8Array(cells * 4)
+  const material = strongestWorldSlots(worldControls(world), cells), colors = surfaceColors(worldField(world), world.biomes)
+  const tint = new Uint8Array(cells * 4)
   for (let i = 0; i < cells; i++) {
-    const weights = Array.from(control.subarray(i * 4, i * 4 + 4))
-    material[i] = weights.indexOf(Math.max(...weights))
     tint.set([Math.round(colors[i * 3]), Math.round(colors[i * 3 + 1]), Math.round(colors[i * 3 + 2]), Math.round(WORLD_BIOME_MIX * 255)], i * 4)
   }
   return {

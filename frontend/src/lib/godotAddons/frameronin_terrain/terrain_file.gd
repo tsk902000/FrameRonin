@@ -1,12 +1,13 @@
 @tool
 extends RefCounted
-## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -4
+## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -5
 ## with flowers and plant assets), the terrain.project.json that the Terrain Editor saves and the Terrain Editor, World
 ## Generator and Wuxia Dream export. Everything is validated before use; writing keeps every other key of the file
 ## (plants included), so the web Terrain Editor can open it again with "Load project".
 
-const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-4"]
-const MAX_BYTES := 48000000
+const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-5"]
+## Same limit as the web Terrain Editor (MAX_PROJECT_BYTES): 16 slot textures and the plant assets fit.
+const MAX_BYTES := 100000000
 const MAX_SIDE := 1025
 const MAX_SLOTS := 16
 ## World exports scale the map up to 16 times (16384 m wide); the web Terrain Editor opens files up to 4096 m.
