@@ -16,6 +16,7 @@ import AgentImageHistory from './components/AgentImageHistory'
 import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
 import { apiImageURL, isApiImageURL } from './config/apiImageRoute'
 import { homeKeys } from './config/featureDestinations'
+import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
@@ -52,6 +53,9 @@ const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const SkelFormWorkbench = lazy(() => import('./components/SkelFormWorkbench'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
+const WorldGenerator = lazy(() => import('./components/WorldGenerator'))
+const BuildingGenerator = lazy(() => import('./components/BuildingGenerator'))
+const NpcPluginStudio = lazy(() => import('./components/NpcPluginStudio'))
 const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
 const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
 const ScenePlayground = lazy(() => import('./components/ScenePlayground'))
@@ -144,11 +148,13 @@ function App() {
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
   const [wallTiles, setWallTiles] = useState(false)
+  const [worldTerrain, setWorldTerrain] = useState<Terrain>()
   const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
   const goHome = useCallback(() => {
     setControlAction(undefined)
     setLibrarySheet(undefined)
     setWallTiles(false)
+    setWorldTerrain(undefined)
     setHd2dLayout(undefined)
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
@@ -619,7 +625,16 @@ function App() {
           ) : mode === 'videoTimeline' ? (
             <Suspense fallback={<Spin />}><VideoTimeline onBack={() => goHome()} /></Suspense>
           ) : mode === 'terrainEditor' ? (
-            <Suspense fallback={<Spin />}><TerrainEditor onBack={() => goHome()} /></Suspense>
+            <Suspense fallback={<Spin />}><TerrainEditor initialTerrain={worldTerrain} onBack={goHome} /></Suspense>
+          ) : mode === 'worldGenerator' ? (
+            <Suspense fallback={<Spin />}><WorldGenerator onBack={goHome} onOpenTerrain={terrain => {
+              setWorldTerrain(terrain)
+              setMode('terrainEditor')
+            }} /></Suspense>
+          ) : mode === 'buildingGenerator' ? (
+            <Suspense fallback={<Spin />}><BuildingGenerator onBack={goHome} /></Suspense>
+          ) : mode === 'npcPlugin' || mode === 'npcPluginIntro' ? (
+            <Suspense fallback={<Spin />}><NpcPluginStudio intro={mode === 'npcPluginIntro'} onBack={goHome} /></Suspense>
           ) : mode === 'skelForm' ? (
             <Suspense fallback={<Spin />}><SkelFormWorkbench onBack={goHome} /></Suspense>
           ) : mode === 'skeletalAnimator' ? (

@@ -11,10 +11,10 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function TerrainEditor({onBack}: {onBack: () => void}) {
+export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => void; initialTerrain?: Terrain}) {
   const {lang} = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'en' ? en : lang === 'ja' ? ja : zh
-  const [terrain,setTerrain] = useState(() => generateTerrain('Highlands',65))
+  const [terrain,setTerrain] = useState(() => initialTerrain ?? generateTerrain('Highlands',65))
   const [seed,setSeed] = useState(terrain.seed), [size,setSize] = useState(terrain.side)
   const [brush,setBrush] = useState<Brush>('raise'), [radius,setRadius] = useState(5), [strength,setStrength] = useState(20)
   const [layerWeight,setLayerWeight] = useState(35)
