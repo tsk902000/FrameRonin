@@ -5,6 +5,14 @@ import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { drawCharacterBrief, listTavern, saveTavern, type TavernRecord } from '../lib/sceneCharacterDraw'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
+import { enterStage, shuffleProfessions, STAGE_CAPACITY, type ProfessionPreset } from '../lib/sceneProfessions'
+import SceneStage, { type SceneStageCopy } from './sceneDraw/SceneStage'
+
+const STAGE_COPY: Record<'zh' | 'en' | 'ja', SceneStageCopy & { add: string; full: string; professions: string; shuffle: string }> = {
+  zh: { title: '测试场景', music: '开启音乐', musicFailed: '浏览器阻止了音乐播放，请再点一次开关。', displaySize: '展示尺寸', remove: '移出场景', count: '场上 {n}/{max}', empty: '抽到的角色会走进这里', add: '加入场景', full: '场景最多容纳 10 位角色，请先移出一位。', professions: '职业预设', shuffle: '换一批' },
+  en: { title: 'Test scene', music: 'Music', musicFailed: 'The browser blocked playback. Toggle music again.', displaySize: 'Display size', remove: 'Remove from scene', count: 'On stage {n}/{max}', empty: 'Drawn characters walk in here', add: 'Add to scene', full: 'The scene holds at most 10 characters. Remove one first.', professions: 'Professions', shuffle: 'Shuffle' },
+  ja: { title: 'テストシーン', music: '音楽', musicFailed: 'ブラウザが再生をブロックしました。もう一度切り替えてください。', displaySize: '表示サイズ', remove: 'シーンから外す', count: '登場中 {n}/{max}', empty: '生成したキャラがここに入場します', add: 'シーンに追加', full: 'シーンに入れるのは最大 10 人です。先に 1 人外してください。', professions: '職業プリセット', shuffle: '入れ替え' },
+}
 
 function TavernPortrait({ row, children }: { row: TavernRecord; children: React.ReactNode }) {
   const { t } = useLanguage()
@@ -37,6 +45,14 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
   const [pending, setPending] = useState(0)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const [stageIds, setStageIds] = useState<string[]>([])
+  const [chips, setChips] = useState<ProfessionPreset[]>(() => shuffleProfessions())
+  const stageCopy = STAGE_COPY[lang]
+  const stageCharacters = stageIds.map(id => rows.find(row => row.id === id)).filter((row): row is TavernRecord => !!row)
+  const addToStage = (id: string) => {
+    if (stageIds.length >= STAGE_CAPACITY && !stageIds.includes(id)) { setError(stageCopy.full); return }
+    setStageIds(current => enterStage(current, id))
+  }
   const active = useRef<AbortController | null>(null)
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   useEffect(() => {
@@ -59,6 +75,7 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
         const image = await generateAgentImage(provider, `Create ${appearance} of one NPC on a transparent background. ${description}`, connection.token, controller.signal, refImage)
         const record: TavernRecord = { id: crypto.randomUUID(), createdAt: Date.now(), description, provider, style, image }
         setRows(current => [record, ...current])
+        setStageIds(current => enterStage(current, record.id))
         await saveTavern(record)
         setPending(count - i - 1)
       }
@@ -69,7 +86,14 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
   return <Card><Button type="text" onClick={onBack}>{t('backToHome')}</Button>
     <Typography.Title level={3}>{t('sceneDrawTitle')}</Typography.Title>
     <Flex vertical gap={10}>
+      <SceneStage copy={stageCopy} characters={stageCharacters} onRemove={id => setStageIds(current => current.filter(item => item !== id))} />
+      {stageIds.length >= STAGE_CAPACITY && <Typography.Text type="warning">{stageCopy.full}</Typography.Text>}
       <fieldset disabled={pending > 0}><Flex vertical gap={10}>
+        <Flex gap={6} wrap="wrap" align="center" role="group" aria-label={stageCopy.professions}>
+          <span>{stageCopy.professions}</span>
+          {chips.map(chip => <Button key={chip.id} size="small" shape="round" onClick={() => { setBrief(chip.brief); setRandom(false) }}>{chip.label[lang]}</Button>)}
+          <Button size="small" onClick={() => setChips(shuffleProfessions())}>{stageCopy.shuffle}</Button>
+        </Flex>
         <label>{l('Generation mode','生成模式','生成モード')} <select value={style} onChange={e => setStyle(e.target.value)}>
           <option value="sprite">{l('Full-body sprite','全身像素角色','全身スプライト')}</option><option value="portrait">{l('Dialogue portrait','对话立绘','会話用立ち絵')}</option></select></label>
         <label>{l('Character description','角色描述','キャラクター設定')} <textarea maxLength={1600} rows={2} value={brief} onChange={e => setBrief(e.target.value)} /></label>
@@ -91,8 +115,9 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
       <Typography.Title level={4}>{l('Tavern records','酒馆记录','酒場の記録')} ({rows.length})</Typography.Title>
       <Flex gap={8} wrap="wrap">{rows.map(row => <TavernPortrait key={row.id} row={row}>
         <Button size="small" onClick={() => onScene(new File([row.image], 'npc.png', { type: 'image/png' }))}>{l('Use in scene','放入场景','シーンに配置')}</Button>
+        <Button size="small" disabled={stageIds.includes(row.id)} onClick={() => addToStage(row.id)}>{stageCopy.add}</Button>
         <Button size="small" onClick={async () => {
-          try { await saveTavern(row.id); setRows(items => items.filter(r => r.id !== row.id)) }
+          try { await saveTavern(row.id); setRows(items => items.filter(r => r.id !== row.id)); setStageIds(ids => ids.filter(id => id !== row.id)) }
           catch (e) { setError(String(e)) }
         }}>{l('Remove','移除','削除')}</Button></TavernPortrait>)}</Flex>
     </Flex></Card>

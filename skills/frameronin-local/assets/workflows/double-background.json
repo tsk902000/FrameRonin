@@ -1,0 +1,77 @@
+{
+  "version": 13,
+  "presetName": "黑白双底抠图并留边",
+  "nodes": [
+    {
+      "id": "onBlack",
+      "type": "workflowInputImage",
+      "params": {
+        "imageIndex": 1
+      },
+      "x": 80,
+      "y": 80
+    },
+    {
+      "id": "onWhite",
+      "type": "workflowInputImage",
+      "params": {
+        "imageIndex": 2
+      },
+      "x": 80,
+      "y": 320
+    },
+    {
+      "id": "matte",
+      "type": "matteDoubleBackground",
+      "params": {
+        "tolerance": 60,
+        "edgeContrast": 48
+      },
+      "x": 420,
+      "y": 160
+    },
+    {
+      "id": "repair",
+      "type": "mattePostRepair",
+      "params": {},
+      "x": 760,
+      "y": 160
+    },
+    {
+      "id": "margin",
+      "type": "padExpand",
+      "params": {
+        "padTop": 2,
+        "padRight": 2,
+        "padBottom": 2,
+        "padLeft": 2
+      },
+      "x": 1060,
+      "y": 160
+    }
+  ],
+  "edges": [
+    {
+      "id": "onBlack-matte-inA",
+      "source": "onBlack",
+      "target": "matte",
+      "targetPort": "inA"
+    },
+    {
+      "id": "onWhite-matte-inB",
+      "source": "onWhite",
+      "target": "matte",
+      "targetPort": "inB"
+    },
+    {
+      "id": "matte-repair",
+      "source": "matte",
+      "target": "repair"
+    },
+    {
+      "id": "repair-margin",
+      "source": "repair",
+      "target": "margin"
+    }
+  ]
+}

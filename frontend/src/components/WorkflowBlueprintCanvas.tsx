@@ -1,9 +1,10 @@
-import { message } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { appendGraph } from '../lib/workflowEditorOperations'
 import {BLUEPRINT_NODE_WIDTH, BLUEPRINT_INPUT_IMAGE_NODE_WIDTH, getBlueprintNodeWidth} from '../lib/workflowNodeLayout'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
+import { BlueprintGroupBar, BlueprintToolbar } from './workflow/BlueprintGroupBar'
+import { HOLD_KEY_NODES, isTypingTarget, useBlueprintHoldKeys, type HoldKeyNode } from './workflow/useBlueprintHoldKeys'
+import { workflowUiCopy } from './workflow/workflowUiCopy'
 import type { GraphNode, WorkflowEdge, WorkflowNodeType, WorkflowGroup } from '../lib/roninProWorkflow'
 import { getCopyOutputCount, getStitchInputSlotCount, WORKFLOW_DRAG_INPUT_IMAGE_INDEX } from '../lib/roninProWorkflow'
 
@@ -48,21 +49,7 @@ function stitchNodeMinHeight(n: GraphNode): number | undefined {
 
 export type BlueprintToolPlaceAction =
   | { type: 'inputImage'; imageIndex1: number }
-  | { type: 'resize' | 'perfectMatte' }
-
-function digitFromKeyCode(code: string): number | null {
-  const dm = /^Digit(\d)$/.exec(code)
-  if (dm) {
-    const n = parseInt(dm[1]!, 10)
-    return n >= 1 && n <= 9 ? n : null
-  }
-  const nm = /^Numpad(\d)$/.exec(code)
-  if (nm) {
-    const n = parseInt(nm[1]!, 10)
-    return n >= 1 && n <= 9 ? n : null
-  }
-  return null
-}
+  | { type: 'resize' | 'perfectMatte' | HoldKeyNode }
 
 export interface WorkflowBlueprintCanvasProps {
   nodes: GraphNode[]
@@ -80,6 +67,9 @@ export interface WorkflowBlueprintCanvasProps {
   onInputImageDrop?: (imageIndex1: number, x: number, y: number) => void
   /** 按住快捷键后在空白处左键：放置节点（坐标为画布世界坐标，已由内部按节点宽度钳位） */
   onToolPlaceAt?: (action: BlueprintToolPlaceAction, x: number, y: number) => void
+  /** Floating controls drawn over the top-left of the viewport (e.g. "Add images"). */
+  overlay?: React.ReactNode
+  onFullscreenChange?: (fullscreen: boolean) => void
 }
 
 function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
@@ -101,11 +91,18 @@ export default function WorkflowBlueprintCanvas({
   onPaletteDrop,
   onInputImageDrop,
   onToolPlaceAt,
+  overlay,
+  onFullscreenChange,
 }: WorkflowBlueprintCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
-  /** 按住数字 1–9：对应序号输入图；按住 S：缩放节点 */
-  const heldPlaceRef = useRef({ heldDigit: 0 as number, keyS: false, keyM: false })
+  const pointerInsideRef = useRef(false)
+  const heldPlaceRef = useBlueprintHoldKeys(pointerInsideRef)
+  const [fullscreen, setFullscreen] = useState(false)
+  const toggleFullscreen = useCallback((next: boolean) => {
+    setFullscreen(next)
+    onFullscreenChange?.(next)
+  }, [onFullscreenChange])
   const [pan, setPan] = useState({ x: 40, y: 40 })
   const [scale, setScale] = useState(0.85)
   const [connecting, setConnecting] = useState<ConnectingState>(null)
@@ -137,15 +134,7 @@ export default function WorkflowBlueprintCanvas({
 
   const { lang } = useLanguage()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [groupName, setGroupName] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const labels = {
-    en: ['Group name', 'Group selected nodes', 'Select group', 'Copy group'],
-    zh: ['组名', '选中节点打组', '选择组', '复制组'],
-    ja: ['グループ名', '選択ノードをグループ化', 'グループを選択', 'グループを複製'],
-  }[lang]
-  const selectedMembers = nodes.filter(node => selectedIds.includes(node.id))
-  const selectedGroup = groups.find(group => group.id === groupId)
+  const ui = workflowUiCopy[lang]
   function removeNodes(ids: string[]) {
     setNodes(prev => prev.filter(node => !ids.includes(node.id)))
     setEdges(prev => prev.filter(edge => !ids.includes(edge.source) && !ids.includes(edge.target)))
@@ -304,54 +293,15 @@ export default function WorkflowBlueprintCanvas({
   }, [setNodes, setEdges, scale, clientToWorld])
 
   useEffect(() => {
-    const isTypingTarget = (el: EventTarget | null) => {
-      const t = el as HTMLElement | null
-      if (!t) return false
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
-      if (t.isContentEditable) return true
-      return !!t.closest?.('input, textarea, select, [contenteditable="true"]')
+    if (!fullscreen) return
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') toggleFullscreen(false)
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return
-      const d = digitFromKeyCode(e.code)
-      if (d !== null) {
-        heldPlaceRef.current.heldDigit = d
-        return
-      }
-      if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) heldPlaceRef.current.keyM = true
-      if (e.code === 'KeyS' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        heldPlaceRef.current.keyS = true
-      }
-    }
-    const onKeyUp = (e: KeyboardEvent) => {
-      const d = digitFromKeyCode(e.code)
-      if (d !== null && heldPlaceRef.current.heldDigit === d) {
-        heldPlaceRef.current.heldDigit = 0
-      }
-      if (e.code === 'KeyM') heldPlaceRef.current.keyM = false
-      if (e.code === 'KeyS') heldPlaceRef.current.keyS = false
-    }
-    const onBlur = () => {
-      heldPlaceRef.current = { heldDigit: 0, keyS: false, keyM: false }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [])
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [fullscreen, toggleFullscreen])
 
   useEffect(() => {
-    const isTypingTarget = (el: EventTarget | null) => {
-      const t = el as HTMLElement | null
-      if (!t) return false
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
-      if (t.isContentEditable) return true
-      return !!t.closest?.('input, textarea, select, [contenteditable="true"]')
-    }
     const onKey = (e: KeyboardEvent) => {
       // 输入框内不删节点；Backspace 不用于删除（避免误触），仅 Delete 删除选中连线/节点
       if (e.key !== 'Delete') return
@@ -392,12 +342,13 @@ export default function WorkflowBlueprintCanvas({
         onToolPlaceAt({ type: 'inputImage', imageIndex1: h.heldDigit }, x, y)
         return
       }
-      if (h.keyS || h.keyM) {
+      const letterNode = HOLD_KEY_NODES[h.letter]
+      if (h.keyS || h.keyM || letterNode) {
         e.stopPropagation()
         e.preventDefault()
         const w = clientToWorld(e.clientX, e.clientY)
         const { x, y } = snapNodeTopLeft(w, BLUEPRINT_NODE_WIDTH)
-        onToolPlaceAt({ type: h.keyM ? 'perfectMatte' : 'resize' }, x, y)
+        onToolPlaceAt({ type: letterNode ?? (h.keyM ? 'perfectMatte' : 'resize') }, x, y)
         return
       }
     }
@@ -465,49 +416,15 @@ export default function WorkflowBlueprintCanvas({
     e.dataTransfer.dropEffect = 'copy'
   }
 
+  const outerStyle: React.CSSProperties = fullscreen
+    ? { display: 'flex', flexDirection: 'column', gap: 8, position: 'fixed', inset: 0, zIndex: 1000, padding: 12, background: '#0f1116', boxSizing: 'border-box' }
+    : { display: 'flex', flexDirection: 'column', gap: 8 }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {setGroups && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        <input aria-label={labels[0]} placeholder={labels[0]} value={groupName} maxLength={120}
-          onChange={event => setGroupName(event.target.value)} />
-        <button disabled={!selectedMembers.length || !groupName.trim()} onClick={() => {
-          const group = { id: globalThis.crypto?.randomUUID?.() ?? `g-${Date.now()}-${Math.random()}`,
-            name: groupName.trim(), nodeIds: selectedMembers.map(n => n.id) }
-          setGroups(previous => [...previous, group])
-          setGroupId(group.id)
-          setGroupName('')
-        }}>{labels[1]}</button>
-        <select aria-label={labels[2]} value={selectedGroup?.id ?? ''} onChange={e => {
-          setGroupId(e.target.value)
-          setSelectedIds(groups.find(g => g.id === e.target.value)?.nodeIds ?? [])
-        }}>
-          <option value="">{labels[2]}</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-        <button disabled={!selectedGroup} onClick={() => {
-          if (!selectedGroup) return
-          const members = nodes.filter(n => selectedGroup.nodeIds.includes(n.id))
-          if (!members.length) return
-          let next: ReturnType<typeof appendGraph>
-          try {
-            next = appendGraph({ nodes, edges, groups }, { nodes: members, edges }, selectedGroup.name + ' (2)')
-          } catch {
-            message.error({
-              en: 'This group cannot be copied as a valid workflow. Include the complete connected input chain.',
-              zh: '复制此组后流程无效。请将完整的输入连线链加入组中。',
-              ja: 'このグループを複製すると無効なフローになります。入力元までの接続をグループに含めてください。',
-            }[lang])
-            return
-          }
-          setNodes(next.nodes)
-          setEdges(next.edges)
-          setGroups(next.groups)
-          onNodesCopied?.(next.nodeIds)
-          const copied = next.groups[next.groups.length - 1]
-          setGroupId(copied.id)
-          setSelectedIds(copied.nodeIds)
-        }}>{labels[3]}</button>
-      </div>}
+    <div style={outerStyle} data-testid="workflow-blueprint" data-fullscreen={fullscreen ? 'true' : 'false'}>
+      <BlueprintToolbar fullscreen={fullscreen} onToggleFullscreen={() => toggleFullscreen(!fullscreen)} selectedCount={selectedIds.length} />
+      {setGroups && <BlueprintGroupBar nodes={nodes} edges={edges} groups={groups} setNodes={setNodes} setEdges={setEdges}
+        setGroups={setGroups} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onNodesCopied={onNodesCopied} />}
       <div
         data-testid="workflow-blueprint-viewport"
         ref={viewportRef}
@@ -515,6 +432,8 @@ export default function WorkflowBlueprintCanvas({
         onContextMenu={(e) => e.preventDefault()}
         onDrop={onDrop}
         onDragOver={onDragOver}
+        onMouseEnter={() => { pointerInsideRef.current = true }}
+        onMouseLeave={() => { pointerInsideRef.current = false }}
         onMouseDown={(e) => {
           if (e.button === 0) {
             setSelectedIds([])
@@ -526,9 +445,10 @@ export default function WorkflowBlueprintCanvas({
           }
         }}
         style={{
-          /* 蓝图主工作区：尽量占纵向空间，大屏上限约 940px */
-          height: 'clamp(620px, min(72vh, calc(100dvh - 300px)), 940px)',
-          minHeight: 620,
+          /* 蓝图主工作区：尽量占纵向空间，大屏上限约 940px；全屏时铺满剩余高度 */
+          height: fullscreen ? undefined : 'clamp(620px, min(72vh, calc(100dvh - 300px)), 940px)',
+          minHeight: fullscreen ? 0 : 620,
+          flex: fullscreen ? 1 : undefined,
           borderRadius: 8,
           overflow: 'hidden',
           background: '#12141a',
@@ -823,10 +743,16 @@ export default function WorkflowBlueprintCanvas({
             )
           })}
         </div>
+        {overlay && (
+          <div style={{ position: 'absolute', left: 12, top: 12, zIndex: 6 }} onMouseDown={(e) => e.stopPropagation()}>
+            {overlay}
+          </div>
+        )}
       </div>
       <div style={{ fontSize: 11, color: '#888' }}>
         <div>{tHint('roninProWorkflowBlueprintControls')}</div>
         {onToolPlaceAt && <div style={{ marginTop: 4 }}>{tHint('roninProWorkflowBlueprintHotkeys')}</div>}
+        {onToolPlaceAt && <div style={{ marginTop: 4 }}>{ui.extraHotkeys}</div>}
       </div>
     </div>
   )

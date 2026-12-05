@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, InputNumber, message, Select, Space, Typography, Upload } from 'antd'
-import { DownloadOutlined } from '@ant-design/icons'
+import { ClearOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { UploadFile, UploadProps } from 'antd'
 import { useLanguage } from '../i18n/context'
 import StashableImage from './StashableImage'
@@ -20,8 +20,10 @@ function cellInnerOffset(max: number, img: number, align: 'start' | 'center' | '
   return max - img
 }
 
+const CLEAR_LABEL = { zh: '清空图片', en: 'Clear images', ja: '画像をクリア' } as const
+
 export default function RoninProUnifySize() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [files, setFiles] = useState<File[]>([])
   const [previewUrls, setPreviewUrls] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -75,6 +77,15 @@ export default function RoninProUnifySize() {
       }),
     []
   )
+
+  const clearAll = () => {
+    setFiles([])
+    setDims(null)
+    setResultUrl((old) => {
+      if (old) URL.revokeObjectURL(old)
+      return null
+    })
+  }
 
   const runUnify = async () => {
     if (files.length === 0) return
@@ -243,6 +254,9 @@ export default function RoninProUnifySize() {
                 {t('roninProUnifySizeDownload')}
               </Button>
             )}
+            <Button danger icon={<ClearOutlined />} disabled={loading} onClick={clearAll}>
+              {CLEAR_LABEL[lang]}
+            </Button>
             </div>
           </div>
           {dims && (

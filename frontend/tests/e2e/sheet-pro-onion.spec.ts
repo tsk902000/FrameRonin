@@ -43,7 +43,7 @@ test('Sheet Pro onion skins render neighboring native cells with offsets and zoo
   await expect(next).toHaveCount(0)
 })
 
-test('duplicate finder switches from exact RGBA groups to matching visible silhouettes', async ({ page }) => {
+test('duplicate finder reports exact RGBA groups and offers to merge matching visible outlines', async ({ page }) => {
   await openRonin(page, /Find duplicate frames after split/)
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas')
@@ -61,7 +61,6 @@ test('duplicate finder switches from exact RGBA groups to matching visible silho
   await page.getByRole('spinbutton').nth(1).fill('1')
   await page.getByRole('button', { name:/Find duplicates$/ }).click()
   await expect(page.getByText('Identical pixels — frame #s: 1, 2', {exact:true})).toBeVisible()
-  await page.getByLabel('Compare frames by').selectOption('silhouette')
-  await page.getByRole('button', { name:/Find duplicates$/ }).click()
-  await expect(page.getByText('Matching silhouettes — 1, 2, 3', {exact:true})).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge into results' }).click()
+  await expect(page.getByText('Same outline, merged by your choice — frame #s: 1, 2, 3', {exact:true})).toBeVisible()
 })

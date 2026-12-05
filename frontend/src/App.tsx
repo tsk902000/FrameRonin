@@ -595,6 +595,11 @@ function App() {
               <RoninPro
                 onBack={() => { setRoninProDeepLink(null); goHome() }}
                 initialFeature={roninProDeepLink}
+                onNavigate={(next, feature) => {
+                  setRoninProDeepLink(null)
+                  setHd2dLayout(next === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
+                  setMode(next)
+                }}
                 onSendToFineProcess={(blob, suggestedFilename) => {
                   const name = /\.(png|jpe?g|webp)$/i.test(suggestedFilename)
                     ? suggestedFilename

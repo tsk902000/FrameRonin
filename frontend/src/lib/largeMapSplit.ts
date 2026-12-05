@@ -1,7 +1,18 @@
 import JSZip from 'jszip'
 import { decodeBoundedRaster } from './rasterDimensions'
 
-export const maxMapGrid = 16
+/** Per-axis limit; the total is separately capped at MAX_SPLIT_TILES. */
+export const maxMapGrid = 64
+export const MAX_SPLIT_TILES = 400
+
+export interface SplitTile {
+  row: number
+  col: number
+  width: number
+  height: number
+  blob: Blob
+}
+
 export async function loadSplitMap(file: File) {
   const bitmap = await decodeBoundedRaster(file, 30 * 1024 * 1024, 16 * 1024 * 1024)
   if (Math.max(bitmap.width, bitmap.height) > 8192) {
@@ -28,7 +39,8 @@ function segments(pixels: number, count: number, overlap: number) {
 
 export function mapSplitRects(width: number, height: number, rows: number, columns: number, overlap: number) {
   if (![width, height, rows, columns, overlap].every(Number.isInteger) || rows < 1 || columns < 1 ||
-      rows > Math.min(height, maxMapGrid) || columns > Math.min(width, maxMapGrid) || overlap < 0 || overlap > 50) {
+      rows > Math.min(height, maxMapGrid) || columns > Math.min(width, maxMapGrid) || overlap < 0 || overlap > 50 ||
+      rows * columns > MAX_SPLIT_TILES) {
     throw new Error('grid')
   }
   const xs = segments(width, columns, overlap)
@@ -72,5 +84,39 @@ export async function splitMapArchive(image: ImageBitmap, rows: number, columns:
     horizontalOverlapPercent: overlap, verticalOverlapPercent: overlap,
     zoom: Math.min(1, (window.innerWidth - 48) / image.width, (window.innerHeight - 160) / image.height),
   }, null, 2))
+  return zip.generateAsync({ type: 'blob' })
+}
+
+function tileBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('png'))), 'image/png'))
+}
+
+/** Crops every tile to its own PNG, reporting progress after each one. */
+export async function renderSplitTiles(
+  image: ImageBitmap,
+  rows: number,
+  columns: number,
+  overlap: number,
+  onProgress?: (done: number, total: number) => void,
+): Promise<SplitTile[]> {
+  const rects = mapSplitRects(image.width, image.height, rows, columns, overlap)
+  const canvas = document.createElement('canvas')
+  const tiles: SplitTile[] = []
+  for (const rect of rects) {
+    canvas.width = rect.width
+    canvas.height = rect.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('canvas')
+    ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height)
+    tiles.push({ row: rect.row, col: rect.col, width: rect.width, height: rect.height, blob: await tileBlob(canvas) })
+    onProgress?.(tiles.length, rects.length)
+  }
+  return tiles
+}
+
+/** Plain image archive: only the tile PNGs, named by 1-based row and column. */
+export function tilesZip(tiles: readonly SplitTile[]): Promise<Blob> {
+  const zip = new JSZip()
+  for (const tile of tiles) zip.file(`tile_r${tile.row + 1}_c${tile.col + 1}.png`, tile.blob)
   return zip.generateAsync({ type: 'blob' })
 }

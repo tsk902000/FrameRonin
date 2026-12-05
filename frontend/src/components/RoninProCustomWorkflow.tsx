@@ -51,7 +51,13 @@ import {
   type WorkflowNodeType,
 } from '../lib/roninProWorkflow'
 import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS, workflowPresetLabel } from '../lib/workflowBpsetPresets'
+import { defaultWorkerCount, runPool, type BatchProgress } from '../lib/workflowBatchPool'
 import StashDropZone from './StashDropZone'
+import WorkflowBatchStatus, { type BatchFailure } from './workflow/WorkflowBatchStatus'
+import WorkflowNodePalette from './workflow/WorkflowNodePalette'
+import WorkflowResultsToolbar from './workflow/WorkflowResultsToolbar'
+import WorkflowTemplateMenu from './workflow/WorkflowTemplateMenu'
+import { fillWorkflowCopy, workflowUiCopy } from './workflow/workflowUiCopy'
 import WorkflowBlueprintCanvas, {
   BLUEPRINT_WORLD_W,
   type BlueprintToolPlaceAction,
@@ -69,34 +75,10 @@ const IMAGE_AGENT_NAMES: Record<ImageAgent, string> = {
   claude: 'Claude Code',
 }
 
-/** 右侧预设节点浮窗（fixed，不随画布滚动） */
-const PALETTE_FLOAT_OUTER: CSSProperties = {
-  position: 'fixed',
-  right: 16,
-  top: 'max(72px, 8vh)',
-  bottom: 24,
-  width: 'min(320px, calc(100vw - 32px))',
-  zIndex: 500,
-  display: 'flex',
-  flexDirection: 'column',
-  boxSizing: 'border-box',
-  padding: 12,
-  gap: 10,
-  background: 'var(--ant-color-bg-container)',
-  borderRadius: 12,
-  boxShadow: '0 8px 32px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.06)',
-  border: '1px solid var(--ant-color-border-secondary)',
-}
-
-const PALETTE_FLOAT_SCROLL: CSSProperties = {
-  flex: 1,
-  minHeight: 0,
-  overflowY: 'auto',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-  paddingRight: 2,
-}
+/** 右侧预设节点浮窗（fixed，不随画布滚动）；全屏蓝图时需压过全屏层 */
+const PALETTE_Z = 500
+const PALETTE_FULLSCREEN_Z = 1100
+const PALETTE_TYPES = WORKFLOW_PALETTE.filter(item => item.type !== 'perfectMatte').map(item => item.type)
 
 const advancedLabels: Record<string, { en: string; ja: string }> = {
   '像素网格重建': {en:'Pixel grid reconstruction', ja:'ピクセルグリッド再構成'},
@@ -227,6 +209,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const [finishedPresetsOpen, setFinishedPresetsOpen] = useState(false)
   const [directRunPresetsOpen, setDirectRunPresetsOpen] = useState(false)
   const [bpsetLoadingId, setBpsetLoadingId] = useState<string | null>(null)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null)
+  const [batchFailures, setBatchFailures] = useState<BatchFailure[]>([])
+  const [canvasFullscreen, setCanvasFullscreen] = useState(false)
+  /** The floating "Add images" button opens the same picker as the batch image drop zone. */
+  const imagesSectionRef = useRef<HTMLDivElement>(null)
+  const ui = workflowUiCopy[lang]
 
   useEffect(() => {
     return () => {
@@ -522,8 +511,24 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
         out.push({ name: `${base}${suffix}.${ext}`, url: URL.createObjectURL(blob) })
       }
+      const failures: BatchFailure[] = []
+      /** Processing-only batches run in parallel task slots; one failing file does not abort the rest. */
+      async function executePooled(run: (file: File) => Promise<Blob>) {
+        const outcomes = await runPool(fileItems, defaultWorkerCount(), ({ file }) => run(file), setBatchProgress, controller.signal)
+        outcomes.forEach((outcome, index) => {
+          const name = fileItems[index]!.file.name
+          if (outcome.value) addOutput(outcome.value, name)
+          else failures.push({ name, error: outcome.error ?? '' })
+        })
+      }
       async function executeStrategy(generateImage: WorkflowImageGenerator | undefined) {
-        if (strategy.kind === 'all') {
+        if (strategy.kind === 'all' && !generateImage) {
+          const order = strategy.order
+          await executePooled(file => runWorkflowOnBlob(file, order))
+        } else if (strategy.kind === 'dag_per_file' && !generateImage) {
+          const { topo, edges: dagEdges, sinkId } = strategy
+          await executePooled(file => runDagExecution(topo, dagEdges, sinkId, () => file))
+        } else if (strategy.kind === 'all') {
           for (const { file } of fileItems) {
             addOutput(await runWorkflowOnBlob(file, strategy.order, generateImage), file.name)
           }
@@ -606,12 +611,19 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return
         }
         setFailedBatch(null)
+        setBatchProgress(null)
+        setBatchFailures([])
         await executeStrategy(generateImage)
         setResults((prev) => {
           prev.forEach(({ url }) => URL.revokeObjectURL(url))
           return out
         })
-        message.success(t('roninProWorkflowDone'))
+        setBatchFailures(failures)
+        if (failures.length) {
+          message.warning(fillWorkflowCopy(workflowUiCopy[lang].batchPartial, { ok: out.length, failed: failures.length }))
+        } else {
+          message.success(t('roninProWorkflowDone'))
+        }
       } catch (e) {
         if (controller.signal.aborted || !generateImage) {
           out.forEach(({ url }) => URL.revokeObjectURL(url))
@@ -631,7 +643,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         if (!controller.signal.aborted) setRunning(false)
       }
     },
-    [connection, fileItems, isLocalAgentHost, labels, t, uploads]
+    [connection, fileItems, isLocalAgentHost, labels, lang, t, uploads]
   )
 
   const handleRunAll = () => {
@@ -1702,6 +1714,20 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         onPaletteDrop={(type, x, y) => addNodeAt(type, x, y)}
         onInputImageDrop={(imageIndex1, x, y) => addInputImageAt(imageIndex1, x, y)}
         onToolPlaceAt={onBlueprintToolPlaceAt}
+        onFullscreenChange={setCanvasFullscreen}
+        overlay={(
+          <Space size={6}>
+            <Button size="small" icon={<PlusOutlined />}
+              onClick={() => imagesSectionRef.current?.querySelector<HTMLInputElement>('input[type=file]')?.click()}>
+              {fillWorkflowCopy(ui.addImages, { n: fileItems.length })}
+            </Button>
+            {running && batchProgress && (
+              <Text style={{ color: '#e6eaf2', fontSize: 12 }} data-testid="workflow-processing-indicator">
+                {fillWorkflowCopy(ui.processing, { completed: batchProgress.completed, total: batchProgress.total })}
+              </Text>
+            )}
+          </Space>
+        )}
       />
 
       <div>
@@ -1749,7 +1775,11 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           >
             {t('roninProWorkflowLoadDirectRunPresets')}
           </Button>
+          <Button type={templatesOpen ? 'primary' : 'default'} onClick={() => setTemplatesOpen((o) => !o)}>
+            {ui.templates}
+          </Button>
         </Space>
+        {templatesOpen && <WorkflowTemplateMenu loadingId={bpsetLoadingId} onLoad={(id, url) => void loadBpsetPreset(id, url)} />}
         {finishedPresetsOpen && (
           <Space wrap style={{ marginTop: 8 }}>
             {WORKFLOW_BPSET_PRESETS.map((p) => (
@@ -1778,7 +1808,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         )}
       </div>
 
-      <div>
+      <div ref={imagesSectionRef}>
         <Text strong>{t('roninProWorkflowImages')}</Text>
         <StashDropZone
           onStashDrop={(file) => {
@@ -1941,9 +1971,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         )}
       </Button>
 
+      <WorkflowBatchStatus progress={batchProgress} running={running} failures={batchFailures} />
       {results.length > 0 && (
         <div>
-          <Text strong>{t('roninProWorkflowResults')}</Text>
+          <Space wrap align="center">
+            <Text strong>{t('roninProWorkflowResults')}</Text>
+            <WorkflowResultsToolbar results={results} archiveName={`${sanitizeWorkflowPresetFileBase(presetName)}_results.zip`} />
+          </Space>
           <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
             {results.map((r) => (
               <Col xs={24} sm={12} key={r.url}>
@@ -2021,36 +2055,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       )}
     </Space>
 
-    <aside style={PALETTE_FLOAT_OUTER} aria-label={t('roninProWorkflowPalette')}>
-      <Text strong style={{ fontSize: 13, display: 'block', flexShrink: 0 }}>
-        {t('roninProWorkflowPalette')}
-      </Text>
-      <div style={PALETTE_FLOAT_SCROLL}>
-        {WORKFLOW_PALETTE.filter(item => item.type !== 'perfectMatte').map((item) => (
-          <Button
-            key={item.type}
-            size="small"
-            block
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('application/workflow-node-type', item.type)
-              e.dataTransfer.effectAllowed = 'copy'
-            }}
-            onClick={() => addNodeAt(item.type)}
-            style={{
-              textAlign: 'left',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              minWidth: 0,
-              maxWidth: '100%',
-            }}
-          >
-            {nodeLabel(NODE_LABEL_I18N[item.type])}
-          </Button>
-        ))}
-      </div>
-    </aside>
+    <WorkflowNodePalette
+      types={PALETTE_TYPES}
+      label={(type) => nodeLabel(NODE_LABEL_I18N[type])}
+      title={t('roninProWorkflowPalette')}
+      zIndex={canvasFullscreen ? PALETTE_FULLSCREEN_Z : PALETTE_Z}
+      onAdd={(type) => addNodeAt(type)}
+    />
     </Fragment>
   )
 }

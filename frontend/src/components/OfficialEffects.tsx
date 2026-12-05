@@ -6,6 +6,9 @@ import { getOfficialEffect, prepareEffectSample, type EffectFormat, type EffectS
 import { readSequenceSheet, type SequenceFrame } from '../lib/sequenceFrames'
 import { rasterDimensions } from '../lib/rasterDimensions'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
+import EffectGallery from './officialEffects/EffectGallery'
+import { EFFECT_COLOR_PRESETS, effectUiCopy } from './officialEffects/effectUiCopy'
+import { clearEffectDraft, effectVersionLabel, effectVersions, loadEffectDraft, saveEffectDraft, type EffectDraft } from '../lib/officialEffectVariants'
 import records from '../../../skills/frameronin-local/assets/effects/official-catalog.json'
 
 const catalogue: OfficialEffect[] = records
@@ -34,6 +37,8 @@ export default function OfficialEffects() {
     } catch { return [] }
   })
   const [selected, setSelected] = useState(catalogue[0].name)
+  const [playing, setPlaying] = useState(true)
+  const ui = effectUiCopy[lang]
   const elementLabel = (key: string) => lang === 'zh' ? key : elements[key]?.[lang === 'en' ? 0 : 1] ?? key
   const usageLabel = (key: string) => lang === 'zh' ? key : usageNames[key]?.[lang === 'en' ? 0 : 1] ?? key
   const visible = catalogue.filter(row => (!element || row.element === element) && (!use || row.uses.includes(use)) &&
@@ -49,9 +54,14 @@ export default function OfficialEffects() {
       <label>{l.use} <select aria-label={l.use} value={use} onChange={e => setUse(e.target.value)}><option value="">{l.all}</option>{uses.map(key => <option key={key} value={key}>{usageLabel(key)}</option>)}</select></label>
       <label>{l.sort} <select value={Number(alpha)} onChange={e => setAlpha(e.target.value === '1')}><option value="0">{l.order}</option><option value="1">{l.name}</option></select></label>
       <label><input type="checkbox" checked={onlyFavorites} onChange={e => setOnlyFavorites(e.target.checked)} /> {l.favorites}</label>
+      <Button aria-pressed={!playing} onClick={() => setPlaying(p => !p)}>{playing ? ui.pauseAll : ui.playAll}</Button>
     </Flex>
+    <EffectGallery title={ui.gallery} records={visible} activeName={active?.name} playing={playing} elementLabel={elementLabel} onSelect={setSelected} />
     {active ? <><Flex gap={10} wrap="wrap" align="center" style={{ marginBlock: 12 }}>
       <label>{l.pick} ({visible.length}) <select aria-label={l.pick + " (" + visible.length + ")"} value={active.name} onChange={e => setSelected(e.target.value)}>{visible.map(r => <option key={r.name}>{r.name}</option>)}</select></label>
+      {effectVersions(visible, active.name).length > 1 && <span role="group" aria-label={ui.styles}>{ui.styles}:{' '}
+        {effectVersions(visible, active.name).map(version => <Button key={version.name} size="small" type={version.name === active.name ? 'primary' : 'default'}
+          onClick={() => setSelected(version.name)}>{effectVersionLabel(version.name) ?? version.name}</Button>)}</span>}
       <Button aria-pressed={favorites.includes(active.name)} onClick={() => {
         const updated = favorites.includes(active.name) ? favorites.filter(n => n !== active.name) : [...favorites, active.name]
         setFavorites(updated)
@@ -82,6 +92,22 @@ function EffectDetails({ effect }: { effect: OfficialEffect }) {
   const [amount, setAmount] = useState('')
   const [direction, setDirection] = useState('')
   const [prompt, setPrompt] = useState('')
+  const ui = effectUiCopy[lang]
+  const [savedDraft, setSavedDraft] = useState<EffectDraft | null>(() => loadEffectDraft(effect.name))
+  /** Every customization edit after a sample is loaded is persisted per effect. */
+  function edit<K extends keyof EffectDraft>(key: K, value: EffectDraft[K], set: (next: EffectDraft[K]) => void) {
+    set(value)
+    if (!sample) return
+    const next: EffectDraft = { size, count, color, speed, intensity, radius, amount, direction, prompt, [key]: value }
+    saveEffectDraft(effect.name, next)
+    setSavedDraft(next)
+  }
+  function continueDraft() {
+    if (!savedDraft) return
+    setSize(savedDraft.size); setCount(savedDraft.count); setColor(savedDraft.color); setSpeed(savedDraft.speed)
+    setIntensity(savedDraft.intensity); setRadius(savedDraft.radius); setAmount(savedDraft.amount)
+    setDirection(savedDraft.direction); setPrompt(savedDraft.prompt)
+  }
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => { controller.current?.abort(); controller.current = null }, [])
   async function load(files?: File[]) {
@@ -142,16 +168,27 @@ function EffectDetails({ effect }: { effect: OfficialEffect }) {
     {showImage && <img style={{ width: 160, height: 160, objectFit: 'contain', imageRendering: 'pixelated', background: backdrop === 'grid' ? 'repeating-conic-gradient(#adb0b3 0 25%, #d7dade 0 50%) 0 0 / 16px 16px' : backdrop }} src={effect.preview} alt={effect.name} />}
     {error && <p role="alert">{error}</p>}
     {sample && <><h4>{l.sample} · {sample.width} × {sample.height} · {sample.delays.length} {l.timing}</h4>
+      {savedDraft && <Flex gap={8} wrap="wrap" align="center" style={{ marginBottom: 8 }} data-testid="effect-draft-bar">
+        <span>{ui.draftSaved}</span>
+        <Button size="small" onClick={continueDraft}>{ui.continueDraft}</Button>
+        <Button size="small" danger onClick={() => { clearEffectDraft(effect.name); setSavedDraft(null) }}>{ui.clearDraft}</Button>
+      </Flex>}
+      <Flex gap={6} wrap="wrap" align="center" role="group" aria-label={ui.swatches} style={{ marginBottom: 8 }}>
+        <span>{ui.swatches}</span>
+        {EFFECT_COLOR_PRESETS.map(preset => <Button key={preset.id} size="small" aria-pressed={color === preset.value} onClick={() => edit('color', preset.value, setColor)}
+          icon={<span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: preset.swatch, border: '1px solid #0003' }} />}>
+          {preset.label[lang]}</Button>)}
+      </Flex>
       <Flex gap={12} wrap="wrap" align="center">
-        <label>{l.size} <select aria-label={l.size} value={size} onChange={e => setSize(Number(e.target.value))}>{[...new Set([sample.width, ...effect.sizes])].sort((a,b) => a-b).map(n => <option key={n}>{n}</option>)}</select></label>
-        <label>{l.frames} <input type="number" min={1} max={256} value={count} onChange={e => setCount(Number(e.target.value))} /></label>
-        <label>{l.speed} <select aria-label={l.speed} value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[0.5,1,1.5,2].map(v => <option key={v} value={v}>{v}×</option>)}</select></label>
-        <label>{l.color} <input value={color} placeholder={l.original} onChange={e => setColor(e.target.value)} /></label>
-        <label>{l.intensity} <input type="number" min={0} max={200} value={intensity} onChange={e => setIntensity(Number(e.target.value))} /></label>
-        <label>{l.radius} <input type="number" min={0} max={200} value={radius} onChange={e => setRadius(Number(e.target.value))} /></label>
-        {numberField && <label>{numberField} <input type="number" min={1} value={amount} onChange={e => setAmount(e.target.value)} /></label>}
-        {effect.fields?.includes('运动方向') && <label>{{ en: 'Motion direction', zh: '运动方向', ja: '移動方向' }[lang]} <input value={direction} placeholder={l.original} onChange={e => setDirection(e.target.value)} /></label>}
-        <label>{l.prompt} <input value={prompt} maxLength={1000} onChange={e => setPrompt(e.target.value)} /></label>
+        <label>{l.size} <select aria-label={l.size} value={size} onChange={e => edit('size', Number(e.target.value), setSize)}>{[...new Set([sample.width, ...effect.sizes])].sort((a,b) => a-b).map(n => <option key={n}>{n}</option>)}</select></label>
+        <label>{l.frames} <input type="number" min={1} max={256} value={count} onChange={e => edit('count', Number(e.target.value), setCount)} /></label>
+        <label>{l.speed} <select aria-label={l.speed} value={speed} onChange={e => edit('speed', Number(e.target.value), setSpeed)}>{[0.5,1,1.5,2].map(v => <option key={v} value={v}>{v}×</option>)}</select></label>
+        <label>{l.color} <input value={color} placeholder={l.original} onChange={e => edit('color', e.target.value, setColor)} /></label>
+        <label>{l.intensity} <input type="number" min={0} max={200} value={intensity} onChange={e => edit('intensity', Number(e.target.value), setIntensity)} /></label>
+        <label>{l.radius} <input type="number" min={0} max={200} value={radius} onChange={e => edit('radius', Number(e.target.value), setRadius)} /></label>
+        {numberField && <label>{numberField} <input type="number" min={1} value={amount} onChange={e => edit('amount', e.target.value, setAmount)} /></label>}
+        {effect.fields?.includes('运动方向') && <label>{{ en: 'Motion direction', zh: '运动方向', ja: '移動方向' }[lang]} <input value={direction} placeholder={l.original} onChange={e => edit('direction', e.target.value, setDirection)} /></label>}
+        <label>{l.prompt} <input value={prompt} maxLength={1000} onChange={e => edit('prompt', e.target.value, setPrompt)} /></label>
         <Button onClick={customize} disabled={!Number.isInteger(count) || count < 1 || count > 256 || intensity < 0 || intensity > 200 || radius < 0 || radius > 200 || Boolean(amount && (!Number.isInteger(Number(amount)) || Number(amount) < 1))}>{l.open}</Button>
       </Flex>
     </>}

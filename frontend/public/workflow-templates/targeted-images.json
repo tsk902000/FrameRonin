@@ -1,0 +1,76 @@
+{
+  "version": 13,
+  "presetName": "两张输入分别处理",
+  "groups": [
+    {
+      "id": "first-image",
+      "name": "图1 缩小",
+      "nodeIds": [
+        "first",
+        "shrink"
+      ]
+    },
+    {
+      "id": "second-image",
+      "name": "图2 去背",
+      "nodeIds": [
+        "second",
+        "clean"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "first",
+      "type": "workflowInputImage",
+      "params": {
+        "imageIndex": 1
+      },
+      "x": 80,
+      "y": 80
+    },
+    {
+      "id": "shrink",
+      "type": "resize",
+      "params": {
+        "w": 96,
+        "h": 96,
+        "keepAspect": 1,
+        "pixelated": 1
+      },
+      "x": 400,
+      "y": 80
+    },
+    {
+      "id": "second",
+      "type": "workflowInputImage",
+      "params": {
+        "imageIndex": 2
+      },
+      "x": 80,
+      "y": 360
+    },
+    {
+      "id": "clean",
+      "type": "matteContiguous",
+      "params": {
+        "tolerance": 30,
+        "feather": 0
+      },
+      "x": 400,
+      "y": 360
+    }
+  ],
+  "edges": [
+    {
+      "id": "first-shrink",
+      "source": "first",
+      "target": "shrink"
+    },
+    {
+      "id": "second-clean",
+      "source": "second",
+      "target": "clean"
+    }
+  ]
+}

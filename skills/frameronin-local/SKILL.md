@@ -150,9 +150,11 @@ Inspect the numbered contact sheets, then write a UTF-8 JSON object mapping each
 Use `scripts/blueprint.mjs` to execute an exported v13 workflow JSON and deliver its actual image files. It bundles the checkout's browser execution engine and runs it in headless Chromium. Use the frontend dependencies installed with `npm ci` in `frontend`, and install Chromium there with `npx playwright install chromium`. Alternatively set `FRAMERONIN_E2E_BROWSER_CHANNEL` to an installed Playwright channel such as `chrome` or `msedge`. Image processing runs offline.
 
 ```text
-node <skill-directory>/scripts/blueprint.mjs --repo . --graph frontend/tests/fixtures/blueprint-v13/double-background.json --input black.png --input white.png --output ./matte
+node <skill-directory>/scripts/blueprint.mjs --repo . --graph <skill-directory>/assets/workflows/double-background.json --input black.png --input white.png --output ./matte
 node <skill-directory>/scripts/blueprint.mjs --repo . --graph character-graph.json --agent antigravity --upload generate=design.png --output ./character-results
 ```
+
+Starter v13 templates live in `<skill-directory>/assets/workflows/` (the same files appear under Workflow templates in the RoninPro blueprint editor): `api-text-to-image`, `api-image-upload`, `api-image-connection`, `batch-clean`, `double-background`, `branch-stitch`, `targeted-images`, `grid-rearrange` and `complex-copy`. Copy one, fill the generation prompts, and adjust the node parameters before running it.
 
 Pass ordered images with repeated `--input`. For a node-local reference, use `--upload NODE_ID=FILE`. For a connected reference, supply the upstream inputs. Fill each generation node's prompt in the JSON and pass the user's explicit `--agent codex`, `antigravity` or `claude` for the whole run. Hosted API templates use the selected signed-in renderer. An explicit aspect ratio and a supported resolution (1K, 2K or 4K) are included as composition requests in each submitted prompt. The renderer chooses its model and actual output dimensions. The combined prompt must fit 4,000 characters. Use `--python PATH` when its backend dependencies live in a virtual environment. Per-line generation uses the editor's staged batch planner and 32-request limit.
 

@@ -1,0 +1,52 @@
+{
+  "version": 13,
+  "presetName": "文生图后缩放去背",
+  "nodes": [
+    {
+      "id": "generate",
+      "type": "agentImageGenerate",
+      "params": {},
+      "x": 120,
+      "y": 160,
+      "agentImage": {
+        "provider": "codex",
+        "prompt": "A small pixel-art fox scout in a green cloak, full body, side view, centred on a plain flat magenta background",
+        "useReference": false
+      }
+    },
+    {
+      "id": "resize",
+      "type": "resize",
+      "params": {
+        "w": 128,
+        "h": 128,
+        "keepAspect": 1,
+        "pixelated": 1
+      },
+      "x": 480,
+      "y": 160
+    },
+    {
+      "id": "matte",
+      "type": "matteContiguous",
+      "params": {
+        "tolerance": 40,
+        "feather": 0
+      },
+      "x": 840,
+      "y": 160
+    }
+  ],
+  "edges": [
+    {
+      "id": "generate-resize",
+      "source": "generate",
+      "target": "resize"
+    },
+    {
+      "id": "resize-matte",
+      "source": "resize",
+      "target": "matte"
+    }
+  ]
+}
