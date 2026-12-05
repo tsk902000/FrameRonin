@@ -1,5 +1,7 @@
-import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
+import { createContext, useContext, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
+import type { ImageJobRunner } from './jobRunner'
+import type { ImageJob } from './jobs'
 import type { TemplateHistoryEntry } from './templateHistory'
 
 export class AgentImageImportError extends Error {}
@@ -35,6 +37,11 @@ export interface AgentImageGeneratorOptions {
   referenceImage?: File
   referenceImages?: readonly File[]
   onUseImage?: UseAgentImage
+  /**
+   * Offers "Run in background". Only set this when `onUseImage` / `batch.onImage` can still deliver after the
+   * dialog closes and the calling tool unmounts (e.g. through a module-level sink), and throws when it cannot.
+   */
+  background?: boolean
   /** Opens the template settings layer for this template id. */
   templateId?: string
   /** Restores a saved template result into the template dialog. */
@@ -59,6 +66,15 @@ interface AgentImageSession {
 
 export const AgentImageLauncherContext = createContext<AgentImageLauncher | null>(null)
 export const AgentImageSessionContext = createContext<AgentImageSession | null>(null)
+export const AgentImageJobsContext = createContext<ImageJobRunner | null>(null)
+
+/** The app-wide background job queue and its current jobs. */
+export function useAgentImageJobs(): { runner: ImageJobRunner; jobs: readonly ImageJob[] } {
+  const runner = useContext(AgentImageJobsContext)
+  if (!runner) throw new Error('Image generation requires AgentImageProvider.')
+  const jobs = useSyncExternalStore(runner.subscribe, runner.snapshot)
+  return { runner, jobs }
+}
 
 export function useAgentImageGenerator() {
   const value = useContext(AgentImageLauncherContext)

@@ -4,17 +4,39 @@ const API_BASE = '/api'
 
 export type ImageAgent = 'codex' | 'antigravity' | 'claude'
 
+/** A failed local bridge response; `status` lets queues tell "busy" from a real failure. */
+export class ImageAgentHttpError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function requestImageAgent(path: string, token: string, init: RequestInit) {
   const headers = new Headers(init.headers)
   headers.set('X-FrameRonin-Image-Agent-Token', token)
   const response = await fetch(`${API_BASE}/image-agents${path}`, { ...init, headers, redirect: 'error' })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
-    throw new Error(
+    throw new ImageAgentHttpError(
       typeof error?.detail === 'string' ? error.detail : `Local image agent request failed (${response.status}).`,
+      response.status,
     )
   }
   return response
+}
+
+/** How many generations the local bridge runs at once; older backends without the route report 1. */
+export async function getImageAgentConcurrency(token: string, signal?: AbortSignal): Promise<number> {
+  try {
+    const response = await requestImageAgent('/concurrency', token, { signal, cache: 'no-store' })
+    const body: unknown = await response.json()
+    const limit = typeof body === 'object' && body !== null ? (body as { limit?: unknown }).limit : undefined
+    return typeof limit === 'number' && Number.isInteger(limit) ? Math.min(4, Math.max(1, limit)) : 1
+  } catch {
+    return 1
+  }
 }
 
 export async function getImageAgents(token: string, signal?: AbortSignal): Promise<Record<ImageAgent, boolean>> {

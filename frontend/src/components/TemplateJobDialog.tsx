@@ -23,6 +23,8 @@ interface TemplateJobDialogProps {
   templateId: string
   restore?: TemplateHistoryEntry
   onBusyChange: (busy: boolean) => void
+  /** Closes the host dialog after draws were queued in the background job dock. */
+  onBackground?: () => void
 }
 
 function ReferenceThumb({ file, caption }: { file: File; caption: string }) {
@@ -72,22 +74,25 @@ interface TemplateGeneratorSectionProps {
   onBusyChange: (busy: boolean) => void
   canStartRound: boolean
   newRoundLabel: string
+  jobTitle: string
+  onBackground?: () => void
 }
 
 /** The batch generator for the current settings; a new round remounts it with a fresh draw counter. */
-function TemplateGeneratorSection({ references, prompt, count, draws, onBusyChange, canStartRound, newRoundLabel }: TemplateGeneratorSectionProps) {
+function TemplateGeneratorSection({ references, prompt, count, draws, onBusyChange, canStartRound, newRoundLabel, jobTitle, onBackground }: TemplateGeneratorSectionProps) {
   const [round, setRound] = useState(0)
   return (
     <>
       {references && <AgentImageGenerator key={`${round}|${prompt}|${references.map(f => f.name).join(',')}`}
         initialPrompt={prompt} referenceImages={references} showTitle={false} onBusyChange={onBusyChange}
+        jobTitle={jobTitle} onBackground={onBackground}
         batch={{ count, onImage: draws.onImage, promptForDraw: draws.promptForDraw, repaint: true }} />}
       {canStartRound && <Button style={{ alignSelf: 'start' }} onClick={() => setRound(value => value + 1)}>{newRoundLabel}</Button>}
     </>
   )
 }
 
-function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialogProps, 'templateId'> & { template: ApiTemplate }) {
+function TemplateJob({ template, restore, onBusyChange, onBackground }: Omit<TemplateJobDialogProps, 'templateId'> & { template: ApiTemplate }) {
   const { lang } = useLanguage()
   const text = templateText(lang)
   const [settings, setSettings] = useState<TemplateSettings>(() => restore ? sanitizeTemplateSettings(template, restore.settings) : loadTemplateSettings(template))
@@ -116,7 +121,8 @@ function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialog
       <ReferenceSummary refs={refs} text={text} />
       <Divider style={{ margin: '4px 0' }} />
       <TemplateGeneratorSection references={refs?.prepared?.files} prompt={prompt} count={settings.count} draws={draws}
-        onBusyChange={changeBusy} canStartRound={results.length > 0 && !busy} newRoundLabel={text.newRound} />
+        onBusyChange={changeBusy} canStartRound={results.length > 0 && !busy} newRoundLabel={text.newRound}
+        jobTitle={template.title[lang]} onBackground={onBackground} />
       <TemplateResultList template={template} results={results} onRetrySave={retrySave} onProcess={processById} />
       <RandomCharacterDialog open={designer.open} design={designer.design} onDesignChange={designer.changeDesign}
         onApply={(value, mode) => setSettings(current => appendDescription(current, value, mode))}
@@ -126,8 +132,8 @@ function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialog
 }
 
 /** Template layer of the image dialog: settings, layout references, generation, post-processing and history. */
-export default function TemplateJobDialog({ templateId, restore, onBusyChange }: TemplateJobDialogProps) {
+export default function TemplateJobDialog({ templateId, restore, onBusyChange, onBackground }: TemplateJobDialogProps) {
   const template = findTemplate(templateId)
   if (!template) return <Alert type="error" showIcon title={`Unknown template: ${templateId}`} />
-  return <TemplateJob template={template} restore={restore} onBusyChange={onBusyChange} />
+  return <TemplateJob template={template} restore={restore} onBusyChange={onBusyChange} onBackground={onBackground} />
 }

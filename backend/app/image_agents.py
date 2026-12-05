@@ -33,8 +33,42 @@ LOCAL_HOST = r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?"
 TIMEOUT_SECONDS = 270  # Keep the subprocess deadline within Vite's five-minute proxy timeout.
 # Allow for the prompt (up to 4,000 characters), filename, and multipart framing.
 MAX_REFERENCE_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024
-_generation_lock = Lock()
+CONCURRENCY_ENV = "FRAMERONIN_IMAGE_AGENT_CONCURRENCY"
+DEFAULT_CONCURRENCY = 1
+MAX_CONCURRENCY = 4
 ImageProvider = Literal["codex", "antigravity", "claude"]
+
+
+def generation_limit() -> int:
+    """Simultaneous agent runs allowed; every run has its own workspace and CLI session."""
+    raw = os.getenv(CONCURRENCY_ENV, "").strip()
+    try:
+        value = int(raw) if raw else DEFAULT_CONCURRENCY
+    except ValueError:
+        return DEFAULT_CONCURRENCY
+    return min(MAX_CONCURRENCY, max(1, value))
+
+
+class _GenerationSlots:
+    """Counts running generations so callers beyond the configured limit get an honest 409."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._active = 0
+
+    def try_acquire(self, limit: int) -> bool:
+        with self._lock:
+            if self._active >= limit:
+                return False
+            self._active += 1
+            return True
+
+    def release(self) -> None:
+        with self._lock:
+            self._active = max(0, self._active - 1)
+
+
+_generation_slots = _GenerationSlots()
 ImagePrompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
@@ -153,6 +187,11 @@ def list_image_agents() -> dict[str, bool]:
     return available_providers()
 
 
+@router.get("/concurrency")
+def image_agent_concurrency() -> dict[str, int]:
+    return {"limit": generation_limit()}
+
+
 @router.post("/generate", response_class=Response)
 def generate_agent_image(payload: ImageRequest) -> Response:
     return _generate_agent_response(payload.provider, payload.prompt)
@@ -205,8 +244,8 @@ def _generate_agent_response(
 ) -> Response:
     if not available_providers().get(provider):
         raise HTTPException(503, "This provider is unavailable. Check the local CLI and its setup.")
-    if not _generation_lock.acquire(blocking=False):
-        raise HTTPException(409, "An image is already being generated. Try again when it finishes.")
+    if not _generation_slots.try_acquire(generation_limit()):
+        raise HTTPException(409, "The local image agents are busy. Try again when a generation finishes.")
     try:
         with TemporaryDirectory(prefix="frameronin-image-") as workspace:
             directory = Path(workspace).resolve()
@@ -225,7 +264,7 @@ def _generate_agent_response(
     except ImageAgentError as exc:
         raise HTTPException(502, str(exc)) from exc
     finally:
-        _generation_lock.release()
+        _generation_slots.release()
     return Response(
         content=png,
         media_type="image/png",

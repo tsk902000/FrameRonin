@@ -7,30 +7,49 @@ export interface ImageCard {
   data: string
   width: number
   height: number
+  /** The request text that produced a generated card, for "copy prompt". */
+  prompt?: string
 }
-export type CanvasPreset = 'custom' | 'ui' | 'character'
-export type ResolutionGoal = '' | '1K' | '4K'
-export const aspectRatios = ['', '1:1', '16:9', '9:16', '4:3', '3:4'] as const
+export const canvasPresets = ['custom', 'ui', 'character', 'map', 'items'] as const
+export type CanvasPreset = typeof canvasPresets[number]
+export const resolutionGoals = ['', '1K', '1.5K', '2K', '4K'] as const
+export type ResolutionGoal = typeof resolutionGoals[number]
+export const qualityGoals = ['', 'low', 'medium', 'high'] as const
+export type QualityGoal = typeof qualityGoals[number]
+export const aspectRatios = ['', '1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21', '2:1', '1:2', '3:1', '1:3'] as const
+export type AspectRatio = typeof aspectRatios[number]
 export const drawCounts = [1, 2, 3, 4] as const
+export interface HistoryEntry {
+  id: string
+  at: number
+  prompt: string
+  status: 'done' | 'failed'
+  detail?: string
+  cardId?: string
+}
 export interface ImageProject {
-  aspect: typeof aspectRatios[number]
+  aspect: AspectRatio
   draws: typeof drawCounts[number]
   preset: CanvasPreset
   artStyle: string
   avoid: string
   resolution: ResolutionGoal
+  quality: QualityGoal
   transparent: boolean
   cards: ImageCard[]
   prompt: string
   content: string | null
   style: string | null
+  history: HistoryEntry[]
 }
-export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', transparent: false }
+export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', quality: '', transparent: false, history: [] }
 const MiB = 1024 * 1024
 const maxPixels = 16 * MiB
 const maxFile = 12 * MiB
 const maxData = 48 * MiB
-const maxCards = 64
+/** Room for a 10 × 10 item sheet split into separate cards. */
+export const maxCards = 200
+const maxHistory = 200
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 
 export function checkCapacity(cards: ImageCard[], additional = 0) {
@@ -57,30 +76,161 @@ export async function importCard(file: File, parent: string | null = null): Prom
   })
   return { id: crypto.randomUUID(), parent, name: file.name.slice(0, 200), data, width, height }
 }
+function includes<T extends string | number>(list: readonly T[], value: unknown): value is T {
+  return (list as readonly unknown[]).includes(value)
+}
+
+function readHistory(value: unknown, ids: Set<string>): HistoryEntry[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > maxHistory) throw new Error('Invalid history')
+  return value.map((entry: Record<string, unknown>) => {
+    const valid = entry && typeof entry.id === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(entry.id) &&
+      typeof entry.at === 'number' && Number.isFinite(entry.at) && typeof entry.prompt === 'string' && entry.prompt.length <= 4000 &&
+      (entry.status === 'done' || entry.status === 'failed') &&
+      (entry.detail === undefined || (typeof entry.detail === 'string' && entry.detail.length <= 300)) &&
+      (entry.cardId === undefined || (typeof entry.cardId === 'string' && ids.has(entry.cardId)))
+    if (!valid) throw new Error('Invalid history')
+    return { id: entry.id as string, at: entry.at as number, prompt: entry.prompt as string, status: entry.status as HistoryEntry['status'],
+      detail: entry.detail as string | undefined, cardId: entry.cardId as string | undefined }
+  })
+}
+
+async function readCards(list: unknown[]): Promise<ImageCard[]> {
+  const cards: ImageCard[] = []
+  const ids = new Set<string>()
+  for (const c of list as Record<string, unknown>[]) {
+    if (!c || typeof c.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(c.id) || ids.has(c.id) ||
+        (c.parent !== null && (typeof c.parent !== 'string' || !ids.has(c.parent))) || typeof c.name !== 'string' || !c.name || c.name.length > 200 ||
+        typeof c.data !== 'string' || c.data.split(',').length !== 2 ||
+        (c.prompt !== undefined && (typeof c.prompt !== 'string' || c.prompt.length > 4000))) throw new Error('Invalid card')
+    const bitmap = await decodeBoundedRaster(asFile({ data: c.data, name: c.name }), maxFile, maxPixels)
+    const { width, height } = bitmap
+    bitmap.close()
+    cards.push({ id: c.id, parent: c.parent as string | null, data: c.data, name: c.name, width, height, ...(typeof c.prompt === 'string' ? { prompt: c.prompt } : {}) })
+    checkCapacity(cards)
+    ids.add(c.id)
+  }
+  return cards
+}
+
+/** Validates a saved canvas (all fields untrusted); files from before quality/history existed still load. */
 export async function readProject(file: File): Promise<ImageProject> {
   if (file.size > maxData + MiB) throw new Error('Project too large')
   const project = JSON.parse(await file.text())
   if (project?.format !== 'frameronin-image-canvas/1' || !Array.isArray(project.cards) || project.cards.length > maxCards ||
       typeof project.prompt !== 'string' || project.prompt.length > 8000) throw new Error('Invalid project')
-  const { draws = 1, aspect = '', preset = 'custom', artStyle = '', avoid = '', resolution = '', transparent = false } = project
-  if (!drawCounts.includes(draws) || !aspectRatios.includes(aspect) || !['custom', 'ui', 'character'].includes(preset) || !['', '1K', '4K'].includes(resolution)
-    || typeof transparent !== 'boolean' || [artStyle, avoid].some(text => typeof text !== 'string' || text.length > 1200))
+  const { draws = 1, aspect = '', preset = 'custom', artStyle = '', avoid = '', resolution = '', quality = '', transparent = false } = project
+  if (!includes(drawCounts, draws) || !includes(aspectRatios, aspect) || !includes(canvasPresets, preset) || !includes(resolutionGoals, resolution)
+    || !includes(qualityGoals, quality) || typeof transparent !== 'boolean' || [artStyle, avoid].some(text => typeof text !== 'string' || text.length > 1200))
     throw new Error('Invalid creative settings')
-  const cards: ImageCard[] = []
-  const ids = new Set<string>()
-  for (const c of project.cards) {
-    if (!c || typeof c.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(c.id) || ids.has(c.id) ||
-        (c.parent !== null && !ids.has(c.parent)) || typeof c.name !== 'string' || !c.name || c.name.length > 200 ||
-        typeof c.data !== 'string' || c.data.split(',').length !== 2) throw new Error('Invalid card')
-    const bitmap = await decodeBoundedRaster(asFile(c), maxFile, maxPixels)
-    const { width, height } = bitmap
-    bitmap.close()
-    cards.push({ id: c.id, parent: c.parent, data: c.data, name: c.name, width, height })
-    checkCapacity(cards)
-    ids.add(c.id)
-  }
+  const cards = await readCards(project.cards)
+  const ids = new Set(cards.map(card => card.id))
   for (const ref of [project.content, project.style]) if (ref !== null && !ids.has(ref)) throw new Error('Invalid reference')
-  return { cards, draws, aspect, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, transparent }
+  const history = readHistory(project.history, ids)
+  return { cards, draws, aspect, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, quality, transparent, history }
+}
+
+/** Removes a card, re-linking its children to its own parent and clearing references to it. */
+export function removeCard(project: ImageProject, id: string): ImageProject {
+  const card = project.cards.find(item => item.id === id)
+  if (!card) return project
+  return {
+    ...project,
+    cards: project.cards.filter(item => item.id !== id).map(item => item.parent === id ? { ...item, parent: card.parent } : item),
+    content: project.content === id ? null : project.content,
+    style: project.style === id ? null : project.style,
+    history: project.history.map(entry => entry.cardId === id ? { ...entry, cardId: undefined } : entry),
+  }
+}
+
+/** Orders cards so every card is followed by its branches (depth first), keeping sibling order. */
+export function lineageOrder(cards: readonly ImageCard[]): ImageCard[] {
+  const children = new Map<string | null, ImageCard[]>()
+  for (const card of cards) children.set(card.parent, [...(children.get(card.parent) ?? []), card])
+  const ordered: ImageCard[] = []
+  const visit = (parent: string | null) => {
+    for (const card of children.get(parent) ?? []) {
+      ordered.push(card)
+      visit(card.id)
+    }
+  }
+  visit(null)
+  return ordered.length === cards.length ? ordered : [...cards]
+}
+
+export function withoutFailedHistory(project: ImageProject): ImageProject {
+  return { ...project, history: project.history.filter(entry => entry.status !== 'failed') }
+}
+
+export function serializeProject(project: ImageProject): string {
+  return JSON.stringify({ format: 'frameronin-image-canvas/1', ...project })
+}
+
+/** Downloads a dropped image link (http(s), blob or data URL) as a validated PNG/JPEG/WebP file. */
+export async function fetchImageLink(raw: string): Promise<File> {
+  const url = raw.split(/\r?\n/).map(line => line.trim()).find(line => line && !line.startsWith('#')) ?? ''
+  if (!/^(https?:\/\/|blob:|data:image\/)/i.test(url) || url.length > maxData) throw new Error('Unsupported image link')
+  const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+  if (!response.ok) throw new Error('Unsupported image link')
+  const declared = Number(response.headers.get('content-length') ?? 0)
+  if (declared > maxFile) throw new Error('Image exceeds the file size limit')
+  const blob = await response.blob()
+  if (!imageTypes.includes(blob.type) || blob.size > maxFile) throw new Error('Unsupported image link')
+  const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]
+  const path = /^https?:/i.test(url) ? new URL(url).pathname.split('/').filter(Boolean).pop() ?? '' : ''
+  let decoded = path
+  try { decoded = decodeURIComponent(path) } catch { /* keep the raw segment */ }
+  const base = decoded.replace(/[^\w.-]+/g, '_').replace(/\.[^.]*$/, '').slice(0, 100) || 'linked-image'
+  return new File([blob], `${base}.${extension}`, { type: blob.type })
+}
+
+/** Appends a history record, keeping the newest entries within the saved-file limit. */
+export function withHistory(history: readonly HistoryEntry[], entry: Omit<HistoryEntry, 'id' | 'at'>): HistoryEntry[] {
+  const record: HistoryEntry = { ...entry, id: crypto.randomUUID(), at: Date.now(), prompt: entry.prompt.slice(0, 4000), detail: entry.detail?.slice(0, 300) }
+  return [...history, record].slice(-maxHistory)
+}
+
+const longEdge: Record<Exclude<ResolutionGoal, ''>, number> = { '1K': 1024, '1.5K': 1536, '2K': 2048, '4K': 4096 }
+
+/** Approximate pixel size for a resolution and aspect goal, rounded to multiples of 16. */
+export function goalPixels(resolution: ResolutionGoal, aspect: AspectRatio): [number, number] | null {
+  if (!resolution) return null
+  const [w, h] = aspect ? aspect.split(':').map(Number) : [1, 1]
+  const scale = longEdge[resolution] / Math.max(w, h)
+  const round16 = (value: number) => Math.max(16, Math.round(value / 16) * 16)
+  return [round16(w * scale), round16(h * scale)]
+}
+
+const qualityWording: Record<Exclude<QualityGoal, ''>, string> = {
+  low: 'Quality goal: quick draft. Simple shapes and flat shading are fine.',
+  medium: 'Quality goal: standard. Clean forms with a moderate amount of detail.',
+  high: 'Quality goal: high. Refined detail, crisp edges and careful, consistent lighting.',
+}
+
+export interface GenerationRequest {
+  prompt: string
+  references: ImageCard[]
+}
+
+/** Builds the agent request from the description, creative goals and the content/style reference cards. */
+export function buildGenerationPrompt(project: ImageProject): GenerationRequest {
+  const references: ImageCard[] = []
+  const instructions = [project.prompt]
+  if (project.artStyle.trim()) instructions.push('Art direction: ' + project.artStyle.trim())
+  if (project.avoid.trim()) instructions.push('Avoid: ' + project.avoid.trim())
+  const pixels = goalPixels(project.resolution, project.aspect)
+  if (project.resolution && pixels) instructions.push(`Requested resolution: ${project.resolution} (about ${pixels[0]} × ${pixels[1]} px).`)
+  if (project.aspect) instructions.push('Requested aspect ratio: ' + project.aspect + '.')
+  if (project.quality) instructions.push(qualityWording[project.quality])
+  if (project.transparent) instructions.push('Return a PNG with transparent background pixels in its alpha channel.')
+  for (const role of ['content', 'style'] as const) {
+    const ref = project.cards.find(c => c.id === project[role])
+    if (ref) {
+      references.push(ref)
+      instructions.push('Use reference image ' + references.length + ' for ' + role + '.')
+    }
+  }
+  return { prompt: instructions.join('\n'), references }
 }
 
 
