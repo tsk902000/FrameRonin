@@ -4,7 +4,7 @@ import { generateAgentImage, type ImageAgent } from '../api'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { drawCharacterBrief } from '../lib/sceneCharacterDraw'
-import { listSceneCharacters, removeSceneCharacter, saveSceneDraw, type SceneCharacter } from '../lib/sceneCharacterRecords'
+import { listSceneCharacters, removeSharedRecord, saveSceneDraw, type SceneCharacter } from '../lib/sceneCharacterRecords'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { enterStage, shuffleProfessions, STAGE_CAPACITY, type ProfessionPreset } from '../lib/sceneProfessions'
 import SceneStage, { type SceneStageCopy } from './sceneDraw/SceneStage'
@@ -81,7 +81,7 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
         const description = [brief.trim(), random && drawCharacterBrief(uniform)].filter(Boolean).join(' ')
         const appearance = style === 'portrait' ? 'a waist-up game dialogue portrait' : 'a full-body pixel-art game sprite'
         const image = await generateAgentImage(provider, `Create ${appearance} of one NPC on a transparent background. ${description}`, connection.token, controller.signal, refImage)
-        const record = await saveSceneDraw({ id: crypto.randomUUID(), createdAt: Date.now(), description, image })
+        const record = await saveSceneDraw({ id: crypto.randomUUID(), createdAt: Date.now(), description, provider, style, image })
         setRows(current => [record, ...current])
         setStageIds(current => enterStage(current, record.id))
         setPending(count - i - 1)
@@ -128,7 +128,7 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
         <Button size="small" onClick={() => onScene(new File([row.image], 'npc.png', { type: 'image/png' }))}>{l('Use in scene','放入场景','シーンに配置')}</Button>
         <Button size="small" disabled={stageIds.includes(row.id)} onClick={() => addToStage(row.id)}>{stageCopy.add}</Button>
         <Button size="small" onClick={async () => {
-          try { await removeSceneCharacter(row); setRows(items => items.filter(r => r.id !== row.id)); setStageIds(ids => ids.filter(id => id !== row.id)) }
+          try { await removeSharedRecord(row.id); setRows(items => items.filter(r => r.id !== row.id)); setStageIds(ids => ids.filter(id => id !== row.id)) }
           catch (e) { setError(String(e)) }
         }}>{l('Remove','移除','削除')}</Button></TavernPortrait>)}</Flex>
     </Flex></Card>

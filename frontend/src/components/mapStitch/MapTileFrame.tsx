@@ -84,6 +84,8 @@ interface MapTileFrameProps {
   hideBorders: boolean
   cardsHidden: boolean
   processing: boolean
+  /** True while the queue or the layer pipeline runs: images and layers cannot be uploaded or unloaded meanwhile. */
+  busy: boolean
   overlay: ReactNode
   actions: TileFrameActions
   activeLayer: StitchLayer
@@ -134,21 +136,22 @@ function OrderButtons({ copy, order, actions }: { copy: MapStitchCopy; order: nu
 
 /** Upload, download and unload buttons for the active layer of a tile. */
 function LayerFileButtons(props: MapTileFrameProps) {
-  const { overall, actions, isCenter, copy, activeLayer } = props
+  const { overall, actions, isCenter, copy, activeLayer, busy } = props
   const layerLabel = copy.layer[activeLayer]
+  const busyHint = busy ? copy.waitForRun : undefined
   if (activeLayer !== 'overall') {
     if (!overall) return null
     const isMask = activeLayer === 'mask'
     return <>
-      <Button className="map-stitch-action-btn" icon={<UploadOutlined />} disabled={isMask} title={isMask ? copy.maskReadonly : undefined}
+      <Button className="map-stitch-action-btn" icon={<UploadOutlined />} disabled={isMask || busy} title={isMask ? copy.maskReadonly : busyHint}
         onClick={(event) => { event.stopPropagation(); actions.upload() }}>{fill(copy.uploadLayer, { layer: layerLabel })}</Button>
-      {props.hasActiveLayer && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />}
+      {props.hasActiveLayer && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />} disabled={busy} title={busyHint}
         onClick={(event) => { event.stopPropagation(); actions.unloadLayer() }}>{fill(copy.unloadLayer, { layer: layerLabel })}</Button>}
     </>
   }
   return <>
-    <Button className="map-stitch-action-btn" icon={<UploadOutlined />} onMouseDown={(event) => event.stopPropagation()}
-      title={isCenter ? copy.centreUnloadHint : undefined} onClick={(event) => { event.stopPropagation(); actions.upload() }}>上传</Button>
+    <Button className="map-stitch-action-btn" icon={<UploadOutlined />} onMouseDown={(event) => event.stopPropagation()} disabled={busy}
+      title={busyHint ?? (isCenter ? copy.centreUnloadHint : undefined)} onClick={(event) => { event.stopPropagation(); actions.upload() }}>上传</Button>
     {!isCenter && <Button className="map-stitch-action-btn" type="primary" icon={<DownloadOutlined />} onClick={actions.downloadTemplate}>下载</Button>}
     {overall && <Button className="map-stitch-action-btn" icon={<DownloadOutlined />} title={copy.downloadOverallHint} onClick={actions.downloadOverall}>{copy.downloadOverall}</Button>}
   </>

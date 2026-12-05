@@ -19,7 +19,7 @@ export interface StarterRecord extends StoredRecord {
   raw: Blob
   rawName: string
   outputs: StarterRecordOutput[]
-  /** Set when the character was drawn in Scene Character Draw, which shares this store. */
+  /** Set on Scene Character Draw characters, which Starter lists from their own store (see sceneCharacterRecords). */
   origin?: 'sceneDraw'
 }
 

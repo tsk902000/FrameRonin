@@ -147,11 +147,12 @@ export default function MapStitch({ onBack }: Props) {
     source, tiles, uploads, layers: pipeline.layers, feathers: project.feathers, regions: project.regions,
     order: project.order, hidden: project.hidden, replacePixel: project.replacePixel,
   } : null), [source, tiles, uploads, pipeline.layers, project.feathers, project.regions, project.order, project.hidden, project.replacePixel])
-  const memory = decodedImageBytes([source, ...Object.values(uploads), ...Object.values(pipeline.layers).flatMap(layers => Object.values(layers ?? {}))])
+  const memoryImages = [source, ...Object.values(uploads), ...Object.values(pipeline.layers).flatMap(layers => Object.values(layers ?? {}))]
+  const memory = decodedImageBytes(memoryImages)
   const queue = useStitchQueue({
     getModel: () => model, tiles, uploads, view, provider, token: connection.token,
     overlap: { horizontal: horizontalOverlapRatio, vertical: verticalOverlapRatio }, onTile: project.addGeneratedTile,
-    memoryBytes: () => memory.bytes, messages: copy,
+    memoryBytes: finished => decodedImageBytes([...memoryImages, ...finished]).bytes, messages: copy,
   })
   const busy = queue.running || pipeline.running
 
@@ -233,9 +234,9 @@ export default function MapStitch({ onBack }: Props) {
     pipeline.setTileLayers(key, undefined)
   }
 
-  /** Replace the main image in place, fitted to the current size so every tile keeps its place. */
+  /** Replace the main image in place, fitted to the current size so every tile keeps its place. Not while a run is using it. */
   const replaceSourceImage = async (file: File) => {
-    if (!source) return
+    if (!source || busy) return
     const fitted = await fitImageFile(file, source.width, source.height, file.name.replace(/\.[^.]+$/, '') + '.png')
     const loaded = await loadImageFile(fitted)
     project.replaceSource(loaded)
@@ -246,6 +247,11 @@ export default function MapStitch({ onBack }: Props) {
   /** Upload a file as one layer of a tile: the overall image (the main image on the centre) or a hand-made derived layer. */
   const selectTileUpload = async (target: { key: TileKey; layer: StitchLayer }, file: File | null): Promise<boolean> => {
     if (!file || !validImageFile(file)) return false
+    // A running queue or layer pipeline keeps building from the images it started with; replacing one now would mix the two.
+    if (busy) {
+      message.warning(copy.waitForRun)
+      return false
+    }
     const { key, layer } = target
     try {
       if (layer === 'mask') return false
@@ -501,13 +507,13 @@ export default function MapStitch({ onBack }: Props) {
         overall={overall} display={model ? layerImageFor(model, key, activeLayer) : null} feather={featherFor(project, key)}
         order={project.order[key] ?? 0} maskImage={previewMask(tile)} isSelected={selectedKey === key}
         isImageHidden={Boolean(project.hidden[key])} hideBorders={hidePreviewBorders} cardsHidden={cardsHidden}
-        processing={processingKey === key} overlay={regionOverlay(key, tile)}
+        processing={processingKey === key} busy={busy} overlay={regionOverlay(key, tile)}
         activeLayer={activeLayer} hasActiveLayer={activeLayer !== 'overall' && Boolean(pipeline.layers[key]?.[activeLayer])}
         actions={{
           select: () => setSelectedKey(key),
           upload: () => { setPendingUpload({ key, layer: activeLayer }); tileInputRef.current?.click() },
           unloadLayer: () => {
-            if (activeLayer === 'overall') return
+            if (activeLayer === 'overall' || busy) return
             pipeline.unloadLayer(key, activeLayer)
             message.success(fill(copy.layerUnloaded, { layer: copy.layer[activeLayer], key }))
           },

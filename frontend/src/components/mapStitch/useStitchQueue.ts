@@ -48,8 +48,11 @@ interface QueueOptions {
   provider: ImageAgent
   token: string
   onTile: (key: TileKey, tile: Tile, image: LoadedImage) => void
-  /** Decoded RGBA bytes of the images loaded on the page, read before each dispatch. */
-  memoryBytes: () => number
+  /**
+   * Decoded RGBA bytes of the images loaded on the page plus `finished` (tiles this run decoded, which the page may not
+   * have rendered yet), each image counted once. Read before each dispatch.
+   */
+  memoryBytes: (finished: readonly LoadedImage[]) => number
   messages: QueueMessages
 }
 
@@ -83,6 +86,8 @@ interface RunContext {
   /** Failed attempts per tile; a tile reaching MAX_TILE_ATTEMPTS is skipped. */
   attempts: Map<TileKey, number>
   skipped: Set<TileKey>
+  /** Tiles this run generated. The memory guard counts them at once: the page's own count only updates after it re-renders. */
+  finished: LoadedImage[]
 }
 
 function wakeWaiters(ctx: RunContext): void {
@@ -204,6 +209,7 @@ export function useStitchQueue(options: QueueOptions) {
       ctx.signal.throwIfAborted()
     }
     ctx.uploads[key] = loaded
+    ctx.finished.push(loaded)
     ctx.completed.add(key)
     optionsRef.current.onTile(key, tile, loaded)
     return true
@@ -221,7 +227,7 @@ export function useStitchQueue(options: QueueOptions) {
     const completed = new Set([CENTER_KEY, ...Object.keys(uploads).filter(key => uploads[key])])
     return {
       model, view, layout, uploads, completed, inFlight: new Map(), requesting: new Set(), waiters: new Set(), signal, styleSheet,
-      attempts: new Map(), skipped: new Set(),
+      attempts: new Map(), skipped: new Set(), finished: [],
     }
   }
 
@@ -244,9 +250,12 @@ export function useStitchQueue(options: QueueOptions) {
     wakeWaiters(ctx)
   }
 
+  /** Decoded image memory including the tiles this run finished since the page last rendered. */
+  const runMemoryBytes = (ctx: RunContext) => optionsRef.current.memoryBytes(ctx.finished)
+
   /** The memory guard's pause message, with the tiles finished by the time the run ended. */
-  function memoryPauseText(count: number): string {
-    const bytes = optionsRef.current.memoryBytes()
+  function memoryPauseText(ctx: RunContext, count: number): string {
+    const bytes = runMemoryBytes(ctx)
     return fillText(optionsRef.current.messages.memoryPaused, { current: formatBytes(bytes), limit: formatBytes(controls.memoryLimitMb * MB), n: count })
   }
 
@@ -255,7 +264,7 @@ export function useStitchQueue(options: QueueOptions) {
     let count = 0
     let paused = false
     for (;;) {
-      paused ||= overMemoryLimit(controls, optionsRef.current.memoryBytes())
+      paused ||= overMemoryLimit(controls, runMemoryBytes(ctx))
       if (!stopRef.current && !paused && !ctx.signal.aborted) {
         for (const tile of nextTiles(ctx, pending)) {
           const key = tileKey(tile.x, tile.y)
@@ -271,7 +280,7 @@ export function useStitchQueue(options: QueueOptions) {
       await Promise.race(active)
     }
     const failure = ctx.skipped.size ? fillText(optionsRef.current.messages.tilesSkipped, { n: ctx.skipped.size }) : null
-    return { count, failure, paused: paused ? memoryPauseText(count) : null }
+    return { count, failure, paused: paused ? memoryPauseText(ctx, count) : null }
   }
 
   /** `view` lets a caller that changes the camera in the same tick (auto-start after upload) pass the new one. */

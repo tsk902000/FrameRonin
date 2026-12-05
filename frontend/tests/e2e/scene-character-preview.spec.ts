@@ -60,3 +60,39 @@ test('Starter Character records can be put on the scene stage', async ({ page })
   await page.getByRole('button', { name: 'Add to scene' }).click()
   await expect(page.getByTestId('stage-count')).toHaveText('On stage 1/10')
 })
+
+test('scene draws keep their own store, so a large batch never evicts Starter records', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  const png = await fixturePng(page)
+  // 64 mixed records: when scene draws shared the Starter store (at most 60 records), the oldest Starter record was evicted.
+  const kept = await page.evaluate(async encoded => {
+    const starterPath = '/src/lib/starterRecords.ts'
+    const scenePath = '/src/lib/sceneCharacterRecords.ts'
+    const { starterRecords }: typeof import('../../src/lib/starterRecords') = await import(starterPath)
+    const { saveSceneDraw }: typeof import('../../src/lib/sceneCharacterRecords') = await import(scenePath)
+    const blob = await (await fetch('data:image/png;base64,' + encoded)).blob()
+    const start = Date.now()
+    for (let i = 0; i < 64; i++) {
+      if (i % 20 === 0) {
+        await starterRecords.put({
+          id: `starter-${i}`, createdAt: start + i, templateId: 'fixed-height', description: `Starter knight ${i}`, height: 64,
+          raw: blob, rawName: 'raw.png', outputs: [{ blob, name: 'knight', width: 6, height: 8 }],
+        })
+      } else {
+        await saveSceneDraw({ id: `scene-${i}`, createdAt: start + i, description: `Scene traveller ${i}`, provider: 'codex', style: 'sprite', image: blob })
+      }
+    }
+    return (await starterRecords.list()).map(record => record.id)
+  }, png.toString('base64'))
+  expect(kept).toEqual(['starter-60', 'starter-40', 'starter-20', 'starter-0'])
+
+  await page.goto('/starter-character')
+  await page.getByText(/Generation records \(64\)/).click()
+  await expect(page.getByRole('listitem', { name: /^Scene Character Draw · / })).toHaveCount(60)
+  await expect(page.getByText('Starter knight 0', { exact: true })).toBeVisible()
+
+  await page.goto('/tool/sceneDraw')
+  await expect(page.getByRole('heading', { name: 'Tavern records (64)' })).toBeVisible()
+  await expect(page.getByText('Starter knight 0', { exact: true })).toBeVisible()
+})

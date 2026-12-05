@@ -76,3 +76,56 @@ test('tile cards upload, unload and download single layers, and replace the main
   expect(file.suggestedFilename()).toBe('main.png')
   expect((await readFile((await file.path())!)).length).toBeGreaterThan(0)
 })
+
+test('tile cards cannot replace the main image or touch layers while auto expansion runs', async ({ page }) => {
+  let release: (() => void) | null = null
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
+  // Each generation is held until the test releases it, so the run stays busy while the card is checked.
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    await new Promise<void>(resolve => { release = resolve })
+    await route.fulfill({ status: 503, json: { detail: 'fixture outage' } })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '继续使用' }).click()
+  await page.getByText('Map Stitch', { exact: true }).click()
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: await solid(page, 400, 200, '#00c800') })
+  const panel = page.getByRole('complementary', { name: 'Layers' })
+  const centre = page.locator('[data-tile-key="0,0"]')
+  await centre.click()
+
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  await page.getByRole('button', { name: '连接本地生成代理' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Local connection token').fill('fixture-map-token')
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(dialog.getByText('Codex detected locally.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  const runOnce = async (checks: () => Promise<void>) => {
+    await page.getByRole('button', { name: '自动扩图' }).click()
+    await dialog.getByLabel('地图提示词').fill('A mossy road')
+    await dialog.getByRole('button', { name: '开始生成 2 块' }).click()
+    await expect.poll(() => release !== null).toBe(true)
+    await checks()
+    await dialog.getByRole('button', { name: '停止队列' }).click()
+    release?.()
+    release = null
+    await expect(dialog.getByRole('status')).toHaveText('已停止，已完成 0 块。')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  }
+
+  const uploadMain = centre.getByRole('button', { name: '上传' })
+  await runOnce(() => expect(uploadMain).toBeDisabled())
+  await expect(uploadMain).toBeEnabled()
+
+  await panel.getByText('Surface', { exact: true }).click()
+  await uploadVia(page, 'Upload Surface', 'surface.png', await solid(page, 400, 200, '#0000ff'))
+  const uploadSurface = centre.getByRole('button', { name: 'Upload Surface' })
+  const unloadSurface = centre.getByRole('button', { name: 'Unload Surface' })
+  await runOnce(async () => {
+    await expect(uploadSurface).toBeDisabled()
+    await expect(unloadSurface).toBeDisabled()
+  })
+  await expect(uploadSurface).toBeEnabled()
+  await expect(unloadSurface).toBeEnabled()
+})

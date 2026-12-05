@@ -4,7 +4,7 @@ import type { StarterRecord } from '../../lib/starterRecords'
 import BlobImage from '../BlobImage'
 import { TEMPLATE_TEXT, type StarterCopy } from './copy'
 
-/** Scene Character Draw keeps its draws in the same store; they are labelled with their module. */
+/** Scene Character Draw's characters are listed here too; they are labelled with their module. */
 const SCENE_DRAW_LABEL: Record<Lang, string> = { zh: '场景抽角色', en: 'Scene Character Draw', ja: 'シーンキャラクターガチャ' }
 
 function Thumbnail({ blob }: { blob: Blob }) {
