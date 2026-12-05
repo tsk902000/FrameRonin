@@ -64,30 +64,42 @@ func refresh() -> void:
     var paused := not seen and distance > activate_distance
     instance.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
 
+## The NPC is placed before it enters the tree so its _ready records this spot as its
+## spawn point (and an enemy's home). It shares this proxy's parent, so local positions match.
 func _spawn() -> void:
     instance = scene.instantiate()
     instance.set_meta("npc_proxy", self)
     instance.name = String(name) + "_npc"
+    instance.position = state.get("position", position)
     get_parent().add_child(instance)
-    instance.global_position = state.get("position", global_position)
     var watcher = _make_notifier()
     watcher.name = "ProxyNotifier"
     instance.add_child(watcher)
     instance.tree_exiting.connect(_on_instance_gone)
     _restore()
 
+func _role_with_home():
+    var role = instance.get_node_or_null("Role")
+    return role if role != null and "home" in role else null
+
 func _restore() -> void:
     if state.is_empty():
         return
     instance.hp = int(state.get("hp", instance.max_hp))
-    instance.spawn_position = state.get("spawn", instance.position)
+    instance.spawn_position = state.get("spawn", instance.spawn_position)
+    var role = _role_with_home()
+    if role != null and state.has("home"):
+        role.home = state["home"]
     if bool(state.get("dead", false)):
         instance.dead = true
         instance.lie_down()
     instance._update_tag()
 
 func _despawn() -> void:
-    state = {"hp": instance.hp, "dead": instance.dead, "position": instance.global_position, "spawn": instance.spawn_position}
+    var role = _role_with_home()
+    state = {"hp": instance.hp, "dead": instance.dead, "position": instance.position, "spawn": instance.spawn_position}
+    if role != null:
+        state["home"] = role.home
     instance.tree_exiting.disconnect(_on_instance_gone)
     instance.queue_free()
     instance = null

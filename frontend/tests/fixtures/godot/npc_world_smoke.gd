@@ -3,11 +3,14 @@ extends SceneTree
 ## Run: godot --headless --path <project> --script res://npc_world_smoke.gd
 ## Checks that ground chunks are filled around the camera and erased far behind it, that
 ## the actors and props share y-sorted layers, that the camera follows the player on dry
-## land, and that NPC proxies load near the camera, free (keeping state) far away and pause.
+## land, that NPC proxies load near the camera at their proxy's spot (spawn point and enemy
+## home, kept across reloads), free (keeping state) far away and pause, and that merchants
+## and talkers do not start on top of each other.
 
 const MAIN := "res://main.tscn"
 const SETTLE_SECONDS := 0.8
 const FAR := Vector2(7000, 300)
+const PIXELS_PER_METER := 36.0
 
 var failures := PackedStringArray()
 
@@ -52,6 +55,25 @@ func _enemy_proxies() -> Array:
 	return get_nodes_in_group("npc_proxy").filter(func(proxy): return proxy.role == "enemy")
 
 
+## A proxied enemy stands on its proxy's spot as its spawn point and home.
+func _check_home(proxy, when: String) -> void:
+	if not proxy.is_active():
+		return
+	var npc = proxy.instance
+	_expect(npc.spawn_position.is_equal_approx(proxy.position), "%s: %s spawns at %s, its proxy is at %s" % [when, proxy.name, str(npc.spawn_position), str(proxy.position)])
+	var home: Vector2 = npc.get_node("Role").home
+	var spot: Vector2 = proxy.global_position / PIXELS_PER_METER
+	_expect(home.is_equal_approx(spot), "%s: %s has home %s, its proxy is at %s" % [when, proxy.name, str(home), str(spot)])
+
+
+## Merchants and talkers stand still, so a loaded one away from its proxy was pushed off by an overlapping NPC.
+func _check_townsfolk() -> void:
+	for proxy in get_nodes_in_group("npc_proxy"):
+		if proxy.role != "enemy" and proxy.is_active():
+			var drift: float = proxy.instance.global_position.distance_to(proxy.global_position) / PIXELS_PER_METER
+			_expect(drift < 1.0, "%s drifted %.1f m from its start" % [proxy.name, drift])
+
+
 func _check_streaming(world, player, hud) -> void:
 	var proxies := _enemy_proxies()
 	_expect(proxies.size() >= 2, "expected at least 2 enemy proxies")
@@ -63,6 +85,8 @@ func _check_streaming(world, player, hud) -> void:
 	_expect(not proxies[-1].is_active(), "the farthest enemy is loaded at the start")
 	if not near.is_active():
 		return
+	for proxy in proxies:
+		_check_home(proxy, "at the start")
 	near.instance.take_damage(1)
 	var wounded: int = near.instance.hp
 	await _teleport(player, FAR)
@@ -72,6 +96,7 @@ func _check_streaming(world, player, hud) -> void:
 	await _teleport(player, Vector2.ZERO)
 	_expect(world.chunks.has(Vector2i(0, 0)), "the start chunk was not filled again")
 	_expect(near.is_active() and near.instance.hp == wounded, "the enemy came back with hp %s" % str(near.instance.hp if near.is_active() else -1))
+	_check_home(near, "after reloading")
 
 
 func _check_pause(player) -> void:
@@ -99,6 +124,7 @@ func _run() -> void:
 	_expect(player != null and hud != null, "no player or HUD")
 	if player and hud:
 		_check_layout(main, world, player)
+		_check_townsfolk()
 		await _check_streaming(world, player, hud)
 		await _check_pause(player)
 	if failures.is_empty():

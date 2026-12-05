@@ -5,11 +5,13 @@ extends SceneTree
 ## Run: godot --headless --path <project> --script res://npc_runtime_smoke.gd
 ## Checks the quick-action bar, emote bubbles from dialogue tags and hits, healing items,
 ## the party hold order, directional clip playback with mirroring, and that enemy proxies
-## load their NPC near the camera and count for the quest.
+## load their NPC near the camera at the proxy's spot (spawn point and home) and count for
+## the quest.
 
 const MAIN := "res://main.tscn"
 const SETTLE_SECONDS := 0.6
 const STEP_SECONDS := 0.25
+const PIXELS_PER_METER := 36.0
 
 var failures := PackedStringArray()
 
@@ -84,8 +86,26 @@ func _check_enemy(hud) -> void:
 	_expect(enemy.dead or enemy.current_emote == "angry", "enemy hurt emote '%s'" % enemy.current_emote)
 	var proxies := get_nodes_in_group("npc_proxy").filter(func(proxy): return proxy.role == "enemy")
 	_expect(hud.enemies_total == proxies.size(), "quest counts %d enemies, %d enemy proxies" % [hud.enemies_total, proxies.size()])
+	for proxy in proxies:
+		_check_proxy_home(proxy)
 	for proxy in get_nodes_in_group("npc_proxy"):
 		_expect(proxy.is_active(), "proxy %s near the camera is not loaded" % proxy.name)
+
+
+## A node's spot on the ground in metres, as the NPC bodies' planar_position() reports it.
+func _planar(node) -> Vector2:
+	var point = node.global_position
+	return Vector2(point.x, point.z) if point is Vector3 else point / PIXELS_PER_METER
+
+
+## A proxied enemy spawns at its proxy and keeps that spot as its spawn point and home.
+func _check_proxy_home(proxy) -> void:
+	if not proxy.is_active():
+		return
+	var npc = proxy.instance
+	_expect(npc.spawn_position.is_equal_approx(proxy.position), "%s spawns at %s, its proxy is at %s" % [proxy.name, str(npc.spawn_position), str(proxy.position)])
+	var home: Vector2 = npc.get_node("Role").home
+	_expect(home.is_equal_approx(_planar(proxy)), "%s has home %s, its proxy is at %s" % [proxy.name, str(home), str(_planar(proxy))])
 
 
 func _walk(walker, motion: Vector2) -> void:

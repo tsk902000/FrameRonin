@@ -130,6 +130,10 @@ test('library exports write directions, emotes, the emote strip and runtime prox
   const places = worldPlaces(['player', 'enemy', 'enemy', 'enemy', 'talker'])
   expect(places[0]).toEqual({ x: 0, z: 0 })
   expect(places.slice(1, 4).map(p => Math.round(Math.hypot(p.x, p.z)))).toEqual([14, 26, 38])
+  const mixed = worldPlaces(['player', 'party', 'party', 'talker', 'merchant', 'talker', 'merchant', 'enemy', 'enemy', 'talker', 'merchant', 'enemy'])
+  expect(new Set(mixed.map(p => `${p.x},${p.z}`)).size).toBe(mixed.length)
+  const gaps = mixed.flatMap((a, i) => mixed.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.z - b.z)))
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1.5)
   const world = await JSZip.loadAsync(await (await buildNpcTileWorldProject(cast(), { seed: 3 })).arrayBuffer())
   const worldMain = await world.file('main.tscn')!.async('string')
   for (const text of ['[node name="Ground" type="TileMapLayer" parent="World"]', 'world_seed = 3', '[node name="YSort" type="Node2D" parent="."]\ny_sort_enabled = true',

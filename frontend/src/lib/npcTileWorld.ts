@@ -22,16 +22,21 @@ export function worldCast(records: readonly NpcRecord[]): NpcRecord[] {
   return cast.map((record, i) => i === 0 ? { ...record, npc: { ...record.npc, gameplay: switchRole(record.npc.gameplay, 'player') } } : record)
 }
 
+/** Roles with their own placement; every other role (merchants, talkers) shares one townsfolk spiral. */
+const PLACED_ROLES: readonly string[] = ['player', 'party', 'enemy']
+
 /**
  * Start positions in metres: the player at the origin, party members beside it, merchants and talkers a few metres
- * away and enemies spread outwards on a golden-angle spiral (14 m, then 12 m further each), so most start far from
- * the camera and are loaded by their proxies only when the player comes near.
+ * away on one shared spiral (so no two start on the same spot) and enemies spread outwards on a golden-angle spiral
+ * (14 m, then 12 m further each), so most start far from the camera and are loaded by their proxies only when the
+ * player comes near.
  */
 export function worldPlaces(roles: readonly string[]): Array<{ x: number; z: number }> {
   const count = new Map<string, number>()
   return roles.map(role => {
-    const k = count.get(role) ?? 0
-    count.set(role, k + 1)
+    const group = PLACED_ROLES.includes(role) ? role : 'townsfolk'
+    const k = count.get(group) ?? 0
+    count.set(group, k + 1)
     const ring = (radius: number, offset: number) => ({
       x: Math.round(Math.cos(offset + k * GOLDEN_ANGLE) * radius * 10) / 10, z: Math.round(Math.sin(offset + k * GOLDEN_ANGLE) * radius * 10) / 10,
     })
