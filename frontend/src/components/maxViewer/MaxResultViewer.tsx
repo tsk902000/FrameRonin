@@ -3,7 +3,10 @@ import { Alert, Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { loadViewerBackground, saveViewerBackground } from './maxViewerUtils'
 import { fillCopy, maxViewerCopy } from './maxViewerCopy'
+import { maxEyesCopy } from './maxEyesCopy'
+import { MaxEyesPanel } from './MaxEyesPanel'
 import { MaxSequencePlayer } from './MaxSequencePlayer'
+import { useMaxEyes } from './useMaxEyes'
 import { useViewerZoom } from './useViewerZoom'
 import { useEditableImage, type MaxResultItem, type ReplaceItem } from './useEditableImage'
 import { BackgroundPicker, EraserToolbar, ViewerCanvas, ViewerNav, type EraserSettings } from './ViewerParts'
@@ -19,20 +22,22 @@ export interface MaxResultViewerProps<T extends MaxResultItem> {
   onReskin?: (item: T) => void
 }
 
-/** One Image Max result viewer: browse results, zoom / pan, preview background, action playback and super eraser. */
+/** One Image Max result viewer: browse results, zoom / pan, preview background, action playback, super eraser and eyes. */
 export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin }: MaxResultViewerProps<T>) {
   const { lang } = useLanguage()
   const copy = maxViewerCopy[lang]
   const [index, setIndex] = useState(0)
   const [background, setBackground] = useState(loadViewerBackground)
   const [eraser, setEraser] = useState<EraserSettings>({ enabled: false, tolerance: 30, whole: false })
+  const [eyesStatus, setEyesStatus] = useState('')
   const area = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const position = Math.max(0, Math.min(index, items.length - 1))
   const current = items[position]
   const edit = useEditableImage(current, onReplace, copy.failed)
+  const eyes = useMaxEyes(edit.image, current?.file)
   const zoom = useViewerZoom(area, canvas, edit.image?.width ?? 0, edit.image?.height ?? 0)
-  const image = edit.image
+  const image = eyes.preview ?? edit.image
   useEffect(() => {
     const element = canvas.current
     if (!element || !image) return
@@ -41,20 +46,33 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
     element.getContext('2d')!.putImageData(image, 0, 0)
   }, [image])
   if (!current) return null
-  const erasing = !!onReplace && eraser.enabled
+  const eyeMode = !!onReplace && eyes.active && eyes.clips.length > 0
+  const erasing = !!onReplace && eraser.enabled && !eyeMode
+  const applyEyes = () => {
+    if (!eyes.preview) return
+    edit.apply(eyes.preview)
+    setEyesStatus(fillCopy(maxEyesCopy[lang].applied, { n: eyes.painted }))
+    eyes.setActive(false)
+  }
   return <Flex vertical gap={8} style={{ width: '100%' }} data-testid="max-result-viewer">
     <Typography.Text strong>{copy.viewer}</Typography.Text>
     <ViewerNav position={position} total={items.length} name={current.name} zoom={zoom} copy={copy}
-      onGo={next => { setIndex(next); zoom.setZoom(null) }} />
+      onGo={next => { setIndex(next); setEyesStatus(''); zoom.setZoom(null) }} />
     {onReskin && <Button style={{ alignSelf: 'start' }} disabled={disabled || edit.saving} onClick={() => onReskin(current)}>{copy.reskin}</Button>}
     <BackgroundPicker value={background} copy={copy} onChange={value => { setBackground(value); saveViewerBackground(value) }} />
     {onReplace && <EraserToolbar settings={eraser} onChange={setEraser} undoCount={edit.undoCount} disabled={disabled}
       undoDisabled={!!disabled || edit.saving} onUndo={edit.undo} copy={copy} />}
+    {onReplace && eyes.clips.length > 0 && <MaxEyesPanel eyes={eyes} copy={maxEyesCopy[lang]} disabled={!!disabled || edit.saving}
+      undoCount={edit.undoCount} onUndo={edit.undo} onApply={applyEyes} status={eyesStatus} />}
     {erasing && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{copy.eraseHint}</Typography.Text>}
     {edit.erased !== null && <Typography.Text role="status">{fillCopy(copy.erased, { n: edit.erased })}</Typography.Text>}
-    <ViewerCanvas area={area} canvas={canvas} image={edit.image} name={current.name} background={background} zoom={zoom} erasing={erasing}
-      onPick={(x, y) => { if (!disabled) edit.erase(x, y, { tolerance: eraser.tolerance, wholeImage: eraser.whole }) }} />
-    {edit.image && <MaxSequencePlayer image={edit.image} background={background} copy={copy} />}
+    <ViewerCanvas area={area} canvas={canvas} image={image} name={current.name} background={background} zoom={zoom} erasing={erasing || eyeMode}
+      onPick={(x, y) => {
+        if (disabled) return
+        if (eyeMode) eyes.select(x, y)
+        else edit.erase(x, y, { tolerance: eraser.tolerance, wholeImage: eraser.whole })
+      }} />
+    {image && <MaxSequencePlayer image={image} background={background} copy={copy} />}
     {edit.error && <Alert type="error" title={edit.error} />}
   </Flex>
 }

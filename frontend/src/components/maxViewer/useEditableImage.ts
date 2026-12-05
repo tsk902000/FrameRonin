@@ -36,6 +36,8 @@ export interface EditableImage {
   saving: boolean
   error: string
   erase: (x: number, y: number, options: SuperEraseOptions) => void
+  /** Save a whole new image of the same size (e.g. with eyes added) as one undoable edit. */
+  apply: (next: ImageData) => void
   undo: () => void
 }
 
@@ -111,6 +113,10 @@ export function useEditableImage<T extends MaxResultItem>(item: T | undefined, o
     if (!result?.erased) return
     void save(item, loaded, { file: item.file, image: result.image, undo: [...loaded.undo.slice(1 - MAX_ERASE_UNDO), loaded.image], erased: result.erased })
   }
+  function apply(next: ImageData) {
+    if (!valid || saving || !item || next.width !== loaded.image.width || next.height !== loaded.image.height) return
+    void save(item, loaded, { file: item.file, image: next, undo: [...loaded.undo.slice(1 - MAX_ERASE_UNDO), loaded.image] })
+  }
   function undo() {
     if (!valid || saving || !item || !loaded.undo.length) return
     void save(item, loaded, { file: item.file, image: loaded.undo[loaded.undo.length - 1]!, undo: loaded.undo.slice(0, -1) })
@@ -122,6 +128,7 @@ export function useEditableImage<T extends MaxResultItem>(item: T | undefined, o
     saving,
     error: problem && problem.file === file ? problem.text : '',
     erase,
+    apply,
     undo,
   }
 }

@@ -1,11 +1,11 @@
 import JSZip from 'jszip'
 import { MapArchiveReader } from '../../lib/mapRegionArchive'
 import { mapProjectZip, splitStitchedRegions, type RegionMap } from '../../lib/mapRegionLayers'
-import { unityRegionMap } from '../../lib/mapRegionUnity'
 import { CENTER_KEY, formatBytes, getBaseName, safeFilename, type LoadedImage, type TileKey } from '../../lib/mapStitchCore'
 import { completedTiles, createStitchedCanvas, exportBounds, godotTiles, type StitchModel } from '../../lib/mapStitchExport'
 import { buildGodotProject, type GodotCharacter, type GodotExportResult } from '../../lib/mapStitchGodot'
 import { jpegVersion } from '../../lib/mapStitchSettings'
+import { buildUnityMapPackage } from '../../lib/mapStitchUnity'
 import { STATE_ARCHIVE_BUDGET, STATE_MANIFEST_NAME, archiveSnapshot, type StitchSnapshot } from '../../lib/mapStitchState'
 import { derivedLayers, opaqueLayers, type DerivedLayer, type StitchLayer } from '../../lib/mapTileLayers'
 import type { MapView } from '../../lib/mapView'
@@ -74,8 +74,11 @@ export async function stitchedRegionMap(model: StitchModel, view: MapView): Prom
   return splitStitchedRegions(canvas, model.source.width, model.source.height, view)
 }
 
+/** Unity package with 1 px/unit sprites, the object layer, region cut-outs, runtime regions script and annotations JSON. */
 export async function exportUnityPackage(model: StitchModel, view: MapView): Promise<Blob> {
-  return unityRegionMap(await stitchedRegionMap(model, view))
+  const tiles = await godotTiles(model, 1, true)
+  if (!tiles.length) throw new Error('没有可导出的图层')
+  return buildUnityMapPackage({ name: safeFilename(getBaseName(model.source.file)), view, tiles })
 }
 
 export async function saveStateArchive(snapshot: StitchSnapshot, extras: Record<string, unknown>, layerCopy: RegionMap | null): Promise<Blob> {

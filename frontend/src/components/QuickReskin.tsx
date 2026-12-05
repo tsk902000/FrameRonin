@@ -17,6 +17,8 @@ import ReskinQualityNotes from './quickReskin/ReskinQualityNotes'
 import ReskinDraws from './quickReskin/ReskinDraws'
 import ReskinHistoryPanel from './quickReskin/ReskinHistoryPanel'
 import LocalResultSource from './quickReskin/LocalResultSource'
+import MannequinPresetSource from './quickReskin/MannequinPresetSource'
+import MannequinStageExport from './quickReskin/MannequinStageExport'
 import ReskinSourceList from './quickReskin/ReskinSourceList'
 import AppearanceReferences from './quickReskin/AppearanceReferences'
 import { buildRequest, createRun, inputsKey, type ReskinInputs } from './quickReskin/runFactory'
@@ -236,6 +238,8 @@ export default function QuickReskin({ onBack, backLabel, localSource }: QuickRes
       </Flex>
       <LocalResultSource disabled={busy} remainingFrames={remainingFrames} maxCell={maxCell} copy={extra} initial={localSource}
         onAdd={source => { setSources(current => [...current, source]); setError('') }} onError={setError} />
+      <MannequinPresetSource disabled={busy} remainingFrames={remainingFrames} maxCell={maxCell}
+        onAdd={source => { setSources(current => [...current, source]); setError('') }} onError={setError} />
       <label><input type="checkbox" checked={autoSplit} onChange={e => setAutoSplit(e.target.checked)} /> {words[0]}</label>
       {autoSplit && <label>{words[1]} <InputNumber min={1} max={64} precision={0} value={gap} onChange={v => setGap(v ?? 1)} /></label>}
       <Flex gap={12}>{([{label: 'spriteColumns', value: columns, set: setColumns}, {label: 'spriteRows', value: rows, set: setRows}]).map(field =>
@@ -280,5 +284,6 @@ export default function QuickReskin({ onBack, backLabel, localSource }: QuickRes
       {runs.historyError && <Typography.Text type="warning">{runs.historyError}</Typography.Text>}
       <ReskinDraws draws={runs.draws} planned={runs.planned} active={runs.active} setActive={runs.setActive} change={runs.changeDraw}
         busy={busy} pixelArt={runs.meta.pixelArt} backdrop={runs.meta.backdrop} copy={extra} />
+      <MannequinStageExport draws={runs.draws} active={runs.active} />
     </Flex></Card>
 }
