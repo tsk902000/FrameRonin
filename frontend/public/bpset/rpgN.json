@@ -1,0 +1,15 @@
+{
+  "version": 13,
+  "presetName": "RPG N (FrameRonin local)",
+  "nodes": [
+    { "id": "rpgn-resize", "type": "resize", "params": { "w": 240, "h": 240, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
+    { "id": "rpgn-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },
+    { "id": "rpgn-copy-side", "type": "gridCopyRow", "params": { "gCols": 3, "gRows": 3, "rowIndex": 2, "atRow": 3 }, "x": 560, "y": 0 },
+    { "id": "rpgn-mirror-side", "type": "gridFlipRow", "params": { "gCols": 3, "gRows": 4, "rowIndex": 3 }, "x": 840, "y": 0 }
+  ],
+  "edges": [
+    { "id": "rpgn-e1", "source": "rpgn-resize", "target": "rpgn-matte" },
+    { "id": "rpgn-e2", "source": "rpgn-matte", "target": "rpgn-copy-side" },
+    { "id": "rpgn-e3", "source": "rpgn-copy-side", "target": "rpgn-mirror-side" }
+  ]
+}

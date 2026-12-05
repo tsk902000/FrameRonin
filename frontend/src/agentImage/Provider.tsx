@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from 'antd'
 import type { ImageAgent } from '../api'
 import AgentImageGenerator from '../components/AgentImageGenerator'
+import TemplateJobDialog from '../components/TemplateJobDialog'
 import { useLanguage } from '../i18n/context'
 import {
   AgentImageLauncherContext,
@@ -38,14 +39,26 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
           mask={{ closable: false }}
           keyboard={!dialog?.busy}
           zIndex={2200}
-          width={700}
+          width={request?.templateId ? 880 : 700}
           footer={request?.geminiUrl ? (
             <Button href={request.geminiUrl} target="_blank" rel="noopener noreferrer">
               {t('agentImageOpenGemini')}
             </Button>
           ) : null}
         >
-          {request && (
+          {dialog && request?.templateId && (
+            <div data-agent-image-dialog>
+              <TemplateJobDialog
+                key={dialog.id}
+                templateId={request.templateId}
+                restore={request.templateRestore}
+                onBusyChange={(busy) => {
+                  setDialog((current) => current?.request === request ? { ...current, busy } : current)
+                }}
+              />
+            </div>
+          )}
+          {request && !request.templateId && (
             <div data-agent-image-dialog>
               <AgentImageGenerator
                 key={dialog.id}

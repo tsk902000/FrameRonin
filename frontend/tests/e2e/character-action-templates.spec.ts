@@ -2,11 +2,12 @@ import { expect, test } from '@playwright/test'
 
 test('carries different front and back poses from a Pro result into Battle Eight', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.route('https://frameronin.com/base/**', route => route.abort())
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', {name: 'Feature index', exact: true}).click()
   await page.getByRole('button', {name: /^HD2D Character Full Action Generation \(Small\)/}).click()
-  for (const [name, prompt] of [['Wuxia meditation', 'breathing cycle'], ['Side-scrolling shooter', 'energy pulse']]) {
+  for (const [name, prompt] of [['Wuxia meditation', 'seated cross-legged meditation loop'], ['Side-scrolling shooter', 'holds the same firearm with both hands']]) {
     await page.getByRole('button', {name, exact: true}).click()
     const dialog = page.getByRole('dialog', {name, exact: true})
     await expect(dialog.getByLabel('Image description')).toHaveValue(new RegExp(prompt))

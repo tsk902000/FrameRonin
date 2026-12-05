@@ -21,11 +21,12 @@ async function openImageGeneration(page: Page) {
   await expect(page.getByRole('tab', { name: 'Local agent' })).toBeVisible()
 }
 
-test('a character preset accepts ordered appearance references for the selected agent', async ({page}) => {
+test('the custom generator accepts ordered appearance references for the selected agent', async ({page}) => {
   await page.route('**/api/image-agents', route => route.fulfill({json: {claude: true}}))
   await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({contentType: 'image/png', body: spriteSheetPng}))
-  await page.getByRole('button', {name: 'V1', exact: true}).click()
-  const dialog = page.getByRole('dialog')
+  await openImageGeneration(page)
+  const dialog = page
+  await dialog.getByLabel('Image description').fill(description)
   const upload = dialog.getByLabel(/Appearance references/)
   const generate = dialog.getByRole('button', {name: 'Generate image', exact: true})
   await dialog.getByLabel('Agent', {exact: true}).click()
@@ -149,8 +150,10 @@ test('opens generation from a preset and hands images directly to image tools', 
     await route.fulfill({ contentType: 'image/png', body: spriteSheetPng })
   })
 
+  await page.route('https://frameronin.com/base/**', route => route.abort())
   await page.getByRole('button', { name: 'V1', exact: true }).click()
   const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Layout reference').selectOption('none')
   await expect(dialog.getByLabel('Image description')).toHaveValue(/RPG Maker/i)
   await expect(dialog.getByRole('link', { name: 'Open original Gemini preset' })).toHaveAttribute(
     'href',
@@ -161,8 +164,8 @@ test('opens generation from a preset and hands images directly to image tools', 
   await dialog.getByLabel('Local connection token').fill(testToken)
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(dialog.getByRole('status')).toHaveText('Antigravity detected locally.')
-  await dialog.getByRole('button', { name: 'Generate image', exact: true }).click()
-  await expect(dialog.getByRole('img', { name: 'Generated image preview' })).toHaveJSProperty('naturalWidth', 64)
+  await dialog.getByRole('button', { name: /^Generate image/ }).click()
+  await expect(dialog.getByRole('img', { name: /^Original: rpgmaker-v1_/ })).toHaveJSProperty('naturalWidth', 64)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toBeHidden()
 

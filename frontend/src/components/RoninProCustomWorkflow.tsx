@@ -50,7 +50,7 @@ import {
   type WorkflowImageGenerator,
   type WorkflowNodeType,
 } from '../lib/roninProWorkflow'
-import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS } from '../lib/workflowBpsetPresets'
+import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS, workflowPresetLabel } from '../lib/workflowBpsetPresets'
 import StashDropZone from './StashDropZone'
 import WorkflowBlueprintCanvas, {
   BLUEPRINT_WORLD_W,
@@ -1758,7 +1758,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                 loading={bpsetLoadingId === p.id}
                 onClick={() => void loadBpsetPreset(p.id, p.url)}
               >
-                {t(p.labelKey)}
+                {workflowPresetLabel(p, lang, t)}
               </Button>
             ))}
           </Space>
@@ -1771,7 +1771,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                 loading={bpsetLoadingId === p.id}
                 onClick={() => void loadAndRunBpsetiDirect(p.id, p.url)}
               >
-                {t(p.labelKey)}
+                {workflowPresetLabel(p, lang, t)}
               </Button>
             ))}
           </Space>

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, App, Button, Flex, Modal, Spin, Typography } from 'antd'
+import { Alert, App, Button, Flex, Modal, Spin, Tabs, Typography } from 'antd'
+import { useAgentImageGenerator } from '../agentImage/context'
 import { historyChanges, listGeneratedImages, removeGeneratedImage, type GeneratedImageEntry } from '../agentImage/history'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
 import { HostedJobRecovery } from './HostedJobRecovery'
+import TemplateHistoryPanel from './TemplateHistoryPanel'
+import { templateText } from './templateUiText'
 
 function HistoryItem({ entry }: { entry: GeneratedImageEntry }) {
   const { t, lang } = useLanguage()
@@ -74,11 +77,29 @@ function HistoryList() {
 }
 
 export default function AgentImageHistory({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const text = templateText(lang)
   return (
-    <Modal open={open} title={t('agentImageHistoryTitle')} footer={null} onCancel={onClose} zIndex={2200}>
-      <Typography.Paragraph type="secondary">{t('agentImageHistoryHint')}</Typography.Paragraph>
-      {open && <><HistoryList /><HostedJobRecovery /></>}
+    <Modal open={open} title={t('agentImageHistoryTitle')} footer={null} onCancel={onClose} zIndex={2200} width={640}>
+      {open && <Tabs items={[
+        {
+          key: 'images',
+          label: text.historyImages,
+          children: <>
+            <Typography.Paragraph type="secondary">{t('agentImageHistoryHint')}</Typography.Paragraph>
+            <HistoryList /><HostedJobRecovery />
+          </>,
+        },
+        {
+          key: 'templates',
+          label: text.historyTemplates,
+          children: <TemplateHistoryPanel onRestore={(entry) => {
+            onClose()
+            openGenerator({ templateId: entry.templateId, title: entry.title, templateRestore: entry })
+          }} />,
+        },
+      ]} />}
     </Modal>
   )
 }

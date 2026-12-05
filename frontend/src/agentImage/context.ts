@@ -1,18 +1,37 @@
 import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
+import type { TemplateHistoryEntry } from './templateHistory'
 
 export class AgentImageImportError extends Error {}
 
 export type UseAgentImage = (file: File) => void | boolean | Promise<void | boolean>
 
+/** Which draw of a batch produced an image, and the exact request text sent for it. */
+export interface AgentImageDraw {
+  index: number
+  prompt: string
+  source: 'agent' | 'import'
+}
+
+export interface AgentImageBatch {
+  count: number
+  onImage: (file: File, draw?: AgentImageDraw) => Promise<void>
+  /** Optional per-draw request text, e.g. a new random character for every draw. */
+  promptForDraw?: (index: number) => string
+}
+
 export interface AgentImageGeneratorOptions {
-  batch?: { count: number; onImage: (file: File) => Promise<void> }
+  batch?: AgentImageBatch
   initialPrompt?: string
   title?: string
   geminiUrl?: string
   referenceImage?: File
   referenceImages?: readonly File[]
   onUseImage?: UseAgentImage
+  /** Opens the template settings layer for this template id. */
+  templateId?: string
+  /** Restores a saved template result into the template dialog. */
+  templateRestore?: TemplateHistoryEntry
 }
 
 export interface AgentImageConnection {

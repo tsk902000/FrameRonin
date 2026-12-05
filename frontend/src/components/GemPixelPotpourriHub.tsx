@@ -1,7 +1,8 @@
 import { Button, Card, Divider, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
-import { useGemImagePreset } from '../lib/gemImagePrompts'
+import { useApiTemplateLauncher, useGemImagePreset } from '../lib/gemImagePrompts'
+import { findTemplate } from '../lib/templateCatalog'
 import { GEM_PIXEL_POTPOURRI_HUB_SLOTS } from '../lib/gemPixelUrls'
 import AgentImageGenerator from './AgentImageGenerator'
 
@@ -20,8 +21,10 @@ interface GemPixelPotpourriHubProps {
 }
 
 export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const openPreset = useGemImagePreset()
+  const openTemplate = useApiTemplateLauncher()
+  const feAvatar = findTemplate('fe-avatar')
 
   return (
     <Card>
@@ -35,6 +38,10 @@ export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubPro
       </Title>
       <AgentImageGenerator />
       <Divider />
+      {feAvatar && <section aria-labelledby="potpourri-fe-fan" style={{ marginBottom: 20 }}>
+        <Title level={5} id="potpourri-fe-fan">{{ en: 'Tactics RPG fan templates', zh: 'FE 同人模板', ja: 'タクティクスRPG ファンテンプレート' }[lang]}</Title>
+        <Button type="primary" onClick={() => openTemplate(feAvatar.id)} style={{ minHeight: 40 }}>{feAvatar.title[lang]}</Button>
+      </section>}
       <Title level={5}>{t('gemPixelPotpourriPresets')}</Title>
       <div
         style={{

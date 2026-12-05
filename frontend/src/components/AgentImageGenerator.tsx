@@ -2,7 +2,7 @@ import { AgentImageImportError } from '../agentImage/context'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
-import { useAgentImageSession, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
+import { useAgentImageSession, type AgentImageDraw, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
@@ -67,7 +67,7 @@ export default function AgentImageGenerator({
   const [prompt, setPrompt] = useState(initialPrompt)
   const [busy, setBusy] = useState<'connect' | 'generate' | null>(null)
   const [completed, setCompleted] = useState(0)
-  const [pending, setPending] = useState<{ file: File; url: string } | null>(null)
+  const [pending, setPending] = useState<{ file: File; url: string; draw?: AgentImageDraw } | null>(null)
   const [stopping, setStopping] = useState(false)
   const stopAfterDraw = useRef(false)
   const batchInserting = useRef(false)
@@ -108,8 +108,8 @@ export default function AgentImageGenerator({
     if (pending) URL.revokeObjectURL(pending.url)
   }, [pending])
 
-  function retainOriginal(file: File) {
-    setPending({ file, url: URL.createObjectURL(file) })
+  function retainOriginal(file: File, draw?: AgentImageDraw) {
+    setPending({ file, url: URL.createObjectURL(file), draw })
   }
 
   async function insertPending() {
@@ -119,7 +119,7 @@ export default function AgentImageGenerator({
     onBusyChange?.(true)
     setLocalError('')
     try {
-      await batch.onImage(pending.file)
+      await batch.onImage(pending.file, pending.draw ?? { index: completed, prompt: description, source: 'import' })
       setCompleted(count => count + 1)
       setPending(null)
     } catch (error) {
@@ -155,13 +155,15 @@ export default function AgentImageGenerator({
         stopAfterDraw.current = false
         setStopping(false)
         for (let index = completed; index < batch.count && !stopAfterDraw.current; index++) {
-          const image = await generateAgentImage(provider, description, requestToken, request.signal, references)
+          const drawPrompt = batch.promptForDraw?.(index) ?? description
+          const image = await generateAgentImage(provider, drawPrompt, requestToken, request.signal, references)
           request.signal.throwIfAborted()
           const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
+          const draw: AgentImageDraw = { index, prompt: drawPrompt, source: 'agent' }
           try {
-            await batch.onImage(file)
+            await batch.onImage(file, draw)
           } catch (error) {
-            retainOriginal(file)
+            retainOriginal(file, draw)
             throw error
           }
           setCompleted(index + 1)
