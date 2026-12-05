@@ -43,6 +43,9 @@ function curve(scene: SceneText, id: string, points: readonly WorldPoint[]): str
   return scene.sub('Curve3D', id, [
     '_data = {', `"points": PackedVector3Array(${data}),`, `"tilts": PackedFloat32Array(${points.map(() => '0').join(', ')})`, '}',
     'point_count = ' + points.length,
+    // Grid paths can turn back on themselves; Godot 4.5 then bakes up vectors from a near-zero axis and logs
+    // "The axis ... must be normalized". Roads and rivers lie on the ground, so they need no up vectors.
+    'up_vector_enabled = false',
   ])
 }
 

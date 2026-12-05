@@ -1,0 +1,113 @@
+/* Wuxia Dream: ink-and-cinnabar guide cards and the three-step workbench. Colours stay translucent so every app theme shows through. */
+.wuxia-dream {
+  --wx-cinnabar: #a83a2b;
+  --wx-jade: #3d7770;
+  --wx-line: rgba(127, 127, 127, 0.28);
+  --wx-wash: rgba(127, 127, 127, 0.06);
+  --wx-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(10px, 3vw, 22px);
+  display: grid;
+  gap: 28px;
+}
+
+.wuxia-hero {
+  position: relative;
+  padding: clamp(16px, 4vw, 28px) clamp(14px, 4vw, 28px) clamp(14px, 3vw, 24px);
+  border-radius: 14px;
+  border: 1px solid var(--wx-line);
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(61, 119, 112, 0.16), transparent 60%),
+    radial-gradient(80% 60% at 0% 100%, rgba(168, 58, 43, 0.12), transparent 65%),
+    var(--wx-wash);
+  overflow: hidden;
+}
+.wuxia-hero h1 {
+  margin: 8px 0 4px;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Hiragino Mincho ProN', Georgia, serif;
+  font-size: clamp(2rem, 1.2rem + 3vw, 3.4rem);
+  letter-spacing: 0.08em;
+}
+.wuxia-hero .wuxia-tagline { font-size: 1.1rem; margin: 0 0 8px; color: var(--wx-cinnabar); }
+.wuxia-hero p { max-width: 760px; }
+.wuxia-seal {
+  position: absolute;
+  right: 22px;
+  top: 18px;
+  width: 54px;
+  height: 54px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff7ee;
+  background: var(--wx-cinnabar);
+  font-family: 'Songti SC', 'STSong', serif;
+  font-size: 22px;
+  transform: rotate(-6deg);
+  box-shadow: 0 6px 18px rgba(168, 58, 43, 0.3);
+}
+
+.wuxia-section h2 { margin: 0 0 6px; font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif; }
+.wuxia-section > p { margin: 0 0 14px; opacity: 0.8; }
+
+.wuxia-directions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.wuxia-direction {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--wx-line);
+  background: var(--wx-wash);
+  transition: transform 220ms var(--wx-ease), box-shadow 220ms var(--wx-ease), border-color 220ms var(--wx-ease);
+}
+.wuxia-direction:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12); }
+.wuxia-direction.is-active { border-color: var(--wx-cinnabar); box-shadow: inset 4px 0 0 var(--wx-cinnabar); }
+.wuxia-direction h3 { margin: 0; font-size: 1.25rem; }
+.wuxia-direction .wuxia-kicker { margin: 0; font-style: italic; color: var(--wx-jade); }
+.wuxia-direction ul { margin: 0; padding-left: 18px; }
+.wuxia-direction .wuxia-boundary { margin: 0; font-size: 0.85rem; opacity: 0.75; }
+
+.wuxia-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0; list-style: none; padding: 0; margin: 0; }
+.wuxia-step { position: relative; padding: 16px 18px; border-top: 3px solid var(--wx-jade); background: var(--wx-wash); }
+.wuxia-step + .wuxia-step { border-left: 1px dashed var(--wx-line); }
+.wuxia-step .wuxia-step-label { font-weight: 600; letter-spacing: 0.06em; color: var(--wx-jade); }
+.wuxia-step h3 { margin: 4px 0 6px; }
+
+.wuxia-roles { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 640px) { .wuxia-roles { grid-template-columns: 1fr; } }
+.wuxia-role-tabs { display: grid; gap: 6px; }
+.wuxia-role-tab {
+  text-align: start;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--wx-line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 160ms ease-out, border-color 160ms ease-out;
+}
+.wuxia-role-tab:hover { background: var(--wx-wash); }
+.wuxia-role-tab[aria-selected='true'] { border-color: var(--wx-cinnabar); background: rgba(168, 58, 43, 0.08); }
+.wuxia-role-tab:focus-visible { outline: 2px solid var(--wx-jade); outline-offset: 2px; }
+.wuxia-role-panel { padding: 18px; border-radius: 12px; border: 1px solid var(--wx-line); min-height: 132px; }
+.wuxia-role-panel h3 { margin-top: 0; }
+
+.wuxia-tools { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.wuxia-tools th, .wuxia-tools td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--wx-line); vertical-align: top; }
+
+.wuxia-workbench { padding: clamp(12px, 3vw, 20px); border-radius: 14px; border: 1px solid var(--wx-line); display: grid; gap: 16px; }
+.wuxia-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.wuxia-bench-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .wuxia-bench-grid { grid-template-columns: 1fr; } }
+.wuxia-panel { display: grid; gap: 12px; }
+
+.wuxia-roster { display: grid; gap: 12px; }
+.wuxia-actor { padding: 12px; border-radius: 10px; border: 1px solid var(--wx-line); display: grid; gap: 8px; }
+.wuxia-actor-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.wuxia-actor-head > div { min-width: min(100%, 180px); }
+.wuxia-actor-head h4 { margin: 0; }
+.wuxia-actor-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.wuxia-field { display: grid; gap: 4px; }
