@@ -4,6 +4,7 @@ import { Button, Flex, Typography, theme } from 'antd'
 import { cellAt, isoDiamond, mapPixelSize, type TileMapShape } from '../../lib/tileIsometric'
 import { brushPositions, rectPositions, type TileLayer, type TileVariations, type TileVariationWeights } from '../../lib/tileLayers'
 import type { TileMapGrid } from '../../lib/tileMapProject'
+import type { TileProp } from '../../lib/tileProps'
 import { drawTileLayers } from '../../lib/tileRender'
 import { useTileText } from './tileMapText'
 import { useTileViewport } from './useTileViewport'
@@ -37,6 +38,8 @@ interface TileMapCanvasProps {
   layers: readonly TileLayer[]
   variations: TileVariations
   variationWeights?: TileVariationWeights
+  /** Props of placed stamps, so their background tiles are drawn under them. */
+  tileProps?: readonly TileProp[]
   atlas?: ImageBitmap
   cursor: Cell
   anchor?: Cell
@@ -129,7 +132,7 @@ function ZoomBar({ scale, fitted, onIn, onOut, onFit }: ZoomBarProps) {
 }
 
 export default function TileMapCanvas(props: TileMapCanvasProps) {
-  const { canvasRef, grid, shape, layers, variations, variationWeights, atlas, cursor, anchor, tool, stamp, selection, moveOffset } = props
+  const { canvasRef, grid, shape, layers, variations, variationWeights, tileProps, atlas, cursor, anchor, tool, stamp, selection, moveOffset } = props
   const { showGrid, interactive, brushSize } = props
   const { token } = theme.useToken()
   const overlay = useRef<HTMLCanvasElement>(null)
@@ -143,8 +146,8 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) drawTileLayers(ctx, { atlas, grid, shape, layers, variations, variationWeights })
-  }, [canvasRef, atlas, grid, shape, layers, variations, variationWeights])
+    if (ctx) drawTileLayers(ctx, { atlas, grid, shape, layers, variations, variationWeights, props: tileProps })
+  }, [canvasRef, atlas, grid, shape, layers, variations, variationWeights, tileProps])
 
   useEffect(() => {
     const ctx = overlay.current?.getContext('2d')

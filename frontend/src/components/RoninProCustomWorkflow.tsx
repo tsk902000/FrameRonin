@@ -1009,7 +1009,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         }
         case 'geminiWatermarkRemove':
           if (p.legacyWatermark !== 1) return <Text style={{color:'#9aa3b5'}}>{{en:'Compatibility node. Passes the image through.',zh:'兼容节点：原样输出图像。',ja:'互換ノード。画像をそのまま出力します。'}[lang]}</Text>
-          return <Text style={{ color: '#9aa3b5', fontSize: 12 }}>{t('roninProWorkflowNoParams')}</Text>
+          return <Text style={{ color: '#9aa3b5', fontSize: 12 }}>{{en:'Earlier flow: removes the Gemini logo only when it is detected; other images pass through.',zh:'旧版流程：仅在检测到 Gemini 标志时去除，其余图像原样输出。',ja:'旧形式のフロー：Gemini ロゴを検出した場合のみ除去し、それ以外はそのまま出力します。'}[lang]}</Text>
         case 'resize':
           return (
             <Space direction="vertical" style={{ width: '100%' }} size="small">

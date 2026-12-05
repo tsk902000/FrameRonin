@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Flex } from 'antd'
+import { CaretRightOutlined, PauseOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { getOfficialEffect, prepareEffectSample, type EffectFormat, type EffectSample, type OfficialEffect } from '../lib/officialEffectSample'
@@ -7,6 +8,8 @@ import { readSequenceSheet, type SequenceFrame } from '../lib/sequenceFrames'
 import { rasterDimensions } from '../lib/rasterDimensions'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 import EffectGallery from './officialEffects/EffectGallery'
+import PausableGif from './officialEffects/PausableGif'
+import { useEffectFavorites } from './officialEffects/useEffectFavorites'
 import { EFFECT_COLOR_PRESETS, effectUiCopy } from './officialEffects/effectUiCopy'
 import { clearEffectDraft, effectVersionLabel, effectVersions, loadEffectDraft, saveEffectDraft, type EffectDraft } from '../lib/officialEffectVariants'
 import records from '../../../skills/frameronin-local/assets/effects/official-catalog.json'
@@ -20,7 +23,6 @@ const copy = {
 const elements: Record<string, [string,string]> = { 火焰: ['Fire','炎'], 水系: ['Water','水'], 冰霜: ['Frost','氷'], 雷电: ['Lightning','雷'], 通用: ['General','汎用'] }
 const usageNames: Record<string, [string, string]> = { 命中: ['Hit','命中'], 投射: ['Projectile','飛び道具'], 蓄力: ['Charge','チャージ'], 爆发: ['Burst','バースト'], 地面: ['Ground','地面'], 持续表现: ['Persistent','持続'] }
 const formats: EffectFormat[] = ['transparentGif','transparentSheet','blackGif','blackSheet','godot']
-const favoriteKey = 'frameronin-official-effect-favorites'
 
 export default function OfficialEffects() {
   const { lang } = useLanguage()
@@ -30,12 +32,7 @@ export default function OfficialEffects() {
   const [use, setUse] = useState('')
   const [alpha, setAlpha] = useState(false)
   const [onlyFavorites, setOnlyFavorites] = useState(false)
-  const [favorites, setFavorites] = useState<string[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(favoriteKey) || '[]')
-      return Array.isArray(saved) ? saved.filter((value): value is string => typeof value === 'string') : []
-    } catch { return [] }
-  })
+  const { favorites, isFavorite, toggle: toggleFavorite } = useEffectFavorites()
   const [selected, setSelected] = useState(catalogue[0].name)
   const [playing, setPlaying] = useState(true)
   const ui = effectUiCopy[lang]
@@ -56,18 +53,16 @@ export default function OfficialEffects() {
       <label><input type="checkbox" checked={onlyFavorites} onChange={e => setOnlyFavorites(e.target.checked)} /> {l.favorites}</label>
       <Button aria-pressed={!playing} onClick={() => setPlaying(p => !p)}>{playing ? ui.pauseAll : ui.playAll}</Button>
     </Flex>
-    <EffectGallery title={ui.gallery} records={visible} activeName={active?.name} playing={playing} elementLabel={elementLabel} onSelect={setSelected} />
+    <EffectGallery title={ui.gallery} records={visible} activeName={active?.name} playing={playing} elementLabel={elementLabel} onSelect={setSelected}
+      isFavorite={isFavorite} onToggleFavorite={toggleFavorite}
+      favoriteLabel={(name, favorite) => (favorite ? ui.removeFavorite : ui.addFavorite).replace('{name}', name)} />
     {active ? <><Flex gap={10} wrap="wrap" align="center" style={{ marginBlock: 12 }}>
       <label>{l.pick} ({visible.length}) <select aria-label={l.pick + " (" + visible.length + ")"} value={active.name} onChange={e => setSelected(e.target.value)}>{visible.map(r => <option key={r.name}>{r.name}</option>)}</select></label>
       {effectVersions(visible, active.name).length > 1 && <span role="group" aria-label={ui.styles}>{ui.styles}:{' '}
         {effectVersions(visible, active.name).map(version => <Button key={version.name} size="small" type={version.name === active.name ? 'primary' : 'default'}
           onClick={() => setSelected(version.name)}>{effectVersionLabel(version.name) ?? version.name}</Button>)}</span>}
-      <Button aria-pressed={favorites.includes(active.name)} onClick={() => {
-        const updated = favorites.includes(active.name) ? favorites.filter(n => n !== active.name) : [...favorites, active.name]
-        setFavorites(updated)
-        try { localStorage.setItem(favoriteKey, JSON.stringify(updated)) } catch { /* Favorite remains in this session. */ }
-      }}>{l.save}</Button>
-    </Flex><EffectDetails key={active.name} effect={active} /></> : <p>{l.no}</p>}
+      <Button aria-pressed={isFavorite(active.name)} onClick={() => toggleFavorite(active.name)}>{l.save}</Button>
+    </Flex><EffectDetails key={active.name} effect={active} /></> : <p>{onlyFavorites ? ui.noFavorites : l.no}</p>}
   </section>
 }
 
@@ -76,6 +71,7 @@ function EffectDetails({ effect }: { effect: OfficialEffect }) {
   const l = copy[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [showImage, setShowImage] = useState(false)
+  const [previewPlaying, setPreviewPlaying] = useState(true)
   const [backdrop, setBackdrop] = useState('grid')
   const [sample, setSample] = useState<EffectSample>()
   const [frames, setFrames] = useState<SequenceFrame[]>([])
@@ -161,11 +157,15 @@ function EffectDetails({ effect }: { effect: OfficialEffect }) {
     <Flex gap={12} wrap="wrap" align="center"><strong>{l.files}</strong>{formats.filter(key => effect.downloads[key]).map(key => <a key={key} href={effect.downloads[key]} target="_blank" rel="noreferrer">{l[key]}</a>)}</Flex>
     <Flex gap={12} wrap="wrap" align="center" style={{ marginBlock: 12 }}><Button onClick={() => setShowImage(!showImage)} aria-pressed={showImage}>{l.preview}</Button>
       {showImage && <label>{l.background} <select value={backdrop} onChange={e => setBackdrop(e.target.value)}>{(['grid','black','white'] as const).map(k => <option key={k} value={k}>{l[k]}</option>)}</select></label>}
+      {showImage && <Button aria-pressed={!previewPlaying} icon={previewPlaying ? <PauseOutlined /> : <CaretRightOutlined />}
+        onClick={() => setPreviewPlaying(value => !value)}>{previewPlaying ? ui.pausePreview : ui.playPreview}</Button>}
       {effect.downloads.transparentGif && effect.downloads.transparentSheet && <Button loading={busy} onClick={() => load()}>{l.load}</Button>}
       {busy && <Button onClick={() => controller.current?.abort()}>{l.cancel}</Button>}
       <label>{l.local} <input type="file" multiple accept=".png,.gif" onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length) void load(files) }} /></label>
     </Flex>
-    {showImage && <img style={{ width: 160, height: 160, objectFit: 'contain', imageRendering: 'pixelated', background: backdrop === 'grid' ? 'repeating-conic-gradient(#adb0b3 0 25%, #d7dade 0 50%) 0 0 / 16px 16px' : backdrop }} src={effect.preview} alt={effect.name} />}
+    {showImage && <div data-testid="effect-detail-preview" data-playing={previewPlaying ? 'true' : 'false'}>
+      <PausableGif src={effect.preview} alt={effect.name} playing={previewPlaying} width={160} height={160}
+        background={backdrop === 'grid' ? 'repeating-conic-gradient(#adb0b3 0 25%, #d7dade 0 50%) 0 0 / 16px 16px' : backdrop} /></div>}
     {error && <p role="alert">{error}</p>}
     {sample && <><h4>{l.sample} · {sample.width} × {sample.height} · {sample.delays.length} {l.timing}</h4>
       {savedDraft && <Flex gap={8} wrap="wrap" align="center" style={{ marginBottom: 8 }} data-testid="effect-draft-bar">

@@ -1,5 +1,6 @@
 import { cellOrigin, mapPixelSize, type TileMapShape } from './tileIsometric'
 import { resolvedCells, type TileLayer, type TileVariations, type TileVariationWeights } from './tileLayers'
+import { coveredCells, type TileProp } from './tileProps'
 
 interface RenderGrid {
   tileWidth: number
@@ -15,6 +16,8 @@ export interface TileRenderInput {
   layers: readonly TileLayer[]
   variations: TileVariations
   variationWeights?: TileVariationWeights
+  /** Props of the placed stamps: a prop's background tile is drawn under its cells, showing through transparent pixels. */
+  props?: readonly TileProp[]
 }
 
 /** Draw every visible layer bottom-up. Isometric cells are drawn back to front (by x + y). */
@@ -28,15 +31,20 @@ export function drawTileLayers(ctx: CanvasRenderingContext2D, input: TileRenderI
   if (atlasColumns < 1) return
   ctx.imageSmoothingEnabled = false
   const order = drawOrder(grid, shape)
+  const draw = (tile: number, index: number) => {
+    if (tile < 0 || tile >= atlasTiles) return
+    const origin = cellOrigin(index % grid.columns, Math.floor(index / grid.columns), grid, shape)
+    ctx.drawImage(atlas, (tile % atlasColumns) * grid.tileWidth, Math.floor(tile / atlasColumns) * grid.tileHeight,
+      grid.tileWidth, grid.tileHeight, origin.x, origin.y, grid.tileWidth, grid.tileHeight)
+  }
   for (const layer of layers) {
     if (!layer.visible) continue
     const cells = resolvedCells(layer, grid.columns, variations, variationWeights)
+    const under = input.props?.length ? coveredCells(layer.placements, input.props, grid) : undefined
     for (const index of order) {
-      const tile = cells[index]
-      if (tile < 0 || tile >= atlasTiles) continue
-      const origin = cellOrigin(index % grid.columns, Math.floor(index / grid.columns), grid, shape)
-      ctx.drawImage(atlas, (tile % atlasColumns) * grid.tileWidth, Math.floor(tile / atlasColumns) * grid.tileHeight,
-        grid.tileWidth, grid.tileHeight, origin.x, origin.y, grid.tileWidth, grid.tileHeight)
+      const background = under?.get(index)
+      if (background !== undefined && background !== cells[index]) draw(background, index)
+      draw(cells[index], index)
     }
   }
 }
