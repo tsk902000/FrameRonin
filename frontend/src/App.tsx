@@ -662,6 +662,7 @@ function App() {
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
             <>{mode === 'reskin' && <Button onClick={() => setMode('replaceCharacter')}>{{ en: 'Replace a single character', zh: '换人物（单帧）', ja: '1コマのキャラクターを交換' }[lang]}</Button>}
             <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate}
+              onOpenSheetPro={() => { setRoninProDeepLink('sheetPro'); setMode('roninPro') }}
               onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)
               goHome()

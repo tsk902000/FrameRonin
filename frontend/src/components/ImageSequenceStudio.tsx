@@ -24,6 +24,7 @@ import { motions } from '../lib/gatheringMotions'
 import SequenceMotionLibrary from './SequenceMotionLibrary'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
+import { editedSheetFile } from '../lib/sequenceFrameOps'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
 
@@ -80,6 +81,8 @@ interface ImageSequenceStudioProps {
   backLabel?: string
   initialMotion?: typeof motions[number]['id']
   initialReference?: File
+  /** Navigates to Sheet Pro after the result editor handed a sheet off to it. */
+  onOpenSheetPro?: () => void
 }
 
 interface SheetGrid {
@@ -140,7 +143,7 @@ export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
   return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} backLabel={props.backLabel} /> : <SequenceStudio {...props} />
 }
 
-function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate }: ImageSequenceStudioProps) {
+function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate, onOpenSheetPro }: ImageSequenceStudioProps) {
   const { t, lang } = useLanguage()
   const preset = motions.find(m => m.id === initialMotion)
   const template = mode === 'freeSequence' ? incomingTemplate : undefined
@@ -645,7 +648,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
-          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={frames => {
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name}
+            source={sheet.original ? { file: sheet.original, columns: sheet.columns, rows: sheet.rows } : undefined} onOpenSheetPro={onOpenSheetPro} change={frames => {
             setResultFrames(frames)
             setVariants(previous => previous.map(v => v.sheet.version === sheet.version ? { ...v, frames } : v))
           }} />}
@@ -677,8 +681,10 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
         }} />}
       {mode === 'freeSequence' && <SequenceArchive ready={!!sheet && resultFrames.length > 0 && !processingMatte}
         prompt={description} changePrompt={setDescription}
-        capture={() => sheet && ({
-          original: sheet.original ?? sheet.file, processed: sheet.original !== sheet.file ? sheet.file : undefined,
+        capture={async () => sheet && ({
+          original: sheet.original ?? sheet.file,
+          processed: resultFrames.some(frame => frame.edited) ? await editedSheetFile(resultFrames, sheet.columns, sheet.rows, sheet.file.name)
+            : sheet.original !== sheet.file ? sheet.file : undefined,
           columns: sheet.columns, rows: sheet.rows, description, character, view: { ...archiveView.current },
           output: outputSettings, frames: resultFrames.map(frame => ({ sourceIndex: frame.sourceIndex!, delay: frame.delay })),
         })}

@@ -1,4 +1,5 @@
 import type { defaultSequenceOutput } from './sequenceOutput'
+import type { LoopRange } from './sequenceSelection'
 
 export interface SequenceResultArchive {
   name: string
@@ -7,10 +8,13 @@ export interface SequenceResultArchive {
   columns: number
   rows: number
   frames: { sourceIndex: number; delay: number }[]
-  view: { index: number; columns: number }
+  /** Editor view: current frame, export columns, unselected frame indices and the loop range. */
+  view: { index: number; columns: number; excluded?: number[]; loop?: LoopRange | null }
   output: typeof defaultSequenceOutput
   description: string
   character: string
+  /** Epoch milliseconds; missing on entries saved before archive browsing existed. */
+  createdAt?: number
 }
 
 async function access<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>) {

@@ -8,6 +8,8 @@ export interface SequenceFrame {
   sourceIndex?: number
   canvas: HTMLCanvasElement
   delay: number
+  /** Pixels were changed in the result editor and differ from the source sheet cell. */
+  edited?: boolean
 }
 
 export function checkCanvasSize(width: number, height: number) {

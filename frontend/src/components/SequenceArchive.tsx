@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/context'
 import { deleteSequenceResult, listSequenceResults, openSequenceResult, promptKey, rememberSequencePrompt, saveSequenceResult, sequencePrompts, type SequenceResultArchive } from '../lib/sequenceResultArchive'
 
 interface Props {
-  capture: () => Omit<SequenceResultArchive, 'name'> | null
+  capture: () => Promise<Omit<SequenceResultArchive, 'name'> | null>
   ready: boolean
   restore: (entry: SequenceResultArchive) => Promise<void>
   prompt: string
@@ -52,10 +52,10 @@ export function SequenceArchive({ capture, ready, restore, prompt, changePrompt 
     <Flex gap={8} align="center" wrap="wrap">
       <label>{labels[0]} <Input value={name} maxLength={100} onChange={e => setName(e.target.value)} /></label>
       <Button disabled={busy || !ready || !name.trim() || names.includes(name.trim())} onClick={() => void run(async () => {
-        const snapshot = capture()
+        const snapshot = await capture()
         if (!snapshot) return
         const key = name.trim()
-        await saveSequenceResult({ ...snapshot, name: key })
+        await saveSequenceResult({ ...snapshot, name: key, createdAt: Date.now() })
         await refresh()
         setSelected(key)
       })}>{labels[1]}</Button>

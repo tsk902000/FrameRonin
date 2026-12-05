@@ -27,6 +27,7 @@ import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
 import CropPreview from './CropPreview'
+import { clearSheetProHandoff, peekSheetProHandoff } from '../lib/sheetProHandoff'
 
 const { Dragger } = Upload
 const { Text } = Typography
@@ -279,7 +280,8 @@ export interface SpriteSheetAdjustProps {
 export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteSheetAdjustProps = {}) {
   const { t, lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
-  const [file, setFile] = useState<File | null>(null)
+  const [file, setFile] = useState<File | null>(() => (integratedSplit ? peekSheetProHandoff() : null))
+  useEffect(() => { if (integratedSplit) clearSheetProHandoff() }, [integratedSplit])
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
   const [cols, setCols] = useState(8)
   const [rows, setRows] = useState(4)
