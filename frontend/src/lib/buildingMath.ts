@@ -1,4 +1,4 @@
-import type { Part, TownItem } from './buildingTypes'
+import type { Part, PartMeshData, TownItem } from './buildingTypes'
 
 /** Row-major 3×3 basis plus origin. The same transform is written to Godot and used by the preview. */
 export type Affine = { basis: readonly number[]; origin: readonly [number, number, number] }
@@ -129,8 +129,18 @@ function domeMesh(segments: number): MeshFaces {
   return { vertices, faces }
 }
 
+/** Triangles of a 'mesh' part, in their own (outward counter-clockwise) winding. */
+function trianglesOf(mesh: PartMeshData): MeshFaces {
+  const vertices: Vec3[] = []
+  for (let i = 0; i < mesh.positions.length; i += 3) vertices.push([mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]])
+  const faces: number[][] = []
+  for (let t = 0; t < mesh.triangles.length; t += 3) faces.push([mesh.triangles[t], mesh.triangles[t + 1], mesh.triangles[t + 2]])
+  return { vertices, faces }
+}
+
 /** Polygon mesh that matches the Godot primitive written for this part (used by the canvas preview). */
 export function partMesh(part: Part): MeshFaces {
+  if (part.shape === 'mesh' && part.mesh) return trianglesOf(part.mesh)
   if (part.shape === 'prism') return prismMesh(part.w, part.h, part.d, part.apex ?? 0.5)
   if (part.shape === 'cylinder') return cylinderMesh(part.h, part.top ?? 1, part.segments ?? 8)
   if (part.shape === 'dome') return domeMesh(part.segments ?? 10)

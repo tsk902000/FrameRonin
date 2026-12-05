@@ -23,6 +23,8 @@ export interface WuxiaExportInput {
   /** The user's NPC library; roster slots that point at a missing NPC use their placeholder. */
   library: readonly NpcRecord[]
   lang: WuxiaLang
+  /** Upturned eaves as curved ArrayMesh surfaces (default) or as primitive skirts and corner pieces. */
+  curvedEaves?: boolean
 }
 
 export interface WuxiaExportSummary { site: string; placeholders: WuxiaSlot[]; actors: Record<WuxiaSlot, string> }
@@ -49,8 +51,14 @@ function hintLabel(scene: SceneText, hints: WuxiaHints): void {
   ])
 }
 
-/** main.tscn: world, town under its site marker, environment, actors, HUD and the goal hint. */
-export function wuxiaMainScene(placed: PlacedTown, scenes: readonly ActorScene[], hints: WuxiaHints): string {
+/** environment.gd time_of_day for a town built at night (about 22:00); lamps then start lit and the clock runs on. */
+export const WUXIA_NIGHT_START = 0.92
+
+/**
+ * main.tscn: world, town under its site marker, environment, actors, HUD and the goal hint. A night town starts the
+ * world clock at night, since the town's lamps follow the clock rather than the recipe once the game runs.
+ */
+export function wuxiaMainScene(placed: PlacedTown, scenes: readonly ActorScene[], hints: WuxiaHints, night = false): string {
   const scene = new SceneText()
   const script = scene.ext('Script', 'res://wuxia/wuxia_main.gd')
   const world = scene.ext('PackedScene', 'res://world/world.tscn')
@@ -62,7 +70,7 @@ export function wuxiaMainScene(placed: PlacedTown, scenes: readonly ActorScene[]
     'hint_start = ' + text(hints.start), 'hint_duel = ' + text(hints.duel), 'hint_done = ' + text(hints.done)])
   scene.node('World', { instance: world }, '.')
   scene.node('Town', { instance: town }, 'World/Sites/' + placed.site.id, [`rotation = Vector3(0, ${num(placed.frame.yaw - placed.site.footprint.rotation)}, 0)`])
-  scene.node('Environment', { instance: environment }, '.')
+  scene.node('Environment', { instance: environment }, '.', night ? [`time_of_day = ${WUXIA_NIGHT_START}`] : [])
   scene.node('Actors', { type: 'Node3D' }, '.')
   scenes.forEach(({ slot }, i) => {
     const spot = placed.spots.find(s => s.slot === slot)
@@ -82,13 +90,15 @@ export async function writeWuxiaProject(zip: JSZip, input: WuxiaExportInput): Pr
   const placed = placeTown(input.world, project.town)
   if (!placed) throw new Error('This world has no town site')
   await writeGodotWorld(zip, placed.world)
-  zip.file(WUXIA_TOWN_SCENE, renderTownScene(placed.town, { heightAt: localGround(placed), rootName: 'Settlement', night: project.town.recipe.night }))
+  zip.file(WUXIA_TOWN_SCENE, renderTownScene(placed.town, {
+    heightAt: localGround(placed), rootName: 'Settlement', night: project.town.recipe.night, dayNight: true, curvedEaves: input.curvedEaves ?? true,
+  }))
   const records = rosterRecords(project.roster, input.library, lang)
   const scenes: ActorScene[] = []
   for (const { slot, record } of records) scenes.push({ slot, info: await writeNpcScene(zip, record, '3d', ACTOR_DIR, NPC_RUNTIME_DIR) })
   const name = (slot: WuxiaSlot) => project.roster.find(actor => actor.slot === slot)?.name ?? slot
   const hints = wuxiaHints(lang, { companion: name('companion'), rival: name('rival'), merchant: name('merchant') })
-  zip.file('main.tscn', wuxiaMainScene(placed, scenes, hints))
+  zip.file('main.tscn', wuxiaMainScene(placed, scenes, hints, project.town.recipe.night))
   zip.file('wuxia/wuxia_main.gd', WUXIA_MAIN_GD)
   zip.file('wuxia/project.wuxia.json', wuxiaProjectJson(project))
   zip.file('project.godot', wuxiaProjectGodot())

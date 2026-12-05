@@ -1,4 +1,5 @@
 import type { Part, RoofKind } from './buildingTypes'
+import { curvedEave, straightEaves } from './buildingEaves'
 
 type Extra = Omit<Partial<Part>, 'name' | 'x' | 'y' | 'z' | 'w' | 'h' | 'd' | 'color'>
 type Point = readonly [number, number, number]
@@ -100,6 +101,23 @@ export function eaveSkirt(prefix: string, w: number, d: number, y: number, flare
   return parts
 }
 
+export const rectangle = (w: number, d: number): [number, number][] => [[w / 2, d / 2], [-w / 2, d / 2], [-w / 2, -d / 2], [w / 2, -d / 2]]
+
+/** Eave matching an eaveSkirt at height y with this flare, and flyingCorners with this curve and scale. */
+export type EaveShape = { y: number; flare: number; curve: number; scale: number; color: string; upturn: boolean }
+
+/**
+ * Curved eave with the same reach, sag and corner rise as the primitive skirt and flying corners it stands in for.
+ * `upturn` gives the corners the flying-eave rise and reach; without it the ends only lift a little (gable strips).
+ */
+export function upturnedEave(name: string, corners: [number, number][], closed: boolean, e: EaveShape): Part {
+  const length = (0.35 + e.curve * 0.45) * e.scale, inner = 0.55 * e.scale
+  const lift = e.upturn ? (length + inner) * (0.22 + e.curve * 0.38) - 0.05 : e.flare * e.curve * 0.3
+  return curvedEave({ name, color: e.color, corners, closed, y: e.y, flare: e.flare, drop: e.flare * 0.32, lift, reach: e.upturn ? length : 0, thickness: 0.12 })
+}
+
+const roofEave = (s: RoofSpec, flare: number, scale: number, upturn: boolean): EaveShape => ({ y: s.y + 0.02, flare, curve: s.curve, scale, color: s.tile, upturn })
+
 /** Hip roof volume: a ridge prism plus pyramid ends (exact for straight slopes). Assumes w ≥ d. */
 function hipVolume(prefix: string, w: number, d: number, y: number, height: number, color: string): Part[] {
   const ridge = w - d
@@ -137,9 +155,11 @@ function hipRoof(s: RoofSpec, gableTop: boolean): RoofResult {
   parts.push(...ridgeCap(p, ridgeLength, s.y + h, s))
   if (s.curve > 0) {
     const k = ornamentScale(Math.min(s.w, s.d)), flare = (0.3 + s.curve * 0.6) * Math.max(0.5, k)
-    parts.push(...eaveSkirt(p, w, d, s.y + 0.02, flare, s.tile))
     const cx = w / 2 + flare, cz = d / 2 + flare
-    parts.push(...flyingCorners(p, [[cx, cz], [-cx, cz], [cx, -cz], [-cx, -cz]], s.y - flare * 0.32, s.curve, s.tile, k))
+    parts.push(...straightEaves([
+      ...eaveSkirt(p, w, d, s.y + 0.02, flare, s.tile),
+      ...flyingCorners(p, [[cx, cz], [-cx, cz], [cx, -cz], [-cx, -cz]], s.y - flare * 0.32, s.curve, s.tile, k),
+    ]), upturnedEave(p + 'EaveCurve', rectangle(w, d), true, roofEave(s, flare, k, true)))
   }
   return { parts, top: s.y + h + 0.3 }
 }
@@ -151,11 +171,13 @@ function pyramidRoof(s: RoofSpec): RoofResult {
   const k = ornamentScale(Math.min(s.w, s.d)), flare = s.curve > 0 ? (0.3 + s.curve * 0.55) * Math.max(0.5, k) : 0
   if (flare) {
     const ratio = w / (w + 2 * flare)
-    parts.push({ name: p + 'EaveRing', shape: 'cylinder', segments: sides, top: ratio, x: 0, y: s.y - flare * 0.16, z: 0, w: w + 2 * flare, h: flare * 0.32, d: d + 2 * flare, color: s.tile })
+    const ring: Part = { name: p + 'EaveRing', shape: 'cylinder', segments: sides, top: ratio, x: 0, y: s.y - flare * 0.16, z: 0, w: w + 2 * flare, h: flare * 0.32, d: d + 2 * flare, color: s.tile }
     const corners: [number, number][] = sides === 4
       ? [[w / 2 + flare, d / 2 + flare], [-w / 2 - flare, d / 2 + flare], [w / 2 + flare, -d / 2 - flare], [-w / 2 - flare, -d / 2 - flare]]
       : Array.from({ length: sides }, (_, i) => [Math.sin(i / sides * Math.PI * 2) * (w / 2 + flare), Math.cos(i / sides * Math.PI * 2) * (d / 2 + flare)])
-    parts.push(...flyingCorners(p, corners, s.y - flare * 0.32, s.curve, s.tile, k))
+    const base: [number, number][] = sides === 4 ? rectangle(w, d)
+      : Array.from({ length: sides }, (_, i) => [Math.sin(i / sides * Math.PI * 2) * w / 2, Math.cos(i / sides * Math.PI * 2) * d / 2])
+    parts.push(...straightEaves([ring, ...flyingCorners(p, corners, s.y - flare * 0.32, s.curve, s.tile, k)]), upturnedEave(p + 'EaveCurve', base, true, roofEave(s, flare, k, true)))
   }
   parts.push(
     { name: p + 'Finial', shape: 'cylinder', segments: 8, x: 0, y: s.y + h + 0.3, z: 0, w: 0.16, h: 0.8, d: 0.16, color: s.accent },
@@ -180,7 +202,12 @@ function gableRoof(s: RoofSpec, flush: boolean): RoofResult {
     parts.push({ name: p + 'GableFill', shape: 'prism', x: 0, y: s.y + h * s.d / d / 2, z: 0, w: s.d, h: h * s.d / d, d: s.w, ry: Math.PI / 2, color: s.gable })
   }
   parts.push(...ridgeCap(p, w - 0.3, s.y + h, s))
-  if (s.curve > 0) parts.push(...eaveSkirt(p, w, d, s.y + 0.02, 0.3 + s.curve * 0.5, s.tile, 'frontBack'))
+  if (s.curve > 0) {
+    const flare = 0.3 + s.curve * 0.5
+    parts.push(...straightEaves(eaveSkirt(p, w, d, s.y + 0.02, flare, s.tile, 'frontBack')),
+      upturnedEave(p + 'EaveCurveFront', [[w / 2, d / 2], [-w / 2, d / 2]], false, roofEave(s, flare, 1, false)),
+      upturnedEave(p + 'EaveCurveBack', [[-w / 2, -d / 2], [w / 2, -d / 2]], false, roofEave(s, flare, 1, false)))
+  }
   return { parts, top: s.y + h + 0.3 }
 }
 

@@ -1,7 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { NodeIO } from '@gltf-transform/core'
+import { Document, NodeIO } from '@gltf-transform/core'
+import { ensureDefaultScene } from '../../src/lib/gltfScene'
 import { generateTerrain, applyBrush, readProject } from '../../src/lib/terrain'
+
+test('every written GLB names a default scene, gathering loose nodes into one when there is none', async () => {
+  const io = new NodeIO()
+  const named = new Document()
+  named.createScene('First').addChild(named.createNode('A'))
+  named.createScene('Second')
+  expect((await io.writeJSON(ensureDefaultScene(named))).json.scene).toBe(0)
+  const loose = new Document()
+  const parent = loose.createNode('Parent').addChild(loose.createNode('Child'))
+  const json = (await io.writeJSON(ensureDefaultScene(loose))).json
+  expect(json.scene).toBe(0)
+  expect(json.scenes![0].nodes!.map(i => json.nodes![i].name)).toEqual([parent.getName()])
+  const kept = new Document()
+  const second = kept.createScene('Kept')
+  kept.createScene('Other')
+  kept.getRoot().setDefaultScene(second)
+  expect(ensureDefaultScene(kept).getRoot().getDefaultScene()).toBe(second)
+  expect(ensureDefaultScene(new Document()).getRoot().getDefaultScene()).toBeNull()
+})
 
 test('seed, brushes and project validation preserve the normalized grid', () => {
   const field = generateTerrain('Hill',33), original=field.heights.slice()
@@ -52,6 +72,7 @@ test('paints, restores a project, imports heightmap and exports a Godot mesh', a
   await button('3D preview').click()
   await expect(page.getByLabel('Terrain orbit preview')).toBeVisible()
   const doc=await new NodeIO().readBinary(await getFile('Export mesh GLB'))
+  expect(doc.getRoot().getDefaultScene()?.getName()).toBe('Terrain')
   const p=doc.getRoot().listMeshes()[0].listPrimitives()[0]
   const positions=p.getAttribute('POSITION')!, normals=p.getAttribute('NORMAL')!, uv=p.getAttribute('TEXCOORD_0')!
   expect(p.getAttribute('COLOR_0')!.getCount()).toBe(65*65)

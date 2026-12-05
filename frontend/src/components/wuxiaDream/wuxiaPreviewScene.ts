@@ -23,6 +23,12 @@ function itemMesh(placed: PlacedTown, item: TownItem): THREE.Group {
   roof.position.y = body + roofHeight / 2
   const group = new THREE.Group()
   group.add(walls, roof)
+  if (item.y > 0.05) {
+    // A raised building stands on a stone footing down to the ground, as in the Godot export.
+    const footing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, item.y, d + 0.6), new THREE.MeshStandardMaterial({ color: '#9b968b', roughness: 1 }))
+    footing.position.y = -item.y / 2
+    group.add(footing)
+  }
   const at = toWorld(placed.frame, item.x, item.z)
   group.position.set(at.x, placed.world.heightAt(at.x, at.z) + item.y, at.z)
   group.rotation.y = placed.frame.yaw + item.rotY * DEG

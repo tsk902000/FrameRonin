@@ -3,6 +3,7 @@ import { BUILDING_CLASSES, classesForStyle, getClass } from './buildingCatalog'
 import { resolveParams, type BuildingRecipe } from './buildingRecipe'
 import { DEG, distanceToSegment, footprintCorners, footprintsOverlap, partMesh, partTransform, seededRandom, transformPoint } from './buildingMath'
 import { uniqueNames } from './buildingParts'
+import { partsFor } from './buildingEaves'
 import { enclosureItems, enclosurePolygon, LANDMARK_RADIUS, landmarkParts, segmentCrossing, STREET_COLORS } from './townFeatures'
 
 /** Town generator: street geometry first, then street-facing plots, a landmark plaza and an optional enclosure. */
@@ -19,7 +20,8 @@ export function hashSeed(seed: number, key: string): number {
 /** Symmetric footprint (w along local x, d along local z) that contains every part. */
 export function localExtents(parts: readonly Part[]): { w: number; d: number } {
   let hx = 0.5, hz = 0.5
-  for (const part of parts) {
+  // Footprints come from the primitive eaves, so choosing curved eaves never moves or renumbers buildings.
+  for (const part of partsFor(parts, false)) {
     const t = partTransform(part)
     for (const v of partMesh(part).vertices) {
       const p = transformPoint(t, v)

@@ -11,6 +11,7 @@ import { dracoEncoder, dracoDecoder } from './modelDraco'
 import { addPlanarUVs, addMaterialTexture, bakeMaterialTints, untexturedMaterials } from './modelMaterials'
 
 import { unwrapAtlas } from './modelAtlas'
+import { ensureDefaultScene } from './gltfScene'
 import { decodeKtxTexture, encodeKtxTexture, ktxDimensions, type TextureCompression } from './modelKtx'
 
 const supported = ALL_EXTENSIONS.filter(ext =>
@@ -270,7 +271,7 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
     io.registerDependencies({ 'draco3d.encoder': encoder, 'draco3d.decoder': decoder })
     await doc.transform(draco())
   }
-  const bytes = await io.writeBinary(doc)
+  const bytes = await io.writeBinary(ensureDefaultScene(doc))
   if (options.draco || compressTextures) {
     const decoded = await io.readBinary(bytes)
     decoded.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_draco_mesh_compression')?.dispose()

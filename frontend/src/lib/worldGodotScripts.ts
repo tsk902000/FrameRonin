@@ -1,4 +1,5 @@
 // GDScript and shader sources written next to an exported world (original FrameRonin code).
+import { ENVIRONMENT_GROUP } from './townLightsScript'
 
 /** Runtime terrain lookups: get_height / get_normal / get_biome over the exported height grid. */
 export const TERRAIN_DATA_GD = `extends Node
@@ -141,6 +142,10 @@ const NIGHT_HORIZON := Color(0.05, 0.06, 0.12)
 @onready var sun: DirectionalLight3D = $Sun
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
 @onready var weather: Node3D = get_node_or_null("Weather") as Node3D
+
+func _enter_tree() -> void:
+\t# Town lights and other day/night listeners find the clock through this group.
+\tadd_to_group("${ENVIRONMENT_GROUP}")
 
 func _ready() -> void:
 \tapply_time()

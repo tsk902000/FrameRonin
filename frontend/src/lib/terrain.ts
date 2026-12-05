@@ -1,5 +1,6 @@
 import { Document, WebIO } from '@gltf-transform/core'
 import { BufferAttribute, BufferGeometry } from 'three'
+import { ensureDefaultScene } from './gltfScene'
 import { rasterDimensions } from './rasterDimensions'
 import { createPaint, paintColors, resamplePaint, type TerrainPaint } from './terrainPaint'
 import { LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, readPaint, TERRAIN_FORMAT } from './terrainProject'
@@ -172,5 +173,5 @@ export async function terrainGLB({side, heights, span, relief, surface, paint}: 
   prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(indices).setBuffer(buffer))
   prim.setMaterial(doc.createMaterial('Terrain').setBaseColorFactor([1,1,1,1]).setMetallicFactor(0).setRoughnessFactor(1))
   doc.createScene('Terrain').addChild(doc.createNode('Terrain').setMesh(doc.createMesh('Heightfield').addPrimitive(prim)))
-  return new Uint8Array(await new WebIO().writeBinary(doc))
+  return new Uint8Array(await new WebIO().writeBinary(ensureDefaultScene(doc)))
 }

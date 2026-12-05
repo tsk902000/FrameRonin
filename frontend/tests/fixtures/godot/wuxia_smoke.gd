@@ -3,7 +3,8 @@ extends SceneTree
 ## Run: godot --headless --path <project> --script res://wuxia_smoke.gd
 ## Checks the node paths main.tscn promises, that the town sits under its site marker on the
 ## flattened ground, that every actor stands on the terrain, that the hero walks the main street
-## with the follow camera, and that the rival only picks a fight after the companion joins.
+## with the follow camera, that the rival only picks a fight after the companion joins, and that the
+## town's lamps and window glow switch with the environment's time_of_day.
 
 const MAIN := "res://main.tscn"
 const SLOTS := ["Hero", "Companion", "Rival", "Merchant"]
@@ -153,6 +154,40 @@ func _check_duel(main: Node) -> void:
 	_expect(hint.text == main.hint_duel, "duel hint is '%s'" % hint.text)
 
 
+func _glow_energy(town: Node) -> float:
+	var energy := -1.0
+	for child in town.find_children("*", "MeshInstance3D", true, false):
+		var material := (child as MeshInstance3D).get_active_material(0) as StandardMaterial3D
+		if material != null and material.emission_enabled:
+			energy = maxf(energy, material.emission_energy_multiplier)
+	return energy
+
+
+## The town's lamps and window glow follow the world clock: off at noon, on at midnight.
+func _check_town_lights(main: Node, town: Node) -> void:
+	var environment: Node = main.get_node("Environment")
+	var controller := town.get_node_or_null("TownLights")
+	var lights := town.get_node_or_null("Lights")
+	_expect(environment.is_in_group("frameronin_environment"), "the environment is not in the frameronin_environment group")
+	_expect(controller != null, "the town has no TownLights controller")
+	_expect(lights != null and lights.get_child_count() > 0, "the town has no lamp lights")
+	_expect(_glow_energy(town) >= 0.0, "the town has no emissive windows")
+	if controller == null or lights == null:
+		return
+	var lamps := lights.get_child_count()
+	environment.auto_advance = false
+	for step in [[0.5, false], [0.0, true], [0.5, false]]:
+		environment.time_of_day = step[0]
+		environment.apply_time()
+		await _wait(0.2)
+		var night: bool = step[1]
+		var lit: int = controller.lit_lamps()
+		_expect(controller.night == night, "TownLights.night is %s at time_of_day %.2f" % [controller.night, step[0]])
+		_expect(lit == (lamps if night else 0), "%d of %d lamps lit at time_of_day %.2f" % [lit, lamps, step[0]])
+		_expect((_glow_energy(town) > 0.0) == night, "window glow %.2f at time_of_day %.2f" % [_glow_energy(town), step[0]])
+	environment.auto_advance = true
+
+
 func _run() -> void:
 	change_scene_to_file(MAIN)
 	await _wait(1.0)
@@ -165,6 +200,7 @@ func _run() -> void:
 			_check_calm_start(main)
 			await _walk_street(main)
 			await _check_duel(main)
+			await _check_town_lights(main, town)
 	if failures.is_empty():
 		print("Wuxia smoke: OK")
 		quit(0)

@@ -1,6 +1,7 @@
 import type { Town, TownItem } from '../../lib/buildingTypes'
 import { compose, itemTransform, partMesh, partTransform, transformPoint, type Vec3 } from '../../lib/buildingMath'
 import { createRaster, fillPolygon, outlineEdges, type Raster, type Texture } from './raster'
+import { partsFor } from '../../lib/buildingEaves'
 
 /** Canvas preview for towns: z-buffered faces, per-pixel picking, night glow and drag projection. */
 
@@ -8,7 +9,11 @@ export type View = 'iso' | 'front' | 'top'
 type Face = { pts: Vec3[]; normal: Vec3; color: string; glow: boolean; wall: boolean }
 export type Projection = { view: View; scale: number; midU: number; midV: number; width: number; height: number }
 export type PaintResult = { projection: Projection; faces: Int32Array; owners: (string | null)[]; width: number; height: number }
-export type PaintOptions = { texture?: HTMLCanvasElement | null; selected?: string | null; projection?: Projection | null; background?: string }
+export type PaintOptions = {
+  texture?: HTMLCanvasElement | null; selected?: string | null; projection?: Projection | null; background?: string
+  /** Draws the curved eave meshes instead of the primitive skirts and corner pieces. */
+  curvedEaves?: boolean
+}
 
 const AXES: Record<View, { u: Vec3; v: Vec3; toward: Vec3 }> = {
   iso: { u: [0.866, 0, -0.866], v: [0.42, -1, 0.42], toward: [0.607, 0.51, 0.607] },
@@ -19,7 +24,7 @@ const LIGHT: Vec3 = [-0.46, 0.76, 0.46]
 const NIGHT_TINT = [0.3, 0.34, 0.52]
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const rgbOf = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255] }
-const faceCache = new WeakMap<TownItem, Face[]>()
+const faceCaches = { straight: new WeakMap<TownItem, Face[]>(), curved: new WeakMap<TownItem, Face[]>() }
 const textureCache = new WeakMap<HTMLCanvasElement, Texture>()
 
 function newell(pts: readonly Vec3[]): Vec3 {
@@ -37,23 +42,27 @@ const average = (pts: readonly Vec3[]): Vec3 => {
   return [s[0] / pts.length, s[1] / pts.length, s[2] / pts.length]
 }
 
-/** World-space faces of an item, cached per item object so unchanged buildings are not recomputed. */
-export function itemFaces(item: TownItem): Face[] {
-  const known = faceCache.get(item)
+/**
+ * World-space faces of an item (with one of its two eave sets), cached per item object so unchanged buildings are not
+ * recomputed. Primitive faces are turned away from the part centre; triangle meshes keep their own winding.
+ */
+export function itemFaces(item: TownItem, curvedEaves = false): Face[] {
+  const cache = curvedEaves ? faceCaches.curved : faceCaches.straight
+  const known = cache.get(item)
   if (known) return known
   const frame = itemTransform(item)
   const faces: Face[] = []
-  for (const part of item.parts) {
-    const t = compose(frame, partTransform(part)), mesh = partMesh(part)
+  for (const part of partsFor(item.parts, curvedEaves)) {
+    const t = compose(frame, partTransform(part)), mesh = partMesh(part), wound = part.shape === 'mesh'
     const world = mesh.vertices.map(v => transformPoint(t, v)), centre = average(world)
     for (const face of mesh.faces) {
       const pts = face.map(i => world[i]), mid = average(pts)
       let normal = newell(pts)
-      if (dot(normal, [mid[0] - centre[0], mid[1] - centre[1], mid[2] - centre[2]]) < 0) normal = [-normal[0], -normal[1], -normal[2]]
+      if (!wound && dot(normal, [mid[0] - centre[0], mid[1] - centre[1], mid[2] - centre[2]]) < 0) normal = [-normal[0], -normal[1], -normal[2]]
       faces.push({ pts, normal, color: part.color, glow: part.role === 'glow', wall: part.role === 'wall' })
     }
   }
-  faceCache.set(item, faces)
+  cache.set(item, faces)
   return faces
 }
 
@@ -72,12 +81,12 @@ function streetFaces(town: Town): Face[] {
 
 type Drawable = { face: Face; owner: string | null }
 
-function collect(town: Town, view: View): Drawable[] {
+function collect(town: Town, view: View, curvedEaves: boolean): Drawable[] {
   const toward = AXES[view].toward
   const out: Drawable[] = streetFaces(town).map(face => ({ face, owner: null }))
   for (const item of [...town.props, ...town.buildings]) {
     const owner = item.kind === 'building' ? item.id : null
-    for (const face of itemFaces(item)) if (dot(face.normal, toward) > 0.001) out.push({ face, owner })
+    for (const face of itemFaces(item, curvedEaves)) if (dot(face.normal, toward) > 0.001) out.push({ face, owner })
   }
   return out
 }
@@ -149,20 +158,21 @@ function outline(ctx: CanvasRenderingContext2D, item: TownItem, pr: Projection):
 export function paintTown(canvas: HTMLCanvasElement, town: Town, view: View, o: PaintOptions = {}): PaintResult {
   const width = canvas.width, height = canvas.height
   const ctx = canvas.getContext('2d')
-  const drawables = collect(town, view)
+  const drawables = collect(town, view, !!o.curvedEaves)
   const pr = o.projection && o.projection.view === view ? o.projection : fit(drawables, view, width, height)
   if (!ctx) return { projection: pr, faces: new Int32Array(0), owners: [], width, height }
-  const raster = createRaster(width, height, rgbOf(o.background ?? (town.night ? '#0f1424' : '#202a31')))
+  const night = town.night
+  const raster = createRaster(width, height, rgbOf(o.background ?? (night ? '#0f1424' : '#202a31')))
   const texture = o.texture ? textureOf(o.texture) : null, toward = AXES[view].toward
   const normals = new Float32Array(drawables.length * 3)
   drawables.forEach(({ face }, index) => {
     normals.set(face.normal, index * 3)
     const pts = face.pts.map(p => { const [x, y] = toScreen(p, pr); return [x, y, dot(p, toward)] as const })
-    fillPolygon(raster, pts, { index, rgb: faceColour(face, town.night), glow: town.night && face.glow, texture: face.wall ? texture : null })
+    fillPolygon(raster, pts, { index, rgb: faceColour(face, night), glow: night && face.glow, texture: face.wall ? texture : null })
   })
   outlineEdges(raster, normals)
   ctx.putImageData(new ImageData(raster.color, width, height), 0, 0)
-  if (town.night) bloom(ctx, raster)
+  if (night) bloom(ctx, raster)
   const selected = o.selected ? town.buildings.find(b => b.id === o.selected) : undefined
   if (selected) outline(ctx, selected, pr)
   return { projection: pr, faces: raster.face, owners: drawables.map(d => d.owner), width, height }

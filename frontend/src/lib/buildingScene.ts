@@ -1,5 +1,8 @@
 import type { Part, Street, Town, TownItem } from './buildingTypes'
-import { apply, compose, eulerYXZ, footprintCorners, itemTransform, partTransform, rotationY, type Affine } from './buildingMath'
+import { apply, compose, eulerYXZ, footprintCorners, itemTransform, partTransform, rotationY, transformPoint, type Affine } from './buildingMath'
+import { arrayMeshBody } from './buildingArrayMesh'
+import { partsFor } from './buildingEaves'
+import { doorLampPoint, isLamp, townLightsBlocks } from './buildingLights'
 import { STONE } from './buildingParts'
 
 /** Writes a Godot 4 .tscn (text scene) for a generated town, optionally placed on terrain. */
@@ -11,10 +14,21 @@ export type SceneOptions = {
   heightAt?: (x: number, z: number) => number
   useWallTexture?: boolean
   rootName?: string
-  /** Emissive windows and lamps plus OmniLight3D nodes; defaults to town.night. */
+  /** Emissive windows and lamps plus OmniLight3D nodes; defaults to town.night. With dayNight it is the starting state. */
   night?: boolean
+  /**
+   * Always writes the lamps and window glow, plus a TownLights node that switches them with the time_of_day of a
+   * FrameRonin world environment (group "frameronin_environment"), or with its own `night` flag when there is none.
+   */
+  dayNight?: boolean
+  /** Upturned eaves as curved ArrayMesh surfaces instead of primitive skirts and corner pieces. */
+  curvedEaves?: boolean
   maxLights?: number
 }
+
+/** Window glow: whether glow parts get emission, and its starting strength (the TownLights node changes it at runtime). */
+type Glow = { emit: boolean; energy: number }
+const GLOW_ENERGY = 2.5
 
 const fmt = (n: number) => {
   const v = Number(n.toFixed(4))
@@ -32,7 +46,7 @@ export function transform3D(t: Affine): string {
 
 type Resources = { blocks: string[]; mesh: (p: Part) => string; shape: (p: Part) => string }
 
-function createResources(night: boolean, textured: boolean): Resources {
+function createResources(glowing: Glow, textured: boolean): Resources {
   const blocks: string[] = [], keys = new Map<string, string>()
   const add = (key: string, type: string, body: string): string => {
     const known = keys.get(key)
@@ -43,15 +57,20 @@ function createResources(night: boolean, textured: boolean): Resources {
     return id
   }
   const material = (p: Part): string => {
-    const glow = night && p.role === 'glow', wall = textured && p.role === 'wall'
+    const glow = glowing.emit && p.role === 'glow', wall = textured && p.role === 'wall'
     const lines = [`albedo_color = ${colour(p.color)}`]
     if (wall) lines.push('albedo_texture = ExtResource("WallTexture")', 'uv1_triplanar = true', 'uv1_scale = Vector3(0.35, 0.35, 0.35)')
-    if (glow) lines.push('emission_enabled = true', `emission = ${colour(p.color)}`, 'emission_energy_multiplier = 2.5')
+    if (glow) lines.push('emission_enabled = true', `emission = ${colour(p.color)}`, `emission_energy_multiplier = ${fmt(glowing.energy)}`)
     return add(`m|${p.color}|${glow}|${wall}`, 'StandardMaterial3D', lines.join('\n'))
   }
   const mesh = (p: Part): string => {
-    const m = `material = SubResource("${material(p)}")`
+    const materialId = material(p), m = `material = SubResource("${materialId}")`
     switch (p.shape) {
+      case 'mesh': {
+        if (!p.mesh) throw Error(`Mesh part ${p.name} has no triangles`)
+        const body = arrayMeshBody(p.mesh, materialId, fmt)
+        return add(`a|${body}`, 'ArrayMesh', body)
+      }
       case 'prism': return add(`p|${p.w}|${p.h}|${p.d}|${p.apex ?? 0.5}|${m}`, 'PrismMesh', `${m}\nleft_to_right = ${fmt(p.apex ?? 0.5)}\nsize = ${vec(p.w, p.h, p.d)}`)
       case 'cylinder': return add(`c|${p.h}|${p.top ?? 1}|${p.segments ?? 8}|${m}`, 'CylinderMesh',
         `${m}\ntop_radius = ${fmt(p.top ?? 1)}\nbottom_radius = 1.0\nheight = ${fmt(p.h)}\nradial_segments = ${p.segments ?? 8}\nrings = 0`)
@@ -79,11 +98,19 @@ function partNodes(w: Writer, parent: string, parts: readonly Part[], frame: Aff
       const t: Affine = { basis: eulerYXZ(p.rx, p.ry, p.rz), origin: [p.x, p.y, p.z] }
       w.nodes.push(`[node name="${p.name}Collision" type="CollisionShape3D" parent="${parent}"]\ntransform = ${transform3D(t)}\nshape = SubResource("${w.res.shape(p)}")`)
     }
-    if (p.role === 'glow' && /Lantern|Lamp/.test(p.name)) {
+    if (isLamp(p)) {
       const at = compose(frame, { basis: IDENTITY, origin: [p.x, p.y, p.z] }).origin
       w.lights.push({ x: at[0], y: at[1] - 0.3, z: at[2] })
     }
   }
+}
+
+/** A lamp over the front door of a building that has no lanterns of its own. */
+function doorLight(w: Writer, item: TownItem, frame: Affine): void {
+  const door = item.kind === 'building' ? doorLampPoint(item.parts) : null
+  if (!door) return
+  const at = transformPoint(frame, door)
+  w.lights.push({ x: at[0], y: at[1], z: at[2] })
 }
 
 /** Ground height under an item: the highest footprint sample, so nothing is buried; plus the lowest for a footing. */
@@ -102,13 +129,17 @@ function itemNodes(w: Writer, group: string, item: TownItem, name: string): void
   const frame = itemTransform(item, ground.top)
   const meta = [`metadata/frameronin_id = "${item.id}"`, `metadata/frameronin_class = "${item.classId}"`]
   w.nodes.push(`[node name="${name}" type="StaticBody3D" parent="${group}"]\ntransform = ${transform3D(frame)}\n${meta.join('\n')}`)
-  const drop = ground.top - ground.low
+  // On terrain a raised building (height offset) stands on its footing instead of floating above the ground.
+  const raised = w.options.heightAt ? Math.max(0, item.y) : 0
+  const drop = ground.top - ground.low + raised
   const thin = item.classId === 'enclosure-fence' || item.classId === 'enclosure-palisade'
   const footing: Part[] = drop > 0.05 && !thin ? [{
     name: 'Footing', x: 0, y: -(drop + 0.3) / 2, z: 0, w: (item.params?.width ?? item.footprint.w * 0.8) + 0.6,
     h: drop + 0.3, d: (item.params?.depth ?? item.footprint.d * 0.8) + 0.6, color: STONE, solid: true,
   }] : []
-  partNodes(w, `${group}/${name}`, [...footing, ...item.parts], frame)
+  const lamps = w.lights.length
+  partNodes(w, `${group}/${name}`, [...footing, ...partsFor(item.parts, !!w.options.curvedEaves)], frame)
+  if (w.lights.length === lamps) doorLight(w, item, frame)
 }
 
 function streetNodes(w: Writer, street: Street, index: number): void {
@@ -132,8 +163,9 @@ function streetNodes(w: Writer, street: Street, index: number): void {
 
 /** Godot 4 scene for a town. Root "Settlement" sits at `origin`; heightAt receives world x/z. */
 export function renderTownScene(town: Town, options: SceneOptions = {}): string {
-  const night = options.night ?? town.night
-  const w: Writer = { res: createResources(night, !!options.useWallTexture), nodes: [], lights: [], options }
+  const night = options.night ?? town.night, cycle = !!options.dayNight
+  const glow: Glow = { emit: night || cycle, energy: night ? GLOW_ENERGY : 0 }
+  const w: Writer = { res: createResources(glow, !!options.useWallTexture), nodes: [], lights: [], options }
   const origin = options.origin ?? { x: 0, y: 0, z: 0 }
   w.nodes.push(`[node name="${nodeName(options.rootName ?? 'Settlement')}" type="Node3D"]\ntransform = ${transform3D({ basis: IDENTITY, origin: [origin.x, origin.y, origin.z] })}`)
   if (town.streets.length) {
@@ -146,10 +178,16 @@ export function renderTownScene(town: Town, options: SceneOptions = {}): string 
     w.nodes.push('[node name="Props" type="Node3D" parent="."]')
     town.props.forEach(p => itemNodes(w, 'Props', p, nodeName(p.id.charAt(0).toUpperCase() + p.id.slice(1))))
   }
-  if (night && w.lights.length) {
+  if ((night || cycle) && w.lights.length) {
     w.nodes.push('[node name="Lights" type="Node3D" parent="."]')
+    const hidden = night ? '' : '\nvisible = false'
     w.lights.slice(0, options.maxLights ?? 48).forEach((l, i) => w.nodes.push(
-      `[node name="Light${i + 1}" type="OmniLight3D" parent="Lights"]\ntransform = ${transform3D({ basis: IDENTITY, origin: [l.x, l.y, l.z] })}\nlight_color = Color(1, 0.72, 0.45, 1)\nlight_energy = 1.4\nomni_range = 6.0`))
+      `[node name="Light${i + 1}" type="OmniLight3D" parent="Lights"]\ntransform = ${transform3D({ basis: IDENTITY, origin: [l.x, l.y, l.z] })}${hidden}\nlight_color = Color(1, 0.72, 0.45, 1)\nlight_energy = 1.4\nomni_range = 6.0`))
+  }
+  if (cycle) {
+    const controller = townLightsBlocks(night)
+    w.res.blocks.push(controller.resource)
+    w.nodes.push(controller.node)
   }
   const external = options.useWallTexture ? ['[ext_resource type="Texture2D" path="wall.png" id="WallTexture"]'] : []
   return [`[gd_scene load_steps=${w.res.blocks.length + external.length + 1} format=3]`, ...external, ...w.res.blocks, ...w.nodes, ''].join('\n\n')

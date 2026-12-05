@@ -1,5 +1,6 @@
 import type { BuildContext, BuildParams, DoorStyle, Part, RoofKind } from './buildingTypes'
-import { beam, box, column, DARK, eaveSkirt, flyingCorners, GLASS, lantern, ornamentScale, PAPER, railing, roof, STONE, type RoofResult } from './buildingParts'
+import { beam, box, column, DARK, eaveSkirt, flyingCorners, GLASS, lantern, ornamentScale, PAPER, railing, rectangle, roof, STONE, upturnedEave, type RoofResult } from './buildingParts'
+import { straightEaves } from './buildingEaves'
 
 export type Body = { parts: Part[]; top: number }
 export const GOLD = '#c9a13b'
@@ -127,8 +128,11 @@ export function wuxiaHall(ctx: BuildContext, o: HallOptions = {}): Body {
   if (p.columns) for (let k = 0; k <= bays; k++) parts.push(box(`${pre}Bracket${k}`, -w / 2 + 0.15 + k * (w - 0.3) / bays, y + 0.13, d / 2 - 0.2, 0.34, 0.26, 0.5, GOLD))
   let roofW = w, roofD = d, roofY = y + (p.columns ? 0.26 : 0)
   if (p.doubleEave) {
-    parts.push(...eaveSkirt(pre + 'Lower', w, d, roofY + 0.05, 1.0, p.tile))
-    parts.push(...flyingCorners(pre + 'Lower', [[w / 2 + 1, d / 2 + 1], [-w / 2 - 1, d / 2 + 1], [w / 2 + 1, -d / 2 - 1], [-w / 2 - 1, -d / 2 - 1]], roofY - 0.27, p.eaveCurve * 0.7, p.tile, ornamentScale(Math.min(w, d))))
+    const lower = { y: roofY + 0.05, flare: 1.0, curve: p.eaveCurve * 0.7, scale: ornamentScale(Math.min(w, d)), color: p.tile, upturn: p.eaveCurve > 0 }
+    parts.push(...straightEaves([
+      ...eaveSkirt(pre + 'Lower', w, d, lower.y, lower.flare, p.tile),
+      ...flyingCorners(pre + 'Lower', [[w / 2 + 1, d / 2 + 1], [-w / 2 - 1, d / 2 + 1], [w / 2 + 1, -d / 2 - 1], [-w / 2 - 1, -d / 2 - 1]], roofY - 0.27, lower.curve, p.tile, lower.scale),
+    ]), upturnedEave(pre + 'LowerEaveCurve', rectangle(w, d), true, lower))
     roofW = Math.max(MIN_STOREY, w - 1); roofD = Math.max(MIN_STOREY, d - 1)
     parts.push(box(pre + 'Clerestory', 0, roofY + 0.6, 0, roofW, 1.2, roofD, p.wall, { role: 'wall' }))
     roofY += 1.2

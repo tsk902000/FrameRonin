@@ -25,8 +25,23 @@ export type BuildingCategory = typeof categories[number]
 
 export type Trilingual = { zh: string; en: string; ja: string }
 
-/** Geometry primitives; each maps to a Godot primitive mesh (BoxMesh, PrismMesh, CylinderMesh, SphereMesh). */
-export type PartShape = 'box' | 'prism' | 'cylinder' | 'dome'
+/**
+ * Geometry primitives; each maps to a Godot primitive mesh (BoxMesh, PrismMesh, CylinderMesh, SphereMesh).
+ * 'mesh' is a triangle mesh carried in Part.mesh and written as an ArrayMesh (curved eaves).
+ */
+export type PartShape = 'box' | 'prism' | 'cylinder' | 'dome' | 'mesh'
+
+/**
+ * Triangle mesh in part space (flat xyz arrays). Triangles wind counter-clockwise seen from outside, so
+ * (b - a) × (c - a) points out of the surface; `normals` holds one unit normal per vertex.
+ */
+export type PartMeshData = { positions: readonly number[]; normals: readonly number[]; triangles: readonly number[] }
+
+/**
+ * Which eave geometry a part belongs to. A roof with upturned eaves carries both sets: 'straight' primitive skirts and
+ * corner pieces, and a 'curved' triangle mesh. Exactly one set is used (see partsFor in buildingEaves.ts).
+ */
+export type EaveSet = 'straight' | 'curved'
 
 /**
  * One mesh in building space. (x, y, z) is the centre of the part, (w, h, d) its size along local x, y and z.
@@ -47,6 +62,9 @@ export type Part = {
   top?: number
   /** Prism apex position across x, 0..1 (Godot PrismMesh.left_to_right). */
   apex?: number
+  /** Triangles of a 'mesh' part; w, h and d then give its bounding box size. */
+  mesh?: PartMeshData
+  eaves?: EaveSet
 }
 
 export type BuildParams = {
