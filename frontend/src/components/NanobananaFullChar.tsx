@@ -1,5 +1,6 @@
 import { Button, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { useGemImagePreset } from '../lib/gemImagePrompts'
 import {
   GEM_8DIR_TOPDOWN_URL,
   GEM_HORIZONTAL_CHAR_URL,
@@ -27,6 +28,7 @@ const OTF_ALL_ACTIONS_2_GIFS = [
 
 export default function NanobananaFullChar() {
   const { t } = useLanguage()
+  const openPreset = useGemImagePreset()
 
   return (
     <>
@@ -36,7 +38,7 @@ export default function NanobananaFullChar() {
       <div>
         <Button
           type="primary"
-          onClick={() => window.open(GEM_V4TX3_URL, '_blank')}
+          onClick={() => openPreset(GEM_V4TX3_URL, 'nanobananaFullCharBtn1')}
         >
           {t('nanobananaFullCharBtn1')}
         </Button>
@@ -55,7 +57,7 @@ export default function NanobananaFullChar() {
         </div>
       </div>
       <div style={{ marginTop: 24 }}>
-        <Button type="primary" onClick={() => window.open(GEM_HORIZONTAL_CHAR_URL, '_blank')}>
+        <Button type="primary" onClick={() => openPreset(GEM_HORIZONTAL_CHAR_URL, 'nanobananaFullCharBtn2')}>
           {t('nanobananaFullCharBtn2')}
         </Button>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${HORIZONTAL_CHAR_GIFS.length}, 1fr)`, gap: 8, marginTop: 8, width: '100%' }}>
@@ -70,7 +72,7 @@ export default function NanobananaFullChar() {
         </div>
       </div>
       <div style={{ marginTop: 24 }}>
-        <Button type="primary" onClick={() => window.open(GEM_8DIR_TOPDOWN_URL, '_blank')}>
+        <Button type="primary" onClick={() => openPreset(GEM_8DIR_TOPDOWN_URL, 'nanobananaFullCharBtn3')}>
           {t('nanobananaFullCharBtn3')}
         </Button>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${D8S_TOPDOWN_GIFS.length}, 1fr)`, gap: 8, marginTop: 8, width: '100%' }}>
@@ -85,7 +87,7 @@ export default function NanobananaFullChar() {
         </div>
       </div>
       <div style={{ marginTop: 24 }}>
-        <Button type="primary" onClick={() => window.open(GEM_HORSE_RIDING_URL, '_blank')}>
+        <Button type="primary" onClick={() => openPreset(GEM_HORSE_RIDING_URL, 'nanobananaFullCharBtn4')}>
           {t('nanobananaFullCharBtn4')}
         </Button>
         <div style={{ marginTop: 8, width: '100%', maxWidth: 200 }}>
@@ -99,7 +101,7 @@ export default function NanobananaFullChar() {
       <div style={{ marginTop: 24 }}>
         <Button
           type="primary"
-          onClick={() => window.open(GEM_ONE_IMAGE_ALL_ACTIONS_URL, '_blank')}
+          onClick={() => openPreset(GEM_ONE_IMAGE_ALL_ACTIONS_URL, 'nanobananaFullCharBtn5')}
         >
           {t('nanobananaFullCharBtn5')}
         </Button>
@@ -116,7 +118,7 @@ export default function NanobananaFullChar() {
         <div style={{ marginTop: 12 }}>
           <Button
             type="primary"
-            onClick={() => window.open(GEM_ONE_IMAGE_ALL_ACTIONS_2_URL, '_blank')}
+            onClick={() => openPreset(GEM_ONE_IMAGE_ALL_ACTIONS_2_URL, 'nanobananaFullCharBtn6')}
           >
             {t('nanobananaFullCharBtn6')}
           </Button>

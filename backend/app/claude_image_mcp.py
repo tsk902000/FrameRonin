@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from image_agent_runner import ImageAgentError
+from image_agent_runner import REFERENCE_FILENAMES, ImageAgentError
 from image_agent_runner import generate_image as render_image
 from mcp.server.fastmcp import FastMCP
 
@@ -13,7 +13,11 @@ def main() -> None:
     parser.add_argument("renderer", choices=("codex", "antigravity"))
     parser.add_argument("workspace", type=Path)
     parser.add_argument("timeout_seconds", type=int)
+    parser.add_argument("--use-reference", action="count", default=0)
     args = parser.parse_args()
+    if args.use_reference > len(REFERENCE_FILENAMES):
+        parser.error("Too many reference images.")
+    references = tuple(args.workspace / name for name in REFERENCE_FILENAMES[:args.use_reference])
     mcp = FastMCP("FrameRonin")
     attempted = False
 
@@ -29,7 +33,14 @@ def main() -> None:
         # Keep automatic tool retries from spending quota on additional images.
         attempted = True
         try:
-            render_image(args.renderer, prompt, args.workspace, args.timeout_seconds, nested=True)
+            render_image(
+                args.renderer,
+                prompt,
+                args.workspace,
+                args.timeout_seconds,
+                nested=True,
+                reference_images=references,
+            )
         except ImageAgentError as exc:
             return str(exc)
         return "Saved the generated image to image.png."

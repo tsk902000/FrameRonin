@@ -382,33 +382,36 @@ function refineGrids(
 ): { xCoords: number[]; yCoords: number[] } {
   const xCoords: number[] = []
   const yCoords: number[] = []
-  const cellW = W / gridX
-  const cellH = H / gridY
+  const cellW = W / Math.max(1, Math.min(gridX || 1, W))
+  const cellH = H / Math.max(1, Math.min(gridY || 1, H))
+  // Refinement must leave at least one pixel of progress per grid step.
+  const rangeX = Math.max(0, Math.min(cellW * refineIntensity, Math.floor(cellW) - 1))
+  const rangeY = Math.max(0, Math.min(cellH * refineIntensity, Math.floor(cellH) - 1))
   const { gx, gy } = sobelGray(gray, W, H)
   const { col: gradXSum, row: gradYSum } = sumAbsGradPerAxis(gx, gy, W, H)
 
   let x = findBestGrid(W / 2, cellW, cellW, gradXSum)
   while (x < W + cellW / 2) {
-    x = findBestGrid(x, cellW * refineIntensity, cellW * refineIntensity, gradXSum)
+    x = findBestGrid(x, rangeX, rangeX, gradXSum)
     xCoords.push(x)
     x += cellW
   }
   x = findBestGrid(W / 2, cellW, cellW, gradXSum) - cellW
   while (x > -cellW / 2) {
-    x = findBestGrid(x, cellW * refineIntensity, cellW * refineIntensity, gradXSum)
+    x = findBestGrid(x, rangeX, rangeX, gradXSum)
     xCoords.push(x)
     x -= cellW
   }
 
   let y = findBestGrid(H / 2, cellH, cellH, gradYSum)
   while (y < H + cellH / 2) {
-    y = findBestGrid(y, cellH * refineIntensity, cellH * refineIntensity, gradYSum)
+    y = findBestGrid(y, rangeY, rangeY, gradYSum)
     yCoords.push(y)
     y += cellH
   }
   y = findBestGrid(H / 2, cellH, cellH, gradYSum) - cellH
   while (y > -cellH / 2) {
-    y = findBestGrid(y, cellH * refineIntensity, cellH * refineIntensity, gradYSum)
+    y = findBestGrid(y, rangeY, rangeY, gradYSum)
     yCoords.push(y)
     y -= cellH
   }
@@ -664,7 +667,7 @@ function sampleMajority(
       if (visibleN > maxSamples) {
         useN = maxSamples
         for (let s = 0; s < useN; s++) {
-          const pick = visiblePixels[Math.floor(Math.random() * visibleN)]!
+          const pick = visiblePixels[Math.floor((s + 0.5) * visibleN / useN)]!
           cellBuf[s * 3] = r[pick]!
           cellBuf[s * 3 + 1] = g[pick]!
           cellBuf[s * 3 + 2] = b[pick]!

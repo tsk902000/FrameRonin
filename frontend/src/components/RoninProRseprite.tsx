@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Card, Checkbox, Slider, Space, Typography } from 'antd'
 import {
+  createInitialLayer,
   DEFAULT_PAINT_RGBA,
   EditorCanvas,
   ERASER_RGBA,
@@ -11,9 +12,32 @@ import {
 } from './Rseprite'
 import type { Rgba, RsepriteTool } from './Rseprite'
 import { useLanguage } from '../i18n/context'
+import { useAgentImageGenerator } from '../agentImage/context'
 
 const DEFAULT_W = 64
 const DEFAULT_H = 64
+
+async function fitImageToLayer(file: File, width: number, height: number): Promise<ImageData> {
+  const bitmap = await createImageBitmap(file)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Image drawing is unavailable.')
+
+    const scale = Math.min(width / bitmap.width, height / bitmap.height)
+    const fittedWidth = Math.max(1, Math.round(bitmap.width * scale))
+    const fittedHeight = Math.max(1, Math.round(bitmap.height * scale))
+    const x = Math.floor((width - fittedWidth) / 2)
+    const y = Math.floor((height - fittedHeight) / 2)
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(bitmap, x, y, fittedWidth, fittedHeight)
+    return ctx.getImageData(0, 0, width, height)
+  } finally {
+    bitmap.close()
+  }
+}
 
 /**
  * RoninPro — Rseprite：Aseprite 类像素动画编辑
@@ -21,6 +45,7 @@ const DEFAULT_H = 64
  */
 export default function RoninProRseprite() {
   const { t } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
   const {
     doc,
     activeFrameIndex,
@@ -59,7 +84,8 @@ export default function RoninProRseprite() {
       if (
         el instanceof HTMLInputElement ||
         el instanceof HTMLTextAreaElement ||
-        el?.isContentEditable
+        el?.isContentEditable ||
+        (el instanceof Element && el.closest('[data-agent-image-dialog]'))
       ) {
         return
       }
@@ -130,6 +156,23 @@ export default function RoninProRseprite() {
     t('roninProRsepriteRoadmapM3'),
   ]
 
+  function generateLayer() {
+    const frame = doc.frames[activeFrameIndex]
+    if (!frame) return
+    openGenerator({
+      title: t('roninProRsepriteGenerateLayer'),
+      onUseImage: async (file) => {
+        const imageData = await fitImageToLayer(file, doc.width, doc.height)
+        dispatch({
+          type: 'ADD_IMAGE_LAYER',
+          frameId: frame.id,
+          imageData,
+          layer: createInitialLayer(t('roninProRsepriteGeneratedLayer')),
+        })
+      },
+    })
+  }
+
   return (
     <div style={{ width: '100%', maxWidth: 'min(calc(100vw - 48px), 1920px)' }}>
       <Typography.Paragraph style={{ marginBottom: 16, fontSize: 15 }}>
@@ -195,6 +238,9 @@ export default function RoninProRseprite() {
         />
         <div style={{ padding: '8px 12px', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
           <Space wrap align="center">
+            <Button size="small" onClick={generateLayer}>
+              {t('roninProRsepriteGenerateLayer')}
+            </Button>
             <Button size="small" disabled={!canUndo} onClick={undo}>
               {t('roninProRsepriteUndo')}
             </Button>

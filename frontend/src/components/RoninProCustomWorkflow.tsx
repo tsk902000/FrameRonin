@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
+  Alert,
   Button,
   Checkbox,
   Col,
@@ -15,8 +16,11 @@ import {
   Upload,
 } from 'antd'
 import { CloseOutlined, ExpandOutlined, OrderedListOutlined, PlusOutlined } from '@ant-design/icons'
+import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
+import { generateAgentImage, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import {
+  DEFAULT_WORKFLOW_AGENT_IMAGE,
   WORKFLOW_DRAG_INPUT_IMAGE_INDEX,
   WORKFLOW_PALETTE,
   buildDefaultRearrangeGrid,
@@ -30,7 +34,9 @@ import {
   sanitizeWorkflowPresetFileBase,
   serializeWorkflowGraph,
   type GraphNode,
+  type WorkflowAgentImageSettings,
   type WorkflowEdge,
+  type WorkflowImageGenerator,
   type WorkflowNodeType,
 } from '../lib/roninProWorkflow'
 import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS } from '../lib/workflowBpsetPresets'
@@ -48,6 +54,12 @@ const { Text } = Typography
 
 const STORAGE_KEY = 'roninProCustomWorkflow.v3'
 const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const LOCAL_AGENT_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+const IMAGE_AGENT_NAMES: Record<ImageAgent, string> = {
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+  claude: 'Claude Code',
+}
 
 /** 右侧预设节点浮窗（fixed，不随画布滚动） */
 const PALETTE_FLOAT_OUTER: CSSProperties = {
@@ -79,7 +91,14 @@ const PALETTE_FLOAT_SCROLL: CSSProperties = {
 }
 
 const NODE_LABEL_I18N: Record<WorkflowNodeType, string> = {
+  agentImageGenerate: 'roninProWorkflowNode_agentImageGenerate',
   geminiWatermarkRemove: 'roninProWorkflowNode_geminiWatermarkRemove',
+  regionCopy: 'roninProWorkflowNode_regionCopy',
+  regionDelete: 'roninProWorkflowNode_regionDelete',
+  movePixels: 'roninProWorkflowNode_movePixels',
+  perfectPixel: 'roninProWorkflowNode_perfectPixel',
+  colorQuantize: 'roninProWorkflowNode_colorQuantize',
+  pngToJpg: 'roninProWorkflowNode_pngToJpg',
   resize: 'roninProWorkflowNode_resize',
   resizeHard: 'roninProWorkflowNode_resizeHard',
   crop: 'roninProWorkflowNode_crop',
@@ -120,6 +139,14 @@ function wfClampInt(
 
 const INPUT_FULL: CSSProperties = { width: '100%' }
 
+class WorkflowAgentError extends Error {}
+
+function workflowImportErrorKey(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message === 'HOSTED_IMAGE_AGENT_UNSUPPORTED'
+    ? 'roninProWorkflowHostedAgentUnsupported'
+    : fallback
+}
+
 type WorkflowInputFile = { id: string; file: File; thumbUrl: string }
 
 function createWorkflowInputFile(file: File): WorkflowInputFile {
@@ -137,6 +164,9 @@ export interface RoninProCustomWorkflowProps {
 
 export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninProCustomWorkflowProps = {}) {
   const { t } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const { connection } = useAgentImageSession()
+  const isLocalAgentHost = LOCAL_AGENT_HOSTS.includes(window.location.hostname)
   const [graphNodes, setGraphNodes] = useState<GraphNode[]>([])
   const [graphEdges, setGraphEdges] = useState<WorkflowEdge[]>([])
   const [fileItems, setFileItems] = useState<WorkflowInputFile[]>([])
@@ -144,6 +174,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   fileItemsRef.current = fileItems
   const [results, setResults] = useState<{ name: string; url: string }[]>([])
   const [running, setRunning] = useState(false)
+  const activeRun = useRef<AbortController | null>(null)
   /** 导出预设名：写入 JSON 的 presetName，并用于下载文件名 */
   const [presetName, setPresetName] = useState('')
   const [finishedPresetsOpen, setFinishedPresetsOpen] = useState(false)
@@ -152,6 +183,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
 
   useEffect(() => {
     return () => {
+      activeRun.current?.abort()
       fileItemsRef.current.forEach(({ thumbUrl }) => URL.revokeObjectURL(thumbUrl))
       setResults((prev) => {
         prev.forEach((r) => URL.revokeObjectURL(r.url))
@@ -172,6 +204,12 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     setGraphNodes((list) =>
       list.map((n) => (n.id === id ? { ...n, params: { ...n.params, [key]: value } } : n))
     )
+  }, [])
+
+  const updateAgentImage = useCallback((id: string, settings: Partial<WorkflowAgentImageSettings>) => {
+    setGraphNodes((list) => list.map((node) => node.id === id && node.type === 'agentImageGenerate'
+      ? { ...node, agentImage: { ...(node.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE), ...settings } }
+      : node))
   }, [])
 
   const adjustStitchSlotCount = useCallback((id: string, delta: number) => {
@@ -329,13 +367,10 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   )
 
   const executeParsedWorkflow = useCallback(
-    async (nodes: GraphNode[], edges: WorkflowEdge[]) => {
+    async (nodes: GraphNode[], edges: WorkflowEdge[], allowImageGeneration = false) => {
+      if (activeRun.current) return
       if (nodes.length === 0) {
         message.warning(t('roninProWorkflowNoNodes'))
-        return
-      }
-      if (fileItems.length === 0) {
-        message.warning(t('roninProWorkflowNoFiles'))
         return
       }
       const strategyResult = computeWorkflowRunStrategy(nodes, edges, fileItems.length)
@@ -343,29 +378,82 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         message.warning(t(`roninProWorkflowGraphErr_${strategyResult.reason}`))
         return
       }
+      const { strategy } = strategyResult
+      const requiresImage = strategy.kind !== 'linear_once' && (
+        strategy.kind !== 'dag_once' || strategy.topo.some((node) => node.type === 'workflowInputImage')
+      )
+      if (requiresImage && fileItems.length === 0) {
+        message.warning(t('roninProWorkflowNoFiles'))
+        return
+      }
+      const executedNodes = strategy.kind === 'targeted'
+        ? strategy.plans.flatMap((plan) => plan.steps)
+        : 'order' in strategy ? strategy.order : strategy.topo
+      const agentSettings = executedNodes.filter((node) => node.type === 'agentImageGenerate')
+        .map((node) => node.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE)
+      if (agentSettings.length > 0) {
+        if (!allowImageGeneration) {
+          message.info(t('roninProWorkflowAgentInfo'))
+          return
+        }
+        if (!isLocalAgentHost) {
+          message.warning(t('roninProWorkflowAgentLocalOnly'))
+          return
+        }
+        if (agentSettings.some((settings) => !settings.prompt.trim())) {
+          message.warning(t('roninProWorkflowAgentPromptRequired'))
+          return
+        }
+        if (!connection.token.trim() || !connection.agents) {
+          message.warning(t('roninProWorkflowAgentConnect'))
+          return
+        }
+        const unavailable = agentSettings.find((settings) => !connection.agents?.[settings.provider])
+        if (unavailable) {
+          message.warning(t('roninProWorkflowAgentUnavailable', { agent: IMAGE_AGENT_NAMES[unavailable.provider] }))
+          return
+        }
+      }
+
+      const controller = new AbortController()
+      activeRun.current = controller
+      const generateImage: WorkflowImageGenerator | undefined = agentSettings.length > 0
+        ? async (settings, reference) => {
+          controller.signal.throwIfAborted()
+          const file = reference instanceof File ? reference : reference && new File(
+            [reference], 'blueprint-reference.png', { type: reference.type }
+          )
+          try {
+            return await generateAgentImage(settings.provider, settings.prompt.trim(), connection.token.trim(), controller.signal, file)
+          } catch (error) {
+            throw new WorkflowAgentError(error instanceof Error ? error.message : String(error))
+          }
+        }
+        : undefined
       setRunning(true)
       setResults((prev) => {
         prev.forEach((r) => URL.revokeObjectURL(r.url))
         return []
       })
       const out: { name: string; url: string }[] = []
+      function addOutput(blob: Blob, name: string, suffix = '_workflow') {
+        controller.signal.throwIfAborted()
+        const base = name.replace(/\.[^.]+$/, '')
+        const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
+        out.push({ name: `${base}${suffix}.${ext}`, url: URL.createObjectURL(blob) })
+      }
       try {
-        const { strategy } = strategyResult
         if (strategy.kind === 'all') {
           for (const { file } of fileItems) {
-            const blob = await runWorkflowOnBlob(file, strategy.order)
-            const url = URL.createObjectURL(blob)
-            const base = file.name.replace(/\.[^.]+$/, '')
-            out.push({ name: `${base}_workflow.png`, url })
+            addOutput(await runWorkflowOnBlob(file, strategy.order, generateImage), file.name)
           }
+        } else if (strategy.kind === 'linear_once') {
+          addOutput(await runWorkflowOnBlob(undefined, strategy.order, generateImage), 'generated.png')
         } else if (strategy.kind === 'targeted') {
           for (const plan of strategy.plans) {
             const item = fileItems[plan.fileIndex0]
             if (!item) continue
-            const blob = await runWorkflowOnBlob(item.file, plan.steps)
-            const url = URL.createObjectURL(blob)
-            const base = item.file.name.replace(/\.[^.]+$/, '')
-            out.push({ name: `${base}_workflow.png`, url })
+            addOutput(await runWorkflowOnBlob(item.file, plan.steps, generateImage), item.file.name)
           }
         } else if (strategy.kind === 'dag_per_file') {
           for (const { file } of fileItems) {
@@ -373,11 +461,10 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
               strategy.topo,
               strategy.edges,
               strategy.sinkId,
-              () => file
+              () => file,
+              generateImage
             )
-            const url = URL.createObjectURL(blob)
-            const base = file.name.replace(/\.[^.]+$/, '')
-            out.push({ name: `${base}_workflow.png`, url })
+            addOutput(blob, file.name)
           }
         } else if (strategy.kind === 'dag_once') {
           const blob = await runDagExecution(
@@ -391,36 +478,46 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                 maxIdx
               )
               return fileItems[idx1 - 1]!.file
-            }
+            },
+            generateImage
           )
-          const url = URL.createObjectURL(blob)
+          controller.signal.throwIfAborted()
           const heads = strategy.topo.filter((n) => !strategy.edges.some((e) => e.target === n.id))
           const firstIn = heads.find((n) => n.type === 'workflowInputImage')
           const maxIdx = Math.max(1, fileItems.length)
           const idx1 = firstIn
             ? Math.min(Math.max(1, Math.round(firstIn.params.imageIndex ?? 1)), maxIdx)
             : 1
-          const refFile = fileItems[idx1 - 1]?.file ?? fileItems[0]!.file
-          const base = refFile.name.replace(/\.[^.]+$/, '')
-          const dagSuffix = strategy.topo.some((x) => x.type === 'matteDoubleBackground')
-            ? '_workflow_doublebg.png'
-            : '_workflow.png'
-          out.push({ name: `${base}${dagSuffix}`, url })
+          const refFile = firstIn ? fileItems[idx1 - 1]?.file : undefined
+          const suffix = strategy.topo.some((x) => x.type === 'matteDoubleBackground') ? '_workflow_doublebg' : '_workflow'
+          addOutput(blob, refFile?.name ?? 'generated', suffix)
         }
         setResults(out)
         message.success(t('roninProWorkflowDone'))
       } catch (e) {
-        console.error(e)
-        message.error(t('roninProWorkflowFailed'))
+        if (controller.signal.aborted || !generateImage) {
+          out.forEach(({ url }) => URL.revokeObjectURL(url))
+        } else {
+          setResults(out)
+        }
+        if (!controller.signal.aborted) {
+          if (e instanceof WorkflowAgentError) {
+            message.error(t('roninProWorkflowAgentRunFailed', { message: e.message }))
+          } else {
+            console.error(e)
+            message.error(t('roninProWorkflowFailed'))
+          }
+        }
       } finally {
-        setRunning(false)
+        activeRun.current = null
+        if (!controller.signal.aborted) setRunning(false)
       }
     },
-    [fileItems, t]
+    [connection, fileItems, isLocalAgentHost, t]
   )
 
   const handleRunAll = () => {
-    void executeParsedWorkflow(graphNodes, graphEdges)
+    void executeParsedWorkflow(graphNodes, graphEdges, true)
   }
 
   const loadAndRunBpsetiDirect = async (presetId: string, url: string) => {
@@ -430,9 +527,14 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       if (!res.ok) throw new Error(String(res.status))
       const json = await res.text()
       const { nodes, edges } = parseWorkflowGraph(json)
-      await executeParsedWorkflow(nodes, edges)
-    } catch {
-      message.error(t('roninProWorkflowBpsetLoadFailed'))
+      if (nodes.some((node) => node.type === 'agentImageGenerate')) {
+        applyFinishedPresetJson(json)
+        message.info(t('roninProWorkflowAgentInfo'))
+      } else {
+        await executeParsedWorkflow(nodes, edges)
+      }
+    } catch (error) {
+      message.error(t(workflowImportErrorKey(error, 'roninProWorkflowBpsetLoadFailed')))
     } finally {
       setBpsetLoadingId(null)
     }
@@ -475,8 +577,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       setGraphEdges(edges)
       setPresetName(loadedName ?? '')
       message.success(t('roninProWorkflowLoadSuccess'))
-    } catch {
-      message.error(t('roninProWorkflowLoadFailed'))
+    } catch (error) {
+      message.error(t(workflowImportErrorKey(error, 'roninProWorkflowLoadFailed')))
     }
   }
 
@@ -487,13 +589,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       setGraphEdges(edges)
       setPresetName(loadedName ?? '')
       try {
-        localStorage.setItem(STORAGE_KEY, json)
+        localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName }))
       } catch {
         /* ignore */
       }
       message.success(t('roninProWorkflowLoadSuccess'))
-    } catch {
-      message.error(t('roninProWorkflowLoadFailed'))
+    } catch (error) {
+      message.error(t(workflowImportErrorKey(error, 'roninProWorkflowLoadFailed')))
     }
   }
 
@@ -523,13 +625,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         setGraphEdges(edges)
         setPresetName(loadedName ?? '')
         try {
-          localStorage.setItem(STORAGE_KEY, String(reader.result))
+          localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName }))
         } catch {
           /* ignore */
         }
         message.success(t('roninProWorkflowLoadSuccess'))
-      } catch {
-        message.error(t('roninProWorkflowLoadFailed'))
+      } catch (error) {
+        message.error(t(workflowImportErrorKey(error, 'roninProWorkflowLoadFailed')))
       }
     }
     reader.readAsText(f)
@@ -539,7 +641,100 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     (n: GraphNode) => {
       const id = n.id
       const p = n.params
+      function numeric(key: string, label: string, min: number, max: number, fallback: number) {
+        return <label style={{ color: '#9aa3b5' }}>{t(label)}
+          <InputNumber size="small" style={INPUT_FULL} min={min} max={max}
+            value={p[key] ?? fallback} onChange={(v) => updateNodeParam(id, key,
+              key === 'qDelta' ? Math.min(max, Math.max(min, Number(v ?? fallback))) : wfClampInt(v, min, max, fallback))} />
+        </label>
+      }
       switch (n.type) {
+        case 'regionCopy':
+        case 'regionDelete':
+        case 'movePixels': {
+          const moving = n.type === 'movePixels'
+          const prefix = moving ? 'move' : 'region'
+          return <Space direction="vertical">
+            <Text style={{ color: '#9aa3b5' }}>{t('roninProWorkflowRegionCorners')}</Text>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+              {['X1', 'Y1', 'X2', 'Y2'].map((corner) => {
+                const key = moving ? corner.toLowerCase() : 'src' + corner
+                return <Fragment key={key}>{numeric(key, corner, -2147483648, 2147483647, corner.endsWith('1') ? 0 : 31)}</Fragment>
+              })}
+            </div>
+            {n.type !== 'regionDelete' && <>
+              {numeric(prefix + 'OffsetX', 'roninProWorkflowRegionOffsetX', -2147483648, 2147483647, moving ? 1 : 32)}
+              {numeric(prefix + 'OffsetY', 'roninProWorkflowRegionOffsetY', -2147483648, 2147483647, 0)}
+            </>}
+            {n.type === 'regionCopy' && <Checkbox checked={!!p.clearTargetFirst}
+              onChange={(e) => updateNodeParam(id, 'clearTargetFirst', Number(e.target.checked))}>
+              {t('roninProWorkflowRegionClearTarget')}
+            </Checkbox>}
+          </Space>
+        }
+        case 'pngToJpg':
+          return <Space direction="vertical">
+            {numeric('jpgQuality', 'roninProWorkflowJpgQuality', 1, 100, 80)}
+            <Text style={{ color: '#9aa3b5' }}>{t('roninProWorkflowWhiteMatte')}</Text>
+          </Space>
+        case 'colorQuantize':
+          return <Space direction="vertical">
+            {numeric('qColors', 'roninProWorkflowQuantizeColors', 2, 4096, 16)}
+            {numeric('qDelta', 'roninProWorkflowQuantizeDelta', 0, 442, 2)}
+          </Space>
+        case 'perfectPixel':
+          return <Space direction="vertical">
+            <label htmlFor={`${id}-sample`} style={{ color: '#9aa3b5' }}>{t('pixelatePerfectPixelSample')}</label>
+            <Select id={`${id}-sample`} style={INPUT_FULL} value={p.sampleMode ?? 0}
+              options={['Center', 'Median', 'Majority'].map((name, value) => ({ value, label: t(`pixelatePerfectPixel${name}`) }))}
+              onChange={(v) => updateNodeParam(id, 'sampleMode', v)} />
+            <Checkbox checked={!!p.manualGrid} onChange={(e) => updateNodeParam(id, 'manualGrid', Number(e.target.checked))}>
+              {t('pixelatePerfectPixelManualGrid')}
+            </Checkbox>
+            {p.manualGrid ? <>
+              {numeric('gridCols', 'pixelatePerfectPixelGridCols', 2, 2048, 32)}
+              {numeric('gridRows', 'pixelatePerfectPixelGridRows', 2, 2048, 32)}
+            </> : <>
+              {numeric('minSize', 'pixelatePerfectPixelMinSize', 2, 2048, 4)}
+              {numeric('peakWidth', 'pixelatePerfectPixelPeakWidth', 1, 2048, 6)}
+            </>}
+            {numeric('refineX100', 'roninProWorkflowRefinePercent', 0, 50, 25)}
+            <Checkbox checked={!!p.fixSquare} onChange={(e) => updateNodeParam(id, 'fixSquare', Number(e.target.checked))}>
+              {t('pixelatePerfectPixelFixSquare')}
+            </Checkbox>
+          </Space>
+        case 'agentImageGenerate': {
+          const settings = n.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE
+          return (
+            <Space orientation="vertical" size={6} style={INPUT_FULL}>
+              <label htmlFor={`${id}-provider`} style={{ color: '#9aa3b5' }}>{t('agentImageProvider')}</label>
+              <Select<ImageAgent>
+                id={`${id}-provider`}
+                disabled={running}
+                value={settings.provider}
+                options={Object.entries(IMAGE_AGENT_NAMES).map(([value, label]) => ({ value, label }))}
+                onChange={(provider) => updateAgentImage(id, { provider })}
+                style={INPUT_FULL}
+              />
+              <label htmlFor={`${id}-prompt`} style={{ color: '#9aa3b5' }}>{t('agentImagePrompt')}</label>
+              <Input.TextArea
+                id={`${id}-prompt`}
+                disabled={running}
+                rows={3}
+                maxLength={4000}
+                value={settings.prompt}
+                onChange={(e) => updateAgentImage(id, { prompt: e.target.value })}
+              />
+              <Checkbox
+                checked={settings.useReference}
+                disabled={running}
+                onChange={(event) => updateAgentImage(id, { useReference: event.target.checked })}
+              >
+                {t('roninProWorkflowAgentReference')}
+              </Checkbox>
+            </Space>
+          )
+        }
         case 'workflowInputImage': {
           const maxIdx = Math.max(1, fileItems.length)
           const idx1 = wfClampInt(p.imageIndex, 1, maxIdx, 1)
@@ -1272,8 +1467,11 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
+    [t, running, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
   )
+
+  const hasAgentNodes = graphNodes.some((node) => node.type === 'agentImageGenerate')
+  const hasAgentReferences = graphNodes.some((node) => node.type === 'agentImageGenerate' && node.agentImage?.useReference)
 
   return (
     <Fragment>
@@ -1498,11 +1696,23 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         </StashDropZone>
       </div>
 
+      {hasAgentNodes && (
+        <Alert
+          type={hasAgentReferences || !isLocalAgentHost || !connection.agents ? 'warning' : 'info'}
+          showIcon
+          title={t(!isLocalAgentHost ? 'roninProWorkflowAgentLocalOnly' : !connection.agents
+            ? 'roninProWorkflowAgentConnect'
+            : 'roninProWorkflowAgentInfo')}
+          description={hasAgentReferences ? t('roninProWorkflowAgentReferenceInfo') : undefined}
+          action={isLocalAgentHost && !connection.agents ? (
+            <Button size="small" onClick={() => openGenerator()}>{t('agentImageOpen')}</Button>
+          ) : undefined}
+        />
+      )}
       <Button type="primary" loading={running} onClick={handleRunAll} block>
         {t(
-          graphNodes.some((n) => n.type === 'workflowInputImage')
-            ? 'roninProWorkflowRunTargeted'
-            : 'roninProWorkflowRunAll'
+          hasAgentNodes ? 'roninProWorkflowAgentRun' : graphNodes.some((n) => n.type === 'workflowInputImage')
+            ? 'roninProWorkflowRunTargeted' : 'roninProWorkflowRunAll'
         )}
       </Button>
 
@@ -1576,7 +1786,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                       a.click()
                     }}
                   >
-                    {t('roninProWorkflowDownload')}
+                    {t(r.name.endsWith('.jpg') ? 'roninProWorkflowDownloadJpg' : 'roninProWorkflowDownload')}
                   </Button>
                 </div>
               </Col>

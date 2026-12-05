@@ -45,13 +45,17 @@ function splitSpriteSheet(
   return results
 }
 
-export default function SpriteSheetTool() {
+interface SpriteSheetToolProps {
+  initialSheet?: { file: File; columns: number; rows: number; omitCells?: readonly number[] }
+}
+
+export default function SpriteSheetTool({ initialSheet }: SpriteSheetToolProps) {
   const { t } = useLanguage()
   const [activeTab, setActiveTab] = useState<'split' | 'togif'>('split')
-  const [spriteFile, setSpriteFile] = useState<File | null>(null)
+  const [spriteFile, setSpriteFile] = useState<File | null>(initialSheet?.file ?? null)
   const [spritePreviewUrl, setSpritePreviewUrl] = useState<string | null>(null)
-  const [columns, setColumns] = useState(8)
-  const [rows, setRows] = useState(4)
+  const [columns, setColumns] = useState(initialSheet?.columns ?? 8)
+  const [rows, setRows] = useState(initialSheet?.rows ?? 4)
   const [frameDelay, setFrameDelay] = useState(100)
   const [loading, setLoading] = useState(false)
   const [zipUrl, setZipUrl] = useState<string | null>(null)
@@ -152,7 +156,11 @@ export default function SpriteSheetTool() {
       })
       URL.revokeObjectURL(url)
 
-      const frames = splitSpriteSheet(img, columns, rows)
+      const cells = splitSpriteSheet(img, columns, rows)
+      const omitCells = initialSheet?.file === spriteFile && initialSheet.columns === columns && initialSheet.rows === rows
+        ? initialSheet.omitCells
+        : undefined
+      const frames = omitCells ? cells.filter(({ count }) => !omitCells.includes(count)) : cells
       const zip = new JSZip()
       const previewUrls: string[] = []
       const maxPreview = 24

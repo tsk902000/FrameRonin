@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
+import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Flex, Input, Select, Tabs, Typography } from 'antd'
+import { useAgentImageSession, type UseAgentImage } from '../agentImage/context'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
@@ -26,20 +27,37 @@ interface ImagePreview {
   blob: Blob
   filename: string
   url: string
+  ready: boolean
 }
 
-export default function AgentImageGenerator() {
+interface AgentImageGeneratorProps {
+  initialPrompt?: string
+  referenceImage?: File
+  referenceImages?: readonly File[]
+  onUseImage?: UseAgentImage
+  onBusyChange?: (busy: boolean) => void
+  showTitle?: boolean
+}
+
+export default function AgentImageGenerator({
+  initialPrompt = '',
+  referenceImage,
+  referenceImages,
+  onUseImage,
+  onBusyChange,
+  showTitle = true,
+}: AgentImageGeneratorProps) {
   const { t } = useLanguage()
   const { message } = App.useApp()
   const { addImage } = useImageStash()
+  const { provider, setProvider, connection, setConnection } = useAgentImageSession()
+  const { token, agents } = connection
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const requestRef = useRef<AbortController | null>(null)
-  const [provider, setProvider] = useState<ImageAgent>('codex')
-  const [prompt, setPrompt] = useState('')
-  const [token, setToken] = useState('')
-  const [agents, setAgents] = useState<Record<ImageAgent, boolean> | null>(null)
+  const [prompt, setPrompt] = useState(initialPrompt)
   const [busy, setBusy] = useState<'connect' | 'generate' | null>(null)
+  const [using, setUsing] = useState(false)
   const [localError, setLocalError] = useState('')
   const [importError, setImportError] = useState('')
   const [showManualPrompt, setShowManualPrompt] = useState(false)
@@ -47,7 +65,12 @@ export default function AgentImageGenerator() {
 
   const name = AGENT_NAMES[provider]
   const description = prompt.trim()
-  const desktopPrompt = `${t(DESKTOP_PROMPT_KEYS[provider])}\n\n${description}`
+  const references = referenceImages ?? (referenceImage ? [referenceImage] : [])
+  const desktopPrompt = [
+    t(DESKTOP_PROMPT_KEYS[provider]),
+    references.length ? t('agentImageAttachReference') : '',
+    description,
+  ].filter(Boolean).join('\n\n')
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
 
@@ -58,22 +81,26 @@ export default function AgentImageGenerator() {
 
   function showImage(blob: Blob, filename: string) {
     setImportError('')
-    setPreview({ blob, filename, url: URL.createObjectURL(blob) })
+    setPreview({ blob, filename, url: URL.createObjectURL(blob), ready: false })
   }
 
   async function runLocalAction(action: 'connect' | 'generate') {
-    if (!localAgentHost || requestRef.current) return
+    if (!localAgentHost || requestRef.current || using) return
     const request = new AbortController()
+    const requestToken = token.trim()
     requestRef.current = request
     setBusy(action)
+    onBusyChange?.(true)
     setLocalError('')
     try {
       if (action === 'connect') {
-        setAgents(null)
-        const available = await getImageAgents(token.trim(), request.signal)
-        if (!request.signal.aborted) setAgents(available)
+        setConnection((current) => ({ ...current, agents: null }))
+        const available = await getImageAgents(requestToken, request.signal)
+        if (!request.signal.aborted) {
+          setConnection((current) => current.token.trim() === requestToken ? { ...current, agents: available } : current)
+        }
       } else {
-        const png = await generateAgentImage(provider, description, token.trim(), request.signal)
+        const png = await generateAgentImage(provider, description, requestToken, request.signal, references)
         if (!request.signal.aborted) showImage(png, `frameronin-${provider}.png`)
       }
     } catch (error) {
@@ -83,7 +110,10 @@ export default function AgentImageGenerator() {
       }
     } finally {
       requestRef.current = null
-      if (!request.signal.aborted) setBusy(null)
+      if (!request.signal.aborted) {
+        setBusy(null)
+        onBusyChange?.(false)
+      }
     }
   }
 
@@ -106,11 +136,29 @@ export default function AgentImageGenerator() {
     showImage(file, file.name)
   }
 
+  async function sendPreviewToTool() {
+    if (!onUseImage || !preview?.ready || using || busy !== null) return
+    setUsing(true)
+    onBusyChange?.(true)
+    setImportError('')
+    try {
+      const file = new File([preview.blob], preview.filename, { type: preview.blob.type })
+      await onUseImage(file)
+    } catch {
+      setImportError(t('agentImageUseFailed'))
+    } finally {
+      setUsing(false)
+      onBusyChange?.(false)
+    }
+  }
+
   return (
-    <section aria-labelledby={`${id}-title`} style={{ maxWidth: 720 }}>
-      <Title id={`${id}-title`} level={5} style={{ marginTop: 0 }}>
-        {t('agentImageTitle')}
-      </Title>
+    <section aria-labelledby={showTitle ? `${id}-title` : undefined} style={{ maxWidth: 720 }}>
+      {showTitle && (
+        <Title id={`${id}-title`} level={5} style={{ marginTop: 0 }}>
+          {t('agentImageTitle')}
+        </Title>
+      )}
 
       <Flex vertical gap={12}>
         <Flex vertical gap={4} style={{ maxWidth: 256 }}>
@@ -119,7 +167,7 @@ export default function AgentImageGenerator() {
             id={`${id}-provider`}
             options={AGENT_OPTIONS}
             value={provider}
-            disabled={busy === 'generate'}
+            disabled={busy === 'generate' || using}
             onChange={(next: ImageAgent) => {
               setProvider(next)
               setLocalError('')
@@ -135,10 +183,13 @@ export default function AgentImageGenerator() {
             maxLength={4000}
             value={prompt}
             placeholder={t('agentImagePromptPlaceholder')}
-            disabled={busy === 'generate'}
+            disabled={busy === 'generate' || using}
             onChange={(event) => setPrompt(event.target.value)}
           />
         </Flex>
+        {references.map((file, index) => (
+          <Text key={index} type="secondary">{t('agentImageReferenceSelected', { name: file.name })}</Text>
+        ))}
       </Flex>
 
       <Tabs
@@ -157,16 +208,15 @@ export default function AgentImageGenerator() {
                       id={`${id}-token`}
                       autoComplete="off"
                       value={token}
-                      disabled={busy !== null}
+                      disabled={busy !== null || using}
                       onChange={(event) => {
-                        setToken(event.target.value)
-                        setAgents(null)
+                        setConnection({ token: event.target.value, agents: null })
                         setLocalError('')
                       }}
                     />
                     <Button
                       loading={busy === 'connect'}
-                      disabled={!token.trim() || busy === 'generate'}
+                      disabled={!token.trim() || busy === 'generate' || using}
                       onClick={() => void runLocalAction('connect')}
                     >
                       {t('agentImageConnect')}
@@ -186,7 +236,7 @@ export default function AgentImageGenerator() {
                   <Button
                     type="primary"
                     loading={busy === 'generate'}
-                    disabled={!agents?.[provider] || !description || busy === 'connect'}
+                    disabled={!agents?.[provider] || !description || busy === 'connect' || using}
                     onClick={() => void runLocalAction('generate')}
                   >
                     {t(busy === 'generate' ? 'agentImageGenerating' : 'agentImageGenerate')}
@@ -213,7 +263,7 @@ export default function AgentImageGenerator() {
                   </Button>
                   <Button
                     icon={<UploadOutlined />}
-                    disabled={busy === 'generate'}
+                    disabled={busy === 'generate' || using}
                     onClick={() => inputRef.current?.click()}
                   >
                     {t('agentImageImport')}
@@ -254,17 +304,32 @@ export default function AgentImageGenerator() {
             src={preview.url}
             alt={t('agentImagePreview')}
             style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain' }}
+            onLoad={() => {
+              setPreview((current) => current?.url === preview.url ? { ...current, ready: true } : current)
+            }}
             onError={() => {
               setPreview(null)
               setImportError(t('agentImageImportInvalid'))
             }}
           />
           <Flex gap={8} wrap>
-            <Button icon={<DownloadOutlined />} href={preview.url} download={preview.filename}>
+            {onUseImage && (
+              <Button
+                type="primary"
+                icon={<CheckOutlined aria-hidden="true" />}
+                loading={using}
+                disabled={!preview.ready || busy !== null}
+                onClick={() => void sendPreviewToTool()}
+              >
+                {t('agentImageUseInTool')}
+              </Button>
+            )}
+            <Button icon={<DownloadOutlined />} href={preview.url} download={preview.filename} disabled={!preview.ready}>
               {t('agentImageDownload')}
             </Button>
             <Button
               icon={<PlusOutlined />}
+              disabled={!preview.ready}
               onClick={() => {
                 addImage(URL.createObjectURL(preview.blob), preview.filename)
                 void message.success(t('agentImageStashed'))

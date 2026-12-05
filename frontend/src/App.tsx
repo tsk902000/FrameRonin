@@ -1,25 +1,33 @@
 import { lazy, Suspense, useCallback, useState, useEffect } from 'react'
-import { ArrowLeftOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, HistoryOutlined, PictureOutlined } from '@ant-design/icons'
 import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, Spin, Steps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import enUS from 'antd/locale/en_US'
 import jaJP from 'antd/locale/ja_JP'
 import type { ThemeConfig } from 'antd'
+import AgentImageProvider from './agentImage/Provider'
+import { useAgentImageGenerator } from './agentImage/context'
 import { AuthProvider } from './auth/context'
 import { LocalWorkspaceProvider } from './localWorkspace/context'
 import { ImageStashProvider } from './stash/context'
 import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
+import AgentImageHistory from './components/AgentImageHistory'
 import GifFrameConverter from './components/GifFrameConverter'
+import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import RoninLoginButton from './components/RoninLoginButton'
 import ImageExpandShrink from './components/ImageExpandShrink'
 import ImagePixelate from './components/ImagePixelate'
+import ImageSequenceStudio from './components/ImageSequenceStudio'
+import LayerComposer from './components/LayerComposer'
 import ImageResizeStroke from './components/ImageResizeStroke'
 import ImageModuleEntry, { type ImageSubMode } from './components/ImageResizeStroke/ImageModuleEntry'
 import ImageFineProcess from './components/ImageResizeStroke/ImageFineProcess'
 import ModeSelector, { type AppMode } from './components/ModeSelector'
 import SpriteSheetTool from './components/SpriteSheetTool'
 import SpriteSheetAdjust from './components/SpriteSheetAdjust'
+import StarterCharacter from './components/StarterCharacter'
+import TileMapEditor from './components/TileMapEditor'
 import ImageGeminiWatermark from './components/ImageGeminiWatermark'
 import NanobananaFullChar from './components/NanobananaFullChar'
 import SeedanceWatermarkRemover from './components/SeedanceWatermarkRemover'
@@ -53,7 +61,18 @@ export type Step = 'upload' | 'params'
 
 const STEP_KEYS: Step[] = ['upload', 'params']
 
+function ignoreEditorShortcut(event: KeyboardEvent) {
+  const el = document.activeElement
+  return event.ctrlKey || event.metaKey || event.altKey
+    || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA'
+    || (el instanceof HTMLElement && el.isContentEditable)
+    || document.querySelector('[data-agent-image-dialog]') !== null
+}
+
 function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+  const { t } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const [showAgentImageHistory, setShowAgentImageHistory] = useState(false)
   return (
     <>
       <div className="app-header-lang">
@@ -69,6 +88,21 @@ function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
         ))}
       </div>
       <RoninLoginButton />
+      <Button
+        type="text"
+        icon={<HistoryOutlined />}
+        title={t('agentImageHistoryTitle')}
+        aria-label={t('agentImageHistoryTitle')}
+        onClick={() => setShowAgentImageHistory(true)}
+      />
+      <AgentImageHistory open={showAgentImageHistory} onClose={() => setShowAgentImageHistory(false)} />
+      <Button
+        type="primary"
+        icon={<PictureOutlined />}
+        aria-label={t('agentImageOpen')}
+        title={t('agentImageOpen')}
+        onClick={() => openGenerator()}
+      />
     </>
   )
 }
@@ -111,11 +145,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode === null) return
       if (e.code !== 'KeyB') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       if (mode === 'video') {
         setStep('upload')
@@ -136,11 +166,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyC') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setMode('gif')
     }
@@ -153,11 +179,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyR') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setRoninProDeepLink('customScale')
       setMode('roninPro')
@@ -171,11 +193,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyT') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setRoninProDeepLink('customWorkflow')
       setMode('roninPro')
@@ -189,11 +207,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyN') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setRoninProDeepLink('sheetPro')
       setMode('roninPro')
@@ -207,11 +221,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyG') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setMode('geminiwatermark')
     }
@@ -224,11 +234,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyV') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setImageSubMode('select')
       setMode('image')
@@ -242,11 +248,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
       if (e.code !== 'KeyS') return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const el = document.activeElement
-      const tag = el?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
-      if (el instanceof HTMLElement && el.isContentEditable) return
+      if (ignoreEditorShortcut(e)) return
       e.preventDefault()
       setMode('spriteadjust')
     }
@@ -284,6 +286,7 @@ function App() {
       <LocalWorkspaceProvider>
       <ImageStashProvider>
       <AntdApp>
+      <AgentImageProvider>
       <ImageStashPanel />
       <Layout className="app-layout">
         <Modal
@@ -575,6 +578,16 @@ function App() {
             <AiPixelAnimalsHub onBack={() => setMode(null)} />
           ) : mode === 'gemPixelPotpourri' ? (
             <GemPixelPotpourriHub onBack={() => setMode(null)} />
+          ) : mode === 'hd2d' ? (
+            <Hd2dCharacterSheets onBack={() => setMode(null)} />
+          ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
+            <ImageSequenceStudio key={mode} mode={mode} onBack={() => setMode(null)} />
+          ) : mode === 'starterCharacter' ? (
+            <StarterCharacter onBack={() => setMode(null)} />
+          ) : mode === 'layerComposer' ? (
+            <LayerComposer onBack={() => setMode(null)} />
+          ) : mode === 'tileMap' ? (
+            <TileMapEditor onBack={() => setMode(null)} />
           ) : (
             <>
               <Steps
@@ -651,6 +664,7 @@ function App() {
           </div>
         </Footer>
       </Layout>
+      </AgentImageProvider>
       </AntdApp>
       </ImageStashProvider>
       </LocalWorkspaceProvider>

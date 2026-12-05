@@ -1,6 +1,7 @@
 import { Button, Card, Divider, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
+import { useGemImagePreset } from '../lib/gemImagePrompts'
 import { GEM_PIXEL_POTPOURRI_HUB_SLOTS } from '../lib/gemPixelUrls'
 import AgentImageGenerator from './AgentImageGenerator'
 
@@ -20,6 +21,7 @@ interface GemPixelPotpourriHubProps {
 
 export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubProps) {
   const { t } = useLanguage()
+  const openPreset = useGemImagePreset()
 
   return (
     <Card>
@@ -60,9 +62,7 @@ export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubPro
                 <Button
                   type="primary"
                   block
-                  href={preset.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  onClick={() => openPreset(preset.url, preset.labelKey)}
                   style={{ minHeight: 40, whiteSpace: 'normal', height: 'auto', lineHeight: 1.25, padding: '8px 12px' }}
                 >
                   {t(preset.labelKey)}

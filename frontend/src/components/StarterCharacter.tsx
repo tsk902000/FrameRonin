@@ -1,0 +1,122 @@
+import { useEffect, useId, useState } from 'react'
+import { ArrowLeftOutlined, DownloadOutlined, PlusOutlined } from '@ant-design/icons'
+import { Button, Card, Flex, Select, Typography } from 'antd'
+import { useAgentImageGenerator } from '../agentImage/context'
+import { useLanguage } from '../i18n/context'
+import { useImageStash } from '../stash/context'
+
+async function fitCharacter(file: File, height: number): Promise<Blob> {
+  const image = await createImageBitmap(file)
+  try {
+    const source = document.createElement('canvas')
+    source.width = image.width
+    source.height = image.height
+    const sourceContext = source.getContext('2d', { willReadFrequently: true })
+    if (!sourceContext) throw new Error('Could not read character pixels.')
+    sourceContext.drawImage(image, 0, 0)
+    const { data } = sourceContext.getImageData(0, 0, image.width, image.height)
+    let left = image.width
+    let top = image.height
+    let right = -1
+    let bottom = -1
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        if (data[(y * image.width + x) * 4 + 3] === 0) continue
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = y
+      }
+    }
+    if (right < left) throw new Error('The character image is empty.')
+
+    const croppedWidth = right - left + 1
+    const croppedHeight = bottom - top + 1
+    const width = Math.max(1, Math.round(croppedWidth * height / croppedHeight))
+    if (width > 4096) throw new Error('The cropped character is too wide to export.')
+
+    const output = document.createElement('canvas')
+    output.width = width
+    output.height = height
+    const context = output.getContext('2d')
+    if (!context) throw new Error('Could not render the character.')
+    context.imageSmoothingEnabled = false
+    context.drawImage(image, left, top, croppedWidth, croppedHeight, 0, 0, width, height)
+    return await new Promise<Blob>((resolve, reject) => {
+      output.toBlob((blob) => {
+        if (blob) resolve(blob)
+        else reject(new Error('Could not encode the character PNG.'))
+      }, 'image/png')
+    })
+  } finally {
+    image.close()
+  }
+}
+
+interface StarterCharacterProps {
+  onBack: () => void
+}
+
+export default function StarterCharacter({ onBack }: StarterCharacterProps) {
+  const { t } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const { addImage } = useImageStash()
+  const heightId = useId()
+  const [height, setHeight] = useState(128)
+  const [result, setResult] = useState<{ blob: Blob; url: string; height: number } | null>(null)
+
+  useEffect(() => () => {
+    if (result) URL.revokeObjectURL(result.url)
+  }, [result])
+
+  const filename = result && `starter-character-${result.height}px.png`
+
+  return (
+    <Card>
+      <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack} style={{ marginBottom: 16 }}>
+        {t('backToHome')}
+      </Button>
+      <Typography.Title level={4} style={{ marginTop: 0 }}>{t('starterCharacterTitle')}</Typography.Title>
+      <Typography.Paragraph type="secondary">{t('starterCharacterIntro')}</Typography.Paragraph>
+      <Flex align="end" gap={12} wrap="wrap">
+        <Flex vertical gap={4}>
+          <label htmlFor={heightId}>{t('starterCharacterHeight')}</label>
+          <Select
+            id={heightId}
+            value={height}
+            onChange={setHeight}
+            options={[128, 256].map((value) => ({ value, label: `${value} px` }))}
+            style={{ width: 120 }}
+          />
+        </Flex>
+        <Button type="primary" onClick={() => openGenerator({
+          title: t('starterCharacterTitle'),
+          initialPrompt: 'Create one original full-body HD-2D pixel-art game character, a traveling botanist with a green coat, a brown satchel, and a copper lantern. Show the whole figure in a neutral three-quarter standing pose. Use a clear readable silhouette and hard pixel edges. Keep the background transparent with no floor, shadows, captions, grid, border, or additional characters.',
+          onUseImage: async (file) => {
+            const blob = await fitCharacter(file, height)
+            setResult({ blob, url: URL.createObjectURL(blob), height })
+          },
+        })}>
+          {t('agentImageGenerate')}
+        </Button>
+      </Flex>
+      {result && filename && (
+        <Flex vertical align="start" gap={8} style={{ marginTop: 20 }}>
+          <img
+            src={result.url}
+            alt={t('starterCharacterTitle')}
+            style={{ imageRendering: 'pixelated', maxHeight: 320, maxWidth: '100%' }}
+          />
+          <Flex gap={8} wrap="wrap">
+            <Button icon={<DownloadOutlined />} href={result.url} download={filename}>
+              {t('agentImageDownload')}
+            </Button>
+            <Button icon={<PlusOutlined />} onClick={() => addImage(URL.createObjectURL(result.blob), filename)}>
+              {t('agentImageStash')}
+            </Button>
+          </Flex>
+        </Flex>
+      )}
+    </Card>
+  )
+}

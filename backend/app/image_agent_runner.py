@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 PROVIDERS = ("codex", "antigravity", "claude")
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32 * 1024 * 1024
+REFERENCE_FILENAMES = ("reference.png", "reference-2.png", "reference-3.png")
 _NAMES = {"codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code"}
 _MCP_CONFIG_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG"
 _MCP_TOOL_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL"
@@ -69,7 +70,9 @@ def _cli(provider: str) -> list[str] | None:
     return None
 
 
-def _claude_image_tool(work_dir: Path, timeout_seconds: int) -> tuple[str, str]:
+def _claude_image_tool(
+    work_dir: Path, timeout_seconds: int, *, reference_count: int = 0
+) -> tuple[str, str]:
     config = os.getenv(_MCP_CONFIG_ENV)
     tool = os.getenv(_MCP_TOOL_ENV)
     if config is not None or tool is not None:
@@ -87,12 +90,14 @@ def _claude_image_tool(work_dir: Path, timeout_seconds: int) -> tuple[str, str]:
         raise ImageAgentError("Install the FrameRonin backend requirements to use Claude image generation.")
 
     server = Path(__file__).with_name("claude_image_mcp.py").resolve()
+    args = [str(server), renderer, str(work_dir), str(max(1, timeout_seconds - 15))]
+    args.extend(["--use-reference"] * reference_count)
     config = {
         "mcpServers": {
             "frameronin": {
                 "type": "stdio",
                 "command": sys.executable,
-                "args": [str(server), renderer, str(work_dir), str(max(1, timeout_seconds - 15))],
+                "args": args,
             }
         }
     }
@@ -203,7 +208,16 @@ def _terminate_agent(process: subprocess.Popen, env: dict[str, str], nested: boo
         process.kill()
 
 
-def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: int, *, nested: bool = False) -> None:
+def generate_image(
+    provider: str,
+    prompt: str,
+    work_dir: Path,
+    timeout_seconds: int,
+    *,
+    nested: bool = False,
+    reference_image: Path | None = None,
+    reference_images: tuple[Path, ...] = (),
+) -> None:
     """Run the requested agent and leave its generated image at work_dir/image.png."""
     if provider not in PROVIDERS:
         raise ImageAgentError("Unknown image agent.")
@@ -215,6 +229,11 @@ def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: 
 
     work_dir = work_dir.resolve()
     destination = work_dir / "image.png"
+    if reference_image is not None:
+        reference_images = (reference_image, *reference_images)
+    expected = tuple(work_dir / name for name in REFERENCE_FILENAMES[:len(reference_images)])
+    if reference_images != expected or any(path.is_symlink() or not path.is_file() for path in expected):
+        raise ImageAgentError("The agent's reference images are unavailable inside its workspace.")
     description = json.dumps(prompt, ensure_ascii=False)
     image_request = (
         "Generate a single raster image using your built-in image generation tool. "
@@ -227,17 +246,24 @@ def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: 
     if provider == "codex":
         command += [
             "-a", "never", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
-            "--sandbox", "read-only", "--enable", "image_generation", "--disable", "shell_tool", "--json", "-",
+            "--sandbox", "read-only", "--enable", "image_generation", "--disable", "shell_tool",
         ]
+        if reference_images:
+            command += ["--image", *map(str, reference_images)]
+            image_request = "Use the attached reference images in the supplied order as sources for the image generation tool. " + image_request
+        command += ["--json", "-"]
     elif provider == "antigravity":
         permissions = json.dumps({"permissions": {"deny": ["command(*)", "mcp(*)", "execute_url(*)"]}})
         command += [
             "--mode=accept-edits", "--disable-slash-commands", "--settings", permissions,
             "--print-timeout", f"{timeout_seconds}s", "--input-format", "stream-json", "--output-format", "stream-json",
         ]
+        if reference_images:
+            image_paths = json.dumps(list(map(str, reference_images)), ensure_ascii=False)
+            image_request += f"\nUse the supplied images in order as required references. Call generate_image with ImagePaths set to {image_paths}."
         image_request = json.dumps({"event": "user", "message": {"content": image_request}}, ensure_ascii=False) + "\n"
     else:
-        config, tool = _claude_image_tool(work_dir, timeout_seconds)
+        config, tool = _claude_image_tool(work_dir, timeout_seconds, reference_count=len(reference_images))
         command += [
             "--print", "--no-session-persistence", "--disable-slash-commands", "--no-chrome", "--restricted",
             "--permission-mode", "dontAsk", "--permission-prompts", "none", "--tools", "",
@@ -249,6 +275,13 @@ def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: 
             f"{description}. "
         )
         if os.getenv(_MCP_CONFIG_ENV):
+            if reference_images:
+                paths = list(map(str, reference_images))
+                reference_input = json.dumps(paths[0] if len(paths) == 1 else paths, ensure_ascii=False)
+                image_request += (
+                    f"Pass {reference_input} as the required local image reference input, preserving order. "
+                    "If the tool cannot accept every supplied reference, report that limitation without generating. "
+                )
             image_request += f"Ask the tool to save exactly one PNG to {json.dumps(str(destination), ensure_ascii=False)}. "
         image_request += "Use only the specified tool and report success only if it generated a PNG."
 
@@ -284,4 +317,6 @@ def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: 
         raise ImageAgentError(f"FrameRonin could not run {name} or read its image. Check the CLI installation and access.") from error
 
     if destination.is_symlink() or not destination.is_file():
+        if provider == "claude" and reference_images and os.getenv(_MCP_CONFIG_ENV):
+            raise ImageAgentError("The configured Claude Code image tool did not return a PNG. Check that it accepts local reference images.")
         raise ImageAgentError(f"{name} returned no PNG. Verify that its image generation tool is available.")

@@ -1,6 +1,7 @@
 /**
  * RoninPro 自定义流程：预设节点顺序执行（多图共用同一 JSON 流程）
  */
+import type { ImageAgent } from '../api'
 import {
   applyChromaKey,
   applyChromaKeyContiguousFromTopLeft,
@@ -36,7 +37,14 @@ export const RONIN_PRO_WORKFLOW_VERSION = 1
 
 export type WorkflowNodeType =
   | 'workflowInputImage'
+  | 'agentImageGenerate'
   | 'geminiWatermarkRemove'
+  | 'regionCopy'
+  | 'regionDelete'
+  | 'movePixels'
+  | 'perfectPixel'
+  | 'colorQuantize'
+  | 'pngToJpg'
   | 'resize'
   | 'resizeHard'
   | 'crop'
@@ -65,11 +73,26 @@ export type WorkflowNodeType =
   | 'gridCopyCol'
   | 'customGridRearrange'
 
+export interface WorkflowAgentImageSettings {
+  provider: ImageAgent
+  prompt: string
+  useReference: boolean
+}
+
+export type WorkflowImageGenerator = (settings: WorkflowAgentImageSettings, reference?: Blob) => Promise<Blob>
+
+export const DEFAULT_WORKFLOW_AGENT_IMAGE: WorkflowAgentImageSettings = {
+  provider: 'codex',
+  prompt: '',
+  useReference: false,
+}
+
 export interface WorkflowNode {
   id: string
   type: WorkflowNodeType
   /** 数值参数（布尔用 0/1 存 JSON） */
   params: Record<string, number>
+  agentImage?: WorkflowAgentImageSettings
   /**
    * 仅 customGridRearrange：输出格内切块编号（1 起行主序，0 空，负数为水平翻转）
    * 与 JSON 字段 rearrangeGrid 对应
@@ -116,7 +139,14 @@ export interface WorkflowDocument {
 }
 
 export const WORKFLOW_PALETTE: { type: WorkflowNodeType; defaultParams: Record<string, number> }[] = [
+  { type: 'agentImageGenerate', defaultParams: {} },
   { type: 'geminiWatermarkRemove', defaultParams: {} },
+  { type: 'regionCopy', defaultParams: { srcX1: 0, srcY1: 0, srcX2: 31, srcY2: 31, regionOffsetX: 32, regionOffsetY: 0, clearTargetFirst: 0 } },
+  { type: 'regionDelete', defaultParams: { srcX1: 0, srcY1: 0, srcX2: 31, srcY2: 31 } },
+  { type: 'movePixels', defaultParams: { x1: 0, y1: 0, x2: 31, y2: 31, moveOffsetX: 1, moveOffsetY: 0 } },
+  { type: 'perfectPixel', defaultParams: { sampleMode: 0, minSize: 4, peakWidth: 6, refineX100: 25, fixSquare: 0, manualGrid: 0, gridCols: 32, gridRows: 32 } },
+  { type: 'colorQuantize', defaultParams: { qColors: 16, qDelta: 2 } },
+  { type: 'pngToJpg', defaultParams: { jpgQuality: 80 } },
   { type: 'resize', defaultParams: { w: 256, h: 256, keepAspect: 1, pixelated: 1 } },
   { type: 'resizeHard', defaultParams: { w: 256, h: 256, keepAspect: 0 } },
   { type: 'crop', defaultParams: { left: 0, top: 0, right: 0, bottom: 0 } },
@@ -252,6 +282,9 @@ export function createWorkflowNode(type: WorkflowNodeType): WorkflowNode {
     type,
     params,
   }
+  if (type === 'agentImageGenerate') {
+    node.agentImage = { ...DEFAULT_WORKFLOW_AGENT_IMAGE }
+  }
   if (type === 'customGridRearrange') {
     const or = Math.max(1, Math.round(params.outRows ?? 2))
     const oc = Math.max(1, Math.round(params.outCols ?? 2))
@@ -327,9 +360,157 @@ function orderIncomingEdgesForVerticalStitch(
   })
 }
 
-async function runOneStep(blob: Blob, node: WorkflowNode): Promise<Blob> {
+function isPromptOnlyAgent(node: WorkflowNode | undefined): boolean {
+  return node?.type === 'agentImageGenerate' && node.agentImage?.useReference !== true
+}
+
+const coordRange = [-2147483648, 2147483647] as const
+const regionRanges = { srcX1: coordRange, srcY1: coordRange, srcX2: coordRange, srcY2: coordRange }
+const pixelParameterRanges = {
+  regionCopy: { ...regionRanges, regionOffsetX: coordRange, regionOffsetY: coordRange, clearTargetFirst: [0, 1] },
+  regionDelete: regionRanges,
+  movePixels: { x1: coordRange, y1: coordRange, x2: coordRange, y2: coordRange, moveOffsetX: coordRange, moveOffsetY: coordRange },
+  perfectPixel: { sampleMode: [0, 2], minSize: [2, 2048], peakWidth: [1, 2048], refineX100: [0, 50], fixSquare: [0, 1], manualGrid: [0, 1], gridCols: [2, 2048], gridRows: [2, 2048] },
+  colorQuantize: { qColors: [2, 4096], qDelta: [0, 442] },
+  pngToJpg: { jpgQuality: [1, 100] },
+} as const
+
+type PixelNodeType = keyof typeof pixelParameterRanges
+
+function pixelParams(type: PixelNodeType, params: Record<string, number>) {
+  const defaults = WORKFLOW_PALETTE.find((entry) => entry.type === type)!.defaultParams
+  const result = { ...defaults }
+  for (const [key, [min, max]] of Object.entries(pixelParameterRanges[type])) {
+    const value = Number.isFinite(params[key]) ? params[key] : defaults[key]!
+    result[key] = Math.min(max, Math.max(min, key === 'qDelta' ? value : Math.round(value)))
+  }
+  if (type === 'regionCopy' || type === 'regionDelete' || type === 'movePixels') {
+    const axes = type === 'movePixels' ? ['x', 'y'] : ['srcX', 'srcY']
+    for (const axis of axes) {
+      const low = axis + '1'
+      const high = axis + '2'
+      if (result[low] > result[high]) [result[low], result[high]] = [result[high], result[low]]
+    }
+  }
+  return result
+}
+
+function editPixelRegion(ctx: CanvasRenderingContext2D, bitmap: ImageBitmap, type: 'regionCopy' | 'regionDelete' | 'movePixels', p: Record<string, number>) {
+  const moving = type === 'movePixels'
+  const x = Math.max(0, moving ? p.x1 : p.srcX1)
+  const y = Math.max(0, moving ? p.y1 : p.srcY1)
+  const width = Math.min(bitmap.width, (moving ? p.x2 : p.srcX2) + 1) - x
+  const height = Math.min(bitmap.height, (moving ? p.y2 : p.srcY2) + 1) - y
+  if (width <= 0 || height <= 0) return
+  if (moving || type === 'regionDelete') ctx.clearRect(x, y, width, height)
+  if (type === 'regionDelete') return
+  const destX = x + (moving ? p.moveOffsetX : p.regionOffsetX)
+  const destY = y + (moving ? p.moveOffsetY : p.regionOffsetY)
+  if (moving || p.clearTargetFirst) ctx.clearRect(destX, destY, width, height)
+  // The decoded bitmap retains the source pixels across overlapping canvas edits.
+  ctx.drawImage(bitmap, x, y, width, height, destX, destY, width, height)
+}
+
+async function quantizeColors(image: ImageData, colors: number, delta: number) {
+  const { utils, buildPaletteSync, applyPaletteSync } = await import('image-q')
+  const data = image.data
+  const visible = new Uint8Array(data.length)
+  let length = 0
+  const exact = new Set<number>()
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue
+    visible[length++] = data[i]!
+    visible[length++] = data[i + 1]!
+    visible[length++] = data[i + 2]!
+    visible[length++] = 255
+    if (exact.size <= colors) exact.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!)
+  }
+  if (!length || (exact.size <= colors && !delta)) return image
+  const points = utils.PointContainer.fromUint32Array(new Uint32Array(visible.buffer, 0, length / 4), length / 4, 1)
+  const candidates = exact.size <= colors
+    ? Array.from(exact, (rgb) => utils.Point.createByRGBA(rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255))
+    : buildPaletteSync([points], { paletteQuantization: 'wuquant', colors }).getPointContainer().getPointArray()
+  const palette = new utils.Palette()
+  const threshold = delta * delta
+  for (const c of candidates) {
+    const nearby = palette.getPointContainer().getPointArray().some((p) =>
+      (c.r - p.r) ** 2 + (c.g - p.g) ** 2 + (c.b - p.b) ** 2 <= threshold)
+    if (!nearby) palette.add(c)
+  }
+  const quantized = applyPaletteSync(points, palette, { imageQuantization: 'nearest' }).toUint8Array()
+  let j = 0
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue
+    data[i] = quantized[j++]!
+    data[i + 1] = quantized[j++]!
+    data[i + 2] = quantized[j++]!
+    j++
+  }
+  return image
+}
+
+async function runPixelNode(blob: Blob, type: PixelNodeType, params: Record<string, number>) {
+  const { getPerfectPixel, PERFECT_PIXEL_MAX_SIDE, perfectPixelImageDataToPngBlob } = await import('./perfectPixel/perfectPixel')
+  const p = pixelParams(type, params)
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  try {
+    const scale = type === 'perfectPixel' ? Math.min(1, PERFECT_PIXEL_MAX_SIDE / Math.max(bitmap.width, bitmap.height)) : 1
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const ctx = canvas.getContext('2d')!
+    if (type === 'pngToJpg') {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    if (type === 'regionCopy' || type === 'regionDelete' || type === 'movePixels') {
+      editPixelRegion(ctx, bitmap, type, p)
+      return new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        (encoded) => encoded ? resolve(encoded) : reject(new Error('PNG encoding failed')), 'image/png',
+      ))
+    }
+    if (type === 'pngToJpg') {
+      return new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        (encoded) => encoded ? resolve(encoded) : reject(new Error('JPEG encoding failed')),
+        'image/jpeg', p.jpgQuality / 100,
+      ))
+    }
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    if (type === 'colorQuantize') return perfectPixelImageDataToPngBlob(await quantizeColors(image, p.qColors, p.qDelta))
+    if (image.width < 4 || image.height < 4) return perfectPixelImageDataToPngBlob(image)
+    return perfectPixelImageDataToPngBlob(getPerfectPixel(image, {
+      sampleMethod: (['center', 'median', 'majority'] as const)[p.sampleMode],
+      minSize: p.minSize, peakWidth: p.peakWidth, refineIntensity: p.refineX100 / 100, fixSquare: !!p.fixSquare,
+      gridSize: p.manualGrid ? { cols: Math.min(image.width, p.gridCols), rows: Math.min(image.height, p.gridRows) } : null,
+    }))
+  } finally {
+    bitmap.close()
+  }
+}
+
+async function runOneStep(
+  blob: Blob | undefined,
+  node: WorkflowNode,
+  generateImage?: WorkflowImageGenerator
+): Promise<Blob> {
+  if (node.type === 'agentImageGenerate') {
+    const settings = node.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE
+    if (!generateImage) throw new Error('WORKFLOW_IMAGE_AGENT_REQUIRES_RUN')
+    if (!settings.prompt.trim()) throw new Error('WORKFLOW_IMAGE_AGENT_PROMPT_REQUIRED')
+    if (settings.useReference && !blob) throw new Error('WORKFLOW_IMAGE_AGENT_REFERENCE_REQUIRED')
+    return generateImage(settings, settings.useReference ? blob : undefined)
+  }
+  if (!blob) throw new Error('WORKFLOW_IMAGE_INPUT_REQUIRED')
   const p = node.params
   switch (node.type) {
+    case 'regionCopy':
+    case 'regionDelete':
+    case 'movePixels':
+    case 'perfectPixel':
+    case 'colorQuantize':
+    case 'pngToJpg':
+      return runPixelNode(blob, node.type, p)
     case 'geminiWatermarkRemove':
       return removeGeminiWatermarkFromBlob(blob)
     case 'resize': {
@@ -476,7 +657,8 @@ async function executeDagNode(
   n: WorkflowNode,
   edges: WorkflowEdge[],
   blobMap: Map<string, Blob>,
-  allNodes: WorkflowNode[]
+  allNodes: WorkflowNode[],
+  generateImage?: WorkflowImageGenerator
 ): Promise<Blob> {
   if (n.type === 'workflowInputImage') {
     const b = blobMap.get(n.id)
@@ -514,12 +696,13 @@ async function executeDagNode(
   if (inc.length === 1) {
     const b = blobMap.get(inc[0]!.source)
     if (!b) throw new Error('DAG_PRED_MISSING')
-    return runOneStep(b, n)
+    return runOneStep(b, n, generateImage)
   }
   if (inc.length === 0) {
+    if (isPromptOnlyAgent(n)) return runOneStep(undefined, n, generateImage)
     const b = blobMap.get(n.id)
     if (!b) throw new Error('DAG_HEAD_PROC_MISSING')
-    return runOneStep(b, n)
+    return runOneStep(b, n, generateImage)
   }
   throw new Error('DAG_INVALID_IN')
 }
@@ -531,15 +714,16 @@ export async function runDagExecution(
   topo: WorkflowNode[],
   edges: WorkflowEdge[],
   sinkId: string,
-  getHeadBlob: (head: WorkflowNode) => Blob | Promise<Blob>
+  getHeadBlob: (head: WorkflowNode) => Blob | Promise<Blob>,
+  generateImage?: WorkflowImageGenerator
 ): Promise<Blob> {
   const heads = topo.filter((n) => !edges.some((e) => e.target === n.id))
   const blobMap = new Map<string, Blob>()
   for (const h of heads) {
-    blobMap.set(h.id, await getHeadBlob(h))
+    if (!isPromptOnlyAgent(h)) blobMap.set(h.id, await getHeadBlob(h))
   }
   for (const n of topo) {
-    const out = await executeDagNode(n, edges, blobMap, topo)
+    const out = await executeDagNode(n, edges, blobMap, topo, generateImage)
     blobMap.set(n.id, out)
   }
   const finalB = blobMap.get(sinkId)
@@ -547,12 +731,17 @@ export async function runDagExecution(
   return finalB
 }
 
-/** 按节点顺序处理单张 Blob，返回 PNG Blob */
-export async function runWorkflowOnBlob(blob: Blob, nodes: WorkflowNode[]): Promise<Blob> {
+/** 按节点顺序处理单张 Blob，保留末节点的输出格式 */
+export async function runWorkflowOnBlob(
+  blob: Blob | undefined,
+  nodes: WorkflowNode[],
+  generateImage?: WorkflowImageGenerator
+): Promise<Blob> {
   let b = blob
   for (const node of nodes) {
-    b = await runOneStep(b, node)
+    b = await runOneStep(b, node, generateImage)
   }
+  if (!b) throw new Error('WORKFLOW_IMAGE_INPUT_REQUIRED')
   return b
 }
 
@@ -772,6 +961,7 @@ export function getExecutionOrder(
 
 export type WorkflowRunStrategy =
   | { kind: 'all'; order: WorkflowNode[] }
+  | { kind: 'linear_once'; order: WorkflowNode[] }
   | { kind: 'targeted'; plans: { fileIndex0: number; steps: WorkflowNode[] }[] }
   | {
       kind: 'dag_per_file'
@@ -810,23 +1000,21 @@ export function computeWorkflowRunStrategy(
     const dag = validateDagWorkflow(nodes, filtered)
     if (!dag.ok) return { ok: false, reason: dag.reason }
     const { topo, sinkId, heads } = dag
+    const imageHeads = heads.filter((head) => !isPromptOnlyAgent(head))
     if (inputNodes.length === 0) {
-      if (heads.some((h) => h.type === 'workflowInputImage')) {
-        return { ok: false, reason: 'TARGETED_HEAD_MIX' }
-      }
       return {
         ok: true,
-        strategy: { kind: 'dag_per_file', topo, edges: filtered, sinkId },
+        strategy: { kind: imageHeads.length ? 'dag_per_file' : 'dag_once', topo, edges: filtered, sinkId },
       }
     }
     const headIdSet = new Set(heads.map((h) => h.id))
-    if (heads.some((h) => h.type !== 'workflowInputImage')) {
+    if (imageHeads.some((h) => h.type !== 'workflowInputImage')) {
       return { ok: false, reason: 'TARGETED_HEAD_MIX' }
     }
     if (inputNodes.some((n) => !headIdSet.has(n.id))) {
       return { ok: false, reason: 'INPUT_IMAGE_NOT_HEAD' }
     }
-    if (heads.length !== inputNodes.length) {
+    if (imageHeads.length !== inputNodes.length) {
       return { ok: false, reason: 'TARGETED_HEAD_MIX' }
     }
     return {
@@ -839,7 +1027,7 @@ export function computeWorkflowRunStrategy(
     const orderResult = getExecutionOrder(nodes, filtered)
     if (!orderResult.ok) return { ok: false, reason: orderResult.reason }
     const order = orderResult.order.filter((n) => n.type !== 'workflowInputImage')
-    return { ok: true, strategy: { kind: 'all', order } }
+    return { ok: true, strategy: { kind: isPromptOnlyAgent(order[0]) ? 'linear_once' : 'all', order } }
   }
 
   const out = new Map<string, string>()
@@ -875,10 +1063,11 @@ export function computeWorkflowRunStrategy(
     }
     const rawIdx = Math.round(head.params.imageIndex ?? 1)
     const imageIndex1 = Math.min(Math.max(1, rawIdx), Math.max(1, fileCount))
-    const steps: WorkflowNode[] = processors.map((g) => {
-      const { x: _x, y: _y, ...rest } = g
-      return rest
-    })
+    const steps: WorkflowNode[] = processors.map(({ id, type, params, agentImage, rearrangeGrid }) => ({
+      id, type, params,
+      ...(agentImage ? { agentImage } : {}),
+      ...(rearrangeGrid ? { rearrangeGrid } : {}),
+    }))
     plans.push({ fileIndex0: imageIndex1 - 1, steps })
   }
 
@@ -887,7 +1076,14 @@ export function computeWorkflowRunStrategy(
 
 const VALID_TYPES = new Set<WorkflowNodeType>([
   'workflowInputImage',
+  'agentImageGenerate',
   'geminiWatermarkRemove',
+  'regionCopy',
+  'regionDelete',
+  'movePixels',
+  'perfectPixel',
+  'colorQuantize',
+  'pngToJpg',
   'resize',
   'resizeHard',
   'crop',
@@ -944,6 +1140,7 @@ function migrateGridIndicesV2ToV3(
 function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode | null {
   if (!n || typeof n !== 'object') return null
   const rec = n as Record<string, unknown>
+  if (rec.type === 'apiImageGenerate') throw new Error('HOSTED_IMAGE_AGENT_UNSUPPORTED')
   if (typeof rec.type !== 'string' || !VALID_TYPES.has(rec.type as WorkflowNodeType)) {
     return null
   }
@@ -969,6 +1166,26 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
   const x =
     typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : 100 + index * 260
   const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : 160
+  if (type === 'agentImageGenerate') {
+    const settings = rec.agentImage && typeof rec.agentImage === 'object'
+      ? rec.agentImage as Record<string, unknown>
+      : {}
+    const provider = settings.provider ?? DEFAULT_WORKFLOW_AGENT_IMAGE.provider
+    if (provider !== 'codex' && provider !== 'antigravity' && provider !== 'claude') {
+      throw new Error('INVALID_WORKFLOW_JSON')
+    }
+    return {
+      id, type, params: {}, x, y,
+      agentImage: {
+        provider,
+        prompt: typeof settings.prompt === 'string' ? settings.prompt.slice(0, 4000) : '',
+        useReference: settings.useReference === true,
+      },
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(pixelParameterRanges, type)) {
+    return { id, type, params: pixelParams(type as PixelNodeType, params), x, y }
+  }
   if (type !== 'customGridRearrange') {
     return { id, type, params, x, y }
   }

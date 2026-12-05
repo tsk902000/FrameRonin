@@ -13,6 +13,8 @@ import {
 } from '@ant-design/icons'
 import { Button, message, Select, Slider, Space, Typography } from 'antd'
 import JSZip from 'jszip'
+import { useAgentImageGenerator } from '../agentImage/context'
+import { useLanguage } from '../i18n/context'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
 
 const { Text, Title } = Typography
@@ -568,6 +570,9 @@ interface Props {
 }
 
 export default function MapStitch({ onBack }: Props) {
+  const { t } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const generationRequest = useRef(0)
   const [source, setSource] = useState<LoadedImage | null>(null)
   const [tiles, setTiles] = useState<Record<TileKey, Tile>>(() =>
     tilesRecord(expansionTilesFrom(CENTER_TILE, 4, 0.15, 0.15)),
@@ -759,14 +764,14 @@ export default function MapStitch({ onBack }: Props) {
   }
 
   const selectSource = async (file: File | null) => {
-    if (!file) return
+    if (!file) return false
     if (!file.type.startsWith('image/')) {
       message.error('请选择图片文件')
-      return
+      return false
     }
     if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
       message.error(`图片不能超过 ${MAX_IMAGE_MB}MB`)
-      return
+      return false
     }
     try {
       const loaded = await loadImageFile(file)
@@ -794,20 +799,22 @@ export default function MapStitch({ onBack }: Props) {
       setTileFeathers({})
       setHiddenPreviewTiles({})
       setHidePreviewBorders(false)
+      return true
     } catch (error) {
       message.error(String(error))
+      return false
     }
   }
 
   const selectTileUpload = async (key: TileKey, file: File | null) => {
-    if (!file) return
+    if (!file) return false
     if (!file.type.startsWith('image/')) {
       message.error('请选择图片文件')
-      return
+      return false
     }
     if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
       message.error(`图片不能超过 ${MAX_IMAGE_MB}MB`)
-      return
+      return false
     }
     try {
       const upload = await loadImageFile(file)
@@ -816,8 +823,10 @@ export default function MapStitch({ onBack }: Props) {
         return { ...prev, [key]: upload }
       })
       setSelectedKey(key)
+      return true
     } catch (error) {
       message.error(String(error))
+      return false
     }
   }
 
@@ -839,34 +848,39 @@ export default function MapStitch({ onBack }: Props) {
     return neighbors
   }
 
-  const downloadTileTemplate = async (key: TileKey) => {
+  const createTileTemplate = async (key: TileKey, maxPixels = Infinity) => {
     const tile = tiles[key]
-    if (!tile) return
+    if (!tile || !stage) return null
+    const targetRect = tileRect(tile)
+    if (!targetRect) return null
+    const width = Math.max(1, Math.round(targetRect.width))
+    const height = Math.max(1, Math.round(targetRect.height))
+    if (width * height > maxPixels) return null
+
+    const layers = findTemplateNeighbors(tile).flatMap((neighbor): TemplateLayer[] => {
+      const neighborRect = tileRect(neighbor.tile)
+      if (!neighborRect) return []
+      return [{
+        image: neighbor.image,
+        offsetX: Math.round(neighborRect.left - targetRect.left),
+        offsetY: Math.round(neighborRect.top - targetRect.top),
+        drawWidth: Math.max(1, Math.round(neighborRect.width)),
+        drawHeight: Math.max(1, Math.round(neighborRect.height)),
+      }]
+    })
+    if (layers.length === 0) return null
+    const blob = await makeRelativeTemplate(layers, width, height)
+    return new File([blob], `${getBaseName(source?.file ?? null)}_${key.replace(',', '_')}_overlap_template.png`, { type: 'image/png' })
+  }
+
+  const downloadTileTemplate = async (key: TileKey) => {
     try {
-      const neighbors = findTemplateNeighbors(tile)
-      if (neighbors.length === 0) {
+      const template = await createTileTemplate(key)
+      if (!template) {
         message.warning('周边没有可用于生成重叠像素的已完成图片')
         return
       }
-      const targetRect = tileRect(tile)
-      if (!targetRect || !stage) return
-      const layers = neighbors.flatMap((neighbor): TemplateLayer[] => {
-        const neighborRect = tileRect(neighbor.tile)
-        if (!neighborRect) return []
-        return [{
-          image: neighbor.image,
-          offsetX: Math.round(neighborRect.left - targetRect.left),
-          offsetY: Math.round(neighborRect.top - targetRect.top),
-          drawWidth: Math.max(1, Math.round(neighborRect.width)),
-          drawHeight: Math.max(1, Math.round(neighborRect.height)),
-        }]
-      })
-      const blob = await makeRelativeTemplate(
-        layers,
-        Math.max(1, Math.round(targetRect.width)),
-        Math.max(1, Math.round(targetRect.height)),
-      )
-      downloadBlob(blob, `${getBaseName(source?.file ?? null)}_${key.replace(',', '_')}_overlap_template.png`)
+      downloadBlob(template, template.name)
       message.success('模板已下载')
     } catch (error) {
       message.error(String(error))
@@ -1251,17 +1265,43 @@ export default function MapStitch({ onBack }: Props) {
     })
   }
 
+  const generationTile = selectedKey && selectedKey !== CENTER_KEY && tiles[selectedKey] ? selectedKey : null
+  const mapGenerationTitle = t(generationTile ? 'agentImageMapTile' : 'agentImageMapSource')
+  useEffect(() => () => {
+    generationRequest.current++
+  }, [selectedKey, source, tiles, tileUploads])
+
+  const openMapGenerator = async () => {
+    const request = ++generationRequest.current
+    let referenceImage: File | undefined
+    if (generationTile) {
+      try {
+        const template = await createTileTemplate(generationTile, 32 * 1024 * 1024)
+        if (template && template.size <= 20 * 1024 * 1024) referenceImage = template
+      } catch (error) {
+        if (request === generationRequest.current) message.warning(String(error))
+      }
+    }
+    if (request !== generationRequest.current) return
+    openGenerator({
+      title: mapGenerationTitle,
+      initialPrompt: t(generationTile ? 'agentImageMapTilePrompt' : 'agentImageMapSourcePrompt')
+        + (referenceImage ? ` ${t('agentImageMapOverlapPrompt')}` : ''),
+      geminiUrl: GENERATE_STITCH_URL,
+      referenceImage,
+      onUseImage: generationTile ? (file) => selectTileUpload(generationTile, file) : source ? undefined : selectSource,
+    })
+  }
+
   return (
     <div className="map-stitch-fullscreen">
       <div className="map-stitch-float-actions">
         <Button
           className="map-stitch-generate-float"
-        type="primary"
-        href={GENERATE_STITCH_URL}
-        target="_blank"
-        rel="noreferrer"
+          type="primary"
+          onClick={() => void openMapGenerator()}
         >
-          生成拼接
+          {mapGenerationTitle}
         </Button>
         <Button
           className="map-stitch-generate-float"

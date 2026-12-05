@@ -1,3 +1,5 @@
+import { recordGeneratedImage } from './agentImage/history'
+
 const API_BASE = '/api'
 
 export type ImageAgent = 'codex' | 'antigravity' | 'claude'
@@ -28,17 +30,30 @@ export async function generateAgentImage(
   prompt: string,
   token: string,
   signal?: AbortSignal,
+  referenceImage?: File | readonly File[],
 ): Promise<Blob> {
-  const response = await requestImageAgent('/generate', token, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider, prompt }),
-    signal,
-  })
+  const references = referenceImage instanceof File ? [referenceImage] : referenceImage ?? []
+  let response: Response
+  if (references.length) {
+    const form = new FormData()
+    form.append('provider', provider)
+    form.append('prompt', prompt)
+    for (const reference of references) form.append('reference', reference)
+    response = await requestImageAgent('/generate-with-reference', token, { method: 'POST', body: form, signal })
+  } else {
+    response = await requestImageAgent('/generate', token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, prompt }),
+      signal,
+    })
+  }
   if (response.headers.get('Content-Type') !== 'image/png') {
     throw new Error('The local image agent did not return a PNG.')
   }
-  return response.blob()
+  const png = await response.blob()
+  void recordGeneratedImage(provider, png)
+  return png
 }
 
 export interface JobParams {

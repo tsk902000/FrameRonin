@@ -1,6 +1,7 @@
 import { Button, Card, Space, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
+import { useGemImagePreset } from '../lib/gemImagePrompts'
 import {
   GEM_PIXEL_BIRD_MONSTER_URL,
   GEM_PIXEL_DOG_URL,
@@ -41,6 +42,7 @@ interface AiPixelAnimalsHubProps {
 
 export default function AiPixelAnimalsHub({ onBack }: AiPixelAnimalsHubProps) {
   const { t } = useLanguage()
+  const openPreset = useGemImagePreset()
 
   return (
     <Card>
@@ -59,9 +61,7 @@ export default function AiPixelAnimalsHub({ onBack }: AiPixelAnimalsHubProps) {
         <div>
           <Button
             type="primary"
-            href={GEM_PIXEL_DOG_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => openPreset(GEM_PIXEL_DOG_URL, 'aiPixelAnimalsGemDog')}
             style={{ minWidth: 128 }}
           >
             {t('aiPixelAnimalsGemDog')}
@@ -80,9 +80,7 @@ export default function AiPixelAnimalsHub({ onBack }: AiPixelAnimalsHubProps) {
         <div>
           <Button
             type="primary"
-            href={GEM_PIXEL_BIRD_MONSTER_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => openPreset(GEM_PIXEL_BIRD_MONSTER_URL, 'aiPixelAnimalsGemBirdMonster')}
             style={{ minWidth: 128 }}
           >
             {t('aiPixelAnimalsGemBirdMonster')}
@@ -101,9 +99,7 @@ export default function AiPixelAnimalsHub({ onBack }: AiPixelAnimalsHubProps) {
         <div>
           <Button
             type="primary"
-            href={GEM_PIXEL_JIKUN_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => openPreset(GEM_PIXEL_JIKUN_URL, 'aiPixelAnimalsGemJikun')}
             style={{ minWidth: 128 }}
           >
             {t('aiPixelAnimalsGemJikun')}

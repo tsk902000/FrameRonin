@@ -6,7 +6,7 @@ import {
   pushPaintCommand,
   type PaintCmd,
 } from './commands/paintCmd'
-import { createInitialDocument, duplicateFrameDeep } from './documentFactory'
+import { createCelForLayer, createInitialDocument, duplicateFrameDeep } from './documentFactory'
 import { dedupePixels, paintPixelsOnDocument, type Rgba } from './paintDocument'
 import type { Document, Layer, PixelPoint } from './types'
 
@@ -23,6 +23,7 @@ export interface RsepriteRootState {
 /** 第 1 步 RESET；第 3 步 PAINT_PIXELS；第 5 步 UNDO/REDO；第 6 步图层；第 7 步多帧 */
 export type RsepriteAction =
   | { type: 'RESET'; width: number; height: number }
+  | { type: 'ADD_IMAGE_LAYER'; frameId: string; layer: Layer; imageData: ImageData }
   | {
       type: 'PAINT_PIXELS'
       frameIndex: number
@@ -82,6 +83,29 @@ function rsepriteReducer(
     case 'RESET': {
       const next = createInitialState(action.width, action.height)
       return next
+    }
+    case 'ADD_IMAGE_LAYER': {
+      const doc = state.document
+      const { frameId, layer, imageData } = action
+      const frameIndex = doc.frames.findIndex((frame) => frame.id === frameId)
+      if (frameIndex < 0 || imageData.width !== doc.width || imageData.height !== doc.height) {
+        return state
+      }
+
+      const frames = doc.frames.map((frame, index) => {
+        const cel = index === frameIndex
+          ? { layerId: layer.id, imageData }
+          : createCelForLayer(layer.id, doc.width, doc.height)
+        return { ...frame, cels: [...frame.cels, cel] }
+      })
+
+      return {
+        ...state,
+        document: { ...doc, layers: [...doc.layers, layer], frames },
+        activeFrameIndex: frameIndex,
+        activeLayerIndex: doc.layers.length,
+        redoStack: [],
+      }
     }
     case 'SET_ACTIVE_LAYER': {
       const idx = clampLayerIndex(state.document, action.index)

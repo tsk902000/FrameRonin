@@ -145,6 +145,10 @@ If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` 
 
 The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
 
+Use **Open image generator** from any page. At an image input, **Generate image** and **Use in this tool** pass the result into that tool. Existing character, scene, and animal presets open editable prompts in the same generator.
+
+**HD-2D Character Sheets**, **Character Turnaround**, **Free Sequence**, **Quick Reskin**, and **Effects** provide local sprite workflows. Select a layout, generate a draft with your CLI, and review the result before splitting it into frames. If you include reference images, FrameRonin sends those images to the selected CLI for the request. The header also opens browser-local generation history. **Layer Composer** and **Tile Map Editor** accept generated images and export PNGs. See the [hosted feature comparison](docs/hosted-feature-parity.md).
+
 ### Test the image generation UI
 
 Run these commands from the `frontend` directory.
@@ -156,6 +160,19 @@ npm run test:e2e
 ```
 
 The browser tests start a local Vite server and use a test image response. They need no backend, CLI sign-in, token, or image credits.
+
+### Update the fork from upstream
+
+In a fresh clone of the fork, register the original public repository once with `git remote add upstream https://github.com/systemchester/FrameRonin.git`. Then merge published updates into the feature branch.
+
+```bash
+git fetch upstream
+git switch codex/image-agents
+git merge upstream/main
+git push origin codex/image-agents
+```
+
+The merge preserves the fork's commits. Resolve any conflicts between upstream changes and fork features before pushing.
 
 ## GitHub Pages Preview
 

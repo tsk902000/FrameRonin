@@ -1,7 +1,8 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 import { Card, Row, Col, Typography, Space, Button, Tooltip } from 'antd'
 import { ArrowsAltOutlined, AppstoreOutlined, BlockOutlined, BugOutlined, EnvironmentOutlined, FileImageOutlined, PictureOutlined, VideoCameraOutlined, ThunderboltOutlined, BorderOuterOutlined, ScissorOutlined, SafetyOutlined, ShareAltOutlined, ControlOutlined, RocketOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
+import { useGemImagePreset } from '../lib/gemImagePrompts'
 import {
   GEM_CHAR_V23OT_URL,
   GEM_ILLUST_URL,
@@ -55,6 +56,15 @@ const GEM_CHAR_V2_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURICom
 const GEM_CHAR_V2_2_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('常规角色V2.2案例.gif')}`
 const GEM_CHAR_V23OT_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('v2.3ot案例.gif')}`
 const GEM_CHAR_V3_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('常规角色V3案例.gif')}`
+const IMAGE_WORKFLOW_CARDS = [
+  { mode: 'starterCharacter', title: 'starterCharacterTitle', description: 'starterCharacterIntro', Icon: PictureOutlined },
+  { mode: 'turnaround', title: 'sequenceTurnaroundTitle', description: 'sequenceTurnaroundIntro', Icon: ArrowsAltOutlined },
+  { mode: 'freeSequence', title: 'sequenceFreeSequenceTitle', description: 'sequenceFreeSequenceIntro', Icon: RocketOutlined },
+  { mode: 'reskin', title: 'sequenceReskinTitle', description: 'sequenceReskinIntro', Icon: PictureOutlined },
+  { mode: 'effects', title: 'sequenceEffectsTitle', description: 'sequenceEffectsIntro', Icon: ThunderboltOutlined },
+  { mode: 'layerComposer', title: 'layerComposerTitle', description: 'layerComposerIntro', Icon: BlockOutlined },
+  { mode: 'tileMap', title: 'tileMapTitle', description: 'tileMapIntro', Icon: BorderOuterOutlined },
+] as const
 
 export type AppMode =
   | 'video'
@@ -76,6 +86,8 @@ export type AppMode =
   | 'infiniteMap'
   | 'aiPixelAnimals'
   | 'gemPixelPotpourri'
+  | 'hd2d'
+  | typeof IMAGE_WORKFLOW_CARDS[number]['mode']
   | null
 
 interface Props {
@@ -84,6 +96,14 @@ interface Props {
 
 export default function ModeSelector({ onSelect }: Props) {
   const { t } = useLanguage()
+  const openPreset = useGemImagePreset()
+
+  function handlePresetKey(event: KeyboardEvent, url: string, labelKey: string) {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    openPreset(url, labelKey)
+  }
+
   return (
     <>
       <Row gutter={24} style={{ marginTop: 8, marginBottom: 24 }} align="stretch">
@@ -199,7 +219,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_RPGMAKER_URL_V1, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_RPGMAKER_URL_V1, 'moduleNanobananaRpgmakerGemV1')}>
                   {t('moduleNanobananaRpgmakerGemV1')}
                 </Button>
               </Tooltip>
@@ -217,11 +237,11 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_RPGMAKER_URL_V1_1, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_RPGMAKER_URL_V1_1, 'moduleNanobananaRpgmakerGemV1_1')}>
                   {t('moduleNanobananaRpgmakerGemV1_1')}
                 </Button>
               </Tooltip>
-              <Button type="primary" size="small" onClick={() => window.open(GEM_RPGMAKER_URL_V3, '_blank')}>
+              <Button type="primary" size="small" onClick={() => openPreset(GEM_RPGMAKER_URL_V3, 'moduleNanobananaRpgmakerGemV3')}>
                 {t('moduleNanobananaRpgmakerGemV3')}
               </Button>
             </Space>
@@ -254,7 +274,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_V2_URL, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_V2_URL, 'gemV2Link1')}>
                   {t('gemV2Link1')}
                 </Button>
               </Tooltip>
@@ -272,7 +292,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_V2_URL_2, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_V2_URL_2, 'gemV2Link2')}>
                   {t('gemV2Link2')}
                 </Button>
               </Tooltip>
@@ -290,7 +310,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_V3_URL, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_V3_URL, 'gemV2Link3')}>
                   {t('gemV2Link3')}
                 </Button>
               </Tooltip>
@@ -332,7 +352,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_MONSTER_ZOMBIE_B1, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_MONSTER_ZOMBIE_B1, 'moduleGemMonsterZombieB1')}>
                   {t('moduleGemMonsterZombieB1')}
                 </Button>
               </Tooltip>
@@ -350,7 +370,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   </div>
                 }
               >
-                <Button type="primary" size="small" onClick={() => window.open(GEM_MONSTER_ZOMBIE_B2, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_MONSTER_ZOMBIE_B2, 'moduleGemMonsterZombieB2')}>
                   {t('moduleGemMonsterZombieB2')}
                 </Button>
               </Tooltip>
@@ -372,27 +392,25 @@ export default function ModeSelector({ onSelect }: Props) {
               </div>
             }
           >
-            <a
-              href={GEM_CHAR_V23OT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ textDecoration: 'none', color: 'inherit', flex: 1, minWidth: 0 }}
-              title={t('moduleCharGenV23OT')}
+            <Card
+              hoverable
+              role="button"
+              tabIndex={0}
+              aria-haspopup="dialog"
+              aria-label={t('moduleCharGenV23OT')}
+              onClick={() => openPreset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')}
+              onKeyDown={(event) => handlePresetKey(event, GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')}
+              styles={{ body: HOME_CARD_BODY_SMALL }}
+              style={{ textAlign: 'center', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, minWidth: 0 }}
             >
-              <Card
-                hoverable
-                styles={{ body: HOME_CARD_BODY_SMALL }}
-                style={{ textAlign: 'center', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
-              >
-                <ThunderboltOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
-                <div style={{ lineHeight: 1.4 }}>
-                  <Text strong style={{ fontSize: 13 }}>{t('moduleCharGenV23OT')}</Text>
-                </div>
-                <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 11, lineHeight: 1.35, ...HOME_DESC_TEXT }}>
-                  {t('moduleCharGenV23OTDesc')}
-                </Text>
-              </Card>
-            </a>
+              <ThunderboltOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
+              <div style={{ lineHeight: 1.4 }}>
+                <Text strong style={{ fontSize: 13 }}>{t('moduleCharGenV23OT')}</Text>
+              </div>
+              <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 11, lineHeight: 1.35, ...HOME_DESC_TEXT }}>
+                {t('moduleCharGenV23OTDesc')}
+              </Text>
+            </Card>
           </Tooltip>
         </Col>
         <Col xs={24} sm={12} md={6} style={{ display: 'flex' }}>
@@ -432,52 +450,50 @@ export default function ModeSelector({ onSelect }: Props) {
                 <Text strong style={{ fontSize: 15 }}>{t('moduleNanobananaScene')}</Text>
               </div>
               <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }} wrap>
-                <Button type="primary" size="small" onClick={() => window.open(GEM_SCENE_URL, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_SCENE_URL, 'nanobananaSceneLink1')}>
                   {t('nanobananaSceneLink1')}
                 </Button>
-                <Button type="primary" size="small" onClick={() => window.open(GEM_SCENE_URL_2, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_SCENE_URL_2, 'nanobananaSceneLink2')}>
                   {t('nanobananaSceneLink2')}
                 </Button>
-                <Button type="primary" size="small" onClick={() => window.open(GEM_SCENE_URL_3, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_SCENE_URL_3, 'nanobananaSceneLink3')}>
                   {t('nanobananaSceneLink3')}
                 </Button>
-                <Button type="primary" size="small" onClick={() => window.open(GEM_SCENE_URL_4, '_blank')}>
+                <Button type="primary" size="small" onClick={() => openPreset(GEM_SCENE_URL_4, 'nanobananaSceneLink4')}>
                   {t('nanobananaSceneLink4')}
                 </Button>
               </Space>
             </Card>
           </Col>
           <Col xs={24} md={6} style={{ display: 'flex' }}>
-            <a
-              href={GEM_ILLUST_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flex: 1, minWidth: 0 }}
-              title={t('moduleIllust')}
+            <Card
+              hoverable
+              role="button"
+              tabIndex={0}
+              aria-haspopup="dialog"
+              aria-label={t('moduleIllust')}
+              onClick={() => openPreset(GEM_ILLUST_URL, 'moduleIllust')}
+              onKeyDown={(event) => handlePresetKey(event, GEM_ILLUST_URL, 'moduleIllust')}
+              styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
+              style={{
+                textAlign: 'center',
+                cursor: 'pointer',
+                borderColor: '#9a8b78',
+                background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
+                borderWidth: 2,
+                flex: 1,
+                minHeight: 0,
+                minWidth: 0,
+              }}
             >
-              <Card
-                hoverable
-                styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
-                style={{
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  borderColor: '#9a8b78',
-                  background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
-                  borderWidth: 2,
-                  flex: 1,
-                  minHeight: 0,
-                  width: '100%',
-                }}
-              >
-                <ThunderboltOutlined style={{ fontSize: 36, color: '#b55233', marginBottom: 12, display: 'block' }} />
-                <div style={{ lineHeight: 1.4 }}>
-                  <Text strong style={{ fontSize: 15 }}>{t('moduleIllust')}</Text>
-                </div>
-                <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12, lineHeight: 1.4, ...HOME_DESC_TEXT }}>
-                  {t('moduleIllustDesc')}
-                </Text>
-              </Card>
-            </a>
+              <ThunderboltOutlined style={{ fontSize: 36, color: '#b55233', marginBottom: 12, display: 'block' }} />
+              <div style={{ lineHeight: 1.4 }}>
+                <Text strong style={{ fontSize: 15 }}>{t('moduleIllust')}</Text>
+              </div>
+              <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12, lineHeight: 1.4, ...HOME_DESC_TEXT }}>
+                {t('moduleIllustDesc')}
+              </Text>
+            </Card>
           </Col>
           <Col xs={24} md={6} style={{ display: 'flex' }}>
             <Card
@@ -715,7 +731,7 @@ export default function ModeSelector({ onSelect }: Props) {
         </Col>
       </Row>
       <Row gutter={24} style={{ marginTop: 8, marginBottom: 24 }} align="stretch">
-        <Col xs={24} md={12} style={{ display: 'flex' }}>
+        <Col xs={24} md={8} style={{ display: 'flex' }}>
           <Card
             hoverable
             onClick={() => onSelect('aiPixelAnimals')}
@@ -739,7 +755,7 @@ export default function ModeSelector({ onSelect }: Props) {
             </Text>
           </Card>
         </Col>
-        <Col xs={24} md={12} style={{ display: 'flex' }}>
+        <Col xs={24} md={8} style={{ display: 'flex' }}>
           <Card
             hoverable
             onClick={() => onSelect('gemPixelPotpourri')}
@@ -763,6 +779,64 @@ export default function ModeSelector({ onSelect }: Props) {
             </Text>
           </Card>
         </Col>
+        <Col xs={24} md={8} style={{ display: 'flex' }}>
+          <Card
+            hoverable
+            role="button"
+            tabIndex={0}
+            aria-label={t('hd2dTitle')}
+            onClick={() => onSelect('hd2d')}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              onSelect('hd2d')
+            }}
+            styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
+            style={{
+              textAlign: 'center',
+              cursor: 'pointer',
+              borderColor: '#9a8b78',
+              background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
+              borderWidth: 2,
+              flex: 1,
+              width: '100%',
+            }}
+          >
+            <PictureOutlined style={{ fontSize: 36, color: '#b55233', marginBottom: 12, display: 'block' }} />
+            <div style={{ lineHeight: 1.4 }}>
+              <Text strong style={{ fontSize: 15 }}>{t('hd2dTitle')}</Text>
+            </div>
+            <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12, lineHeight: 1.4, ...HOME_DESC_TEXT }}>
+              {t('hd2dIntro')}
+            </Text>
+          </Card>
+        </Col>
+      </Row>
+      <Row gutter={[24, 16]} style={{ marginTop: 8, marginBottom: 24 }}>
+        {IMAGE_WORKFLOW_CARDS.map(({ mode, title, description, Icon }) => (
+          <Col key={mode} xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
+            <Card
+              hoverable
+              role="button"
+              tabIndex={0}
+              aria-label={t(title)}
+              onClick={() => onSelect(mode)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onSelect(mode)
+              }}
+              styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
+              style={{ cursor: 'pointer', borderColor: '#9a8b78', background: '#ede6dc', flex: 1 }}
+            >
+              <Icon aria-hidden="true" style={{ fontSize: 32, color: '#b55233', marginBottom: 12 }} />
+              <Text strong>{t(title)}</Text>
+              <Text type="secondary" style={{ ...HOME_DESC_TEXT, display: 'block', marginTop: 6 }}>
+                {t(description)}
+              </Text>
+            </Card>
+          </Col>
+        ))}
       </Row>
       <Row gutter={24} style={{ marginTop: 8, marginBottom: 24 }}>
         <Col xs={24} md={12}>

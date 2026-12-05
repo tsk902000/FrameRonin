@@ -649,6 +649,7 @@ export default function GifFrameConverter() {
               <>
                 <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>{t('gifToFramesHint')}</Text>
                 <StashDropZone
+                  allowGenerate={false}
                   onStashDrop={(f) => {
                     setGifFile(f)
                     revokeExtractedPreviews()
