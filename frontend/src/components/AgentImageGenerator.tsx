@@ -47,8 +47,13 @@ interface AgentImageGeneratorProps {
   showTitle?: boolean
   /** Title for background job cards; the background action is offered when `onBackground` is given. */
   jobTitle?: string
-  /** Called after jobs were queued in the global dock so the host can close its dialog. */
+  /**
+   * Called after jobs were queued in the global dock so the host can close its dialog. Pass it only when the
+   * result callbacks still deliver after the host unmounts; otherwise background results would be lost.
+   */
   onBackground?: () => void
+  /** Shows the engine settings import/export buttons (always shown with `onBackground`). */
+  engineSettings?: boolean
 }
 
 const backgroundLabels = {
@@ -67,6 +72,7 @@ export default function AgentImageGenerator({
   showTitle = true,
   jobTitle,
   onBackground,
+  engineSettings = false,
 }: AgentImageGeneratorProps) {
   const { t, lang } = useLanguage()
   const [repaint, setRepaint] = useState(false)
@@ -291,7 +297,7 @@ export default function AgentImageGenerator({
             }}
           />
         </Flex>
-        {onBackground && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
+        {(engineSettings || onBackground) && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
 
         <Flex vertical gap={4}>
           <Text strong><label htmlFor={`${id}-prompt`}>{t('agentImagePrompt')}</label></Text>

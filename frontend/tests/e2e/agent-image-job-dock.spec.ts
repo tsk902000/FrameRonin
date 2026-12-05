@@ -119,6 +119,17 @@ test('results finished while the canvas is closed can be added after reopening i
   await expect(page.getByRole('article')).toHaveCount(1)
 })
 
+test('generators opened by tools without a background sink do not offer background runs', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button', { name: 'Open image generator' }).first().click()
+  const dialog = await connect(page, 1)
+  await expect(dialog.getByRole('button', { name: 'Export engine settings' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Run in background/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Background image jobs' })).toHaveCount(0)
+})
+
 test('template submissions close the dialog and save background results to template history', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/api-image')

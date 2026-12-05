@@ -52,6 +52,8 @@ export function useCanvasGeneration(): CanvasGeneration {
       title: request.title, initialPrompt: request.prompt, referenceImages: request.references,
       batch: request.count > 1 ? { count: request.count, onImage } : undefined,
       onUseImage: onImage,
+      // The canvas sink delivers after the canvas unmounts, or throws so the result stays in the dock.
+      background: true,
     })
   }
 

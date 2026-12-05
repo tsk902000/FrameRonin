@@ -37,6 +37,11 @@ export interface AgentImageGeneratorOptions {
   referenceImage?: File
   referenceImages?: readonly File[]
   onUseImage?: UseAgentImage
+  /**
+   * Offers "Run in background". Only set this when `onUseImage` / `batch.onImage` can still deliver after the
+   * dialog closes and the calling tool unmounts (e.g. through a module-level sink), and throws when it cannot.
+   */
+  background?: boolean
   /** Opens the template settings layer for this template id. */
   templateId?: string
   /** Restores a saved template result into the template dialog. */

@@ -18,9 +18,18 @@ export interface GenerateDialogProps {
 
 const MAX_POINTS = 4000
 
-function LassoCanvas({ card, points, onPoints, onClosed }: { card: ImageCard; points: LassoPoint[]; onPoints: (points: LassoPoint[]) => void; onClosed: (closed: boolean) => void }) {
+interface LassoCanvasProps {
+  card: ImageCard
+  points: LassoPoint[]
+  onPoints: (points: LassoPoint[]) => void
+  onClosed: (closed: boolean) => void
+}
+
+function LassoCanvas({ card, points, onPoints, onClosed }: LassoCanvasProps) {
   const ct = useCardText()
   const pointer = useRef<number | null>(null)
+  /** The stroke being drawn. Pointer moves can arrive faster than re-renders, so they collect here, not in render-time state. */
+  const stroke = useRef<LassoPoint[]>([])
   function handle(event: PointerEvent<HTMLImageElement>, phase: 'down' | 'move' | 'up') {
     if (!event.isPrimary) return
     const point = imagePoint(event, event.currentTarget)
@@ -28,18 +37,22 @@ function LassoCanvas({ card, points, onPoints, onClosed }: { card: ImageCard; po
       if (event.button !== 0) return
       event.currentTarget.setPointerCapture(event.pointerId)
       pointer.current = event.pointerId
+      stroke.current = [point]
       onClosed(false)
-      onPoints([point])
+      onPoints(stroke.current)
       return
     }
     if (pointer.current !== event.pointerId) return
     if (phase === 'up') {
       pointer.current = null
-      onClosed(points.length >= MIN_LASSO_POINTS)
+      onClosed(stroke.current.length >= MIN_LASSO_POINTS)
       return
     }
-    const last = points[points.length - 1]
-    if (points.length < MAX_POINTS && (!last || Math.hypot(point.x - last.x, point.y - last.y) >= 1)) onPoints([...points, point])
+    const current = stroke.current
+    const last = current[current.length - 1]
+    if (current.length >= MAX_POINTS || (last && Math.hypot(point.x - last.x, point.y - last.y) < 1)) return
+    stroke.current = [...current, point]
+    onPoints(stroke.current)
   }
   return <div style={{ position: 'relative', lineHeight: 0, alignSelf: 'start', maxWidth: '100%' }}>
     <img src={card.data} alt={ct('repaintCanvas')} draggable={false}

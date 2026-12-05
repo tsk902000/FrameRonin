@@ -250,4 +250,36 @@ test('cards hand off to the fine editor and to Perfect Directions', async ({ pag
   await page.getByRole('article').first().getByLabel('Send card to').selectOption('turnaround')
   await expect(page.getByRole('table', { name: 'Layout preview' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeEnabled()
+
+  // The hand-off must not discard the unsaved canvas.
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await page.keyboard.press('z')
+  await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByRole('article').first()).toContainText('knight.png')
+})
+
+test('a lasso drawn faster than React re-renders keeps every vertex', async ({ page }) => {
+  await openFreeImage(page)
+  const hero = await drawPng(page, 64, 64, [], '#ffffff')
+  await page.locator('input[multiple]').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: hero })
+  await page.getByRole('article').first().getByRole('button', { name: 'Repaint area' }).click()
+  const repaint = page.getByRole('dialog', { name: 'Repaint: circle the area to replace' })
+  const lasso = repaint.getByRole('img', { name: 'Lasso canvas' })
+  await expect(lasso).toBeVisible()
+  // All pointer events are dispatched in one task, so no re-render happens between the moves.
+  await lasso.evaluate((img: HTMLImageElement) => {
+    const box = img.getBoundingClientRect()
+    const scale = box.width / img.naturalWidth
+    const at = (type: string, [x, y]: number[]) => img.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      clientX: box.left + x * scale, clientY: box.top + y * scale,
+    }))
+    const corners = [[16, 16], [48, 16], [48, 48], [16, 48], [16, 20]]
+    at('pointerdown', corners[0])
+    for (const corner of corners.slice(1)) at('pointermove', corner)
+    at('pointerup', corners[corners.length - 1])
+  })
+  await expect(repaint.getByRole('status')).toHaveText('Selection closed')
+  const vertices = await repaint.locator('svg polygon').getAttribute('points')
+  expect(vertices?.trim().split(/\s+/)).toHaveLength(5)
 })

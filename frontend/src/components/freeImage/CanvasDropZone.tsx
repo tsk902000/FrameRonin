@@ -32,7 +32,6 @@ export default function CanvasDropZone({ busy, stashItems, folderItems, onStash,
   function drop(event: DragEvent) {
     const stashUrl = event.dataTransfer.getData(STASH_URL)
     if (stashUrl) {
-      event.preventDefault()
       const name = event.dataTransfer.getData(STASH_NAME)
       const matching = [...stashItems, ...folderItems].filter(item => item.url === stashUrl)
       const item = matching.find(entry => entry.name === name) ?? matching[0]
@@ -40,10 +39,12 @@ export default function CanvasDropZone({ busy, stashItems, folderItems, onStash,
       else onError(tr('stashReadError'))
       return
     }
-    const files = Array.from(event.dataTransfer.files).filter(file => imageTypes.includes(file.type))
-    if (files.length) { event.preventDefault(); onFiles(files); return }
+    const dropped = Array.from(event.dataTransfer.files)
+    const files = dropped.filter(file => imageTypes.includes(file.type))
+    if (files.length) { onFiles(files); return }
     const link = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain')
-    if (link) { event.preventDefault(); onUrl(link) }
+    if (link) onUrl(link)
+    else if (dropped.length) onError(ct('unsupportedDrop'))
   }
   return <div role="region" aria-label={tr('stashDrop')} style={{ border: '1px dashed currentColor', borderRadius: 6, padding: 10 }}
     onDragOver={event => {
@@ -51,7 +52,12 @@ export default function CanvasDropZone({ busy, stashItems, folderItems, onStash,
       event.preventDefault()
       event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
     }}
-    onDrop={event => { if (!busy) drop(event) }}>
+    onDrop={event => {
+      if (!accepts(event)) return
+      // Always cancel an accepted drop, even one we ignore; otherwise the browser opens the file and the canvas is lost.
+      event.preventDefault()
+      if (!busy) drop(event)
+    }}>
     <Flex align="center" gap={8} wrap>
       {tr('stashDrop')}
       {stashItems.length > 0 && <select aria-label={tr('stashPick')} disabled={busy} value="" onChange={event => {

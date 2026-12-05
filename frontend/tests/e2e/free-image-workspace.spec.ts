@@ -95,6 +95,14 @@ test('zooms, focuses the newest card and accepts dropped files and image links',
   await expect(page.getByRole('alert')).toContainText('The dropped link is not a readable image')
   await dropLink('javascript:alert(1)')
   await expect(cards).toHaveCount(2)
+  const unsupportedHandled = await dropZone.evaluate(element => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['GIF89a'], 'spinner.gif', { type: 'image/gif' }))
+    return !element.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
+  })
+  expect(unsupportedHandled).toBe(true)
+  await expect(page.getByRole('alert')).toContainText('Only PNG, JPEG or WebP images can be dropped here')
+  await expect(cards).toHaveCount(2)
 
   await page.getByRole('button', { name: 'Focus newest image' }).click()
   await expect(cards.nth(1)).toHaveAttribute('data-focused', 'true')

@@ -81,6 +81,7 @@ const strings = {
   queued: ['已加入生成进程', 'Added to the job dock', 'ジョブ欄に追加しました'],
   urlDrop: ['拖入图片文件或可直接访问的图片链接', 'Drop image files or a direct image link', '画像ファイルか直接アクセスできる画像リンクをドロップ'],
   urlInvalid: ['拖入的链接不是可读取的图片', 'The dropped link is not a readable image', 'ドロップしたリンクは読み込める画像ではありません'],
+  unsupportedDrop: ['只能拖入 PNG、JPEG 或 WebP 图片', 'Only PNG, JPEG or WebP images can be dropped here', 'ドロップできるのは PNG・JPEG・WebP 画像だけです'],
   folderTitle: ['本地文件夹存档', 'Local folder archives', 'ローカルフォルダーの保存'],
   folderPick: ['选择本地文件夹', 'Choose local folder', 'ローカルフォルダーを選択'],
   folderSave: ['保存到文件夹', 'Save to folder', 'フォルダーに保存'],

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button, Modal } from 'antd'
 import type { ImageAgent } from '../api'
 import AgentImageGenerator from '../components/AgentImageGenerator'
@@ -15,9 +15,76 @@ import { loadEngineSettings, saveEngineSettings } from './engineSettings'
 import JobDock from './JobDock'
 import { ImageJobRunner } from './jobRunner'
 
-export default function AgentImageProvider({ children }: { children: ReactNode }) {
+interface GeneratorDialog {
+  id: number
+  request: AgentImageGeneratorOptions
+  busy: boolean
+}
+
+interface GeneratorModalProps {
+  dialog: GeneratorDialog | null
+  setDialog: Dispatch<SetStateAction<GeneratorDialog | null>>
+}
+
+/**
+ * The shared generator dialog. "Run in background" is offered to templates (results go to template history)
+ * and to callers that opt in with `background`, whose callbacks still deliver after the tool unmounts.
+ */
+function GeneratorModal({ dialog, setDialog }: GeneratorModalProps) {
   const { t } = useLanguage()
-  const [dialog, setDialog] = useState<{ id: number; request: AgentImageGeneratorOptions; busy: boolean } | null>(null)
+  const request = dialog?.request
+  const onUseImage = request?.onUseImage
+  const close = () => setDialog((current) => current?.request === request ? null : current)
+  const setBusy = (busy: boolean) => setDialog((current) => current && current.request === request ? { ...current, busy } : current)
+  return (
+    <Modal
+      title={request?.title ?? t('agentImageTitle')}
+      open={request !== undefined}
+      onCancel={() => setDialog((current) => current?.busy ? current : null)}
+      closable={!dialog?.busy}
+      mask={{ closable: false }}
+      keyboard={!dialog?.busy}
+      zIndex={2200}
+      width={request?.templateId ? 880 : 700}
+      footer={request?.geminiUrl ? (
+        <Button href={request.geminiUrl} target="_blank" rel="noopener noreferrer">
+          {t('agentImageOpenGemini')}
+        </Button>
+      ) : null}
+    >
+      {dialog && request?.templateId && (
+        <div data-agent-image-dialog>
+          <TemplateJobDialog key={dialog.id} templateId={request.templateId} restore={request.templateRestore}
+            onBackground={close} onBusyChange={setBusy} />
+        </div>
+      )}
+      {dialog && request && !request.templateId && (
+        <div data-agent-image-dialog>
+          <AgentImageGenerator
+            key={dialog.id}
+            batch={request.batch}
+            initialPrompt={request.initialPrompt}
+            referenceImage={request.referenceImage}
+            referenceImages={request.referenceImages}
+            jobTitle={request.title ?? t('agentImageTitle')}
+            engineSettings
+            onBackground={request.background ? close : undefined}
+            onBusyChange={setBusy}
+            showTitle={false}
+            onUseImage={onUseImage && (async (file) => {
+              const used = await onUseImage(file)
+              if (used !== false) close()
+              return used
+            })}
+          />
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export default function AgentImageProvider({ children }: { children: ReactNode }) {
+  const [dialog, setDialog] = useState<GeneratorDialog | null>(null)
   const nextDialogId = useRef(0)
   const [provider, setProviderState] = useState<ImageAgent>(() => loadEngineSettings().provider)
   const [connection, setConnection] = useState<AgentImageConnection>({ token: '', agents: null })
@@ -35,65 +102,13 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
   const launcher = useMemo(() => ({ openGenerator }), [openGenerator])
   const session = useMemo(() => ({ provider, setProvider, connection, setConnection }), [provider, setProvider, connection])
 
-  const request = dialog?.request
-  const onUseImage = request?.onUseImage
   return (
     <AgentImageLauncherContext.Provider value={launcher}>
       <AgentImageSessionContext.Provider value={session}>
         <AgentImageJobsContext.Provider value={runner}>
           {children}
           <JobDock />
-          <Modal
-            title={request?.title ?? t('agentImageTitle')}
-            open={request !== undefined}
-            onCancel={() => setDialog((current) => current?.busy ? current : null)}
-            closable={!dialog?.busy}
-            mask={{ closable: false }}
-            keyboard={!dialog?.busy}
-            zIndex={2200}
-            width={request?.templateId ? 880 : 700}
-            footer={request?.geminiUrl ? (
-              <Button href={request.geminiUrl} target="_blank" rel="noopener noreferrer">
-                {t('agentImageOpenGemini')}
-              </Button>
-            ) : null}
-          >
-            {dialog && request?.templateId && (
-              <div data-agent-image-dialog>
-                <TemplateJobDialog
-                  key={dialog.id}
-                  templateId={request.templateId}
-                  restore={request.templateRestore}
-                  onBackground={() => setDialog((current) => current?.request === request ? null : current)}
-                  onBusyChange={(busy) => {
-                    setDialog((current) => current?.request === request ? { ...current, busy } : current)
-                  }}
-                />
-              </div>
-            )}
-            {request && !request.templateId && (
-              <div data-agent-image-dialog>
-                <AgentImageGenerator
-                  key={dialog.id}
-                  batch={request.batch}
-                  initialPrompt={request.initialPrompt}
-                  referenceImage={request.referenceImage}
-                  referenceImages={request.referenceImages}
-                  jobTitle={request.title ?? t('agentImageTitle')}
-                  onBackground={() => setDialog((current) => current?.request === request ? null : current)}
-                  onBusyChange={(busy) => {
-                    setDialog((current) => current?.request === request ? { ...current, busy } : current)
-                  }}
-                  showTitle={false}
-                  onUseImage={onUseImage && (async (file) => {
-                    const used = await onUseImage(file)
-                    if (used !== false) setDialog((current) => current?.request === request ? null : current)
-                    return used
-                  })}
-                />
-              </div>
-            )}
-          </Modal>
+          <GeneratorModal dialog={dialog} setDialog={setDialog} />
         </AgentImageJobsContext.Provider>
       </AgentImageSessionContext.Provider>
     </AgentImageLauncherContext.Provider>
