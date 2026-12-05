@@ -1,8 +1,9 @@
 /**
  * Optional eyes overlay for standard Max+1 / Max+2 sheets. Each cell's facing comes from the published action
  * map (max-layouts.json clip names); the face anchor comes from the cell's own pixels: the head is the topmost
- * solid blob that survives a small erosion (which drops weapons, hair strands and thin limbs), cut at the neck.
- * Eyes are only painted onto opaque pixels, and cells whose head is unclear are left off until enabled by hand.
+ * sizeable solid blob that survives a small erosion (which drops weapon handles, hair strands and thin limbs), cut at
+ * the neck. Eyes are only painted onto opaque pixels, and cells whose head is unclear (for example a weapon head
+ * raised over the figure) are left off until enabled by hand.
  */
 import standard from '../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
 
@@ -56,6 +57,8 @@ const SOLID = 128
 const ERODE = 2
 const MIN_BLOB = 12
 const NECK_RATIO = 0.7
+/** A head candidate has at least this share of the largest centred blob's area. */
+const HEAD_SHARE = 0.3
 
 /** Facing from a standard clip name: 朝下 front, 朝左 profile, 朝上 / 左上 back, everything else three-quarter left. */
 export function clipFacing(name: string): EyeFacing {
@@ -152,6 +155,20 @@ function headRows(blob: Blob, base: { bottom: number }): { bottom: number; neck:
   return { bottom: Math.min(blob.bottom, blob.top + Math.round(figure * 0.42)), neck: false }
 }
 
+/**
+ * Head blob: the topmost blob with at least HEAD_SHARE of the largest one's area. A weapon head raised over the
+ * figure is small after erosion and is skipped, while a head that the erosion cut free from a bigger torso still
+ * wins. The pick is clear only when it is also the topmost and the largest blob; otherwise a raised weapon or a
+ * small head could be the real one, so the cell is reported as unclear.
+ */
+function pickHead(pool: readonly Blob[]): { blob: Blob; clear: boolean } {
+  const largest = pool.reduce((best, item) => item.area > best.area ? item : best)
+  const blob = pool
+    .filter(item => item.area >= largest.area * HEAD_SHARE)
+    .reduce((best, item) => item.top < best.top || (item.top === best.top && item.area > best.area) ? item : best)
+  return { blob, clear: blob.area === largest.area && pool.every(item => item.top >= blob.top) }
+}
+
 /** Head box (cell-local pixels) of the figure in one cell, or null for an empty cell. */
 export function detectHead(image: ImageData, x0: number, y0: number, size = EYE_CELL): HeadBox | null {
   const mask = cellMask(image, x0, y0, size)
@@ -163,14 +180,14 @@ export function detectHead(image: ImageData, x0: number, y0: number, size = EYE_
   if (!found.length) return null
   const centred = found.filter(blob => Math.abs((blob.minX + blob.maxX) / 2 - base.center) <= size * 0.3)
   const pool = centred.length ? centred : found
-  const blob = pool.reduce((best, item) => item.top < best.top || (item.top === best.top && item.area > best.area) ? item : best)
+  const { blob, clear } = pickHead(pool)
   const rows = headRows(blob, base)
   let minX = size, maxX = -1
   for (let y = blob.top; y <= rows.bottom; y++) { const row = blob.rows.get(y); if (row) { minX = Math.min(minX, row.min); maxX = Math.max(maxX, row.max) } }
   const left = Math.max(0, minX - radius), top = Math.max(0, blob.top - radius)
   const width = Math.min(size - 1, maxX + radius) - left + 1, height = Math.min(size - 1, rows.bottom + radius) - top + 1
   const aspect = width / height
-  const confident = rows.neck && centred.length > 0 && width >= 6 && width <= size * 0.8 && height >= 5 && height <= size * 0.7 && aspect >= 0.6 && aspect <= 2.4
+  const confident = clear && rows.neck && centred.length > 0 && width >= 6 && width <= size * 0.8 && height >= 5 && height <= size * 0.7 && aspect >= 0.6 && aspect <= 2.4
   return { left, top, width, height, confident }
 }
 

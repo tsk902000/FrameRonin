@@ -77,6 +77,17 @@ async function rect(page: Page, overlay: Locator, from: Point, to: Point) {
   await page.mouse.click(box.x + to[0] * box.width, box.y + to[1] * box.height)
 }
 
+/** SpriteRenderer sorting order of every prefab GameObject that has one, keyed by GameObject name. */
+function spriteOrders(prefab: string): Map<string, number> {
+  const names = new Map<string, string>()
+  for (const match of prefab.matchAll(/--- !u!1 &(\d+)\nGameObject:\n[\s\S]*?m_Name: '([^']*)'/g)) names.set(match[1], match[2])
+  const orders = new Map<string, number>()
+  for (const match of prefab.matchAll(/--- !u!212 &\d+\nSpriteRenderer:\n[\s\S]*?m_GameObject: \{fileID: (\d+)\}[\s\S]*?m_SortingOrder: (-?\d+)/g)) {
+    orders.set(names.get(match[1])!, Number(match[2]))
+  }
+  return orders
+}
+
 /** Compile the runtime script against Unity's managed assemblies with the Roslyn compiler that ships with the editor. */
 function compileWithUnity(source: string, folder: string): Promise<{ code: number; output: string }> {
   const dotnet = join(UNITY_DATA, 'NetCoreRuntime', process.platform === 'win32' ? 'dotnet.exe' : 'dotnet')
@@ -142,7 +153,8 @@ test('Map Stitch Unity export carries runtime regions, sorting orders, 1 px/unit
   // Annotations JSON: map pixels (y down) and Unity units (y up) for every region.
   const json = JSON.parse(find(assets, '_annotations.json').data.toString('utf8'))
   expect(json).toMatchObject({ format: 'frameronin-map-stitch-unity-annotations', version: 1, pixelsPerUnit: 1, canvas: { width: 200, height: 100 },
-    sorting: { ground: -10, objects: -1, occlusion: 90, top: 100 }, prefab: 'seed.prefab' })
+    sorting: { ground: { from: -10, to: -10 }, objects: { from: -2, to: -2 }, adjust: -1, occlusion: 90, top: 100 }, prefab: 'seed.prefab',
+    tiles: [{ key: '0,0', order: 0, sortingOrder: { ground: -10 } }] })
   const regions = json.regions as Annotation[]
   expect(regions.map(region => region.kind).sort()).toEqual(['adjust', 'collision', 'occlusion', 'top'])
   for (const region of regions) {
@@ -178,7 +190,7 @@ test('Map Stitch Unity export carries runtime regions, sorting orders, 1 px/unit
   expect(find(assets, '/README.txt').data.toString('utf8')).toContain('Shadow, Foot, Feet, 影 or 脚')
 })
 
-test('Unity package offsets every tile, keeps object layers at order -1 and the script compiles when Unity is available', async ({ page }, info) => {
+test('Unity package offsets every tile, gives each tile its own Ground and Objects order and the script compiles when Unity is available', async ({ page }, info) => {
   await page.goto('/')
   const encoded = await page.evaluate(async () => {
     const lib: typeof import('../../src/lib/mapStitchUnity') = await import('/src/lib/mapStitchUnity.ts' as string)
@@ -210,11 +222,11 @@ test('Unity package offsets every tile, keeps object layers at order -1 and the 
   const [collision, top] = json.regions as Annotation[]
   expect(collision).toMatchObject({ name: 'collision_tile_1_0_0', tile: '1,0', points: [[110, 10], [130, 10], [130, 30]], unityPoints: [[110, -10], [130, -10], [130, -30]], baseline: -30 })
   expect(top).toMatchObject({ name: 'top_tile_1_0_1', sprite: 'Regions/top_tile_1_0_1.png', bounds: { x: 100, y: 0, width: 20, height: 20 } })
-  expect(json.tiles[1]).toMatchObject({ key: '1,0', overall: 'Sprites/tile_1_0_overall.png', object: 'Sprites/tile_1_0_object.png' })
+  expect(json.tiles[1]).toMatchObject({ key: '1,0', order: 1, overall: 'Sprites/tile_1_0_overall.png', object: 'Sprites/tile_1_0_object.png', sortingOrder: { ground: -10, objects: -2 } })
   const prefab = find(assets, '/two_tiles.prefab').data.toString('utf8')
   expect(prefab).toContain("m_Name: 'tile_1_0_object'")
   expect(prefab).toContain('m_LocalPosition: {x: 100, y: 0, z: 0}')
-  expect([...prefab.matchAll(/m_SortingOrder: (-?\d+)/g)].map(match => Number(match[1]))).toEqual([-10, -10, -1, 100])
+  expect([...prefab.matchAll(/m_SortingOrder: (-?\d+)/g)].map(match => Number(match[1]))).toEqual([-11, -10, -2, 100])
   // Region cut-outs take colour from the tile render and coverage from its object layer.
   const topPixel = await pixels(page, find(assets, '/Regions/top_tile_1_0_1.png').data, [[5, 5]])
   expect(topPixel).toEqual({ size: [20, 20], rgba: [[0, 0, 255, 255]] })
@@ -232,4 +244,61 @@ test('Unity package offsets every tile, keeps object layers at order -1 and the 
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
+})
+
+test('Unity sorting orders follow the stitch draw order of overlapping tiles with a custom stacking order', async ({ page }) => {
+  await page.goto('/')
+  const report = await page.evaluate(async () => {
+    const io: typeof import('../../src/components/mapStitch/stitchIo') = await import('/src/components/mapStitch/stitchIo.ts' as string)
+    const stitch: typeof import('../../src/lib/mapStitchExport') = await import('/src/lib/mapStitchExport.ts' as string)
+    const loaded = async (name: string, color: string) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 100
+      canvas.height = 80
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 100, 80)
+      const file = new File([await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!), 'image/png'))], name, { type: 'image/png' })
+      const url = URL.createObjectURL(file)
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return { file, url, image, width: 100, height: 80 }
+    }
+    // Three tiles overlapping by half; the stacking order draws the right tile first and the source tile last.
+    const model: Parameters<typeof io.exportUnityPackage>[0] = {
+      source: await loaded('overlap.png', '#ff0000'),
+      tiles: { '0.5,0': { x: 0.5, y: 0, w: 1, h: 1 }, '0,0.5': { x: 0, y: 0.5, w: 1, h: 1 } },
+      uploads: { '0.5,0': await loaded('right.png', '#00ff00'), '0,0.5': await loaded('down.png', '#0000ff') },
+      layers: { '0,0': { object: await loaded('source_object.png', '#ffff00') }, '0.5,0': { object: await loaded('right_object.png', '#00ffff') } },
+      feathers: {}, regions: {}, order: { '0,0': 2, '0.5,0': -1 }, hidden: {}, replacePixel: {},
+    }
+    const drawn = (await stitch.godotTiles(model, 1, true)).map(tile => tile.key)
+    const stitched = (await stitch.createStitchedCanvas(model))!
+    const overlap = Array.from(stitched.getContext('2d')!.getImageData(75, 20, 1, 1).data)
+    const bytes = new Uint8Array(await (await io.exportUnityPackage(model, 'topDown')).arrayBuffer())
+    let text = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return { drawn, overlap, encoded: btoa(text) }
+  })
+  // Stacking order -1 (right), 0 (down), 2 (source): the source tile is drawn last and wins the overlap.
+  expect(report.drawn).toEqual(['0.5,0', '0,0.5', '0,0'])
+  expect(report.overlap).toEqual([255, 0, 0, 255])
+
+  const assets = readUnityPackage(Buffer.from(report.encoded, 'base64'))
+  const json = JSON.parse(find(assets, '_annotations.json').data.toString('utf8'))
+  const tiles = json.tiles as { key: string; name: string; order: number; sortingOrder: { ground: number; objects?: number } }[]
+  expect(tiles.map(tile => tile.key)).toEqual(report.drawn)
+  expect(tiles.map(tile => tile.order)).toEqual([0, 1, 2])
+  expect(json.sorting).toEqual({ ground: { from: -12, to: -10 }, objects: { from: -4, to: -2 }, adjust: -1, occlusion: 90, top: 100 })
+
+  // Every Ground and Objects sprite has its own order, rising with draw order; all Objects sit above all Ground.
+  const orders = spriteOrders(find(assets, '/overlap.prefab').data.toString('utf8'))
+  const ground = ['tile_0p5_0', 'tile_0_0p5', 'source'].map(name => orders.get(name))
+  expect(ground).toEqual([-12, -11, -10])
+  expect(ground).toEqual(tiles.map(tile => tile.sortingOrder.ground))
+  expect(orders.get('tile_0p5_0_object')).toBe(-4)
+  expect(orders.get('source_object')).toBe(-2)
+  expect(tiles.map(tile => tile.sortingOrder.objects)).toEqual([-4, undefined, -2])
+  expect(new Set(orders.values()).size).toBe(orders.size)
 })

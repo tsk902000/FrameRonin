@@ -131,6 +131,65 @@ test('eye anchors come from the action map facing and the topmost solid blob of 
   expect(report.liftedCount).toBeLessThan(report.paintedCount / 4)
 })
 
+test('a weapon head raised over the figure is not taken for the head', async ({ page }) => {
+  await page.goto('/')
+  const report = await page.evaluate(async () => {
+    const path = '/src/lib/maxEyes.ts'
+    const lib: typeof import('../../src/lib/maxEyes') = await import(path)
+    const canvas = document.createElement('canvas')
+    canvas.width = 4 * 64
+    canvas.height = 64
+    const ctx = canvas.getContext('2d')!
+    const disc = (cx: number, cy: number, r: number) => {
+      for (let y = -r; y <= r; y++) { const half = Math.floor(Math.sqrt(r * r - y * y)); ctx.fillRect(cx - half, cy + y, 2 * half + 1, 1) }
+    }
+    const stick = (x0: number, y0: number, x1: number, y1: number) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+      for (let i = 0; i <= steps; i++) ctx.fillRect(Math.round(x0 + (x1 - x0) * i / steps), Math.round(y0 + (y1 - y0) * i / steps), 2, 1)
+    }
+    // Same chibi as the sheet above (head disc r 11 at row 25, body x 32), with a 2 px handle raised overhead.
+    const figure = (cell: number, neck: number, weapon?: { tip: [number, number]; head: [number, number, number, number] }) => {
+      const bx = cell * 64 + 32
+      ctx.fillStyle = '#5a6b8c'
+      ctx.fillRect(bx - 7, 39, 15, 13)
+      ctx.fillRect(bx - 6, 52, 4, 11)
+      ctx.fillRect(bx + 3, 52, 4, 11)
+      ctx.fillRect(bx - 10, 40, 3, 10)
+      ctx.fillRect(bx + 8, 40, 3, 10)
+      ctx.fillStyle = '#f1c27d'
+      ctx.fillRect(bx - Math.floor(neck / 2), 36, neck, 3)
+      disc(bx, 25, 11)
+      if (!weapon) return
+      ctx.fillStyle = '#b8c0c8'
+      stick(bx + 9, 40, bx + weapon.tip[0], weapon.tip[1])
+      const [x, y, w, h] = weapon.head
+      ctx.fillRect(bx + x, y, w, h)
+    }
+    figure(0, 5, { tip: [1, 6], head: [-6, 0, 14, 9] })
+    figure(1, 5, { tip: [3, 4], head: [-1, 2, 9, 10] })
+    figure(2, 5, { tip: [1, 8], head: [-9, 0, 19, 13] })
+    figure(3, 3)
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    return [0, 1, 2, 3].map(cell => lib.detectHead(image, cell * 64, 0)!)
+  })
+  const [hammer, axe, giant, thinNeck] = report
+  // The real head (x 21-43, rows 14-36) wins over a raised hammer or axe head; the cell is still unclear by default.
+  for (const head of [hammer, axe]) {
+    expect(Math.abs(head.left - 21)).toBeLessThanOrEqual(2)
+    expect(Math.abs(head.left + head.width - 1 - 43)).toBeLessThanOrEqual(2)
+    expect(Math.abs(head.top - 14)).toBeLessThanOrEqual(2)
+    expect(Math.abs(head.top + head.height - 1 - 36)).toBeLessThanOrEqual(3)
+    expect(head.confident).toBe(false)
+  }
+  // A weapon head big enough to pass for a head is never trusted.
+  expect(giant.confident).toBe(false)
+  // A head that the erosion cuts free from the torso (3 px neck) is still found with confidence.
+  expect(thinNeck.confident).toBe(true)
+  expect(Math.abs(thinNeck.left - 21)).toBeLessThanOrEqual(2)
+  expect(Math.abs(thinNeck.top - 14)).toBeLessThanOrEqual(2)
+  expect(Math.abs(thinNeck.top + thinNeck.height - 1 - 36)).toBeLessThanOrEqual(3)
+})
+
 async function decode(page: Page, png: Buffer, points: number[][]): Promise<Rgba[]> {
   return page.evaluate(async ([encoded, list]) => {
     const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + encoded)).blob())

@@ -1,7 +1,7 @@
 /**
- * Map Stitch (v1) Unity export: a .unitypackage with point-filtered 1 px/unit sprites, the Ground (-10) and
- * Objects (-1) layers, region cut-outs under an Annotations node, a runtime regions MonoBehaviour on the
- * map root (disabled by default) and an annotations JSON describing every region.
+ * Map Stitch (v1) Unity export: a .unitypackage with point-filtered 1 px/unit sprites, the Ground and Objects
+ * layers (one sorting order per tile, in stitch draw order), region cut-outs under an Annotations node, a runtime
+ * regions MonoBehaviour on the map root (disabled by default) and an annotations JSON describing every region.
  */
 import type { PixelPoint } from './mapRegionPolygons'
 import { tarMember } from './mapRegionUnity'
@@ -11,7 +11,8 @@ import { MAP_REGIONS_SCRIPT, MAP_REGIONS_SCRIPT_GUID, MAP_REGIONS_SCRIPT_PATH, U
 import type { MapView } from './mapView'
 import { monoScriptMeta, prefabMeta, spriteTextureMeta, textAssetMeta, unityNumber, writePrefab, yamlString, type PrefabNode } from './unityPrefab'
 
-export const UNITY_SORTING = { ground: -10, objects: -1, adjust: -1, occlusion: 90, top: 100 } as const
+/** Ground and objects are the highest order of their band: each tile gets its own order below it (see tileSortingOrders). */
+export const UNITY_SORTING = { ground: -10, objects: -2, adjust: -1, occlusion: 90, top: 100 } as const
 export const UNITY_ANNOTATIONS_FORMAT = 'frameronin-map-stitch-unity-annotations'
 export const UNITY_PIXELS_PER_UNIT = 1
 
@@ -116,24 +117,48 @@ function behaviourFields(annotations: readonly UnityRegionAnnotation[], nodes: r
   }
 }
 
-interface TileFiles { overall: string; object?: string }
+interface TileSortingOrders { ground: number; objects: number }
+
+/**
+ * Sorting orders of the tile drawn at `index` of `count`. Unity draws sprites with equal sorting layer, order and
+ * depth in an undefined order, so every tile gets its own order, rising with draw order (the last-drawn tile is
+ * highest), which keeps overlaps and feathered seams as stitched. Every Objects order sits below the adjust
+ * regions (-1) and above every Ground order; Ground tops out at -10, or lower on maps with more than 8 tiles.
+ */
+function tileSortingOrders(index: number, count: number): TileSortingOrders {
+  const below = count - 1 - index
+  const groundTop = Math.min(UNITY_SORTING.ground, UNITY_SORTING.objects - count)
+  return { ground: groundTop - below, objects: UNITY_SORTING.objects - below }
+}
+
+interface TileFiles { order: number; overall: string; object?: string; sortingOrder: { ground: number; objects?: number } }
 interface LayerNodes { ground: PrefabNode[]; objects: PrefabNode[]; files: Record<string, TileFiles> }
 
 async function layerNodes(writer: PackageWriter, tiles: readonly GodotTileInput[]): Promise<LayerNodes> {
   const ground: PrefabNode[] = [], objects: PrefabNode[] = []
   const files: Record<string, TileFiles> = {}
-  for (const tile of tiles) {
+  for (const [index, tile] of tiles.entries()) {
     const base = nodeName(tile.name)
     const overall = `Sprites/${base}_overall.png`
-    ground.push({ name: base, x: tile.pixel.x, y: -tile.pixel.y, sprite: { guid: await addSprite(writer, overall, tile.render), order: UNITY_SORTING.ground }, children: [] })
-    files[tile.key] = { overall }
+    const sorting = tileSortingOrders(index, tiles.length)
+    ground.push({ name: base, x: tile.pixel.x, y: -tile.pixel.y, sprite: { guid: await addSprite(writer, overall, tile.render), order: sorting.ground }, children: [] })
+    files[tile.key] = { order: index, overall, sortingOrder: { ground: sorting.ground } }
     const object = tile.layers.object
     if (!object) continue
     const objectPath = `Sprites/${base}_object.png`
-    objects.push({ name: `${base}_object`, x: tile.pixel.x, y: -tile.pixel.y, sprite: { guid: await addSprite(writer, objectPath, object), order: UNITY_SORTING.objects }, children: [] })
-    files[tile.key] = { overall, object: objectPath }
+    objects.push({ name: `${base}_object`, x: tile.pixel.x, y: -tile.pixel.y, sprite: { guid: await addSprite(writer, objectPath, object), order: sorting.objects }, children: [] })
+    files[tile.key] = { order: index, overall, object: objectPath, sortingOrder: sorting }
   }
   return { ground, objects, files }
+}
+
+/** Lowest and highest Ground and Objects orders used for `count` tiles. */
+function sortingSummary(count: number) {
+  const first = tileSortingOrders(0, count), last = tileSortingOrders(count - 1, count)
+  return {
+    ground: { from: first.ground, to: last.ground }, objects: { from: first.objects, to: last.objects },
+    adjust: UNITY_SORTING.adjust, occlusion: UNITY_SORTING.occlusion, top: UNITY_SORTING.top,
+  }
 }
 
 function canvasSize(tiles: readonly GodotTileInput[]): { width: number; height: number } {
@@ -149,8 +174,11 @@ export function unityReadme(name: string): string {
     `1. Import the package, then drag ${name}.prefab from this folder into a scene (Unity 2022.3 or later).`,
     `2. Sprites use point filtering, no compression and ${UNITY_PIXELS_PER_UNIT} pixel per unit, with a top-left pivot.`,
     '   One unit is one map pixel: set an orthographic camera size of half the view height in pixels, or use a Pixel Perfect Camera with Assets PPU 1.',
-    `3. Sorting orders: Ground ${UNITY_SORTING.ground}, Objects ${UNITY_SORTING.objects}, adjust regions ${UNITY_SORTING.adjust} until runtime sorting starts,`,
-    `   occlusion regions ${UNITY_SORTING.occlusion}, top regions ${UNITY_SORTING.top}. Keep your character on the Default sorting layer near order 0.`,
+    '3. Each Ground tile and each Objects sprite has its own sorting order, rising with the stitch draw order (the last-drawn',
+    '   tile is highest), so overlaps and feathered seams look as stitched. Do not give them equal orders.',
+    `   Objects use ${UNITY_SORTING.objects} and below; Ground uses ${UNITY_SORTING.ground} and below, under every Objects sprite.`,
+    `   Adjust regions use ${UNITY_SORTING.adjust} until runtime sorting starts, occlusion regions ${UNITY_SORTING.occlusion}, top regions ${UNITY_SORTING.top}.`,
+    '   The annotations JSON lists each tile\'s draw order and sorting orders. Keep your character on the Default sorting layer near order 0.',
     '4. The black and white helper layers are not exported.',
     '5. Runtime regions are off by default. Enable the FrameRoninMapRegions component on the map root to turn on collision,',
     '   occlusion fading and adjust sorting. Assign your character to Player, or tag it Player.',
@@ -183,7 +211,7 @@ export async function buildUnityMapPackage(input: UnityMapInput): Promise<Blob> 
   writer.add(prefabGuid, `${writer.root}/${name}.prefab`, utf8.encode(writePrefab(root)), prefabMeta(prefabGuid))
   const annotations = {
     format: UNITY_ANNOTATIONS_FORMAT, version: 1, map: input.name, view: input.view, pixelsPerUnit: UNITY_PIXELS_PER_UNIT,
-    canvas: canvasSize(input.tiles), sorting: UNITY_SORTING, prefab: `${name}.prefab`,
+    canvas: canvasSize(input.tiles), sorting: sortingSummary(input.tiles.length), prefab: `${name}.prefab`,
     tiles: input.tiles.map(tile => ({ key: tile.key, name: tile.name, pixel: tile.pixel, ...layers.files[tile.key] })),
     regions: regions.annotations,
   }
