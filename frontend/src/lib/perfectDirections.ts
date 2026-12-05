@@ -1,0 +1,253 @@
+import JSZip from 'jszip'
+import {
+  alphaBounds, canvasBlob, context2d, cropCanvas, cutoutBackdrop, newCanvas, scaleCanvas, splitGrid,
+  type PixelRect,
+} from './spriteCanvas'
+
+/** Viewer-relative facing names, matching lib/actionPack.ts and the skill's turnaround export. */
+export type DirectionName = 'backLeft' | 'back' | 'backRight' | 'left' | 'right' | 'frontLeft' | 'front' | 'frontRight'
+export type GridSlot = DirectionName | 'center'
+
+export const GRID_SLOTS: readonly GridSlot[] = ['backLeft', 'back', 'backRight', 'left', 'center', 'right', 'frontLeft', 'front', 'frontRight']
+export const EIGHT_DIRECTIONS: readonly DirectionName[] = ['backLeft', 'back', 'backRight', 'left', 'right', 'frontLeft', 'front', 'frontRight']
+export const FOUR_DIRECTIONS: readonly DirectionName[] = ['back', 'left', 'right', 'front']
+export const DIAGONALS: readonly DirectionName[] = ['backLeft', 'backRight', 'frontLeft', 'frontRight']
+
+/** Generation settings shared by the simple and complex modes. */
+export interface DirectionOptions {
+  count: 4 | 8
+  backgroundColor: string
+  nonPixel: boolean
+  keepBackground: boolean
+  pureSide: boolean
+  cameraPitch: 30 | 60
+  finishedStyle: boolean
+  characterPrompt: string
+  randomEachDraw: boolean
+}
+
+export const DEFAULT_DIRECTION_OPTIONS: DirectionOptions = {
+  count: 8, backgroundColor: '#ffffff', nonPixel: false, keepBackground: false, pureSide: true,
+  cameraPitch: 30, finishedStyle: false, characterPrompt: '', randomEachDraw: false,
+}
+
+/** One agent request: which directions it draws and the grid it returns. */
+export interface DirectionPass {
+  slots: readonly (GridSlot | null)[]
+  columns: number
+  rows: number
+}
+
+const FACING: Record<GridSlot, string> = {
+  backLeft: 'facing away from the viewer, turned 45 degrees toward screen-left',
+  back: 'facing directly away from the viewer',
+  backRight: 'facing away from the viewer, turned 45 degrees toward screen-right',
+  left: 'facing screen-left',
+  center: 'facing the viewer in a relaxed front three-quarter pose',
+  right: 'facing screen-right',
+  frontLeft: 'facing the viewer, turned 45 degrees toward screen-left',
+  front: 'facing the viewer head-on',
+  frontRight: 'facing the viewer, turned 45 degrees toward screen-right',
+}
+
+export const MAX_SOURCE_SIDE = 512
+export const SOURCE_LIMIT_BYTES = 10 * 1024 * 1024
+/** Width-to-height ratio of the visible character above which two narrower requests are used. */
+export const WIDE_RATIO = 0.9
+
+export function isHexColor(value: string): boolean {
+  return /^#[0-9a-f]{6}$/i.test(value)
+}
+
+/** Plans one 3×3 request, or two 2-column requests for wide characters so each view gets a wider cell. */
+export function planPasses(count: 4 | 8, wide: boolean, finishedStyle: boolean): DirectionPass[] {
+  const wanted = count === 8 ? EIGHT_DIRECTIONS : FOUR_DIRECTIONS
+  if (!wide) {
+    const slots = GRID_SLOTS.map(slot => slot === 'center' ? (finishedStyle ? 'center' : null) : wanted.includes(slot) ? slot : null)
+    return [{ slots, columns: 3, rows: 3 }]
+  }
+  const half = Math.ceil(wanted.length / 2)
+  return [wanted.slice(0, half), wanted.slice(half)].map(group => ({ slots: group, columns: 2, rows: Math.ceil(group.length / 2) }))
+}
+
+function styleLines(options: DirectionOptions): string[] {
+  const pitch = options.cameraPitch === 60
+    ? 'Camera: steep top-down view, about 60 degrees above the ground, so the top of the head and shoulders read clearly.'
+    : 'Camera: classic RPG view, about 30 degrees above the ground.'
+  const side = options.pureSide
+    ? 'The left and right views are strict 90-degree profiles: one eye visible, the far side of the body hidden.'
+    : 'The left and right views may turn slightly toward the viewer.'
+  const render = options.nonPixel
+    ? 'Keep the rendering style of the source artwork exactly; do not convert it to pixel art.'
+    : 'Crisp pixel art with hard edges, no anti-aliasing, no blur, and the same pixel density in every view.'
+  const backdrop = `Fill the whole background with flat ${options.backgroundColor}, with no gradient, floor, shadow, texture or scenery.`
+  return [pitch, side, render, backdrop]
+}
+
+/** The locally authored house style used when no source character is supplied. */
+const HOUSE_STYLE = 'House style: a compact game character about four heads tall, full body, relaxed standing pose with arms slightly away from the torso and feet shoulder-width apart. Same proportions, size and foot line in every cell.'
+const BASE_CHARACTER = 'A young traveller with short brown hair, a teal scarf, a cream tunic, a brown belt with a pouch, dark trousers and boots.'
+
+export interface DirectionPromptInput {
+  options: DirectionOptions
+  pass: DirectionPass
+  hasReference: boolean
+  passIndex?: number
+  passCount?: number
+}
+
+export function directionPrompt({ options, pass, hasReference, passIndex = 0, passCount = 1 }: DirectionPromptInput): string {
+  const subject = options.finishedStyle
+    ? [HOUSE_STYLE, `Character: ${options.characterPrompt.trim() || BASE_CHARACTER}`,
+      hasReference ? 'The attached image only supplies the character appearance; follow the house style for proportions and pose.' : '']
+    : ['Turn the attached source character into a direction sheet. Preserve identity, outfit, palette, proportions, equipment and scale exactly.']
+  const cells = pass.slots.map((slot, index) => {
+    const position = `Row ${Math.floor(index / pass.columns) + 1}, column ${index % pass.columns + 1}`
+    return slot ? `${position}: the character ${FACING[slot]}.` : `${position}: leave empty, background only.`
+  })
+  return [
+    `Create a ${pass.columns} by ${pass.rows} character direction sheet${passCount > 1 ? ` (part ${passIndex + 1} of ${passCount})` : ''}.`,
+    ...subject,
+    `Use exactly ${pass.columns} columns and ${pass.rows} rows of equal cells. One full-body character per filled cell, centered, never crossing a cell edge.`,
+    ...cells,
+    'Every view shows the same neutral standing pose at the same height, with the feet on one shared baseline.',
+    ...styleLines(options),
+    'No text, labels, borders, arrows or visible grid lines.',
+  ].filter(Boolean).join('\n')
+}
+
+/** A cut-out view placed into the final grid; pieces in the same group share one scale. */
+export interface GridPiece {
+  slot: GridSlot
+  canvas: HTMLCanvasElement
+  group: number
+  /** Pieces that keep their original pixels; the reference height comes from them when present. */
+  fixed?: boolean
+}
+
+export interface AssembledGrid {
+  canvas: HTMLCanvasElement
+  cellSide: number
+  columns: number
+  rows: number
+  slots: readonly (GridSlot | null)[]
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0
+}
+
+interface Trimmed { slot: GridSlot; canvas: HTMLCanvasElement }
+
+function trimPiece(piece: GridPiece, keepCanvas: boolean): { piece: GridPiece; bounds: PixelRect } | null {
+  const bounds = keepCanvas ? { x: 0, y: 0, width: piece.canvas.width, height: piece.canvas.height } : alphaBounds(piece.canvas)
+  return bounds ? { piece, bounds } : null
+}
+
+/** Normalises every group to the reference height, then crops each piece to its visible pixels. */
+function normalisePieces(pieces: readonly GridPiece[], pixel: boolean, keepCanvas: boolean): Trimmed[] {
+  const measured = pieces.flatMap(piece => trimPiece(piece, keepCanvas) ?? [])
+  const fixed = measured.filter(entry => entry.piece.fixed)
+  const groupHeight = (group: number) => median(measured.filter(entry => entry.piece.group === group && entry.piece.slot !== 'center').map(entry => entry.bounds.height))
+  const reference = fixed.length ? median(fixed.map(entry => entry.bounds.height)) : groupHeight(0) || median(measured.map(entry => entry.bounds.height))
+  return measured.map(({ piece, bounds }) => {
+    const cropped = cropCanvas(piece.canvas, bounds)
+    if (piece.fixed || !reference) return { slot: piece.slot, canvas: cropped }
+    const own = piece.slot === 'center' ? bounds.height : groupHeight(piece.group) || bounds.height
+    let factor = reference / own
+    if (Math.abs(factor - 1) < 0.04) return { slot: piece.slot, canvas: cropped }
+    if (pixel && factor > 1) factor = Math.max(1, Math.round(factor))
+    return { slot: piece.slot, canvas: scaleCanvas(cropped, cropped.width * factor, cropped.height * factor, !pixel) }
+  })
+}
+
+/** Places pieces bottom-centred on a shared baseline in equal square cells. */
+export function assembleGrid(pieces: readonly GridPiece[], layout: readonly (GridSlot | null)[], columns: number,
+  { pixel, background, keepCanvas = false }: { pixel: boolean; background?: string; keepCanvas?: boolean }): AssembledGrid {
+  const placed = normalisePieces(pieces.filter(piece => layout.includes(piece.slot)), pixel, keepCanvas)
+  if (!placed.length) throw new Error('No direction views were found in the generated image.')
+  const largest = Math.max(...placed.map(entry => Math.max(entry.canvas.width, entry.canvas.height)))
+  const padding = Math.max(2, Math.round(largest * 0.06))
+  const cellSide = largest + padding * 2
+  const rows = Math.ceil(layout.length / columns)
+  const canvas = newCanvas(cellSide * columns, cellSide * rows)
+  const context = context2d(canvas)
+  context.imageSmoothingEnabled = false
+  if (background) {
+    context.fillStyle = background
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  for (const entry of placed) {
+    const index = layout.indexOf(entry.slot)
+    const left = (index % columns) * cellSide + Math.floor((cellSide - entry.canvas.width) / 2)
+    const top = Math.floor(index / columns) * cellSide + cellSide - padding - entry.canvas.height
+    context.drawImage(entry.canvas, left, top)
+  }
+  return { canvas, cellSide, columns, rows, slots: layout }
+}
+
+/** Splits one generated pass into labelled pieces, cutting out the backdrop unless it is kept. */
+export function passPieces(sheet: HTMLCanvasElement, pass: DirectionPass, group: number, keepBackground: boolean): GridPiece[] {
+  return splitGrid(sheet, pass.columns, pass.rows).flatMap((cell, index) => {
+    const slot = pass.slots[index]
+    if (!slot) return []
+    return [{ slot, canvas: keepBackground ? cell : cutoutBackdrop(cell), group }]
+  })
+}
+
+/** Reports requested slots that came back without visible pixels. */
+export function emptySlots(pieces: readonly GridPiece[], wanted: readonly GridSlot[], keepBackground: boolean): GridSlot[] {
+  return wanted.filter(slot => {
+    const piece = pieces.find(entry => entry.slot === slot)
+    return !piece || (!keepBackground && !alphaBounds(piece.canvas))
+  })
+}
+
+/** Raised when the agent left a requested cell empty; the caller lists the cells for the user. */
+export class MissingDirectionsError extends Error {
+  readonly slots: readonly GridSlot[]
+  constructor(slots: readonly GridSlot[]) {
+    super(`Missing directions: ${slots.join(', ')}`)
+    this.slots = slots
+  }
+}
+
+/** Builds the simple-mode grid from one or two generated passes, with the original in the centre. */
+export function buildBasicGrid(sheets: readonly HTMLCanvasElement[], passes: readonly DirectionPass[], options: DirectionOptions, center: HTMLCanvasElement | null): AssembledGrid {
+  const pieces = passes.flatMap((pass, index) => passPieces(sheets[index], pass, index, options.keepBackground))
+  const wanted = passes.flatMap(pass => pass.slots.filter((slot): slot is GridSlot => !!slot))
+  const missing = emptySlots(pieces, wanted, options.keepBackground)
+  if (missing.length) throw new MissingDirectionsError(missing)
+  const centerPieces: GridPiece[] = center ? [{ slot: 'center', canvas: options.keepBackground ? center : cutoutBackdrop(center), group: 0 }] : []
+  const layout = GRID_SLOTS.map(slot => (slot === 'center' && center) || wanted.includes(slot) ? slot : null)
+  return assembleGrid([...pieces, ...centerPieces], layout, 3, {
+    pixel: !options.nonPixel, background: options.keepBackground ? options.backgroundColor : undefined, keepCanvas: options.keepBackground,
+  })
+}
+
+export function directionCell(grid: AssembledGrid, slot: GridSlot): HTMLCanvasElement | null {
+  const index = grid.slots.indexOf(slot)
+  if (index < 0) return null
+  const x = (index % grid.columns) * grid.cellSide
+  const y = Math.floor(index / grid.columns) * grid.cellSide
+  return cropCanvas(grid.canvas, { x, y, width: grid.cellSide, height: grid.cellSide })
+}
+
+/** Named PNGs for every filled direction plus the sheet itself. */
+export async function directionArchive(grid: AssembledGrid, sheetName: string, directions: readonly DirectionName[], extra?: { name: string; blob: Blob }): Promise<Blob> {
+  const zip = new JSZip()
+  zip.file(sheetName, await canvasBlob(grid.canvas))
+  if (extra) zip.file(extra.name, extra.blob)
+  for (const direction of directions) {
+    const cell = directionCell(grid, direction)
+    if (cell && alphaBounds(cell)) zip.file(`${direction}.png`, await canvasBlob(cell))
+  }
+  return zip.generateAsync({ type: 'blob' })
+}
+
+/** Restores an assembled grid from a stored PNG and its layout. */
+export function gridFromCanvas(canvas: HTMLCanvasElement, slots: readonly (GridSlot | null)[], columns: number): AssembledGrid {
+  const rows = Math.ceil(slots.length / columns)
+  return { canvas, cellSide: Math.floor(canvas.width / columns), columns, rows, slots }
+}

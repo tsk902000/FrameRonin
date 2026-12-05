@@ -67,56 +67,48 @@ test.beforeEach(async ({ page }) => {
   await page.locator('.migration-notice-secondary').click()
 })
 
-test('uploads a Turnaround reference and exports eight directions without the center', async ({ page }) => {
+test('sends the Turnaround reference to the selected agent and keeps the original in the centre cell', async ({ page }) => {
   await page.getByRole('button', { name: 'Character Turnaround', exact: true }).click()
-  const layout = page.getByRole('table', { name: 'Layout preview' })
-  await expect(layout.getByRole('cell')).toHaveText([
-    'Northwest', 'North', 'Northeast', 'West', 'Transparent center', 'East', 'Southwest', 'South', 'Southeast',
-  ])
-  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Generate directions', exact: true })).toBeDisabled()
 
-  // The generated fixture deliberately has a colored center, so the export must omit the cell by index.
-  const original = await fixtureSheet(page, 1, 1)
-  const generated = await fixtureSheet(page, 3, 3)
-  await attach(page, 'original-character.png', original)
+  // The original is a transparent 8×8 canvas; the generated cells hold figures on a flat white backdrop.
+  const draw = (size: number, cells: number[], backdrop: boolean) => page.evaluate(({ size, cells, backdrop }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const ctx = canvas.getContext('2d')!
+    if (backdrop) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size) }
+    for (const index of cells) {
+      ctx.fillStyle = 'rgb(' + (index + 1) * 17 + ',40,120)'
+      ctx.fillRect((index % 3) * 8 + 2, Math.floor(index / 3) * 8 + 1, 4, 6)
+    }
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, { size, cells, backdrop })
+  const original = Buffer.from(await draw(8, [0], false), 'base64')
+  const generated = Buffer.from(await draw(24, [0, 1, 2, 3, 5, 6, 7, 8], true), 'base64')
+  await page.getByLabel('Choose character image').setInputFiles({ name: 'original-character.png', mimeType: 'image/png', buffer: original })
+  await expect(page.getByText('original-character.png', { exact: true })).toBeVisible()
   await page.route('**/api/image-agents/generate-with-reference', async (route) => {
     const body = referenceRequest(route, 'antigravity', 'original-character.png', original)
-    expect(body).toContain('exactly 3 columns and 3 rows')
-    expect(body).toContain('Row 2, column 2: Completely transparent, with no artwork.')
+    expect(body).toContain('Use exactly 3 columns and 3 rows of equal cells.')
+    expect(body).toContain('Row 2, column 2: leave empty, background only.')
     await route.fulfill({ contentType: 'image/png', body: generated })
   })
 
-  await page.getByRole('button', { name: 'Generate sheet' }).click()
+  await page.getByRole('button', { name: 'Generate directions', exact: true }).click()
   await generate(page, 'Character Turnaround', 'Antigravity', 24)
-  const split = await expectGrid(page, 3, 3)
-  await split.getByRole('button', { name: 'Split', exact: true }).click()
-  await expect(split.getByRole('img', { name: /^Frame \d+$/ })).toHaveCount(8)
-
   const download = page.waitForEvent('download')
-  await split.getByRole('button', { name: /Download Frames \(ZIP\)/ }).click()
-  const zip = await JSZip.loadAsync(await readFile(await (await download).path()), { checkCRC32: true })
-  const names = Object.keys(zip.files).sort()
-  expect(names).toEqual(Array.from({ length: 8 }, (_, i) => 'frame_00' + i + '.png'))
-  const frames = await Promise.all(names.map(async (name) => [...await zip.files[name].async('uint8array')]))
-  const redValues = await page.evaluate(async (frames) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 8
-    canvas.height = 8
-    const ctx = canvas.getContext('2d')!
-    const values: number[] = []
-    for (const pixels of frames) {
-      const bitmap = await createImageBitmap(new Blob([new Uint8Array(pixels)], { type: 'image/png' }))
-      try {
-        ctx.clearRect(0, 0, 8, 8)
-        ctx.drawImage(bitmap, 0, 0)
-        values.push(ctx.getImageData(4, 4, 1, 1).data[0])
-      } finally {
-        bitmap.close()
-      }
-    }
-    return values
-  }, frames)
-  expect(redValues).toEqual([17, 34, 51, 68, 102, 119, 136, 153])
+  await page.getByRole('button', { name: 'Download grid PNG' }).click()
+  const grid = await readFile(await (await download).path())
+  const reds = await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.canvas.width = bitmap.width
+    ctx.canvas.height = bitmap.height
+    ctx.drawImage(bitmap, 0, 0)
+    return Array.from({ length: 9 }, (_, index) => ctx.getImageData((index % 3) * 10 + 5, Math.floor(index / 3) * 10 + 5, 1, 1).data[0])
+  }, [...grid])
+  // Cells keep their generated figures; the centre holds the original (colour 17).
+  expect(reds).toEqual([17, 34, 51, 68, 17, 102, 119, 136, 153])
 })
 
 test('uses the selected Free Sequence grid in a plain JSON request', async ({ page }) => {

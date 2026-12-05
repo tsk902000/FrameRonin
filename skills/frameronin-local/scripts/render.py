@@ -55,26 +55,62 @@ def validate_hd2d_reference(path):
         source.verify()
 
 
-def prepare_prompt(workflow, description, height, *, non_humanoid=False, directions=8, background=None, no_weapons=None):
+STARTER_SHEET_HEIGHTS = (144, 112, 80, 56, 40, 28)
+
+
+def view_options(camera_pitch=30, pure_side=False, non_pixel=False):
+    """Turnaround camera, profile and rendering instructions shared with the web Perfect Directions page."""
+    lines = [
+        "Camera: steep top-down view, about 60 degrees above the ground." if camera_pitch == 60
+        else "Camera: classic RPG view, about 30 degrees above the ground.",
+    ]
+    if pure_side:
+        lines.append("The left and right views are strict 90-degree profiles: one eye visible, the far side of the body hidden.")
+    lines.append(
+        "Keep the rendering style of the source artwork; do not convert it to pixel art." if non_pixel
+        else "Crisp pixel art with hard edges and no anti-aliasing."
+    )
+    return " ".join(lines)
+
+
+def starter_recipe(height, starter_mode, background, non_humanoid):
+    backdrop = f"Fill the whole background with flat {background}, edge to edge." if background else "Transparent background."
+    if starter_mode == "sheet":
+        sizes = ", ".join(f"{size} px" for size in STARTER_SHEET_HEIGHTS)
+        recipe = (
+            "Draw the same original full-body pixel-art character six times on one square sheet that represents a 256 by 256 logical canvas. "
+            f"Character heights, tallest first, left to right and top to bottom: {sizes}. "
+            f"Leave at least 8 logical pixels of empty background between characters; they never touch or overlap. {backdrop}"
+        )
+    else:
+        recipe = f"Create one original, full-body pixel-art character for a {height}-pixel-high sprite. {backdrop} Distinct silhouette, all limbs inside the image."
+    if non_humanoid:
+        recipe += " Depict the species with its natural non-humanoid anatomy, limb count, stance and locomotion. Preserve its body plan, including wings, tail or other appendages when present. Avoid imposing human arms, legs or an upright bipedal pose."
+    return recipe
+
+
+def prepare_prompt(workflow, description, height, *, non_humanoid=False, directions=8, background=None, no_weapons=None,
+                   starter_mode="fixed-height", views=None):
     if background is not None and (not isinstance(background, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", background)):
         raise ValueError("backgroundColor must be #RRGGBB.")
     if no_weapons is not None and type(no_weapons) is not bool:
         raise ValueError("noWeapons must be true or false.")
     if workflow == "starter":
-        recipe = f"Create one original, full-body pixel-art character for a {height}-pixel-high sprite. Transparent background, distinct silhouette, all limbs inside the image."
-        if non_humanoid:
-            recipe += " Depict the species with its natural non-humanoid anatomy, limb count, stance and locomotion. Preserve its body plan, including wings, tail or other appendages when present. Avoid imposing human arms, legs or an upright bipedal pose."
+        recipe = starter_recipe(height, starter_mode, background, non_humanoid)
     elif workflow == "turnaround":
         layout = (
             "back-left, back, back-right / left, empty, right / front-left, front, front-right"
             if directions == 8
             else "empty, back, empty / left, empty, right / empty, front, empty"
         )
+        canvas = f"PNG on a flat {background} background" if background else "transparent PNG"
         recipe = (
-            f"Create one square transparent PNG character turnaround sheet in a 3 by 3 grid of equal square cells. "
+            f"Create one square {canvas} character turnaround sheet in a 3 by 3 grid of equal square cells. "
             f"Row-major layout: {layout}. Front faces the viewer, back faces away, left and right are viewer-relative. "
-            "Keep unused cells transparent. Show the same neutral pose in each direction, with consistent scale, foot alignment, identity, palette and equipment. No labels, borders or visible gridlines."
+            f"Keep unused cells {'empty background' if background else 'transparent'}. Show the same neutral pose in each direction, with consistent scale, foot alignment, identity, palette and equipment. No labels, borders or visible gridlines."
         )
+        if views:
+            recipe += " " + view_options(**views)
     elif workflow in GRIDS:
         cols, rows = GRIDS[workflow]
         _, layout = max_layout(workflow)
@@ -95,12 +131,19 @@ def prepare_prompt(workflow, description, height, *, non_humanoid=False, directi
     return "\n".join(part for part in (recipe, description) if part)
 
 
-def normalized_image(raw, workflow, height, *, palette=False, starter_mode="trimmed"):
+def normalized_image(raw, workflow, height, *, palette=False, starter_mode="trimmed", background=None):
     from PIL import Image
 
     with Image.open(BytesIO(raw)) as image:
         rgba = image.convert("RGBA")
     if workflow == "starter":
+        if background:
+            from starter_candidates import key_background
+            rgba = key_background(rgba, background)
+        if starter_mode == "sheet":
+            if not rgba.getchannel("A").getbbox():
+                raise ValueError("The original PNG contains no visible character.")
+            return rgba
         if starter_mode == "fixed-height":
             from starter_candidates import fixed_canvas
             return fixed_canvas(rgba, height)
@@ -128,7 +171,7 @@ def normalized_image(raw, workflow, height, *, palette=False, starter_mode="trim
     return sheet.quantize(colors=64).convert("RGBA") if palette else sheet
 
 
-def export_turnaround(raw, directory, directions):
+def export_turnaround(raw, directory, directions, *, background=None, keep_background=False):
     from PIL import Image
     from production import CELLS, split
 
@@ -137,7 +180,11 @@ def export_turnaround(raw, directory, directions):
             raise ValueError(
                 "Turnaround needs a square 3×3 sheet between 3 and 3072 pixels per side. The original is preserved."
             )
-        poses = split(image.convert("RGBA"), 3, 3, 9, clean=True)
+        sheet = image.convert("RGBA")
+    if background and not keep_background:
+        from starter_candidates import key_background
+        sheet = key_background(sheet, background)
+    poses = split(sheet, 3, 3, 9, clean=not keep_background)
     names = CELLS if directions == 8 else ("front", "back", "left", "right")
     with TemporaryDirectory(prefix=".poses-", dir=directory) as scratch:
         staged = Path(scratch) / "directions"
@@ -170,13 +217,21 @@ def main():
     source.add_argument("--prompt", default="")
     source.add_argument("--prompt-file", type=Path)
     parser.add_argument("--reference", type=Path, action="append", default=[])
-    parser.add_argument("--background-color", help="HD-2D background in #RRGGBB")
+    from starter_candidates import background_hex, starter_height
+
+    parser.add_argument("--background-color", type=background_hex,
+                        help="Flat RRGGBB background for HD-2D, Starter (keyed out of starter.png) or turnaround")
     held = parser.add_mutually_exclusive_group()
     held.add_argument("--no-weapons", action="store_true", default=None, help="HD-2D empty hands")
     held.add_argument("--keep-held-items", dest="no_weapons", action="store_false", default=None, help="Keep HD-2D weapons or held items")
     parser.add_argument("--palette64", action="store_true", help="Limit the normalized Max atlas to 64 colors")
-    parser.add_argument("--starter-mode", choices=("fixed-height", "trimmed"), default="fixed-height")
-    parser.add_argument("--height", type=int, choices=(128, 256), default=128)
+    parser.add_argument("--starter-mode", choices=("fixed-height", "trimmed", "sheet"), default="fixed-height",
+                        help="sheet draws six sizes on one image and keeps it unfitted")
+    parser.add_argument("--height", type=starter_height, default=128, help="Starter height, 32–256 px")
+    parser.add_argument("--camera-pitch", type=int, choices=(30, 60), help="Turnaround camera pitch in degrees")
+    parser.add_argument("--pure-side", action="store_true", help="Turnaround left/right views as strict profiles")
+    parser.add_argument("--non-pixel", action="store_true", help="Turnaround keeps the source's non-pixel rendering")
+    parser.add_argument("--keep-background", action="store_true", help="Turnaround cells keep the generated background")
     parser.add_argument(
         "--non-humanoid",
         action="store_true",
@@ -227,8 +282,9 @@ def main():
         )
     if args.non_humanoid and args.workflow != "starter":
         parser.error("--non-humanoid applies to the starter workflow.")
-    if args.directions is not None and args.workflow != "turnaround":
-        parser.error("--directions applies to the turnaround workflow.")
+    view_flags = args.camera_pitch is not None or args.pure_side or args.non_pixel or args.keep_background
+    if (args.directions is not None or view_flags) and args.workflow != "turnaround":
+        parser.error("--directions, --camera-pitch, --pure-side, --non-pixel and --keep-background apply to the turnaround workflow.")
     if not args.agent or not args.output:
         parser.error("Choose --agent and a new --output directory.")
     if args.output.exists():
@@ -252,8 +308,8 @@ def main():
     if args.workflow in GRIDS or args.workflow == "npc2000":
         for path in args.reference:
             validate_hd2d_reference(path)
-    elif args.background_color is not None or args.no_weapons is not None:
-        parser.error("Background and held-item options apply to HD-2D workflows.")
+    elif args.no_weapons is not None or (args.background_color is not None and args.workflow not in ("starter", "turnaround")):
+        parser.error("Background colour applies to HD-2D, Starter and turnaround; held-item options apply to HD-2D workflows.")
     if args.palette64 and args.workflow not in GRIDS:
         parser.error("--palette64 applies to a normalized Max atlas.")
     if args.workflow == "max1-to-max2":
@@ -279,6 +335,8 @@ def main():
             directions=args.directions or 8,
             background=args.background_color,
             no_weapons=args.no_weapons,
+            starter_mode=args.starter_mode,
+            views=dict(camera_pitch=args.camera_pitch or 30, pure_side=args.pure_side, non_pixel=args.non_pixel) if view_flags else None,
         )
         or "Generate an image using the supplied reference."
     )
@@ -312,10 +370,12 @@ def main():
             os.replace(args.output / "original.tmp", target)
             print(target.resolve(), flush=True)
             if args.workflow == "turnaround":
-                export_turnaround(original, args.output, args.directions or 8)
+                export_turnaround(original, args.output, args.directions or 8,
+                                  background=args.background_color, keep_background=args.keep_background)
                 print((args.output / "directions").resolve())
             if args.workflow in GRIDS or args.workflow == "starter":
-                processed = normalized_image(original, args.workflow, args.height, palette=args.palette64, starter_mode=args.starter_mode)
+                processed = normalized_image(original, args.workflow, args.height, palette=args.palette64, starter_mode=args.starter_mode,
+                                             background=args.background_color if args.workflow == "starter" else None)
                 output = args.output / (args.workflow + ".png")
                 processed.save(args.output / "processed.tmp", "PNG")
                 os.replace(args.output / "processed.tmp", output)

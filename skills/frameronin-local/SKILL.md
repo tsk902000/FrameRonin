@@ -105,8 +105,12 @@ Each variant includes 12 numbered PNGs, a 4×3 atlas, a GIF preview and JSON tim
 
 Use `starter_candidates.py generate` when the user requests multiple fixed-height designs. This local implementation makes one signed-in image request per candidate, from one to six. A run saves the originals, numbered choices, sizes, hashes and a contact sheet. Review the candidates before selecting. For existing classic-mode candidates, `prepare --mode classic` preserves the original dimensions.
 
+`--height` accepts any whole number from 32 to 256. `--background RRGGBB` asks the agent for a flat backdrop, keeps that opaque image as `character-N-original.png` and keys the backdrop out of the transparent `character-N.png`, so the two can be compared. `generate --mode classic` renders one sheet of six sizes and splits it into separate candidates. `render.py --workflow starter` takes the same `--height` and `--background-color`, plus `--starter-mode sheet` for the unsplit six-size sheet. Turnaround renders also accept `--background-color`, `--camera-pitch 30|60`, `--pure-side`, `--non-pixel` and `--keep-background`.
+
 ```text
-python <skill-directory>/scripts/starter_candidates.py generate --repo . --agent codex --prompt-file character.txt --height 128 --count 3 --out ./heroes
+python <skill-directory>/scripts/starter_candidates.py generate --repo . --agent codex --prompt-file character.txt --height 96 --background FFFFFF --count 3 --out ./heroes
+python <skill-directory>/scripts/starter_candidates.py generate --repo . --agent codex --prompt-file character.txt --mode classic --background 00FF00 --out ./sizes
+python <skill-directory>/scripts/render.py --agent codex --workflow turnaround --reference ./hero.png --directions 8 --camera-pitch 60 --pure-side --background-color 00FF00 --output ./hero-views
 python <skill-directory>/scripts/starter_candidates.py select --run ./heroes/candidates --number 2
 python <skill-directory>/scripts/starter_candidates.py prepare --mode classic --input a.png b.png --out ./classic-choices
 ```

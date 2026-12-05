@@ -146,3 +146,43 @@ test('routes reference-only characters and Max+1 conversions to independent jobs
   expect(calls[1]).toContain('Convert the attached complete Max+1')
   expect(calls[1]).not.toContain('side.png')
 })
+
+test('adds rows that each draw their own random character and sends them per job', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('frameronin_lang', 'en')
+    localStorage.setItem('frameronin.randomCharacterDesign', JSON.stringify({ values: {}, included: ['occupation', 'hairColor'], locked: [], regular: true }))
+  })
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
+  await page.getByLabel('Layout', { exact: true }).click()
+  await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
+  await page.getByText('Max batch generation', { exact: true }).click()
+  const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
+  await panel.getByLabel('Named characters').fill('Random character 1 | kept description')
+  await panel.getByLabel('Random characters').fill('2')
+  await panel.getByRole('button', { name: 'Add random characters' }).click()
+  const rows = (await panel.getByLabel('Named characters').inputValue()).split('\n')
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toBe('Random character 1 | kept description')
+  expect(rows[1]).toMatch(/^Random character 2 \| Occupation: .+; Hair colour: .+$/)
+  expect(rows[2]).toMatch(/^Random character 3 \| Occupation: .+; Hair colour: .+$/)
+  await expect(panel.getByText('Jobs · 3')).toBeVisible()
+
+  const png = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 384
+    canvas.height = 832
+    return canvas.toDataURL().split(',')[1]
+  }), 'base64')
+  const prompts: string[] = []
+  await page.route('**/api/image-agents/generate', async route => {
+    prompts.push(route.request().postDataJSON().prompt)
+    await route.fulfill({ contentType: 'image/png', body: png })
+  })
+  await panel.getByLabel('Local connection token').fill('fixture-token')
+  await panel.getByRole('button', { name: 'Run batch' }).click()
+  await expect(panel.getByRole('button', { name: '003-Random character 3-max1.png' })).toBeVisible()
+  expect(prompts).toHaveLength(3)
+  rows.forEach((row, index) => expect(prompts[index]).toContain(`Character: ${row.replace(' | ', '. ')}`))
+})

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import JSZip from 'jszip'
-import { Alert, Button, Checkbox, Flex, Input, Select, Typography } from 'antd'
+import { Alert, Button, Checkbox, Flex, Input, InputNumber, Select, Typography } from 'antd'
 import { generateAgentImage, type ImageAgent } from '../api'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { batchCopy } from '../i18n/hd2dBatch'
-import { batchCheckpoint, batchFilename, batchPrompt, type BatchJob, type MaxBatch, type MaxReferences } from '../lib/hd2dMaxBatch'
+import { batchCheckpoint, batchFilename, batchPrompt, randomBatchRows, type BatchJob, type MaxBatch, type MaxReferences } from '../lib/hd2dMaxBatch'
+import { loadDesign } from '../lib/randomCharacter'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 
 function download(blob: Blob, name: string) {
@@ -33,6 +34,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
   const [unsaved, setUnsaved] = useState<{ base: string | undefined }>()
   const [ready, setReady] = useState(false)
   const [characters, setCharacters] = useState('')
+  const [randomCount, setRandomCount] = useState(3)
   type Overrides = Pick<BatchJob, 'references' | 'source' | 'noWeapons' | 'palette'> & { target?: '1' | '2' | 'both' }
   const [overrides, setOverrides] = useState<Record<string, Overrides>>({})
   const change = (key: string, update: Partial<Overrides>) => setOverrides(previous => ({
@@ -175,6 +177,12 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
       {!plan && <>
         <label>{c.characters}<Input.TextArea rows={3} value={characters} onChange={e => setCharacters(e.target.value)} disabled={busy} /></label>
         <Typography.Text type="secondary">{c.hint}</Typography.Text>
+        <Flex gap={8} align="center" wrap="wrap">
+          <label>{c.randomCount} <InputNumber aria-label={c.randomCount} min={1} max={20} precision={0} value={randomCount} disabled={busy}
+            onChange={value => setRandomCount(Math.max(1, Math.min(20, value ?? 1)))} /></label>
+          <Button disabled={busy} onClick={() => setCharacters(current => randomBatchRows(current, randomCount, c.randomName, loadDesign(), lang))}>{c.addRandom}</Button>
+          <Typography.Text type="secondary">{c.randomHint}</Typography.Text>
+        </Flex>
         {items.filter(item => item.name).map(({ key, name, options }) => <details key={key}>
           <summary>{name} · {c.overrides}</summary>
           <Flex vertical gap={6} align="start">

@@ -19,6 +19,7 @@ import { isTileURL, tileURL, tileURLRule } from './config/tileRoute'
 import { homeKeys } from './config/featureDestinations'
 import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
+import type { CharacterHandoffTarget } from './lib/characterHandoff'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import RoninLoginButton from './components/RoninLoginButton'
@@ -180,6 +181,17 @@ function App() {
   const [imageSubMode, setImageSubMode] = useState<ImageSubMode | 'select'>('select')
   /** 常规处理 → 精细处理 图稿传递 */
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
+  /** Starter and Perfect Directions hand one character image to another tool. */
+  const handOffCharacter = useCallback((file: File, next: CharacterHandoffTarget) => {
+    if (next === 'fine') {
+      setImageHandoffToFine(file)
+      setImageSubMode('fine')
+      setMode('image')
+      return
+    }
+    setSequenceReference(file)
+    setMode(next)
+  }, [])
 
   useEffect(() => {
     const id = setInterval(() => setGemToken(getGemToken()), 60_000)
@@ -631,7 +643,7 @@ function App() {
             }} /></Suspense>
           ) : mode === 'spriteEquipment' || mode === 'replaceCharacter' ? (
             <Suspense fallback={<Spin />}>
-              <SpriteEquipment initialOperation={mode === 'replaceCharacter' ? 'replace' : 'hold'} onBack={() => mode === 'replaceCharacter' ? setMode('reskin') : goHome()} onContinue={(next, reference) => {
+              <SpriteEquipment initialOperation={mode === 'replaceCharacter' ? 'replace' : 'hold'} initialCharacter={mode === 'spriteEquipment' ? sequenceReference : undefined} onBack={() => mode === 'replaceCharacter' ? setMode('reskin') : goHome()} onContinue={(next, reference) => {
                 setSequenceReference(reference)
                 setMode(next)
               }} />
@@ -661,7 +673,7 @@ function App() {
             <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
             <>{mode === 'reskin' && <Button onClick={() => setMode('replaceCharacter')}>{{ en: 'Replace a single character', zh: '换人物（单帧）', ja: '1コマのキャラクターを交換' }[lang]}</Button>}
-            <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate}
+            <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate} onFollowUp={handOffCharacter}
               onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)
               goHome()
@@ -669,7 +681,7 @@ function App() {
           ) : mode === 'freeImage' ? (
             <FreeImageCanvas onBack={() => goHome()} />
           ) : mode === 'starterCharacter' ? (
-            <StarterCharacter onBack={() => goHome()} onUseCandidate={(file, next) => { setSequenceReference(file); setMode(next) }} />
+            <StarterCharacter onBack={() => goHome()} onUseCandidate={handOffCharacter} />
           ) : mode === 'layerComposer' ? (
             <LayerComposer onBack={() => goHome()} />
           ) : mode === 'tileMap' || mode === 'tileAdjust' ? (
