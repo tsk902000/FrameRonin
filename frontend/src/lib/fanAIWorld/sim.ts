@@ -3,14 +3,14 @@
 // battle-royale match and the shared event log. Deterministic for a given seed.
 import { buildMenu, chooseRuleOption } from './actions'
 import {
-  createBattleRoyale, insideZone, poisonDps, settleWinner, spawnMedkits, stepPlayerBr, type FanBattleRoyale,
+  createBattleRoyale, insideZone, poisonDps, settleWinner, spawnMedkits, stepPlayerBr, zonePhase, type FanBattleRoyale,
 } from './battleRoyale'
 import { stepMonsterPressure, type FanCombatHost, type FanPlayerBite } from './combat'
 import { fill, type FanGameText } from './copy'
 import { clockLabel, FAN_MINUTES_PER_SECOND, FAN_START_MINUTES } from './context'
 import { startAction, stepAction, walkablePointNear } from './executor'
-import { createNpcState, distance, remember, type FanNpcState } from './npcState'
-import { perceive, type FanMonsterInfo, type FanPerception } from './perception'
+import { createNpcState, distance, remember, say, type FanNpcState } from './npcState'
+import { perceive, type FanMonsterInfo, type FanOffer, type FanPerception } from './perception'
 import { hashString, seededRandom } from './roster'
 import type { FanActionOption, FanEvent, FanKiller, FanMonster, FanMood, FanNpcProfile, FanPoint, FanWorldEnv } from './types'
 
@@ -23,6 +23,9 @@ const BOSS_HP = 90
 const INTERRUPT_CHECK_MS = 1000
 const CAMP_REST_S = 12
 const THINK_LATER = Number.MAX_SAFE_INTEGER
+/** How long an NPC waits beside the player after offering to talk or trade. */
+const OFFER_MS = 10_000
+const RIVAL_KILL_XP = 15
 
 export type FanExternalResult =
   | { status: 'applied'; option: FanActionOption }
@@ -45,6 +48,8 @@ export class FanWorldSim implements FanCombatHost {
   townStock = { wood: 0, herbs: 0 }
   clockMinutes = FAN_START_MINUTES
   holdG = false
+  /** An NPC that walked up to the player and waits to talk or trade. */
+  offer: FanOffer | null = null
   rng: () => number
   private roster: FanNpcProfile[] = []
   private spawned = false
@@ -55,6 +60,9 @@ export class FanWorldSim implements FanCombatHost {
   private gone = new Map<string, number>()
   private eventSeq = 0
   private nextInterruptAt = 0
+  /** Damage NPC rivals dealt to the player this frame (battle royale). */
+  private rivalHits = 0
+  private lootSeq = 0
 
   constructor(seed: number, text: FanGameText) {
     this.rng = seededRandom(seed)
@@ -87,10 +95,46 @@ export class FanWorldSim implements FanCombatHost {
     this.clockMinutes += env.dt * FAN_MINUTES_PER_SECOND
     const interrupts = this.now >= this.nextInterruptAt
     if (interrupts) this.nextInterruptAt = this.now + INTERRUPT_CHECK_MS
+    if (this.offer && (this.offer.until <= this.now || this.findNpc(this.offer.npcId)?.status !== 'active')) this.offer = null
     for (const npc of this.npcs) this.stepNpc(npc, env.dt, interrupts)
     const player = this.br && !this.br.over && this.br.player.status === 'alive' && !this.br.player.feigning ? env.player : null
-    const bite = stepMonsterPressure(this, player)
+    const bite = mergeBites(stepMonsterPressure(this, player), this.rivalHits)
+    this.rivalHits = 0
     if (this.br) this.stepBattle(bite)
+  }
+
+  /** Battle-royale melee: `target` null is the player, whose damage is applied with this frame's bites. */
+  damageRival(target: FanNpcState | null, amount: number, attacker: FanNpcState): void {
+    if (!this.br || this.br.over) return
+    if (!target) { this.rivalHits += amount; return }
+    if (target.status !== 'active') return
+    target.hp = Math.max(0, target.hp - amount)
+    target.lastHitBy = 'rival'
+    say(target, '💢', this.now, 900)
+    remember(target, this.now, 'danger', fill(this.text.memories.struck, { name: attacker.profile.name }), 0.7)
+    if (target.hp <= 0) {
+      attacker.kills += 1
+      attacker.xp += RIVAL_KILL_XP
+      this.knockOut(target, 'rival', attacker.profile.name)
+    } else if (target.hp < target.maxHp * 0.5) target.nextThinkAt = this.now
+  }
+
+  /** The NPC stands beside the player for a while, offering to talk or trade (F starts the conversation). */
+  makeOffer(npc: FanNpcState, kind: 'talk' | 'trade'): void {
+    if (this.br) return
+    npc.lastOfferAt = this.now
+    this.offer = { npcId: npc.profile.id, kind, until: this.now + OFFER_MS }
+    say(npc, this.text.approachLines[kind], this.now, 4200)
+    remember(npc, this.now, 'conversation', this.text.approachLines[kind], 0.4)
+    this.event('offer', fill(kind === 'talk' ? this.text.events.offerTalk : this.text.events.offerTrade, { name: npc.profile.name }), [npc.profile.id])
+    const hold = buildMenu(this, npc, perceive(this, npc), this.rng).find(option => option.type === 'hold')
+    if (!hold) return
+    startAction(this, npc, hold, 'rule', this.text.ruleReasons.hold, '')
+    if (npc.action) Object.assign(npc.action, { workLeft: OFFER_MS / 1000, until: this.now + OFFER_MS + 100 })
+  }
+
+  clearOffer(): void {
+    this.offer = null
   }
 
   private townMoved(): boolean {
@@ -278,12 +322,13 @@ export class FanWorldSim implements FanCombatHost {
     this.events = [...this.events, entry].slice(-EVENT_LIMIT)
   }
 
-  knockOut(npc: FanNpcState, killer: FanKiller): void {
+  /** `by` names the rival who landed the final blow. */
+  knockOut(npc: FanNpcState, killer: FanKiller, by?: string): void {
     npc.action = null
     npc.moving = false
     npc.allyId = null
     for (const other of this.npcs) if (other.allyId === npc.profile.id) other.allyId = null
-    if (this.br) { this.eliminate(npc, killer); return }
+    if (this.br) { this.eliminate(npc, killer, by); return }
     npc.status = 'down'
     npc.downUntil = this.now + DOWN_MS
     this.event('down', fill(this.text.events.down, { name: npc.profile.name, killer: this.text.killers[killer] }), [npc.profile.id])
@@ -294,18 +339,32 @@ export class FanWorldSim implements FanCombatHost {
     Object.assign(npc, { status: 'active', x: at.x, z: at.z, hp: Math.ceil(npc.maxHp * 0.6), nextThinkAt: this.now })
   }
 
-  private eliminate(npc: FanNpcState, killer: FanKiller): void {
+  private eliminate(npc: FanNpcState, killer: FanKiller, by?: string): void {
     if (!this.br || npc.status === 'eliminated') return
     npc.status = 'eliminated'
-    this.br.eliminations = [...this.br.eliminations, { t: this.now, name: npc.profile.name, killer }]
+    this.br.eliminations = [...this.br.eliminations, { t: this.now, name: npc.profile.name, killer, ...(by ? { by } : {}) }]
+    // The fallen leave a medkit where they dropped.
+    this.br.medkits = [...this.br.medkits, { id: `loot-${++this.lootSeq}`, x: npc.x, z: npc.z, from: npc.profile.name }]
     const alive = this.npcs.filter(other => other.status === 'active').length
-    this.event('eliminated', fill(this.text.events.eliminated, { name: npc.profile.name, killer: this.text.killers[killer], n: alive }), [npc.profile.id])
+    this.event('eliminated', fill(this.text.events.eliminated, { name: npc.profile.name, killer: by ?? this.text.killers[killer], n: alive }), [npc.profile.id])
+  }
+
+  /** In the endgame allies part ways: every remaining pact ends once. */
+  private splitPacts(): void {
+    for (const npc of this.npcs) {
+      const ally = npc.allyId ? this.findNpc(npc.allyId) : null
+      if (!ally) continue
+      npc.allyId = null
+      ally.allyId = null
+      this.event('pact', fill(this.text.events.pactSplit, { a: npc.profile.name, b: ally.profile.name }), [npc.profile.id, ally.profile.id])
+    }
   }
 
   startBattleRoyale(): void {
     const center = { x: this.env.player.x, z: this.env.player.z }
     const br = createBattleRoyale(center, this.now)
     this.br = br
+    this.offer = null
     for (const npc of this.npcs) {
       const at = walkablePointNear(this, center, 40, br.startRadius * 0.8) ?? walkablePointNear(this, center, 0, 120) ?? center
       // The drop point is home for the match, so home-bound wandering starts inside the zone.
@@ -339,6 +398,7 @@ export class FanWorldSim implements FanCombatHost {
     if (!br) return
     spawnMedkits(br, this.now, this.rng, (x, z) => this.env.isWalkable(x, z))
     if (br.over) return
+    if (zonePhase(br, this.now) !== 'open') this.splitPacts()
     const dps = poisonDps(br, this.now)
     for (const npc of this.npcs) {
       if (npc.status !== 'active' || insideZone(br, npc, this.now)) continue
@@ -351,6 +411,13 @@ export class FanWorldSim implements FanCombatHost {
     const winner = settleWinner(br, alive, this.text.playerName)
     if (winner) this.event('battle', fill(this.text.events.brWinner, { name: winner }), [])
   }
+}
+
+/** Monster bites and rival melee on the player in one frame; the larger share names the killer. */
+function mergeBites(bite: FanPlayerBite | null, rivalDamage: number): FanPlayerBite | null {
+  if (rivalDamage <= 0) return bite
+  if (!bite) return { damage: rivalDamage, killer: 'rival' }
+  return { damage: bite.damage + rivalDamage, killer: rivalDamage >= bite.damage ? 'rival' : bite.killer }
 }
 
 export function moodFor(npc: FanNpcState, seen: FanPerception, now: number): FanMood {

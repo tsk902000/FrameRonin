@@ -132,11 +132,24 @@ function WorldHeader({ copy, sliders, onToggleSliders, onOpenScenePlayground }: 
   )
 }
 
-interface StageProps { controller: FanWorldController; snapshot: FanWorldSnapshot | null; sliders: boolean; copy: FanUiCopy }
+interface StageProps {
+  controller: FanWorldController
+  snapshot: FanWorldSnapshot | null
+  sliders: boolean
+  copy: FanUiCopy
+  onAcceptOffer: (npcId: string) => void
+}
 
-function WorldStage({ controller, snapshot, sliders, copy }: StageProps) {
+function WorldStage({ controller, snapshot, sliders, copy, onAcceptOffer }: StageProps) {
+  const offer = snapshot?.offer
   return (
     <div className="fan-world-stage" role="region" tabIndex={0} aria-label={copy.canvasLabel}>
+      {offer && (
+        <Flex className="fan-world-offer" role="status" data-testid="fan-world-offer" gap={8} align="center" wrap="wrap">
+          <Typography.Text>{offer.text}</Typography.Text>
+          <Button size="small" type="primary" onClick={() => onAcceptOffer(offer.npcId)}>{copy.offerAccept}</Button>
+        </Flex>
+      )}
       <InfiniteMapScene layer={controller} sliders={sliders} />
       <Typography.Text strong className="fan-world-keys">{copy.keys}</Typography.Text>
       {snapshot && (
@@ -170,6 +183,11 @@ export default function FanAIWorld({ onBack, onOpenScenePlayground }: Props) {
     startDialogue(npc.profile.id)
   }, [controller, copy, startDialogue])
   useWorldKeys(controller, greet)
+  const acceptOffer = useCallback((npcId: string) => {
+    setTab('dialogue')
+    setNotice('')
+    startDialogue(npcId)
+  }, [startDialogue])
 
   const llmPanel = { settings, onChange: setSettings, credentials, setCredentials, ready: llmReady(settings, credentials), llm, copy }
   const tabs = worldTabs({ controller, snapshot, roster, llmPanel, dialogue, notice, copy, text })
@@ -179,7 +197,7 @@ export default function FanAIWorld({ onBack, onOpenScenePlayground }: Props) {
       <WorldHeader copy={copy} sliders={sliders} onToggleSliders={() => setSliders(value => !value)} onOpenScenePlayground={onOpenScenePlayground} />
       <Typography.Paragraph type="secondary" style={{ marginTop: 6 }}>{copy.intro}</Typography.Paragraph>
       <div className="fan-world-layout">
-        <WorldStage controller={controller} snapshot={snapshot} sliders={sliders} copy={copy} />
+        <WorldStage controller={controller} snapshot={snapshot} sliders={sliders} copy={copy} onAcceptOffer={acceptOffer} />
         <aside className="fan-world-side">
           <SideTabs tabs={tabs} active={tab} onChange={setTab} />
         </aside>

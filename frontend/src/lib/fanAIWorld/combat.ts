@@ -18,7 +18,7 @@ export interface FanCombatHost extends FanExecHost {
   readonly npcs: readonly FanNpcState[]
   lastBiteAt(monster: FanMonster): number
   markBite(monster: FanMonster): void
-  knockOut(npc: FanNpcState, killer: FanKiller): void
+  knockOut(npc: FanNpcState, killer: FanKiller, by?: string): void
 }
 
 export interface FanPlayerBite { damage: number; killer: FanKiller }

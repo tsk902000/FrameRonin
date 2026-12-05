@@ -179,3 +179,10 @@
     max-height: none;
   }
 }
+
+.fan-world-offer {
+  padding: 6px 10px;
+  border: 1px solid #b55233;
+  border-radius: 6px;
+  background: rgba(255, 248, 236, 0.92);
+}
