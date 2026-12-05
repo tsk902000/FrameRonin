@@ -3,18 +3,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, App, Button, Checkbox, Flex, InputNumber } from 'antd'
 import { defaultSequenceOutput, sequenceOutput, type SequenceGrid } from '../lib/sequenceOutput'
 import { useLanguage } from '../i18n/context'
-import { sequenceArchive, sequenceAtlas, sequenceGif, type SequenceFrame } from '../lib/sequenceFrames'
+import { sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { useImageStash } from '../stash/context'
 import { handOffToSheetPro } from '../lib/sheetProHandoff'
-import { exportLoop, loopPlaylist, type LoopRange } from '../lib/sequenceSelection'
+import { downloadBlob } from '../lib/imageFileInput'
+import type { LoopRange } from '../lib/sequenceSelection'
 import { fill, sequenceEditorCopy } from './sequenceEditor/sequenceEditorCopy'
 import { useFrameSelection } from './sequenceEditor/useFrameSelection'
 import { FrameStrip, SelectionTools } from './sequenceEditor/FrameStrip'
 import { PreviewStage } from './sequenceEditor/PreviewStage'
 import { ResultAdjustments } from './sequenceEditor/ResultAdjustments'
 import type { SequenceSource } from './sequenceEditor/EffectCutoutPanel'
-import { errorText, trimHistory } from './sequenceEditor/editorUtils'
+import { errorText, sequenceDownload, type SequenceDownload } from './sequenceEditor/editorUtils'
+import { usePlayback } from './sequenceEditor/usePlayback'
+import { useEditHistory } from './sequenceEditor/useEditHistory'
+import { FrameControls, SequenceActions } from './sequenceEditor/EditorControls'
 
 export interface SequenceFrameEditorProps {
   frames: SequenceFrame[]
@@ -30,6 +34,8 @@ export interface SequenceFrameEditorProps {
   source?: SequenceSource
   /** Opens Sheet Pro after the current sheet was handed off to it. */
   onOpenSheetPro?: () => void
+  /** Frame selection strip, sampling, "remove unselected", stash hand-off and selection-filtered export (Free Sequence). */
+  selectionTools?: boolean
 }
 
 /** Busy flag, visible error and a single-flight runner for heavy pixel tasks. */
@@ -68,110 +74,88 @@ function OutputSettings({ settings, change, size, lang }: { settings: typeof def
   </Flex>
 }
 
-export function SequenceFrameEditor({ frames, change, name, initialColumns, initialView, onViewChange, gifLoopCount, outputSettings = defaultSequenceOutput, changeOutput, source, onOpenSheetPro }: SequenceFrameEditorProps) {
+/** Frames after output settings, the selected subset that is exported, and the export column count. */
+function useExportFrames(frames: SequenceFrame[], settings: typeof defaultSequenceOutput, selected: readonly boolean[], preferredColumns: number) {
+  const { grid, cell, aa } = settings
+  const output = useMemo(() => sequenceOutput(frames, grid, cell, aa), [frames, grid, cell, aa])
+  const exportFrames = useMemo(() => output.filter((_, i) => selected[i]), [output, selected])
+  return { output, exportFrames, columns: Math.max(1, Math.min(preferredColumns, exportFrames.length)) }
+}
+
+interface HandoffOptions {
+  name: string
+  gifLoopCount?: number | null
+  failure: string
+  stashed: string
+  task: Pick<ReturnType<typeof useTaskRunner>, 'run' | 'setError'>
+  onOpenSheetPro?: () => void
+  /** Offer the stash hand-off (Free Sequence only). */
+  stash?: boolean
+}
+
+/** Downloads of the exported frames plus the Sheet Pro and stash hand-offs of their sheet. */
+function useHandoff(frames: SequenceFrame[], columns: number, { name, gifLoopCount, failure, stashed, task, onOpenSheetPro, stash }: HandoffOptions) {
+  const { message } = App.useApp()
+  const { addImage } = useImageStash()
+  const base = name.replace(/\.[^.]+$/, '')
+  const sheetFile = async () => new File([await sequenceAtlas(frames, columns)], base + '-sequence.png', { type: 'image/png' })
+  async function download(format: SequenceDownload) {
+    task.setError('')
+    try { downloadBlob(await sequenceDownload(format, frames, columns, gifLoopCount), base + '-sequence.' + format) } catch (cause) { task.setError(errorText(failure, cause)) }
+  }
+  return {
+    download: (format: SequenceDownload) => void download(format),
+    sheetPro: onOpenSheetPro && (() => task.run(async () => { handOffToSheetPro(await sheetFile()); onOpenSheetPro() })),
+    stash: stash ? () => task.run(async () => { addImage(URL.createObjectURL(await sheetFile()), base + '-sequence.png'); message.success(stashed) }) : undefined,
+  }
+}
+
+export function SequenceFrameEditor({ frames, change, name, initialColumns, initialView, onViewChange, gifLoopCount, outputSettings = defaultSequenceOutput, changeOutput, source, onOpenSheetPro, selectionTools }: SequenceFrameEditorProps) {
   const { lang } = useLanguage()
   const labels = sequenceCopy[lang]
   const copy = sequenceEditorCopy[lang]
-  const { message } = App.useApp()
-  const { addImage } = useImageStash()
-  const [cursor, setCursor] = useState(initialView?.index ?? 0)
-  const [playing, setPlaying] = useState(false)
-  const [playPos, setPlayPos] = useState(0)
-  const [rate, setRate] = useState(1)
   const [loop, setLoop] = useState<LoopRange | null>(initialView?.loop ?? null)
-  const [history, setHistory] = useState<SequenceFrame[][]>([])
-  const { busy, error, setError, run } = useTaskRunner(labels.failure)
-  const selection = useFrameSelection(frames, initialView?.excluded)
+  const task = useTaskRunner(labels.failure)
+  const { busy, error, run } = task
+  // Without the selection tools nothing can be cleared, so every frame stays selected and exported.
+  const selection = useFrameSelection(frames, selectionTools ? initialView?.excluded : undefined)
+  const history = useEditHistory(frames, change, selection.retain)
   const [preferredColumns, setPreferredColumns] = useState(initialView?.columns ?? initialColumns ?? Math.ceil(Math.sqrt(frames.length)))
-  const { grid, cell, aa } = outputSettings
-  const output = useMemo(() => sequenceOutput(frames, grid, cell, aa), [frames, grid, cell, aa])
-  const exportFrames = useMemo(() => output.filter((_, i) => selection.selected[i]), [output, selection.selected])
-  const columns = Math.max(1, Math.min(preferredColumns, exportFrames.length))
+  const { output, exportFrames, columns } = useExportFrames(frames, outputSettings, selection.selected, preferredColumns)
   const activeLoop = loop && loop.end < frames.length ? loop : null
-  const order = useMemo(() => loopPlaylist(selection.indices.length, exportLoop(activeLoop, selection.indices)).map(p => selection.indices[p]!),
-    [activeLoop, selection.indices])
-  const index = playing && order.length ? order[playPos % order.length]! : Math.min(Math.max(0, cursor), frames.length - 1)
+  const playback = usePlayback(output, selection.indices, activeLoop, initialView?.index)
+  const { index } = playback
   const current = output[index]
+  const handoff = useHandoff(exportFrames, columns, { name, gifLoopCount, failure: labels.failure, stashed: copy.stashed, task, onOpenSheetPro, stash: selectionTools })
   useEffect(() => {
     onViewChange?.({ index, columns, excluded: selection.excludedIndices, loop: activeLoop })
   }, [onViewChange, index, columns, selection.excludedIndices, activeLoop])
-  useEffect(() => {
-    if (!playing || !order.length || !current) return
-    const timer = window.setTimeout(() => setPlayPos(p => (p + 1) % order.length), Math.max(10, current.delay / rate))
-    return () => clearTimeout(timer)
-  }, [current, order, playing, playPos, rate])
   if (!current) return null
-  const base = name.replace(/\.[^.]+$/, '')
-  function commit(next: SequenceFrame[]) {
-    const kept = trimHistory([...history, frames])
-    setHistory(kept)
-    selection.retain([next, ...kept])
-    change(next)
-  }
-  function apply(next: SequenceFrame[]) {
-    selection.carryOver(frames, next)
-    commit(next)
-  }
-  function move(offset: number) {
-    const next = [...frames]
-    next.splice(index, 1)
+  function move(offset: -1 | 1) {
+    const next = frames.filter((_, i) => i !== index)
     next.splice(index + offset, 0, frames[index]!)
-    change(next)
-    setCursor(index + offset)
+    history.commit(next)
+    playback.setCursor(index + offset)
   }
-  function togglePlay() {
-    if (playing) { setCursor(index); setPlaying(false); return }
-    setPlayPos(Math.max(0, order.indexOf(index)))
-    setPlaying(order.length > 0)
-  }
-  async function sheetFile() {
-    return new File([await sequenceAtlas(exportFrames, columns)], base + '-sequence.png', { type: 'image/png' })
-  }
-  async function download(format: 'gif' | 'png' | 'zip') {
-    setError('')
-    try {
-      const blob = format === 'gif' ? sequenceGif(exportFrames, gifLoopCount === null ? -1 : gifLoopCount) : format === 'png' ? await sequenceAtlas(exportFrames, columns) : await sequenceArchive(exportFrames, columns, gifLoopCount)
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = base + '-sequence.' + format
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-    } catch (cause) { setError(errorText(labels.failure, cause)) }
-  }
-  const none = !exportFrames.length
-  const locked = playing || busy
+  const locked = playback.playing || busy
   return <Flex vertical gap={8} align="start" style={{ width: '100%' }}>
     {changeOutput && <OutputSettings settings={outputSettings} change={changeOutput} size={`${current.canvas.width} × ${current.canvas.height} px`} lang={lang} />}
-    <PreviewStage canvas={current.canvas} label={`${labels.frame} ${index + 1}`} rate={rate} onRate={setRate} copy={copy} />
-    <Flex gap={8} align="center" wrap="wrap">
-      <Button disabled={busy || !order.length} onClick={togglePlay}>{playing ? labels.stop : labels.play}</Button>
-      <label>{labels.frame} <InputNumber aria-label={labels.frame} disabled={locked} min={1} max={frames.length} precision={0} value={index + 1} onChange={v => v && setCursor(Math.min(frames.length, Math.max(1, v)) - 1)} /> / {frames.length}</label>
-      <label>{labels.delay} <InputNumber aria-label={labels.delay} disabled={locked} min={10} max={655350} step={10} precision={0} value={current.delay} onChange={v => v && change(frames.map((f, i) => i === index ? { ...f, delay: Math.max(10, Math.min(655350, Math.round(v / 10) * 10)) } : f))} /></label>
-    </Flex>
-    <FrameStrip frames={frames} selected={selection.selected} selectedIndices={selection.indices} cursor={index} loop={activeLoop} disabled={locked}
-      onSelect={selection.setMany} onCursor={setCursor} onLoopChange={setLoop} copy={copy} />
-    <SelectionTools selection={selection} total={frames.length} disabled={locked} copy={copy}
-      onKeepSelected={() => { commit(frames.filter((_, i) => selection.selected[i])); setCursor(0); setLoop(null) }} />
-    <Flex gap={8} wrap="wrap">
-      <Button disabled={locked || index === 0} onClick={() => move(-1)}>{labels.left}</Button>
-      <Button disabled={locked || index === frames.length - 1} onClick={() => move(1)}>{labels.right}</Button>
-      <Button disabled={locked || frames.length === 1} onClick={() => commit(frames.filter((_, i) => i !== index))}>{labels.remove}</Button>
-      <label>{labels.columns} <InputNumber aria-label={labels.columns} min={1} max={Math.max(1, exportFrames.length)} precision={0} value={columns}
-        onChange={value => value && setPreferredColumns(Math.max(1, Math.min(exportFrames.length, value)))} /></label>
-      <Button disabled={none} onClick={() => download('gif')}>{labels.gif}</Button><Button disabled={none} onClick={() => download('png')}>{labels.png}</Button>
-      <Button disabled={none} onClick={() => download('zip')}>{labels.zip}</Button>
-      {onOpenSheetPro && <Button disabled={none || busy} onClick={() => run(async () => { handOffToSheetPro(await sheetFile()); onOpenSheetPro() })}>{copy.sendSheetPro}</Button>}
-      <Button disabled={none || busy} onClick={() => run(async () => {
-        addImage(URL.createObjectURL(await sheetFile()), base + '-sequence.png')
-        message.success(copy.stashed)
-      })}>{copy.stash}</Button>
-    </Flex>
-    {none && <Alert type="warning" title={copy.noneSelected} />}
-    {changeOutput && <>
-      {history.length > 0 && <Button disabled={locked} onClick={() => { change(history[history.length - 1]!); setHistory(history.slice(0, -1)) }}>{fill(copy.undo, { n: history.length })}</Button>}
-      <ResultAdjustments frames={frames} cursor={index} busy={locked} apply={apply} run={run} copy={copy} source={source} exportFrames={exportFrames} columns={columns}
-        selectedIndices={selection.indices} loop={activeLoop} onLoop={setLoop} name={name} />
+    <PreviewStage canvas={current.canvas} label={`${labels.frame} ${index + 1}`} rate={playback.rate} onRate={playback.setRate} copy={copy} />
+    <FrameControls labels={labels} playing={playback.playing} canPlay={!busy && playback.order.length > 0} locked={locked} index={index} total={frames.length} delay={current.delay}
+      onToggle={playback.toggle} onCursor={playback.setCursor} onDelay={delay => history.commit(frames.map((f, i) => i === index ? { ...f, delay } : f), `delay:${index}`)} />
+    {selectionTools && <>
+      <FrameStrip frames={frames} selected={selection.selected} selectedIndices={selection.indices} cursor={index} loop={activeLoop} disabled={locked}
+        onSelect={selection.setMany} onCursor={playback.setCursor} onLoopChange={setLoop} copy={copy} />
+      <SelectionTools selection={selection} total={frames.length} disabled={locked} copy={copy}
+        onKeepSelected={() => { history.commit(frames.filter((_, i) => selection.selected[i])); playback.setCursor(0); setLoop(null) }} />
     </>}
+    <SequenceActions labels={labels} copy={copy} index={index} total={frames.length} locked={locked} busy={busy} none={!exportFrames.length} columns={columns} maxColumns={exportFrames.length}
+      onMove={move} onRemove={() => history.commit(frames.filter((_, i) => i !== index))} onColumns={setPreferredColumns}
+      onDownload={handoff.download} onSheetPro={handoff.sheetPro} onStash={handoff.stash} />
+    {!exportFrames.length && <Alert type="warning" title={copy.noneSelected} />}
+    {history.count > 0 && <Button disabled={locked} onClick={history.undo}>{fill(copy.undo, { n: history.count })}</Button>}
+    {changeOutput && <ResultAdjustments frames={frames} cursor={index} busy={locked} apply={next => { selection.carryOver(frames, next); history.commit(next) }} run={run} copy={copy}
+      source={source} exportFrames={exportFrames} columns={columns} selectedIndices={selection.indices} loop={activeLoop} onLoop={setLoop} name={name} />}
     {error && <Alert type="error" title={error} />}
   </Flex>
 }

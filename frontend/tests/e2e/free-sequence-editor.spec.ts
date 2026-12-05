@@ -109,6 +109,48 @@ test('drag-selects frames, samples the selection and exports only selected frame
   await expect(status).toHaveText('6 / 8 frames selected')
 })
 
+test('undo steps back through delay and reorder edits made after an adjustment without dropping them', async ({ page }) => {
+  await enter(page)
+  await importSheet(page, await solidSheet(page))
+  await panel(page, 'Hue adjustment')
+  await page.getByRole('spinbutton', { name: 'Hue', exact: true }).fill('120')
+  await page.getByRole('spinbutton', { name: 'Hue', exact: true }).press('Tab')
+  await page.getByRole('button', { name: 'Apply color adjustment' }).click()
+  await expect(page.getByRole('button', { name: 'Undo last adjustment (1)' })).toBeVisible()
+  // Typing into one frame's duration is a single undo step.
+  const delay = page.getByRole('spinbutton', { name: 'Duration (ms)' })
+  await delay.fill('200')
+  await delay.fill('250')
+  await expect(page.getByRole('button', { name: 'Undo last adjustment (2)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Move later' }).click()
+  await expect(page.getByRole('button', { name: 'Undo last adjustment (3)' })).toBeVisible()
+
+  await page.getByLabel('Export columns').fill('8')
+  const zipButton = page.getByRole('button', { name: 'Download frames and timing (ZIP)' })
+  async function exported() {
+    const zip = await JSZip.loadAsync((await download(page, zipButton)).bytes)
+    const sheet = await decode(page, await zip.file('sequence.png')!.async('nodebuffer'))
+    const durations = JSON.parse(await zip.file('sequence.json')!.async('string')).frames.map((frame: { durationMs: number }) => frame.durationMs)
+    return { durations: durations.slice(0, 3), colors: [0, 1].map(i => pixel(sheet, i * 8 + 4, 4).slice(0, 3)) }
+  }
+  const moved = await exported()
+  expect(moved.durations).toEqual([100, 250, 100])
+  const shifted = moved.colors[1]
+  expect(shifted).not.toEqual(COLORS[0])
+
+  await page.getByRole('button', { name: 'Undo last adjustment (3)' }).click()
+  const reordered = await exported()
+  expect(reordered.durations).toEqual([250, 100, 100])
+  expect(reordered.colors[0]).toEqual(shifted)
+  await page.getByRole('button', { name: 'Undo last adjustment (2)' }).click()
+  const timed = await exported()
+  expect(timed.durations).toEqual([100, 100, 100])
+  expect(timed.colors[0]).toEqual(shifted)
+  await page.getByRole('button', { name: 'Undo last adjustment (1)' }).click()
+  expect((await exported()).colors).toEqual([COLORS[0], COLORS[1]])
+  await expect(page.getByRole('button', { name: /^Undo last adjustment/ })).toHaveCount(0)
+})
+
 test('quantizes to a shared palette, shifts hue, resizes with a size preview and exports a named PNG + JSON', async ({ page }) => {
   await enter(page)
   const noisy = await page.evaluate(() => {

@@ -1,4 +1,12 @@
-import type { SequenceFrame } from '../../lib/sequenceFrames'
+import { sequenceArchive, sequenceAtlas, sequenceGif, type SequenceFrame } from '../../lib/sequenceFrames'
+
+export type SequenceDownload = 'gif' | 'png' | 'zip'
+
+/** Encodes the exported frames as an animated GIF, a sheet PNG or a ZIP of frames plus timing. */
+export async function sequenceDownload(format: SequenceDownload, frames: SequenceFrame[], columns: number, gifLoopCount?: number | null): Promise<Blob> {
+  if (format === 'gif') return sequenceGif(frames, gifLoopCount === null ? -1 : gifLoopCount)
+  return format === 'png' ? sequenceAtlas(frames, columns) : sequenceArchive(frames, columns, gifLoopCount)
+}
 
 export const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3] as const
 export const ZOOM_STEPS = [0.25, 0.5, 1, 2, 3, 4, 6, 8] as const
@@ -6,11 +14,23 @@ export const MAX_HISTORY = 10
 /** Undo snapshots beyond this many pixels in total are dropped (oldest first); the newest is always kept. */
 export const HISTORY_PIXEL_BUDGET = 32_000_000
 
-const framePixels = (frames: readonly SequenceFrame[]) => frames.reduce((sum, frame) => sum + frame.canvas.width * frame.canvas.height, 0)
+/** Pixels held by the snapshots; canvases shared between snapshots (reorder, delay edits) count once. */
+function historyPixels(entries: readonly (readonly SequenceFrame[])[]): number {
+  const seen = new Set<HTMLCanvasElement>()
+  let sum = 0
+  for (const list of entries) {
+    for (const { canvas } of list) {
+      if (seen.has(canvas)) continue
+      seen.add(canvas)
+      sum += canvas.width * canvas.height
+    }
+  }
+  return sum
+}
 
 export function trimHistory(entries: readonly SequenceFrame[][]): SequenceFrame[][] {
   let kept = entries.slice(-MAX_HISTORY)
-  while (kept.length > 1 && kept.reduce((sum, list) => sum + framePixels(list), 0) > HISTORY_PIXEL_BUDGET) kept = kept.slice(1)
+  while (kept.length > 1 && historyPixels(kept) > HISTORY_PIXEL_BUDGET) kept = kept.slice(1)
   return kept
 }
 

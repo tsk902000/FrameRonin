@@ -132,7 +132,8 @@ test('browses, searches, sorts and pages archived results, backs them up, clears
   evilManifest.entries[0].original = '../../outside.png'
   evil.file('manifest.json', JSON.stringify(evilManifest))
   await importInput.setInputFiles({ name: 'evil.zip', mimeType: 'application/zip', buffer: await evil.generateAsync({ type: 'nodebuffer' }) })
-  await expect(page.getByRole('alert')).toContainText('Existing results were not changed')
+  // The path-traversal entry is skipped and counted; the other entry is still checked (here: a duplicate).
+  await expect(page.getByText('Imported 0 results; skipped 1 duplicates. Skipped 1 invalid entries.')).toBeVisible()
   await expect(list.getByRole('listitem')).toHaveCount(2)
 
   const many = await JSZip.loadAsync(backupBytes)
@@ -148,4 +149,22 @@ test('browses, searches, sorts and pages archived results, backs them up, clears
   await expect(list.getByRole('listitem')).toHaveCount(3)
   await page.getByRole('button', { name: 'Delete Pose 7' }).click()
   await expect(list.getByRole('listitem')).toHaveCount(2)
+
+  // Layouts and timings the app itself can archive (hosted 128 × 2, fractional delays) import; a bad loop
+  // range and a zip-bomb image are skipped without aborting the rest of the backup.
+  const mixed = await JSZip.loadAsync(backupBytes)
+  const wide = { ...base, name: 'Wide hosted', description: 'wide hosted', columns: 128, rows: 2,
+    frames: [{ sourceIndex: 0, delay: 83.5 }, { sourceIndex: 255, delay: 5 }], view: { index: 1, columns: 2, loop: { start: 0, end: 1, count: 2 } } }
+  const badLoop = { ...base, name: 'Bad loop', description: 'bad loop', view: { ...base.view, loop: { start: 3, end: 1, count: 2 } } }
+  const bomb = { ...base, name: 'Bomb', description: 'bomb', original: 'entries/9/original.png' }
+  mixed.file('entries/9/original.png', Buffer.alloc(65 * 1024 * 1024), { compression: 'DEFLATE' })
+  mixed.file('manifest.json', JSON.stringify({ ...manifest, entries: [wide, badLoop, bomb] }))
+  const mixedBytes = await mixed.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  expect(mixedBytes.length).toBeLessThan(2 * 1024 * 1024)
+  await importInput.setInputFiles({ name: 'mixed.zip', mimeType: 'application/zip', buffer: mixedBytes })
+  await expect(page.getByText('Imported 1 results; skipped 0 duplicates. Skipped 2 invalid entries.')).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search prompts / names' }).fill('wide hosted')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Details Wide hosted' }).click()
+  await expect(page.getByTestId('archive-details')).toContainText('128 × 2 grid · 2 frames')
 })

@@ -54,7 +54,8 @@ export default function MaxBatchResults({ jobs, busy, background, onReplace }: M
     } catch (cause) { setError(String(cause)) } finally { setProgress('') }
   }
   return <Flex vertical gap={12} style={{ width: '100%' }}>
-    <MaxResultViewer items={finished} disabled={busy} onReplace={(index, file) => onReplace(finished[index]!.jobIndex, file)} />
+    {/* Items carry their plan position, so edits land on the job they were made from even if the list shifts. */}
+    <MaxResultViewer items={finished} disabled={busy} onReplace={(item, file) => onReplace(item.jobIndex, file)} />
     <details>
       <summary>{c.batch}</summary>
       <Flex vertical gap={8} align="start" style={{ marginTop: 8 }}>

@@ -1,11 +1,19 @@
 import JSZip from 'jszip'
 import type { SequenceResultArchive } from './sequenceResultArchive'
+import { validLoop } from './sequenceSelection'
 
 /** Local ZIP backup of archived Free Sequence results: manifest.json plus one folder of images per entry. */
 export const BACKUP_FORMAT = 'frameronin-sequence-archive'
 export const MAX_BACKUP_BYTES = 512 * 1024 * 1024
 export const MAX_BACKUP_ENTRIES = 500
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024
+const MAX_MANIFEST_BYTES = 8 * 1024 * 1024
+/** Inflated bytes allowed for one whole import; images barely compress, so a real backup stays near its ZIP size. */
+const MAX_INFLATED_BYTES = 2 * MAX_BACKUP_BYTES
+/** Same cell limit as Hosted Job Recovery and the sheet import, the largest layouts the app archives. */
+const MAX_CELLS = 512
+/** Largest GIF frame delay (65535 centiseconds). */
+const MAX_DELAY_MS = 655350
 const IMAGE_PATH = /^entries\/\d{1,4}\/(original|processed)\.(png|jpg|jpeg|webp)$/
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }
 
@@ -42,17 +50,20 @@ export async function exportSequenceArchive(entries: readonly SequenceResultArch
 const isInt = (value: unknown, min: number, max: number): value is number => Number.isInteger(value) && (value as number) >= min && (value as number) <= max
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
 
-function validFrames(value: unknown, cells: number): boolean {
+/** Delays are kept as saved: hosted results can carry fractional or sub-10 ms durations. */
+const isDelay = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_DELAY_MS
+
+function validFrames(value: unknown, cells: number): value is { sourceIndex: number; delay: number }[] {
   return Array.isArray(value) && value.length >= 1 && value.length <= cells &&
-    value.every(frame => frame && typeof frame === 'object' && isInt(frame.sourceIndex, 0, cells - 1) && isInt(frame.delay, 10, 655350))
+    value.every(frame => frame && typeof frame === 'object' && isInt(frame.sourceIndex, 0, cells - 1) && isDelay(frame.delay))
 }
 
-function validView(value: unknown): boolean {
+function validView(value: unknown, frames: number): boolean {
   if (!value || typeof value !== 'object') return false
   const view = value as Record<string, unknown>
   return isInt(view.index, 0, 4095) && isInt(view.columns, 1, 4096) &&
     (view.excluded === undefined || (Array.isArray(view.excluded) && view.excluded.every(i => isInt(i, 0, 4095)))) &&
-    (view.loop === undefined || view.loop === null || (typeof view.loop === 'object' && isInt((view.loop as Record<string, unknown>).count, 1, 99)))
+    (view.loop === undefined || view.loop === null || (typeof view.loop === 'object' && validLoop(view.loop as SequenceResultArchive['view']['loop'], frames)))
 }
 
 /** Checks one manifest entry; returns a reason or null. */
@@ -60,9 +71,9 @@ export function entryProblem(value: unknown): string | null {
   if (!value || typeof value !== 'object') return 'entry'
   const entry = value as Record<string, unknown>
   if (!isText(entry.name, 100) || !entry.name.trim()) return 'name'
-  if (!isInt(entry.columns, 1, 64) || !isInt(entry.rows, 1, 64)) return 'layout'
-  if (!validFrames(entry.frames, (entry.columns as number) * (entry.rows as number))) return 'frames'
-  if (!validView(entry.view)) return 'view'
+  if (!isInt(entry.columns, 1, MAX_CELLS) || !isInt(entry.rows, 1, MAX_CELLS) || entry.columns * entry.rows > MAX_CELLS) return 'layout'
+  if (!validFrames(entry.frames, entry.columns * entry.rows)) return 'frames'
+  if (!validView(entry.view, entry.frames.length)) return 'view'
   const output = entry.output as Record<string, unknown> | undefined
   if (!output || !['off', 'auto', 'manual'].includes(output.grid as string) || !isInt(output.cell, 1, 64) || typeof output.aa !== 'boolean') return 'output'
   if (!isText(entry.description, 4000) || !isText(entry.character, 4000)) return 'text'
@@ -72,34 +83,96 @@ export function entryProblem(value: unknown): string | null {
   return null
 }
 
-async function imageFile(zip: JSZip, path: string): Promise<File> {
+type StreamableEntry = JSZip.JSZipObject & { internalStream(type: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array> }
+
+class InflateLimitError extends Error {}
+/** The whole import would inflate past MAX_INFLATED_BYTES; nothing more is read. */
+class BudgetError extends Error {}
+
+/** Inflates one ZIP entry chunk by chunk and stops as soon as it passes `limit` bytes, so a zip bomb never fills memory. */
+function inflateLimited(item: JSZip.JSZipObject, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = []
+    let total = 0
+    let settled = false
+    const stream = (item as StreamableEntry).internalStream('uint8array')
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      stream.pause()
+      reject(error)
+    }
+    stream.on('data', chunk => {
+      if (settled) return
+      total += chunk.length
+      if (total > limit) fail(new InflateLimitError('Too large: ' + item.name))
+      else chunks.push(chunk)
+    })
+    stream.on('error', fail)
+    stream.on('end', () => {
+      if (settled) return
+      settled = true
+      const bytes = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
+      resolve(bytes)
+    })
+    stream.resume()
+  })
+}
+
+/** Inflated bytes still allowed for the rest of the import. */
+interface Budget { left: number }
+
+async function imageFile(zip: JSZip, path: string, budget: Budget): Promise<File> {
   const item = zip.file(path)
   if (!item) throw new Error('Missing ' + path)
-  const bytes = await item.async('arraybuffer')
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('Image size ' + path)
+  const limitedByBudget = budget.left < MAX_IMAGE_BYTES
+  let bytes: Uint8Array<ArrayBuffer>
+  try {
+    bytes = await inflateLimited(item, Math.min(MAX_IMAGE_BYTES, budget.left))
+  } catch (cause) {
+    // A single oversized image only invalidates its entry; running out of the whole-import budget stops the import.
+    if (cause instanceof InflateLimitError && limitedByBudget) throw new BudgetError('Backup inflates beyond ' + MAX_INFLATED_BYTES + ' bytes')
+    throw cause
+  }
+  budget.left -= bytes.length
+  if (bytes.byteLength === 0) throw new Error('Empty ' + path)
   const type = IMAGE_TYPES[path.split('.').pop()!]!
   return new File([bytes], path.split('/').pop()!, { type })
 }
 
-/** Reads and validates a backup ZIP; every entry is checked before anything is returned. */
-export async function readSequenceArchive(file: File): Promise<SequenceResultArchive[]> {
+export interface BackupContents {
+  entries: SequenceResultArchive[]
+  /** Manifest entries skipped because their metadata or images were invalid. */
+  invalid: number
+}
+
+/** Reads a backup ZIP. Invalid entries are skipped and counted; a broken manifest or an oversized backup rejects the whole file. */
+export async function readSequenceArchive(file: File): Promise<BackupContents> {
   if (file.size > MAX_BACKUP_BYTES) throw new Error('Backup exceeds 512 MiB')
   const zip = await JSZip.loadAsync(file)
   const manifestFile = zip.file('manifest.json')
   if (!manifestFile) throw new Error('manifest.json missing')
-  const manifest: unknown = JSON.parse(await manifestFile.async('string'))
+  const manifest: unknown = JSON.parse(new TextDecoder().decode(await inflateLimited(manifestFile, MAX_MANIFEST_BYTES)))
   const record = manifest as Partial<Manifest> | null
   if (!record || record.format !== BACKUP_FORMAT || record.version !== 1 || !Array.isArray(record.entries)) throw new Error('Not a Free Sequence backup')
   if (record.entries.length > MAX_BACKUP_ENTRIES) throw new Error('Too many entries')
+  const budget: Budget = { left: MAX_INFLATED_BYTES }
   const entries: SequenceResultArchive[] = []
+  let invalid = 0
   for (const meta of record.entries) {
-    const problem = entryProblem(meta)
-    if (problem) throw new Error('Invalid entry (' + problem + ')')
-    const original = await imageFile(zip, meta.original)
-    const processed = meta.processed ? await imageFile(zip, meta.processed) : undefined
-    entries.push({ ...meta, name: meta.name.trim(), original, processed })
+    if (entryProblem(meta)) { invalid++; continue }
+    try {
+      const original = await imageFile(zip, meta.original, budget)
+      const processed = meta.processed ? await imageFile(zip, meta.processed, budget) : undefined
+      entries.push({ ...meta, name: meta.name.trim(), original, processed })
+    } catch (cause) {
+      if (cause instanceof BudgetError) throw cause
+      invalid++
+    }
   }
-  return entries
+  return { entries, invalid }
 }
 
 /** Content fingerprint: metadata plus both images, so a re-import of the same result is recognised under any name. */

@@ -649,7 +649,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name}
-            source={sheet.original ? { file: sheet.original, columns: sheet.columns, rows: sheet.rows } : undefined} onOpenSheetPro={onOpenSheetPro} change={frames => {
+            source={sheet.original ? { file: sheet.original, columns: sheet.columns, rows: sheet.rows } : undefined} onOpenSheetPro={onOpenSheetPro} selectionTools change={frames => {
             setResultFrames(frames)
             setVariants(previous => previous.map(v => v.sheet.version === sheet.version ? { ...v, frames } : v))
           }} />}

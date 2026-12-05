@@ -177,6 +177,70 @@ test('Max result: post-processing panel, viewer zoom and background, action play
   await expect(viewer.getByRole('button', { name: 'Undo erase (0)' })).toBeDisabled()
   await expect(atlas).not.toHaveAttribute('href', erasedUrl!)
   expect(await decodeAlpha(page, await downloadLink(page, 'Download atlas PNG'), [[15, 15]])).toEqual([255])
+
+  // An outside change of the sheet (restore) drops the erase history instead of letting Undo write over it.
+  const undoneUrl = await atlas.getAttribute('href')
+  await clickPixel(page, viewer, 'hero.png', 15, 15)
+  await expect(atlas).not.toHaveAttribute('href', undoneUrl!)
+  await expect(viewer.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Restore before cutout' }).click()
+  await expect(page.getByRole('button', { name: 'Restore before cutout' })).toHaveCount(0)
+  await expect(viewer.getByRole('button', { name: 'Undo erase (0)' })).toBeDisabled()
+  await expect(viewer.getByText(/^Erased \d+ pixels$/)).toHaveCount(0)
+  expect(await decodeAlpha(page, await downloadLink(page, 'Download atlas PNG'), [[15, 15]])).toEqual([255])
+})
+
+/** Alpha at two sheet points of every job's stored file, read back from the persisted batch plan. */
+function storedAlpha(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/lib/hd2dMaxBatch.ts'
+    const { batchCheckpoint } = await import(path)
+    const plan = await batchCheckpoint()
+    return Promise.all(plan.jobs.map(async (job: { file?: File }) => {
+      if (!job.file) return null
+      const bitmap = await createImageBitmap(job.file)
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      return [ctx.getImageData(300, 700, 1, 1).data[3], ctx.getImageData(15, 15, 1, 1).data[3]]
+    }))
+  })
+}
+
+test('Max batch results: retrying an earlier failed job shifts the list without moving erase history onto it', async ({ page }) => {
+  await openMax(page)
+  await page.getByText('Max batch generation', { exact: true }).click()
+  const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
+  const sheet = await maxSheet(page)
+  let calls = 0
+  await page.route('**/api/image-agents/generate', route => ++calls === 1
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Agent offline' }) })
+    : route.fulfill({ contentType: 'image/png', body: sheet }))
+  await panel.getByLabel('Named characters').fill('Scout | green cloak\nSmith | black apron')
+  await panel.getByLabel('Local connection token').fill('fixture-token')
+  await panel.getByRole('button', { name: 'Run batch' }).click()
+  await expect(panel.getByText('Scout · Max+1 · Failed')).toBeVisible()
+  await panel.getByRole('button', { name: 'Run pending jobs' }).click()
+  const viewer = panel.getByTestId('max-result-viewer')
+  await expect(viewer.getByTestId('max-viewer-position')).toHaveText('1 / 1 · 002-Smith-max1.png')
+  await viewer.getByText('Super eraser', { exact: true }).click()
+  await viewer.getByText('Whole image same colour', { exact: true }).click()
+  await viewer.getByRole('combobox', { name: 'Zoom' }).click()
+  await page.getByTitle('100%').click()
+  await clickPixel(page, viewer, '002-Smith-max1.png', 2, 2)
+  await expect(viewer.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
+  await expect.poll(() => storedAlpha(page)).toEqual([null, [0, 255]])
+
+  await panel.getByRole('button', { name: 'Retry this job' }).click()
+  await expect(viewer.getByTestId('max-viewer-position')).toHaveText('1 / 2 · 001-Scout-max1.png')
+  // Smith's undo snapshot must not be offered (and written) for Scout, which now sits at the same position.
+  await expect(viewer.getByRole('button', { name: 'Undo erase (0)' })).toBeDisabled()
+  expect(await storedAlpha(page)).toEqual([[255, 255], [0, 255]])
+  await viewer.getByRole('button', { name: 'Next image' }).click()
+  await expect(viewer.getByTestId('max-viewer-position')).toHaveText('2 / 2 · 002-Smith-max1.png')
+  await expect(viewer.getByRole('button', { name: 'Undo erase (0)' })).toBeDisabled()
 })
 
 test('Max batch results: viewer pages through finished sheets, erases into the saved plan and post-processes a ZIP', async ({ page }) => {

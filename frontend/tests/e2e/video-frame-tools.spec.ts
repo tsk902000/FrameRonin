@@ -6,7 +6,8 @@ import { expect, test, type Page } from '@playwright/test'
  * A short MediaRecorder WebM gives the <video> element real metadata and seek events, while the
  * init script makes every captured frame deterministic: the frame at time t shows a dark square at
  * one of four positions (phase = round(t × 12) mod 4) on a green screen, with a green 2×2 island
- * enclosed inside the square. With 12 FPS extraction the sequence therefore loops every 4 frames.
+ * enclosed inside the square, plus a fixed dark "feet" bar touching the bottom edge. With 12 FPS
+ * extraction the sequence therefore loops every 4 frames.
  */
 async function videoFixture(page: Page): Promise<Buffer> {
   const base64 = await page.evaluate(async () => {
@@ -63,6 +64,8 @@ async function deterministicFrames(page: Page) {
       this.fillRect(4 + phase * 9, 10, 8, 8)
       this.fillStyle = 'rgb(0,255,0)'
       this.fillRect(7 + phase * 9, 13, 2, 2)
+      this.fillStyle = 'rgb(40,40,40)'
+      this.fillRect(30, height - 4, 10, 4)
     } as typeof draw
   })
 }
@@ -134,11 +137,12 @@ test('finds loop points, keeps a match span, sweeps selections and keys frames i
       const ctx = canvas.getContext('2d')!
       ctx.drawImage(bitmap as unknown as CanvasImageSource, 0, 0)
       const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3]
-      return { background: alpha(1, 1), island: alpha(7, 13), body: alpha(5, 11), edge: alpha(4, 10) }
+      return { background: alpha(1, 1), island: alpha(7, 13), body: alpha(5, 11), edge: alpha(4, 10), feet: alpha(35, canvas.height - 1) }
     }, first)
   }
-  // Frame 1 (phase 0): square at x 4–11, island at x 7–8, y 13–14.
-  expect(await matte('Continuous', 0)).toEqual({ background: 0, island: 255, body: 255, edge: 255 })
-  expect(await matte('Full-frame', 0)).toEqual({ background: 0, island: 0, body: 255, edge: 255 })
-  expect(await matte('Continuous', 1)).toEqual({ background: 0, island: 255, body: 255, edge: 0 })
+  // Frame 1 (phase 0): square at x 4–11, island at x 7–8, y 13–14; feet bar on the bottom row at x 30–39.
+  expect(await matte('Continuous', 0)).toEqual({ background: 0, island: 255, body: 255, edge: 255, feet: 255 })
+  expect(await matte('Full-frame', 0)).toEqual({ background: 0, island: 0, body: 255, edge: 255, feet: 255 })
+  // Edge adjust erodes only next to keyed background: the subject touching the frame border keeps its bottom row.
+  expect(await matte('Continuous', 1)).toEqual({ background: 0, island: 255, body: 255, edge: 0, feet: 255 })
 })

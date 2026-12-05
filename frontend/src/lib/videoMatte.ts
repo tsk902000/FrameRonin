@@ -50,7 +50,10 @@ function keyContinuous(image: ImageData, o: VideoMatteOptions): void {
   }
 }
 
-/** Minimum filter on alpha (4-neighbourhood) applied `passes` times; image borders count as transparent. */
+/**
+ * Minimum filter on alpha (4-neighbourhood) applied `passes` times. Only in-bounds neighbours count,
+ * so a subject touching the frame edge is not cut where no background was keyed.
+ */
 export function erodeAlpha(image: ImageData, passes: number): void {
   const { width, height, data } = image
   const alpha = new Uint8ClampedArray(width * height)
@@ -59,8 +62,12 @@ export function erodeAlpha(image: ImageData, passes: number): void {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const p = y * width + x
-        const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1
-        data[p * 4 + 3] = edge ? 0 : Math.min(alpha[p]!, alpha[p - 1]!, alpha[p + 1]!, alpha[p - width]!, alpha[p + width]!)
+        let value = alpha[p]!
+        if (x > 0) value = Math.min(value, alpha[p - 1]!)
+        if (x < width - 1) value = Math.min(value, alpha[p + 1]!)
+        if (y > 0) value = Math.min(value, alpha[p - width]!)
+        if (y < height - 1) value = Math.min(value, alpha[p + width]!)
+        data[p * 4 + 3] = value
       }
     }
   }

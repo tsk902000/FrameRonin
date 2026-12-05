@@ -45,6 +45,42 @@ function frameIndexAt(strip: HTMLElement | null, x: number, y: number): number |
   return element && strip?.contains(element) ? Number(element.dataset.frameIndex) : null
 }
 
+interface FrameTileProps {
+  frame: SequenceFrame
+  index: number
+  selected: boolean
+  current: boolean
+  markers: readonly Marker[]
+  disabled?: boolean
+  onToggle: () => void
+  onMarkerKey: (marker: Marker, event: React.KeyboardEvent) => void
+  copy: SequenceEditorCopy
+}
+
+/** One selectable thumbnail with its number and any loop markers sitting on it. */
+function FrameTile({ frame, index, selected, current, markers, disabled, onToggle, onMarkerKey, copy }: FrameTileProps) {
+  return <div data-frame-index={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+    <div role="checkbox" tabIndex={disabled ? -1 : 0} aria-checked={selected} aria-disabled={disabled}
+      aria-label={fill(copy.thumb, { n: index + 1 })}
+      onKeyDown={event => {
+        if (disabled || (event.key !== ' ' && event.key !== 'Enter')) return
+        event.preventDefault()
+        onToggle()
+      }}
+      style={{ width: THUMB + 8, height: THUMB + 22, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between',
+        borderRadius: 6, cursor: disabled ? 'default' : 'pointer', opacity: selected ? 1 : 0.38, background: CHECKER,
+        outline: current ? '2px solid #1677ff' : selected ? '2px solid #a63d2e' : '1px solid #9a8b78', outlineOffset: -1 }}>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}><Thumb frame={frame} /></div>
+      <span style={{ fontSize: 10, width: '100%', textAlign: 'center', background: selected ? '#2c2520' : '#6b5d4d', color: '#e8dcc8', borderRadius: '0 0 6px 6px' }}>{index + 1}</span>
+    </div>
+    {markers.map(marker => <button key={marker} type="button" data-loop-marker={marker} disabled={disabled}
+      aria-label={marker === 'start' ? copy.startMarker : copy.endMarker} onKeyDown={event => onMarkerKey(marker, event)}
+      style={{ fontSize: 10, padding: '0 4px', borderRadius: 4, border: 'none', cursor: 'grab', color: '#fff', background: marker === 'start' ? '#389e0d' : '#cf1322' }}>
+      {marker === 'start' ? copy.startBadge : copy.endBadge}
+    </button>)}
+  </div>
+}
+
 /** Thumbnail strip: click or drag to (de)select frames, drag loop markers between selected frames. */
 export function FrameStrip({ frames, selected, selectedIndices, cursor, loop, disabled, onSelect, onCursor, onLoopChange, copy }: FrameStripProps) {
   const strip = useRef<HTMLDivElement>(null)
@@ -89,30 +125,9 @@ export function FrameStrip({ frames, selected, selectedIndices, cursor, loop, di
     <Typography.Text type="secondary" style={{ fontSize: 12 }}>{copy.dragHint}{loop ? ' ' + copy.markerHint : ''}</Typography.Text>
     <div ref={strip} role="group" aria-label={copy.strip} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={end} onPointerCancel={end}
       style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: 4, maxHeight: 260, overflowY: 'auto', touchAction: 'none', userSelect: 'none' }}>
-      {frames.map((frame, index) => {
-        const markers = loop ? (['start', 'end'] as const).filter(marker => loop[marker] === index) : []
-        return <div key={index} data-frame-index={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <div role="checkbox" tabIndex={disabled ? -1 : 0} aria-checked={selected[index]} aria-disabled={disabled}
-            aria-label={fill(copy.thumb, { n: index + 1 })}
-            onKeyDown={event => {
-              if (disabled || (event.key !== ' ' && event.key !== 'Enter')) return
-              event.preventDefault()
-              onSelect([index], !selected[index])
-              onCursor(index)
-            }}
-            style={{ width: THUMB + 8, height: THUMB + 22, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between',
-              borderRadius: 6, cursor: disabled ? 'default' : 'pointer', opacity: selected[index] ? 1 : 0.38, background: CHECKER,
-              outline: index === cursor ? '2px solid #1677ff' : selected[index] ? '2px solid #a63d2e' : '1px solid #9a8b78', outlineOffset: -1 }}>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}><Thumb frame={frame} /></div>
-            <span style={{ fontSize: 10, width: '100%', textAlign: 'center', background: selected[index] ? '#2c2520' : '#6b5d4d', color: '#e8dcc8', borderRadius: '0 0 6px 6px' }}>{index + 1}</span>
-          </div>
-          {markers.map(marker => <button key={marker} type="button" data-loop-marker={marker} disabled={disabled}
-            aria-label={marker === 'start' ? copy.startMarker : copy.endMarker} onKeyDown={event => markerKey(marker, event)}
-            style={{ fontSize: 10, padding: '0 4px', borderRadius: 4, border: 'none', cursor: 'grab', color: '#fff', background: marker === 'start' ? '#389e0d' : '#cf1322' }}>
-            {marker === 'start' ? copy.startBadge : copy.endBadge}
-          </button>)}
-        </div>
-      })}
+      {frames.map((frame, index) => <FrameTile key={index} frame={frame} index={index} selected={!!selected[index]} current={index === cursor}
+        markers={loop ? (['start', 'end'] as const).filter(marker => loop[marker] === index) : []} disabled={disabled} copy={copy}
+        onToggle={() => { onSelect([index], !selected[index]); onCursor(index) }} onMarkerKey={markerKey} />)}
     </div>
   </div>
 }

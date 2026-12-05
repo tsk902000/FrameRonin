@@ -38,6 +38,27 @@ async function cutoutFile(url: string, method: 'color' | SegmentationQuality, se
   return { file: new File([png], 'cutout.png', { type: 'image/png' }), detected }
 }
 
+type CutoutMethod = 'color' | 'ai' | SegmentationQuality
+
+function MethodSelect({ value, disabled, onChange }: { value: CutoutMethod; disabled: boolean; onChange: (method: CutoutMethod) => void }) {
+  const { lang } = useLanguage()
+  const choices = options[lang]
+  return <label>{choices[0]} <select value={value} disabled={disabled} onChange={e => onChange(e.target.value as CutoutMethod)}>
+    <option value="ai">{localMatteLabel[lang]}</option>
+    <option value="color">{choices[1]}</option>
+    <option value="fast">{choices[2]} · {choices[3]}</option>
+    <option value="quality">{choices[2]} · {choices[4]}</option>
+  </select></label>
+}
+
+function CutoutPreview({ url, busy, onUse }: { url: string; busy: boolean; onUse?: () => void }) {
+  const { lang } = useLanguage()
+  const words = labels[lang]
+  return <><img src={url} alt={words[1]} style={{ maxHeight: 320, maxWidth: '100%', imageRendering: 'pixelated' }} /><Button href={url} download="max-cutout.png">{words[2]}</Button>{onUse && <Button disabled={busy} onClick={onUse}>
+    {{en:'Use cutout', zh:'使用抠图结果', ja:'切り抜き結果を使う'}[lang]}
+  </Button>}</>
+}
+
 export default function Hd2dCutout({ url, background, grid, onUseResult }: {
   url: string
   grid?: {columns:number; rows:number}
@@ -46,8 +67,7 @@ export default function Hd2dCutout({ url, background, grid, onUseResult }: {
 }) {
   const { lang } = useLanguage()
   const words = labels[lang]
-  const choices = options[lang]
-  const [method, setMethod] = useState<'color' | 'ai' | SegmentationQuality>('color')
+  const [method, setMethod] = useState<CutoutMethod>('color')
   const [settings, setSettings] = useState<CutoutSettings>(() => initialCutoutSettings(background))
   const [detected, setDetected] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,7 +91,7 @@ export default function Hd2dCutout({ url, background, grid, onUseResult }: {
       setFile(output.file)
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
-  async function useResult() {
+  async function applyResult() {
     if (!file || !onUseResult) return
     setBusy(true)
     setError('')
@@ -82,24 +102,13 @@ export default function Hd2dCutout({ url, background, grid, onUseResult }: {
   return <details>
     <summary>{words[0]}</summary>
     <Flex vertical align="start" gap={8}>
-      <label>{choices[0]} <select value={method} disabled={busy} onChange={e => {
-        setMethod(e.target.value as typeof method)
-        setFile(undefined)
-        setError('')
-      }}>
-        <option value="ai">{localMatteLabel[lang]}</option>
-        <option value="color">{choices[1]}</option>
-        <option value="fast">{choices[2]} · {choices[3]}</option>
-        <option value="quality">{choices[2]} · {choices[4]}</option>
-      </select></label>
+      <MethodSelect value={method} disabled={busy} onChange={next => { setMethod(next); setFile(undefined); setError('') }} />
       {method === 'color' && <>
         <Hd2dCutoutSettings value={settings} disabled={busy} onChange={next => { setSettings(next); setResult('') }} />
         {(settings.autoColor || settings.smart) && result && <span>{words[3]} {detected}</span>}
       </>}
       {method === 'ai' ? <LocalAiCutout key={url} url={url} grid={grid} onUseResult={onUseResult}/> : <Button loading={busy} onClick={process}>{words[1]}</Button>}
-      {result && <><img src={result} alt={words[1]} style={{ maxHeight: 320, maxWidth: '100%', imageRendering: 'pixelated' }} /><Button href={result} download="max-cutout.png">{words[2]}</Button>{onUseResult && <Button disabled={busy} onClick={useResult}>
-        {{en:'Use cutout', zh:'使用抠图结果', ja:'切り抜き結果を使う'}[lang]}
-      </Button>}</>}
+      {result && <CutoutPreview url={result} busy={busy} onUse={onUseResult && (() => void applyResult())} />}
       {error && <Alert type="error" title={error} />}
     </Flex>
   </details>
