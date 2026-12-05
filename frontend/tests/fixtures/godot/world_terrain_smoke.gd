@@ -10,7 +10,11 @@ extends Node
 ##   and paint_material must swap it for an editable Texture2DArray;
 ##   regions {count, cells, ground [{x, z, y}]}: a region-tiled terrain (the Terrain node is terrain_regions.gd, loaded
 ##   with load_all): every region and far mesh is present and styled, neighbouring LOD0 edges meet exactly, and the
-##   collision chunks match the expected heights; deform and hole checks then use the regions.
+##   collision chunks match the expected heights; deform and hole checks then use the regions. First the scene runs as
+##   the project runs it (no loader overrides): it must load regions and collide at the map centre.
+##   regions.stream {from, to}: streaming follows a moving target; far meshes cover every region not loaded.
+##   regions.edge {x, z, amount}: raising one sample on a region border by amount metres resizes the skirts of the
+##   regions around it to the new level gaps, far meshes included.
 
 const HEIGHT_TOLERANCE := 0.05
 const SEAM_TOLERANCE := 0.001
@@ -31,6 +35,8 @@ func _expect(ok: bool, what: String) -> void:
 
 func _run() -> void:
 	var expect: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://smoke_expect.json"))
+	if expect.has("regions"):
+		await _check_main_view(expect)
 	var main: Node = (load(expect["scene"]) as PackedScene).instantiate()
 	var stream: Dictionary = expect["regions"].get("stream", {}) if expect.has("regions") else {}
 	if expect.has("regions"):
@@ -52,6 +58,8 @@ func _run() -> void:
 	_check_environment(main, terrain, expect)
 	_check_vegetation(terrain, expect)
 	await _check_deform(terrain, expect)
+	if expect.has("regions") and expect["regions"].has("edge"):
+		_check_edge_skirts(terrain, expect["regions"]["edge"])
 	if expect.has("paint"):
 		_check_paint(terrain, expect)
 	if expect.has("hole"):
@@ -227,11 +235,31 @@ func _ground_shape(terrain: Node3D, point: Vector3, expect: Dictionary) -> Shape
 
 # ---------- region-tiled terrain ----------
 
+## The scene as the project runs it: its own camera and loader settings must load regions with ground collision at
+## the map centre. It is freed again before the other checks (its navigation does not bake meanwhile).
+func _check_main_view(expect: Dictionary) -> void:
+	var view: Node = (load(expect["scene"]) as PackedScene).instantiate()
+	var navigation := view.get_node_or_null(str(expect["terrain"]) + "/Navigation")
+	if navigation:
+		navigation.set("bake_on_ready", false)
+	add_child(view)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var terrain := view.get_node(expect["terrain"]) as Node3D
+	var loader := terrain.get_node("Terrain")
+	_expect(loader.loaded.size() > 0, "the main scene loaded no terrain region")
+	_expect(not _ground_ray(terrain, terrain.to_global(Vector3.ZERO)).is_empty(), "the main scene has no ground collision at the map centre")
+	remove_child(view)
+	view.free()
+	await get_tree().physics_frame
+
+
 ## Loads every region at start, or (stream {from, to}) lets the loader follow a StreamTarget node placed at `from`.
 func _prepare_regions(main: Node, loader: Node, stream: Dictionary) -> void:
 	if stream.is_empty():
 		loader.set("load_all", true)
 		return
+	loader.set("load_all", false)
 	var target := Node3D.new()
 	target.name = "StreamTarget"
 	target.position = Vector3(float(stream["from"]["x"]), 0.0, float(stream["from"]["z"]))
@@ -267,6 +295,7 @@ func _check_streaming(main: Node, terrain: Node3D, stream: Dictionary) -> void:
 			break
 	_expect(_streamed(loader, target), "streaming did not follow the target (%d regions loaded)" % loader.loaded.size())
 	_expect(start.any(func(coords: Vector2i) -> bool: return not loader.loaded.has(coords)), "no region was freed behind the target")
+	_check_far_cover(loader)
 	loader.set("load_all", true)
 	loader.load_all_regions()
 
@@ -341,6 +370,77 @@ func _check_seams(tops: Dictionary, count: int, cells: int) -> void:
 					shared += 1
 					_expect(absf(float(a[key]) - float(b[key])) < SEAM_TOLERANCE, "seam between %s and %s at %s" % [coords, other, key])
 			_expect(shared == cells + 1, "regions %s and %s share %d edge vertices, expected %d" % [coords, other, shared, cells + 1])
+
+
+## Region coordinates of a far mesh named Far_X_Z.
+func _far_coords(mesh: Node) -> Vector2i:
+	var parts := String(mesh.name).split("_")
+	return Vector2i(int(parts[1]), int(parts[2]))
+
+
+## While streaming, a far mesh shows from the camera out exactly when its region's near scene is not loaded.
+func _check_far_cover(loader: Node) -> void:
+	for node in loader.get_node("Far").find_children("Far_*", "MeshInstance3D", true, false):
+		var coords := _far_coords(node)
+		var near_shown := (node as MeshInstance3D).visibility_range_begin > 0.0
+		_expect(near_shown == loader.loaded.has(coords), "far mesh of region %s starts at %.1f m while the region is %s" % [coords, (node as MeshInstance3D).visibility_range_begin, "loaded" if loader.loaded.has(coords) else "not loaded"])
+
+
+## Height (normalised) of point i along edge e (0 top, 1 bottom, 2 left, 3 right) of a region.
+func _edge_height(loader: Node, heights: PackedFloat32Array, coords: Vector2i, e: int, i: int) -> float:
+	var cells := int(loader.cells)
+	var side := int(loader.side)
+	var x := coords.x * cells + (i if e < 2 else (0 if e == 2 else cells))
+	var z := coords.y * cells + (i if e >= 2 else (0 if e == 0 else cells))
+	return heights[z * side + x]
+
+
+## Largest gap (metres) between a region's full-resolution edges and the straight edge segments of LOD1 and LOD2.
+func _edge_gap(loader: Node, heights: PackedFloat32Array, coords: Vector2i) -> float:
+	var cells := int(loader.cells)
+	var worst := 0.0
+	for step: int in [2, 4]:
+		for e in 4:
+			for k in cells + 1:
+				var a := floori(float(k) / step) * step
+				var b := mini(cells, a + step)
+				var t := float(k - a) / float(b - a) if b > a else 0.0
+				var line := lerpf(_edge_height(loader, heights, coords, e, a), _edge_height(loader, heights, coords, e, b), t)
+				worst = maxf(worst, absf(_edge_height(loader, heights, coords, e, k) - line))
+	return worst * float(loader.relief)
+
+
+## Raises one border sample: the regions on both sides must hang skirts at least twice the new gap, in every level.
+func _check_edge_skirts(terrain: Node3D, edge: Dictionary) -> void:
+	var loader := terrain.get_node("Terrain")
+	var data := terrain.get_node("TerrainData")
+	var point := _at(terrain, edge)
+	var cell: Vector2i = data.get_cell(point)
+	var touched: Array[Vector2i] = []
+	for coords in (loader.get("_entries") as Dictionary).keys():
+		if loader.region_rect(coords).has_point(cell):
+			touched.append(coords)
+	_expect(touched.size() == 2, "the edge point %s lies in %d regions, expected a border of two" % [cell, touched.size()])
+	var before := {}
+	for coords in touched:
+		before[coords] = float(loader.get("_entries")[coords]["skirt"])
+	data.set_height(point, data.get_height(point) + float(edge["amount"]))
+	data.commit_edits()
+	var heights: PackedFloat32Array = data.get("heights")
+	for coords in touched:
+		var skirt := float(loader.get("_entries")[coords]["skirt"])
+		var gap := _edge_gap(loader, heights, coords)
+		_expect(float(before[coords]) < 2.0 * gap, "the edit at %s should need a deeper skirt in region %s (%.3f m before, gap %.3f m)" % [cell, coords, before[coords], gap])
+		_expect(skirt >= 2.0 * gap, "region %s skirt %.3f m does not cover twice its new level gap %.3f m" % [coords, skirt, gap])
+		var region := loader.loaded[coords] as Node3D
+		var levels: Array[MeshInstance3D] = [region.find_child("LOD0", true, false) as MeshInstance3D, region.find_child("LOD1", true, false) as MeshInstance3D,
+			loader.get_node("Far").find_child("Far_%d_%d" % [coords.x, coords.y], true, false) as MeshInstance3D]
+		for level in levels.size():
+			# Rebuilt levels list the grid (row x row) first, then the skirt of the top edge from its first vertex.
+			var row := floori(float(loader.cells) / [1, 2, 4][level]) + 1
+			var vertices: PackedVector3Array = levels[level].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var hang := vertices[0].y - vertices[row * row].y
+			_expect(absf(hang - skirt) < 0.001, "region %s level %d hangs its skirt %.3f m, expected %.3f m" % [coords, level, hang, skirt])
 
 
 ## Global height of the loaded LOD0 ground vertex at a mesh-grid cell.

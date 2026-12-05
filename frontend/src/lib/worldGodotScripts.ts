@@ -240,9 +240,12 @@ function regionLines(regions: NonNullable<WorldReadmeInfo['regions']>): string[]
       + regions.side + 'x' + regions.side + ' grid. Near regions',
     '                    (regions/r_X_Z.tscn: LOD0 and LOD1 meshes from r_X_Z.glb, HeightMapShape3D collision chunk) stream in',
     '                    on a worker thread around the camera or target_path; set load_all to load every region at start.',
-    'regions/far.glb     Quarter-resolution LOD2 of every region, always loaded, shown beyond the near levels.',
+    '                    overview.tscn sets load_all (its camera is far from the ground), so the whole map collides there.',
+    'regions/far.glb     Quarter-resolution LOD2 of every region, always loaded, shown beyond the near levels and',
+    '                    wherever a region\'s near scene is not loaded (yet).',
     'regions/regions.json Region list, LOD visibility distances, load and unload radii. Skirts under every region edge',
-    '                    hide cracks between levels; regions with holes collide with a trimesh of their LOD0 mesh.',
+    '                    hide cracks between levels (run-time edits resize them); regions with holes collide with a trimesh',
+    '                    of their LOD0 mesh.',
   ]
 }
 

@@ -38,7 +38,7 @@ export function blendLayer(t: Terrain, seed:string, weight:number): Terrain {
   return {...t,heights:t.heights.map((h,i)=>clamp(h+(layer.heights[i]-0.5)*weight))}
 }
 
-/** Reads a saved project; version 1 files (heights only) load without paint layers, version 2 files without plants; only version 4 holds over 16 slots. */
+/** Reads a saved project; version 1 files (heights only) load without paint layers, version 2 files without plants; only version 5 holds over 16 slots. */
 export function readProject(text: string): Terrain {
   if (text.length > MAX_PROJECT_BYTES) throw new Error('Project too large')
   const p = JSON.parse(text)

@@ -264,6 +264,8 @@ test('2048 and 4096 heightmaps come from a finer generated grid, not an upsample
 })
 
 test('the detail heightmap leaves the ground under plants and hotspot markers on the generator surface', async () => {
+  // Both 2048 m exports are region-tiled on the detail grid (8 x 8 and 16 x 16 regions): about 25 s alone, more under load.
+  test.setTimeout(90_000)
   for (const [side, size] of [[129, 2048], [257, 4096]] as const) {
     const world = generateWorld({ seed: 'Detail forest', side, span: 1024, density: 80, heightmapSize: size, exportScale: 2 })
     const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())

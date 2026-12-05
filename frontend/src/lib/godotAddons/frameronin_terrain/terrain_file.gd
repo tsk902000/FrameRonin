@@ -1,15 +1,15 @@
 @tool
 extends RefCounted
-## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -4
-## with 17 to 32 material slots), the terrain.project.json that the Terrain Editor saves and exports. Everything is
-## validated before use; writing keeps every other key of the file (plants included), so the web Terrain Editor can
-## open it again with "Load project".
+## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -5
+## with 17 to 32 material slots; -4 is reserved for another feature and refused), the terrain.project.json that the
+## Terrain Editor saves and exports. Everything is validated before use; writing keeps every other key of the file
+## (plants included), so the web Terrain Editor can open it again with "Load project".
 
-const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-4"]
-const WIDE_FORMAT := "frameronin-terrain-4"
+const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-5"]
+const WIDE_FORMAT := "frameronin-terrain-5"
 const MAX_BYTES := 100000000
 const MAX_SIDE := 1025
-## Material slots of a format 4 file; formats 2 and 3 hold at most LEGACY_SLOTS.
+## Material slots of a format 5 file; formats 2 and 3 hold at most LEGACY_SLOTS.
 const MAX_SLOTS := 32
 const LEGACY_SLOTS := 16
 const HEIGHT_DECIMALS := 0.000001

@@ -90,10 +90,11 @@ async function writeWorldTerrain(zip: JSZip, world: GeneratedWorld, plan: Region
 }
 
 /**
- * Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP. Throws RegionMemoryError
- * before writing anything when a region-tiled export would need more memory than this device should give it.
+ * Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP and returns its region
+ * layout (null for one terrain.glb). Throws RegionMemoryError before writing anything when a region-tiled export would
+ * need more memory than this device should give it.
  */
-export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promise<void> {
+export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promise<RegionPlan | null> {
   const world = scaleWorld(source, source.options.exportScale)
   const { terrain } = world
   const plan = worldRegionPlan(world)
@@ -124,12 +125,13 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promi
     heightmap: heightmap.size, side: terrain.side, detail: world.detail?.side ?? 0, painted, slots,
     ...(plan ? { regions: { count: plan.count, cells: plan.cells, side: plan.side, detail: plan.detail } } : {}),
   }))
+  return plan
 }
 
 export async function worldProject(world: GeneratedWorld): Promise<Blob> {
   const zip = new JSZip()
-  await writeGodotWorld(zip, world)
+  const plan = await writeGodotWorld(zip, world)
   zip.file('project.godot', 'config_version=5\n[application]\nconfig/name="FrameRonin World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-  zip.file('overview.tscn', overviewScene(scaleWorld(world, world.options.exportScale)))
+  zip.file('overview.tscn', overviewScene(scaleWorld(world, world.options.exportScale), { tiled: plan !== null }))
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', streamFiles: true })
 }

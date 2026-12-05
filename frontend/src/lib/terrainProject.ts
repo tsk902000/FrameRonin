@@ -1,7 +1,8 @@
 // Versioned Terrain Editor project files. Version 2 adds the paint layers (base64, one byte per sample)
-// to the version 1 height grid; version 3 adds painted plants; version 4 allows 17 to 32 material slots. Version 1
-// files still load without paint, version 2 files load with no plants, and a project with at most 16 slots is still
-// written as version 3 so earlier builds keep opening it.
+// to the version 1 height grid; version 3 adds painted plants; version 5 allows 17 to 32 material slots. Version 4 is
+// reserved for flower plants and plant assets (developed separately), so a file of one feature is never misread as
+// the other: this reader refuses version 4 files. Version 1 files still load without paint, version 2 files load with
+// no plants, and a project with at most 16 slots is still written as version 3 so earlier builds keep opening it.
 import type { Terrain } from './terrain'
 import { plantsJson, readPlants } from './terrainPlants'
 import {
@@ -10,8 +11,8 @@ import {
 } from './terrainPaint'
 
 export const TERRAIN_FORMAT = 'frameronin-terrain-3'
-/** Projects with more than 16 material slots (up to 32). */
-export const WIDE_TERRAIN_FORMAT = 'frameronin-terrain-4'
+/** Projects with more than 16 material slots (up to 32). Version 4 is reserved (see the top of this file). */
+export const WIDE_TERRAIN_FORMAT = 'frameronin-terrain-5'
 /** Paint layers without plants. */
 export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
 export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
@@ -72,11 +73,11 @@ export function paintJson(paint: TerrainPaint) {
 /** Most material slots a project of this format may hold. */
 export const slotLimit = (format: unknown): number => format === WIDE_TERRAIN_FORMAT ? MAX_SLOTS : LEGACY_MAX_SLOTS
 
-/** Format a terrain is saved in: version 4 only when it has more than 16 slots, otherwise version 3. */
+/** Format a terrain is saved in: version 5 only when it has more than 16 slots, otherwise version 3. */
 export const terrainFormatFor = (t: Pick<Terrain, 'paint'>): string =>
   (t.paint?.slots.length ?? 0) > LEGACY_MAX_SLOTS ? WIDE_TERRAIN_FORMAT : TERRAIN_FORMAT
 
-/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -4 above 16 slots). */
+/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -5 above 16 slots). */
 export function terrainProjectJson(t: Terrain): string {
   const { surface, side, seed, span, relief, heights, paint } = t
   return JSON.stringify({ format: terrainFormatFor(t), surface, side, seed, span, relief, heights: Array.from(heights), ...(paint ? { paint: paintJson(paint) } : {}) })
@@ -118,8 +119,8 @@ function readLayer(value: unknown, length: number, max: number): Uint8Array {
 }
 
 /**
- * Validates the paint block of a version 2, 3 or 4 project for a side × side grid (version 2 has no plants).
- * `maxSlots` is the slot limit of the file's format: 16, or 32 for version 4 (see slotLimit).
+ * Validates the paint block of a version 2, 3 or 5 project for a side × side grid (version 2 has no plants).
+ * `maxSlots` is the slot limit of the file's format: 16, or 32 for version 5 (see slotLimit).
  */
 export function readPaint(value: unknown, side: number, maxSlots: number = LEGACY_MAX_SLOTS): TerrainPaint {
   if (!isRecord(value) || !Array.isArray(value.slots) || !Array.isArray(value.regions)) fail('layers')

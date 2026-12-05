@@ -1,6 +1,7 @@
 // terrain_regions.gd for region-tiled world exports (original FrameRonin GDScript): streams the near scenes of the
 // regions around the focus, sets the level-of-detail visibility ranges, applies the splat material and cloud shadows,
 // swaps in trimesh collision where holes are cut, and rebuilds regions after TerrainData run-time edits.
+import { MIN_SKIRT, SKIRT_GAP_SCALE, SKIRT_PAD } from './worldRegionMesh'
 import { CLOUD_SHADOW_GROUP } from './worldSky'
 
 /** Format of world/regions/regions.json. */
@@ -17,9 +18,11 @@ export const TERRAIN_REGIONS_GD = `extends Node3D
 ## Region-tiled FrameRonin terrain described by regions/regions.json. Every region has a near scene (r_X_Z.tscn:
 ## LOD0 and LOD1 meshes from r_X_Z.glb and a HeightMapShape3D collision chunk), loaded on a worker thread while the
 ## focus (target_path, or the current camera) is within loadRadius of its centre and freed beyond unloadRadius. The
-## quarter-resolution far meshes of every region (the Far child, far.glb) stay loaded and show beyond the near levels.
+## quarter-resolution far meshes of every region (the Far child, far.glb) stay loaded and show beyond the near levels,
+## and from the camera out while a region's near scene is not loaded, so a slow load never leaves a hole.
 ## Visibility ranges switch the levels; skirts under every region edge hide the cracks between them.
-## TerrainData run-time edits (its regions_path points here) rebuild the meshes and collision of the regions they touch.
+## TerrainData run-time edits (its regions_path points here) rebuild the meshes and collision of the regions they touch,
+## and their skirts deepen or shorten with the new gaps between the levels.
 
 signal region_loaded(coords: Vector2i)
 signal region_unloaded(coords: Vector2i)
@@ -29,6 +32,11 @@ signal regions_changed(rect: Rect2i)
 const MANIFEST_FORMAT := "${REGION_MANIFEST_FORMAT}"
 const CLOUD_SHADOW_GROUP := "${CLOUD_SHADOW_GROUP}"
 const LEVEL_STEPS: Array[int] = [1, 2, 4]
+## Skirt rule of the export: SKIRT_GAP_SCALE times the largest level gap along the region edges plus SKIRT_PAD metres,
+## at least MIN_SKIRT metres.
+const MIN_SKIRT := ${MIN_SKIRT.toFixed(2)}
+const SKIRT_GAP_SCALE := ${SKIRT_GAP_SCALE.toFixed(1)}
+const SKIRT_PAD := ${SKIRT_PAD.toFixed(2)}
 
 @export_file("*.json") var manifest_path := "res://world/regions/regions.json"
 ## Splat material of every region mesh (terrain_splat.tres).
@@ -52,6 +60,8 @@ var loaded := {}
 var _manifest := {}
 var _entries := {}
 var _pending := {}
+## Far (LOD2) meshes by region coordinates.
+var _far := {}
 var _edited := Rect2i()
 var _timer := 0.0
 
@@ -174,6 +184,7 @@ func unload_region(coords: Vector2i) -> void:
 \tif region == null:
 \t\treturn
 \tloaded.erase(coords)
+\t_cover_far(coords)
 \tremove_child(region)
 \tregion.queue_free()
 \tregion_unloaded.emit(coords)
@@ -183,6 +194,7 @@ func _add_region(coords: Vector2i, scene: PackedScene) -> void:
 \tvar region := scene.instantiate() as Node3D
 \tadd_child(region)
 \tloaded[coords] = region
+\t_cover_far(coords)
 \tvar lod0 := region.find_child("LOD0", true, false) as MeshInstance3D
 \tvar lod1 := region.find_child("LOD1", true, false) as MeshInstance3D
 \tif lod0:
@@ -199,13 +211,24 @@ func _add_region(coords: Vector2i, scene: PackedScene) -> void:
 \tregion_loaded.emit(coords)
 \tregions_changed.emit(region_rect(coords))
 
-## Far meshes: the material and a visibility range that starts where the near levels end.
+## Far meshes (named Far_X_Z): the material, and no near region is loaded yet, so they show from the camera out.
 func _prepare_far() -> void:
 \tvar far := get_node_or_null("Far")
 \tif far == null:
 \t\treturn
 \tfor child in far.find_children("Far_*", "MeshInstance3D", true, false):
-\t\t_style(child as MeshInstance3D, float(_manifest["lod1End"]), 0.0)
+\t\tvar parts := String(child.name).split("_")
+\t\tif parts.size() != 3:
+\t\t\tcontinue
+\t\tvar coords := Vector2i(int(parts[1]), int(parts[2]))
+\t\t_far[coords] = child
+\t\t_cover_far(coords)
+
+## A region's far mesh starts where its near levels end while its near scene is loaded, and at the camera otherwise.
+func _cover_far(coords: Vector2i) -> void:
+\tvar mesh := _far.get(coords) as MeshInstance3D
+\tif mesh:
+\t\t_style(mesh, float(_manifest["lod1End"]) if loaded.has(coords) else 0.0, 0.0)
 
 func _style(mesh: MeshInstance3D, begin: float, end: float) -> void:
 \tvar margin := float(_manifest["margin"])
@@ -264,6 +287,8 @@ func _rebuild(coords: Vector2i) -> void:
 \tvar holes := PackedByteArray()
 \tif "holes" in data and (data.get("holes") as PackedByteArray).size() == side * side:
 \t\tholes = data.get("holes")
+\t# Edits change the gaps between the levels along the region edges, so every level gets a skirt for the new heights.
+\t_entries[coords]["skirt"] = _skirt_depth(coords, heights)
 \tvar region: Node3D = loaded.get(coords)
 \tif region:
 \t\tfor level in 2:
@@ -271,12 +296,37 @@ func _rebuild(coords: Vector2i) -> void:
 \t\t\tif mesh:
 \t\t\t\tmesh.mesh = _patch(coords, LEVEL_STEPS[level], heights, holes, mesh.mesh)
 \t\t_update_collision(region, coords, heights, holes)
-\tvar far := get_node_or_null("Far")
-\tvar far_mesh: MeshInstance3D = null
-\tif far:
-\t\tfar_mesh = far.find_child("Far_%d_%d" % [coords.x, coords.y], true, false) as MeshInstance3D
+\tvar far_mesh := _far.get(coords) as MeshInstance3D
 \tif far_mesh:
 \t\tfar_mesh.mesh = _patch(coords, LEVEL_STEPS[2], heights, holes, far_mesh.mesh)
+
+## Index in heights of point i along edge e (0 top, 1 bottom, 2 left, 3 right) of region coords.
+func _edge_sample(coords: Vector2i, e: int, i: int) -> int:
+\tvar x0 := coords.x * cells
+\tvar z0 := coords.y * cells
+\tif e == 0:
+\t\treturn z0 * side + x0 + i
+\tif e == 1:
+\t\treturn (z0 + cells) * side + x0 + i
+\tif e == 2:
+\t\treturn (z0 + i) * side + x0
+\treturn (z0 + i) * side + x0 + cells
+
+## Skirt depth (metres) of region coords for these heights: the largest gap between its full-resolution edges and the
+## straight edge segments of its coarser levels, by the export's rule.
+func _skirt_depth(coords: Vector2i, heights: PackedFloat32Array) -> float:
+\tvar worst := 0.0
+\tfor step in LEVEL_STEPS:
+\t\tif step < 2:
+\t\t\tcontinue
+\t\tfor e in 4:
+\t\t\tfor k in cells + 1:
+\t\t\t\tvar a := floori(float(k) / step) * step
+\t\t\t\tvar b := mini(cells, a + step)
+\t\t\t\tvar t := float(k - a) / float(b - a) if b > a else 0.0
+\t\t\t\tvar line := lerpf(heights[_edge_sample(coords, e, a)], heights[_edge_sample(coords, e, b)], t)
+\t\t\t\tworst = maxf(worst, absf(heights[_edge_sample(coords, e, k)] - line) * relief)
+\treturn maxf(MIN_SKIRT, worst * SKIRT_GAP_SCALE + SKIRT_PAD)
 
 func _update_collision(region: Node3D, coords: Vector2i, heights: PackedFloat32Array, holes: PackedByteArray) -> void:
 \tvar shape := region.get_node_or_null("Ground/Shape") as CollisionShape3D

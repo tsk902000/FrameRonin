@@ -35,6 +35,11 @@ export class SceneText {
     this.nodes.push([`[node name="${name}"${what}${where}${instance}]`, ...props].join('\n'))
   }
 
+  /** Sets properties of a node that an instanced scene brings (`parent` is a path inside that instance). */
+  override(name: string, parent: string, props: string[]): void {
+    this.nodes.push([`[node name="${name}" parent="${parent}"]`, ...props].join('\n'))
+  }
+
   toString(): string {
     const steps = this.externals.length + this.resources.length + 1
     return [`[gd_scene load_steps=${steps} format=3]`, this.externals.join('\n'), ...this.resources, ...this.nodes].join('\n\n') + '\n'
@@ -311,14 +316,25 @@ export function environmentSceneFor(settings: EnvironmentSettings): string {
   return scene.toString()
 }
 
-/** overview.tscn: the world, its environment and an orthographic overview camera. */
-export function overviewScene(world: GeneratedWorld): string {
+/** What the overview needs to know about the exported world. */
+export interface OverviewOptions {
+  /** The terrain is region-tiled (World/Terrain is terrain_regions.gd). */
+  tiled: boolean
+}
+
+/**
+ * overview.tscn: the world, its environment and an orthographic overview camera. The camera sits a map's width back
+ * from the centre, so on a tiled terrain no region would be near it: the overview loads every region instead
+ * (load_all), and the whole map has collision and navigation as with a single terrain mesh.
+ */
+export function overviewScene(world: GeneratedWorld, options: OverviewOptions): string {
   const span = world.terrain.span
   const scene = new SceneText()
   const worldFile = scene.ext('PackedScene', 'res://world/world.tscn')
   const environment = scene.ext('PackedScene', 'res://world/environment.tscn')
   scene.node('Overview', { type: 'Node3D' }, null)
   scene.node('World', { instance: worldFile }, '.')
+  if (options.tiled) scene.override('Terrain', 'World', ['load_all = true'])
   scene.node('Environment', { instance: environment }, '.')
   scene.node('Camera', { type: 'Camera3D' }, '.', ['projection = 1', 'size = ' + num(span * 1.25), 'far = ' + num(span * 6),
     'position = ' + vec3(0, span * 0.95, span), 'rotation_degrees = Vector3(-42, 0, 0)', 'current = true'])

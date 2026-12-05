@@ -28,7 +28,10 @@ export interface PatchMesh {
 export interface PatchPart { name: string; mesh: PatchMesh }
 
 /** Smallest skirt (metres) under a region edge. */
-const MIN_SKIRT = 0.25
+export const MIN_SKIRT = 0.25
+/** A skirt hangs this many times the largest level gap of its region's edges, plus SKIRT_PAD metres. */
+export const SKIRT_GAP_SCALE = 2
+export const SKIRT_PAD = 0.1
 
 const linear = (byte: number): number => {
   const s = byte / 255
@@ -83,7 +86,7 @@ export function skirtDepth(grid: RegionGrid, cells: number, rx: number, rz: numb
       for (const [px, pz, ax, az, bx, bz] of edges) worst = Math.max(worst, Math.abs(h(px, pz) - (h(ax, az) * (1 - t) + h(bx, bz) * t)))
     }
   }
-  return Math.max(MIN_SKIRT, worst * 2 + 0.1)
+  return Math.max(MIN_SKIRT, worst * SKIRT_GAP_SCALE + SKIRT_PAD)
 }
 
 /** Writes vertex v from mesh-grid sample (gx, gz), lowered by `drop` metres (skirt vertices). */

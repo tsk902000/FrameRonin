@@ -237,11 +237,20 @@ export function worldRecipeJson(options: WorldOptions): string {
   return JSON.stringify({ format: WORLD_RECIPE_FORMAT, options }, null, 2)
 }
 
+/**
+ * Options of a recipe saved before region tiles existed (no regionTiles key): they keep the single terrain.glb layout
+ * they were made with, since 'auto' would tile their 2048/4096 heightmap or wide exports. New worlds default to 'auto'.
+ */
+function migrateRecipeOptions(options: unknown): unknown {
+  if (!options || typeof options !== 'object' || Array.isArray(options) || 'regionTiles' in options) return options
+  return { ...options, regionTiles: 'off' }
+}
+
 export function readWorldRecipe(text: string): WorldOptions {
   if (text.length > 100_000) throw new Error('Recipe too large')
   const parsed: unknown = JSON.parse(text)
   if (!parsed || typeof parsed !== 'object' || (parsed as { format?: unknown }).format !== WORLD_RECIPE_FORMAT) {
     throw new Error('Not a world recipe')
   }
-  return readWorldOptions((parsed as { options?: unknown }).options)
+  return readWorldOptions(migrateRecipeOptions((parsed as { options?: unknown }).options))
 }

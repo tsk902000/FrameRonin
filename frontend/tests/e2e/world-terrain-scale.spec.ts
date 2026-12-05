@@ -1,4 +1,4 @@
-// Large-terrain production export: 32 material slots (format 4 projects, a control map Texture2DArray, the Terrain
+// Large-terrain production export: 32 material slots (format 5 projects, a control map Texture2DArray, the Terrain
 // add-on and Wuxia version 3), the 12-slot biome material library of the World Generator, and region-tiled world
 // output (per-region GLB with LOD levels and skirts, HeightMapShape3D chunks, far meshes and a streaming loader) on the
 // generator or the 513/1025 detail grid with memory guards. Godot runs need FRAMERONIN_GODOT (a Godot 4 console binary).
@@ -117,7 +117,7 @@ const localXZ = (t: Pick<Terrain, 'side' | 'span'>, gx: number, gz: number) => (
 
 // ---------- 32 material slots ----------
 
-test('projects hold up to 32 slots: format 4 above 16 slots, format 3 otherwise, and each format keeps its slot limit', () => {
+test('projects hold up to 32 slots: format 5 above 16 slots, format 3 otherwise, and each format keeps its slot limit', () => {
   const wide = wideTerrain()
   expect(wide.paint.slots).toHaveLength(MAX_SLOTS)
   expect(addSlot(wide.paint, 'One too many'), 'the 33rd slot is refused').toBe(wide.paint)
@@ -125,6 +125,7 @@ test('projects hold up to 32 slots: format 4 above 16 slots, format 3 otherwise,
   expect(saved.format).toBe(WIDE_TERRAIN_FORMAT)
   expect(readProject(terrainProjectJson(wide))).toEqual(wide)
   expect(() => readProject(JSON.stringify({ ...saved, format: TERRAIN_FORMAT })), 'a format 3 file cannot claim 32 slots').toThrow(/slot or region count/)
+  expect(() => readProject(JSON.stringify({ ...saved, format: 'frameronin-terrain-4' })), 'version 4 is reserved for another feature').toThrow('Invalid terrain project')
   let narrow = wide.paint
   while (narrow.slots.length > LEGACY_MAX_SLOTS) narrow = removeLastSlot(narrow)
   const back = { ...wide, paint: narrow }
@@ -175,7 +176,7 @@ test('above 16 slots the splat material reads one control map array and stays wi
   expect(await zip.file('terrain/terrain_splat.tres')!.async('string')).toMatch(/type="CompressedTexture2DArray" path="res:\/\/terrain\/control_array\.png"/)
 })
 
-test('the Terrain Editor shows slots 17 to 32 in their own section and saves them as format 4', async ({ page }: { page: Page }) => {
+test('the Terrain Editor shows slots 17 to 32 in their own section and saves them as format 5', async ({ page }: { page: Page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: '继续使用' }).click()
@@ -189,7 +190,7 @@ test('the Terrain Editor shows slots 17 to 32 in their own section and saves the
   await expect(add).toBeDisabled()
   const extended = page.getByRole('region', { name: 'Slots 17–32' })
   await expect(extended.getByRole('group')).toHaveCount(16)
-  await expect(extended).toContainText('format 4')
+  await expect(extended).toContainText('format 5')
   await expect(extended.getByRole('group', { name: 'Slot 32' })).toBeVisible()
   await page.getByLabel('Brush', { exact: true }).selectOption('material')
   await page.getByLabel('Material slot').selectOption({ label: '25 · Material 25' })
@@ -204,7 +205,7 @@ test('the Terrain Editor shows slots 17 to 32 in their own section and saves the
   expect(Buffer.from(saved.paint.material, 'base64').includes(24)).toBe(true)
 })
 
-/** The Terrain add-on reads a format 4 project, paints slot 26 into an editable control array and saves the strip. */
+/** The Terrain add-on reads a format 5 project, paints slot 26 into an editable control array and saves the strip. */
 async function wideAddonCheck(t: Terrain & { paint: TerrainPaint }): Promise<void> {
   const sources = join('src/lib/godotAddons', GODOT_ADDON_DIRS.terrain)
   const addon: GodotAddonFiles = Object.fromEntries(await Promise.all((await readdir(sources)).map(async name => [name, await readFile(join(sources, name), 'utf8')] as const)))
@@ -308,7 +309,26 @@ test('region tiling turns on for large exports, picks the grid and the count, an
   const legacy = JSON.parse(worldRecipeJson(defaultWorld))
   delete legacy.options.regionTiles
   delete legacy.options.regionDetail
-  expect(readWorldRecipe(JSON.stringify(legacy))).toMatchObject({ regionTiles: 'auto', regionDetail: true })
+  expect(readWorldRecipe(JSON.stringify(legacy)), 'recipes from before region tiles keep one terrain mesh').toMatchObject({ regionTiles: 'off', regionDetail: true })
+  expect(defaultWorld.regionTiles, 'new worlds tile large exports').toBe('auto')
+})
+
+test('a recipe saved before region tiles with a 4096 heightmap still exports one terrain.glb with Ground collision', async () => {
+  const saved = JSON.parse(worldRecipeJson(readWorldOptions({ seed: 'Old recipe', side: 65, span: 256, heightmapSize: 4096 })))
+  delete saved.options.regionTiles
+  delete saved.options.regionDetail
+  const options = readWorldRecipe(JSON.stringify(saved))
+  const world = generateWorld(options)
+  expect(worldRegionPlan(world), 'the layout the recipe was made with').toBeNull()
+  expect(planRegions({ options: { ...options, regionTiles: 'auto' }, side: world.terrain.side, detailSide: world.detail!.side, painted: false }),
+    'auto would have tiled it').toMatchObject({ count: 16, detail: true })
+  const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
+  expect(zip.file('world/terrain.glb')).not.toBeNull()
+  expect(Object.keys(zip.files).filter(name => name.startsWith('world/regions/'))).toEqual([])
+  const scene = await zip.file('world/world.tscn')!.async('string')
+  expect(scene).toContain('[node name="Terrain" parent="." instance=')
+  expect(scene).toMatch(/\[node name="Shape" type="CollisionShape3D" parent="Ground"\][\s\S]*shape = SubResource\("GroundShape"\)/)
+  expect(await zip.file('overview.tscn')!.async('string')).not.toContain('load_all')
 })
 
 /** Heights of the top (not skirt) vertices of a patch, keyed by x,z. */
@@ -376,12 +396,19 @@ test('a region-tiled detail-grid world exports chunks with LOD meshes, collides 
   const heights = new Float32Array((await zip.file('world/regions/heights.f32')!.async('uint8array')).slice().buffer)
   expect(Array.from(heights.subarray(0, 2000))).toEqual(Array.from(world.detail!.heights.subarray(0, 2000)))
   expect(await zip.file('world/README.txt')!.async('string')).toContain('4x4 regions of 128x128 cells on a 513x513 grid')
+  expect(await zip.file('overview.tscn')!.async('string'), 'the overview camera is far from the ground, so it loads every region')
+    .toContain('[node name="Terrain" parent="World"]\nload_all = true')
   test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
   const site = world.sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
+  // A sample on the border of regions 0,0 and 1,0 that LOD1 and LOD2 skip: moving it 4 m opens a 4 m level gap.
+  const border = { gx: 128, gz: 65 }, borderHeight = world.detail!.heights[border.gz * 513 + border.gx]
   await runtimeSmoke(zip, test.info().outputPath('godot-tiled-detail'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', environment: 'Environment',
     colliders: world.vegetation.filter(v => v.kind !== 'shrub').length,
-    regions: { count: 4, cells: 128, ground: groundPoints(world, 513, world.detail!.heights, 128) },
+    regions: {
+      count: 4, cells: 128, ground: groundPoints(world, 513, world.detail!.heights, 128),
+      edge: { ...localXZ({ side: 513, span: world.terrain.span }, border.gx, border.gz), amount: borderHeight > 0.5 ? -4 : 4 },
+    },
     nav: { from: { x: site.x, z: site.z }, to: { x: entrance.x, z: entrance.z } }, deform: { x: site.x, z: site.z, radius: 5, amount: 1.5 },
   }, 'Tiled detail world')
 })
