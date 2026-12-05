@@ -65,6 +65,36 @@ function download(page: Page, button: string) {
   return Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]).then(([file]) => file)
 }
 
+async function readManifest(zip: JSZip) {
+  return JSON.parse(await zip.file('actions.json')!.async('text'))
+}
+
+/** Every file that actions.json points at must exist in the same archive. */
+async function expectManifestFiles(zip: JSZip) {
+  const manifest = await readManifest(zip)
+  const paths: string[] = [manifest.image.file, ...manifest.layers, ...Object.values<string>(manifest.weapons ?? {}),
+    ...(manifest.maxPlusOne ? [manifest.maxPlusOne.file] : [])]
+  for (const path of paths) expect(zip.file(path), path).not.toBeNull()
+  return manifest
+}
+
+/** Reads every stored recent result straight from IndexedDB, optionally patching each record first. */
+function recentRecords(page: Page, patch?: Record<string, unknown>) {
+  return page.evaluate(patch => new Promise<{ name: string; fps: number }[]>((resolve, reject) => {
+    const request = indexedDB.open('frameronin-custom-actions', 1)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('results', patch ? 'readwrite' : 'readonly')
+      const store = tx.objectStore('results')
+      const all = store.getAll()
+      all.onsuccess = () => { if (patch) all.result.forEach(item => store.put({ ...item, ...patch })) }
+      tx.oncomplete = () => { db.close(); resolve(all.result.map(item => ({ name: item.name, fps: item.fps }))) }
+      tx.onerror = () => reject(tx.error)
+    }
+  }), patch)
+}
+
 test('catalogue search, per-action frames, Max+1 coverage, favourites and selection JSON', async ({ page }) => {
   await page.goto('/api-image/custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
@@ -115,13 +145,27 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await page.getByRole('button', { name: 'Delete favorite Set 0' }).click()
   await page.getByRole('button', { name: 'Save selection as favorite' }).click()
   await expect(page.getByRole('button', { name: /^Fifty-one · 1 actions$/ })).toBeVisible()
+
+  const ids = await page.locator('.ca-tile').evaluateAll(tiles => tiles.map(tile => (tile as HTMLElement).dataset.actionId!))
+  expect(ids).toHaveLength(87)
+  const many = { format: 'frameronin-custom-action-selection', version: 1, choices: ids.slice(0, 70).map(id => ({ id })) }
+  await page.getByLabel('Import action JSON').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
+  await expect(page.getByText('Imported 64 actions.')).toBeVisible()
+  await expect(page.getByText('A task can hold up to 64 actions, so the last 6 in catalogue order were left out.')).toBeVisible()
+  await expect(status).toHaveText(/^64 actions selected · \d+ frames$/)
+  await page.evaluate(choices => localStorage.setItem('frameronin-custom-action-favorites',
+    JSON.stringify([{ id: 'big', name: 'Big', createdAt: 1, choices }])), many.choices)
+  await page.reload()
+  await page.getByRole('button', { name: /^Big · 64 actions$/ }).click()
+  await expect(status).toHaveText(/^64 actions selected · \d+ frames$/)
 })
 
 test('local agent generates a combined sheet, composites weapon layers and exports Godot projects', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   await page.goto('/api-image/custom')
   for (const name of ['Idle · down', 'Sword slash', 'Draw and shoot']) await page.getByRole('button', { name, exact: true }).click()
-  await page.getByLabel('Character description').fill('red-haired swordswoman')
+  // A line break in the description must not reach the result name or Godot's config/name.
+  await page.getByLabel('Character description').fill('red-haired\nswordswoman')
   await blur(page)
   await page.keyboard.press('w')
   await expect(page.getByRole('switch', { name: 'Weapon mode (W)' })).toBeChecked()
@@ -139,6 +183,7 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   await page.getByLabel('Local connection token').fill('fixture-token')
   await page.getByRole('button', { name: 'Run all with local agent' }).click()
   await expect(page.getByRole('heading', { name: 'Result · red-haired swordswoman' })).toBeVisible()
+  expect(await page.locator('#ca-result').textContent()).toBe('Result · red-haired swordswoman')
   expect(bodies).toHaveLength(2)
   expect(bodies[0]).toContain('filename="pose-guide-6x2.png"')
   expect(bodies[0]).toContain('Draw every frame with empty hands')
@@ -161,8 +206,9 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   const sequence = await unzip(download(page, 'Download PNG sequence'))
   for (const name of ['composite.png', 'layers/character_back.png', 'layers/weapon.png', 'layers/character_front.png', 'actions/01-idle_down.png', 'actions/02-sword_slash.png', 'actions/03-draw_and_shoot.png', 'actions.json', 'weapons.json'])
     expect(sequence.file(name), name).not.toBeNull()
-  const manifest = JSON.parse(await sequence.file('actions.json')!.async('text'))
+  const manifest = await expectManifestFiles(sequence)
   expect(manifest).toMatchObject({ cell: 96, pivot: { x: 48, y: 88 }, image: { width: 576, height: 288 } })
+  expect(manifest.layers).toEqual(['layers/character_back.png', 'layers/weapon.png', 'layers/character_front.png'])
   expect(manifest.actions.map((action: { name: string; weapon: string | null }) => [action.name, action.weapon]))
     .toEqual([['idle_down', null], ['sword_slash', 'sword-iron-fire-1'], ['draw_and_shoot', 'bow-iron-none-1']])
   const back = await sequence.file('layers/character_back.png')!.async('nodebuffer')
@@ -181,7 +227,12 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   const layeredDownload = download(page, 'Download Godot layered project')
   const layered = await unzip(layeredDownload)
   const project = await layered.file('project.godot')!.async('text')
+  expect(project).toContain('config/name="FrameRonin red-haired swordswoman"')
+  expect(project).not.toMatch(/^config\/name=.*\\n/m)
   expect(project).toContain('run/main_scene="res://preview.tscn"')
+  const layeredManifest = await expectManifestFiles(layered)
+  expect(layeredManifest.layers).toEqual(['layers/character_back.png', 'layers/character_front.png'])
+  expect(layeredManifest.weapons).toMatchObject({ 'sword-iron-fire-1': 'weapons/sword-iron-fire-1.png', 'bow-iron-none-1': 'weapons/bow-iron-none-1.png' })
   expect(project).toMatch(/skill_1=\{[\s\S]*?"physical_keycode":74/)
   expect(project).toMatch(/sprint=\{[\s\S]*?"physical_keycode":4194325/)
   const scene = await layered.file('character.tscn')!.async('text')
@@ -199,6 +250,7 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   const composite = await unzip(compositeDownload)
   expect(await composite.file('project.godot')!.async('text')).toContain('run/main_scene="res://controls.tscn"')
   expect(composite.file('character.png')).not.toBeNull()
+  expect((await expectManifestFiles(composite)).layers).toEqual([])
   expect(await composite.file('game_data.gd')!.async('text')).toContain('"idle_down":["Skills","idle_down","down"]')
   const outDir = process.env.CUSTOM_ACTIONS_GODOT_OUT
   if (outDir) {
@@ -227,13 +279,25 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   await page.getByRole('button', { name: 'Save to recent results' }).click()
   await expect(page.getByText('Saved to recent results')).toBeVisible()
 
+  // Later edits are saved without pressing the button.
+  await page.getByLabel('FPS', { exact: true }).fill('12')
+  await blur(page)
+  await expect.poll(async () => (await recentRecords(page)).map(item => item.fps)).toEqual([12])
+  // Results stored before names were cleaned may still hold a line break.
+  await recentRecords(page, { name: 'red-haired\nswordswoman' })
+
   await page.reload()
   await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(1)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Result · red-haired swordswoman' })).toBeVisible()
+  expect(await page.locator('#ca-result').textContent()).toBe('Result · red-haired swordswoman')
   const reopened = await unzip(download(page, 'Download PNG sequence'))
   expect((await pixels(page, await reopened.file('layers/character_back.png')!.async('nodebuffer'), [[2, 2]])).values[0]).toEqual([255, 0, 0, 255])
-  expect(JSON.parse(await reopened.file('actions.json')!.async('text')).actions[1].weapon).toBe('sword-iron-fire-1')
+  const reopenedManifest = await readManifest(reopened)
+  expect(reopenedManifest.actions[1].weapon).toBe('sword-iron-fire-1')
+  expect(reopenedManifest.fps).toBe(12)
+  const reopenedGodot = await unzip(download(page, 'Download Godot composite project'))
+  expect(await reopenedGodot.file('project.godot')!.async('text')).toContain('config/name="FrameRonin red-haired swordswoman"')
 })
 
 test('dialog generation, imported Max+1 sheet and automatic reference compression', async ({ page }) => {
@@ -290,6 +354,7 @@ test('dialog generation, imported Max+1 sheet and automatic reference compressio
   const composite = await unzip(maxDownload)
   if (process.env.CUSTOM_ACTIONS_GODOT_OUT) await copyFile((await (await maxDownload).path())!, join(process.env.CUSTOM_ACTIONS_GODOT_OUT, 'composite-max.zip'))
   expect(composite.file('max-plus-one/character.tscn')).not.toBeNull()
+  expect((await expectManifestFiles(composite)).maxPlusOne.file).toBe('max-plus-one/character.png')
   const data = await composite.file('game_data.gd')!.async('text')
   expect(data).toContain('"walk_left":["Max","行走 · 朝左","left"]')
   expect(data).toContain('["Skills","sword_thrust","Sword thrust","left"]')

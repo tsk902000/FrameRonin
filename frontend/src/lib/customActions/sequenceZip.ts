@@ -32,7 +32,11 @@ export async function buildSequenceZip(result: CustomResult, layers: LayerSet, l
     zip.file(name, await canvasFile(actionRowCanvas(layers.composite, row, index, result.cell), name))
   }
   if (result.maxPlusOne) zip.file('max-plus-one.png', await result.maxPlusOne.arrayBuffer())
-  zip.file('actions.json', buildManifest(result, lang, 'composite.png', layers.composite.width, layers.composite.height))
+  zip.file('actions.json', buildManifest(result, lang, {
+    image: { file: 'composite.png', width: layers.composite.width, height: layers.composite.height },
+    layers: result.weapon.enabled ? ['layers/character_back.png', 'layers/weapon.png', 'layers/character_front.png'] : [],
+    maxPlusOne: 'max-plus-one.png',
+  }))
   zip.file('README.txt', NOTE[lang] + '\n')
   return zip.generateAsync({ type: 'blob' })
 }

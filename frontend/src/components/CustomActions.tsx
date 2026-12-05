@@ -15,6 +15,10 @@ import CustomActionsResult from './CustomActionsResult'
 import './CustomActions.css'
 
 interface Props { onBack: () => void; backLabel?: string }
+interface PendingSave { result: CustomResult; timer: number }
+
+/** Result edits (weapons, grips, FPS, an imported character layer) are saved this long after the last change. */
+const AUTOSAVE_DELAY_MS = 800
 
 function typing(event: KeyboardEvent) {
   const element = document.activeElement
@@ -33,6 +37,8 @@ export default function CustomActions({ onBack, backLabel }: Props) {
   const [result, setResult] = useState<CustomResult | null>(null)
   const [recentVersion, setRecentVersion] = useState(0)
   const resultRef = useRef<HTMLDivElement>(null)
+  const pending = useRef<PendingSave | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const rows = useMemo(() => choices.filter(choice => !maxPlusOne || !MAX_PLUS_ONE_COVERED.has(choice.id)), [choices, maxPlusOne])
 
   useEffect(() => {
@@ -45,21 +51,52 @@ export default function CustomActions({ onBack, backLabel }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const save = useCallback(async (next: CustomResult, notify: boolean) => {
-    try {
-      await saveRecent(next)
-      setRecentVersion(value => value + 1)
-      if (notify) void message.success(copy.saved)
-    } catch (error) {
-      void message.warning(error instanceof Error ? error.message : String(error))
-    }
+  /** Saves run one after another so an older snapshot never overwrites a newer one. */
+  const save = useCallback((next: CustomResult, notify: boolean) => {
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        await saveRecent(next)
+        setRecentVersion(value => value + 1)
+        if (notify) void message.success(copy.saved)
+      } catch (error) {
+        void message.warning(error instanceof Error ? error.message : String(error))
+      }
+    })
   }, [copy.saved])
 
-  const open = useCallback((next: CustomResult, store: boolean) => {
+  /** Cancels the scheduled autosave and returns the unsaved result, if any. */
+  const takePending = useCallback(() => {
+    const item = pending.current
+    pending.current = null
+    if (item) window.clearTimeout(item.timer)
+    return item?.result
+  }, [])
+
+  const flushPending = useCallback(() => {
+    const unsaved = takePending()
+    if (unsaved) save(unsaved, false)
+  }, [takePending, save])
+
+  // A pending autosave is written straight away when this tool unmounts.
+  useEffect(() => flushPending, [flushPending])
+
+  const change = useCallback((next: CustomResult) => {
+    takePending()
     setResult(next)
-    if (store) void save(next, false)
+    pending.current = { result: next, timer: window.setTimeout(flushPending, AUTOSAVE_DELAY_MS) }
+  }, [takePending, flushPending])
+
+  const saveNow = useCallback((next: CustomResult) => {
+    takePending()
+    save(next, true)
+  }, [takePending, save])
+
+  const open = useCallback((next: CustomResult, store: boolean) => {
+    flushPending()
+    setResult(next)
+    if (store) save(next, false)
     window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
-  }, [save])
+  }, [flushPending, save])
 
   return <Card>
     <Button type="text" icon={<ArrowLeftOutlined />} aria-label={backLabel ?? t('backToHome')} onClick={onBack}>{backLabel ?? t('backToHome')}</Button>
@@ -69,7 +106,7 @@ export default function CustomActions({ onBack, backLabel }: Props) {
     <CustomActionsFavorites choices={choices} onLoad={setChoices} />
     <CustomActionsGenerate rows={rows} maxPlusOne={maxPlusOne} weaponMode={weaponMode} onWeaponMode={setWeaponMode} onResult={next => open(next, true)} />
     <div ref={resultRef}>
-      {result && <CustomActionsResult key={result.id} result={result} onChange={setResult} onSave={next => void save(next, true)} />}
+      {result && <CustomActionsResult key={result.id} result={result} onChange={change} onSave={saveNow} />}
     </div>
     <CustomActionsRecent version={recentVersion} onOpen={next => open(next, false)} />
   </Card>

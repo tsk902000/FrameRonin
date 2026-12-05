@@ -5,7 +5,7 @@ import { CHARACTER_GD, CONTROLS_GD, PREVIEW_GD } from './godotScripts'
 import { characterScene, controlsScene, previewScene, projectFile, SKILL_KEYS, spriteFrames, type SceneLayer } from './godotResources'
 import { GODOT_TEXT, godotReadme, type GodotKind } from './godotText'
 import { assignedVariant, buildWeaponLayer, canvasFile, type LayerSet } from './layers'
-import { buildManifest, MAX_PLUS_ONE_PIVOT, maxPlusOneClips, resultClips, resultPivot, type Clip } from './manifest'
+import { buildManifest, MAX_PLUS_ONE_PIVOT, maxPlusOneClips, resultClips, resultPivot, type Clip, type ManifestLayout } from './manifest'
 import type { CustomResult } from './result'
 import { variantById, variantLabel, type WeaponVariant } from './weapons'
 
@@ -20,6 +20,8 @@ const MAX_LOCOMOTION: Record<string, string> = {
   '奔跑 · 朝下': 'run_down', '奔跑 · 朝左': 'run_left', '奔跑 · 朝上': 'run_up',
 }
 const MAX_SKILLS = ['攻击', '防御', '使用道具', '跳跃 · 朝下', '跳跃 · 朝上', '受伤', '眩晕', '倒地']
+const MAX_PLUS_ONE_FILE = 'max-plus-one/character.png'
+const weaponFile = (variant: WeaponVariant) => `weapons/${variant.id}.png`
 
 export interface WeaponSets { byType: Map<WeaponType, WeaponVariant[]>; actionType: Record<string, string>; actionIndex: Record<string, number> }
 
@@ -80,8 +82,8 @@ async function addLayeredCharacter(zip: JSZip, result: CustomResult, layers: Lay
   for (const variant of [...sets.byType.values()].flat()) {
     const canvas = buildWeaponLayer(layers.back.width, layers.back.height, result.rows, result.cell, result.weapon,
       id => resolve(id)?.type === variant.type ? variant : undefined)
-    zip.file(`weapons/${variant.id}.png`, await canvasFile(canvas, `${variant.id}.png`))
-    zip.file(`frames/weapon_${variant.id}.tres`, spriteFrames(`weapons/${variant.id}.png`, clips))
+    zip.file(weaponFile(variant), await canvasFile(canvas, `${variant.id}.png`))
+    zip.file(`frames/weapon_${variant.id}.tres`, spriteFrames(weaponFile(variant), clips))
     firstWeapon ??= `frames/weapon_${variant.id}.tres`
   }
   const sceneLayers: SceneLayer[] = [
@@ -93,12 +95,24 @@ async function addLayeredCharacter(zip: JSZip, result: CustomResult, layers: Lay
 }
 
 async function addMaxPlusOne(zip: JSZip, file: File, clips: readonly Clip[]) {
-  zip.file('max-plus-one/character.png', await file.arrayBuffer())
-  zip.file('max-plus-one/frames.tres', spriteFrames('max-plus-one/character.png', clips))
+  zip.file(MAX_PLUS_ONE_FILE, await file.arrayBuffer())
+  zip.file('max-plus-one/frames.tres', spriteFrames(MAX_PLUS_ONE_FILE, clips))
   zip.file('max-plus-one/character.tscn', characterScene([{ node: 'CharacterBack', frames: 'max-plus-one/frames.tres' }], clips[0].name, MAX_PLUS_ONE_PIVOT))
 }
 
 export interface GodotExportInput { kind: GodotKind; result: CustomResult; layers: LayerSet; lang: Lang }
+
+/** actions.json paths for the files this project actually contains. */
+function godotLayout(layers: LayerSet, sets: WeaponSets | null): ManifestLayout {
+  const size = { width: layers.back.width, height: layers.back.height }
+  if (!sets) return { image: { file: 'character.png', ...size }, layers: [], maxPlusOne: MAX_PLUS_ONE_FILE }
+  return {
+    image: { file: 'layers/character_back.png', ...size },
+    layers: ['layers/character_back.png', 'layers/character_front.png'],
+    weapons: Object.fromEntries([...sets.byType.values()].flat().map(variant => [variant.id, weaponFile(variant)])),
+    maxPlusOne: MAX_PLUS_ONE_FILE,
+  }
+}
 
 /**
  * Builds a Godot 4 project. "layered" keeps CharacterBack, Weapon and CharacterFront as synced
@@ -126,7 +140,7 @@ export async function buildGodotProject({ kind, result, layers, lang }: GodotExp
   zip.file('preview.tscn', previewScene(hasMax))
   zip.file('game_data.gd', gameData(clips, maxClips, lang, sets))
   zip.file('project.godot', projectFile(kind === 'layered' ? 'preview.tscn' : 'controls.tscn', `FrameRonin ${result.name}`.slice(0, 80)))
-  zip.file('actions.json', buildManifest(result, lang, kind === 'layered' ? 'layers/character_back.png' : 'character.png', layers.back.width, layers.back.height))
+  zip.file('actions.json', buildManifest(result, lang, godotLayout(layers, sets)))
   zip.file('README.txt', godotReadme(lang, kind, hasMax))
   return zip.generateAsync({ type: 'blob' })
 }

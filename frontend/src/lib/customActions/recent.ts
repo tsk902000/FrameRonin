@@ -1,10 +1,11 @@
 import { CELL_SIZES } from './jobs'
-import { readRows, readWeaponConfig, type CustomResult } from './result'
+import { cleanName, readRows, readWeaponConfig, type CustomResult } from './result'
 
 const DATABASE = 'frameronin-custom-actions'
 const STORE = 'results'
 export const MAX_RECENT = 12
 const MAX_BYTES = 150 * 1024 * 1024
+const FALLBACK_NAME = 'FrameRonin'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -40,7 +41,7 @@ function readResult(value: unknown): CustomResult | null {
   const fps = typeof item.fps === 'number' && item.fps >= 1 && item.fps <= 30 ? Math.round(item.fps) : 8
   const asFile = (blob: Blob, name: string) => blob instanceof File ? blob : new File([blob], name, { type: 'image/png' })
   return {
-    id: item.id, name: item.name.slice(0, 80), createdAt: item.createdAt, cell, fps, rows,
+    id: item.id, name: cleanName(item.name) || FALLBACK_NAME, createdAt: item.createdAt, cell, fps, rows,
     atlas: asFile(item.atlas, 'custom-actions-character.png'),
     maxPlusOne: item.maxPlusOne instanceof Blob ? asFile(item.maxPlusOne, 'max-plus-one.png') : undefined,
     weapon: readWeaponConfig(item.weapon, rows, cell),

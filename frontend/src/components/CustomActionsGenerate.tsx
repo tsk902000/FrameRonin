@@ -7,9 +7,11 @@ import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
 import { assembleAtlas, CELL_SIZES, MAX_JOB_ROWS, planJobs, totalFrames, type AtlasPiece, type AtlasRow, type GenerationSettings } from '../lib/customActions/jobs'
 import { localMatteAvailable } from '../lib/localMatte'
 import { BACKGROUND_COLORS, compressReference, parseBackground, ReferenceError, REFERENCE_TYPES } from '../lib/customActions/reference'
-import { defaultWeaponConfig, type CustomResult } from '../lib/customActions/result'
+import { cleanName, defaultWeaponConfig, type CustomResult } from '../lib/customActions/result'
 import { AgentRunner, JobRow } from './CustomActionsJobs'
 import { entryPrompt, jobKey, jobReferences, MAX_JOB_KEY, useCustomActionJobs, type JobEntry, type JobState } from './useCustomActionJobs'
+
+const RESULT_NAME_LENGTH = 40
 
 interface Props {
   rows: AtlasRow[]
@@ -74,7 +76,7 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
     try {
       const atlas = await assembleAtlas(rows, cell, pieces as AtlasPiece[])
       onResult({
-        id: crypto.randomUUID(), createdAt: Date.now(), name: description.trim().slice(0, 40) || copy.title, cell, fps: 8, rows, atlas,
+        id: crypto.randomUUID(), createdAt: Date.now(), name: cleanName(description, RESULT_NAME_LENGTH) || copy.title, cell, fps: 8, rows, atlas,
         maxPlusOne: maxPlusOne ? maxFile : undefined, weapon: defaultWeaponConfig(rows, weaponMode, cell),
       })
     } catch (error) {

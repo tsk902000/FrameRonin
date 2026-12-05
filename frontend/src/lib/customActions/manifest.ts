@@ -38,8 +38,19 @@ export function maxPlusOneClips(): Clip[] {
   }))
 }
 
+/** Where each file listed in actions.json lives inside the exported archive. */
+export interface ManifestLayout {
+  image: { file: string; width: number; height: number }
+  /** Separate layer images, back to front. Empty when the archive has none. */
+  layers: string[]
+  /** Per weapon appearance (variant ID): its layer image, when the archive keeps one per appearance. */
+  weapons?: Record<string, string>
+  /** Path of the Max+1 sheet, used only when the result has one. */
+  maxPlusOne: string
+}
+
 /** Writes actions.json: frame rectangles, timing, facing and weapon assignment for every action. */
-export function buildManifest(result: CustomResult, lang: Lang, image: string, width: number, height: number): string {
+export function buildManifest(result: CustomResult, lang: Lang, layout: ManifestLayout): string {
   const actions = resultClips(result, lang).map((clip, row) => {
     const action = catalogAction(clip.id)
     const variant = result.weapon.enabled ? variantById(result.weapon.assignments[clip.id]) : undefined
@@ -51,9 +62,9 @@ export function buildManifest(result: CustomResult, lang: Lang, image: string, w
   })
   return JSON.stringify({
     format: 'frameronin-custom-actions', version: 1, catalogVersion: CATALOG_VERSION,
-    image: { file: image, width, height }, cell: result.cell, pivot: resultPivot(result.cell), fps: result.fps,
-    layers: result.weapon.enabled ? ['layers/character_back.png', 'layers/weapon.png', 'layers/character_front.png'] : [],
-    maxPlusOne: result.maxPlusOne ? { file: 'max-plus-one.png', ...MAX_PLUS_ONE_SIZE, pivot: MAX_PLUS_ONE_PIVOT } : null,
+    image: layout.image, cell: result.cell, pivot: resultPivot(result.cell), fps: result.fps,
+    layers: layout.layers, weapons: layout.weapons,
+    maxPlusOne: result.maxPlusOne ? { file: layout.maxPlusOne, ...MAX_PLUS_ONE_SIZE, pivot: MAX_PLUS_ONE_PIVOT } : null,
     actions,
   }, null, 2)
 }

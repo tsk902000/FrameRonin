@@ -31,6 +31,16 @@ export interface CustomResult {
 
 export const NO_ADJUST: WeaponAdjust = { dx: 0, dy: 0, rot: 0, scale: 1 }
 export const MAX_EXTRA_VARIANTS = 11
+export const MAX_RESULT_NAME = 80
+
+/**
+ * Single-line display name: control characters (line breaks, tabs, C1 controls) become spaces,
+ * whitespace runs collapse and the text is trimmed to `max` characters. Godot derives the
+ * user-data folder from config/name, and a control character there crashes the project on launch.
+ */
+export function cleanName(text: string, max = MAX_RESULT_NAME): string {
+  return text.replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
+}
 
 export function defaultWeaponConfig(rows: readonly AtlasRow[], enabled: boolean, cell: number): WeaponConfig {
   const assignments = Object.fromEntries(rows.map(row => {

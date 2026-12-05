@@ -3,6 +3,7 @@ import { DeleteOutlined, DownloadOutlined, StarOutlined, UploadOutlined } from '
 import { Button, Flex, Input, Tag, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
+import { MAX_SELECTED } from '../lib/customActions/jobs'
 import {
   addFavorite, exportSelection, loadFavorites, MAX_FAVORITE_NAME, MAX_IMPORT_BYTES, parseSelection, saveFavorites,
   SelectionError, type FavoriteSelection, type SelectedAction, type SelectionErrorCode,
@@ -50,9 +51,10 @@ export default function CustomActionsFavorites({ choices, onLoad }: Props) {
   async function importFile(file: File) {
     try {
       if (file.size > MAX_IMPORT_BYTES) throw new SelectionError('tooLarge')
-      const { choices: imported, missing } = parseSelection(await file.text())
+      const { choices: imported, missing, dropped } = parseSelection(await file.text())
       onLoad(imported)
       void message.success(missing ? fill(copy.importedMissing, { n: imported.length, m: missing }) : fill(copy.imported, { n: imported.length }))
+      if (dropped) void message.warning(fill(copy.importedLimit, { max: MAX_SELECTED, d: dropped }))
     } catch (error) { report(error) }
   }
 

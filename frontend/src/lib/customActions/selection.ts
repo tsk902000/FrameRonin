@@ -1,7 +1,9 @@
 import { CATALOG, CATALOG_BY_ID, CATALOG_VERSION, clampFrames } from './catalog'
+import { MAX_SELECTED } from './jobs'
 
 export interface SelectedAction { id: string; frames: number }
 export interface FavoriteSelection { id: string; name: string; choices: SelectedAction[]; createdAt: number }
+export interface ParsedSelection { choices: SelectedAction[]; missing: number; dropped: number }
 
 export const FAVORITES_KEY = 'frameronin-custom-action-favorites'
 export const MAX_FAVORITES = 50
@@ -21,13 +23,20 @@ export class SelectionError extends Error {
 
 const ORDER = new Map(CATALOG.map((action, index) => [action.id, index]))
 
-/** Deduplicates, drops unknown IDs, clamps frame counts and sorts by catalogue order. */
-export function normalizeSelection(choices: readonly SelectedAction[]): SelectedAction[] {
+function knownChoices(choices: readonly SelectedAction[]): SelectedAction[] {
   const seen = new Set<string>()
   return choices
     .filter(choice => CATALOG_BY_ID.has(choice.id) && !seen.has(choice.id) && !!seen.add(choice.id))
     .map(choice => ({ id: choice.id, frames: clampFrames(choice.frames) }))
     .sort((a, b) => (ORDER.get(a.id) ?? 0) - (ORDER.get(b.id) ?? 0))
+}
+
+/**
+ * Deduplicates, drops unknown IDs, clamps frame counts, sorts by catalogue order and keeps at most
+ * MAX_SELECTED actions, so imports and stored favourites obey the same limit as the catalogue.
+ */
+export function normalizeSelection(choices: readonly SelectedAction[]): SelectedAction[] {
+  return knownChoices(choices).slice(0, MAX_SELECTED)
 }
 
 export function toggleAction(choices: readonly SelectedAction[], id: string): SelectedAction[] {
@@ -96,8 +105,11 @@ export function exportSelection(choices: readonly SelectedAction[]): string {
   return JSON.stringify({ format: SELECTION_FORMAT, version: 1, catalogVersion: CATALOG_VERSION, choices: normalized }, null, 2)
 }
 
-/** Validates an exported selection. Unknown IDs are skipped and counted so the UI can warn about them. */
-export function parseSelection(text: string): { choices: SelectedAction[]; missing: number } {
+/**
+ * Validates an exported selection. Unknown IDs are skipped and counted, and actions beyond
+ * MAX_SELECTED (in catalogue order) are dropped and counted, so the UI can warn about both.
+ */
+export function parseSelection(text: string): ParsedSelection {
   if (new Blob([text]).size > MAX_IMPORT_BYTES) throw new SelectionError('tooLarge')
   let data: unknown
   try { data = JSON.parse(text) } catch { throw new SelectionError('invalid') }
@@ -105,7 +117,7 @@ export function parseSelection(text: string): { choices: SelectedAction[]; missi
   const choices = record?.format === SELECTION_FORMAT && record.version === 1 ? readChoices(record.choices) : null
   if (!choices) throw new SelectionError('invalid')
   const unique = new Set(choices.map(choice => choice.id))
-  const known = normalizeSelection(choices)
+  const known = knownChoices(choices)
   if (!known.length) throw new SelectionError('empty')
-  return { choices: known, missing: unique.size - known.length }
+  return { choices: known.slice(0, MAX_SELECTED), missing: unique.size - known.length, dropped: Math.max(0, known.length - MAX_SELECTED) }
 }
