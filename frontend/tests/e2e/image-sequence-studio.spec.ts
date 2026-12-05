@@ -167,7 +167,13 @@ test('requires a Quick Reskin reference and forwards the original grid', async (
   })
   await submit.click()
   await generate(page, 'Quick Reskin', 'Codex', 16)
-  await expectGrid(page, 2, 3)
+  await expect(page.getByLabel('Export columns', { exact: true })).toHaveValue('2')
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download frames and timing (ZIP)' }).click()
+  const zip = await JSZip.loadAsync(await readFile(await (await pending).path()))
+  const timing = JSON.parse(await zip.file('sequence.json')!.async('string'))
+  expect(timing).toMatchObject({ columns: 2, rows: 3 })
+  expect(timing.frames).toHaveLength(6)
 })
 
 test('lets an Effects preset be edited and sends the edited effect to Claude Code', async ({ page }) => {

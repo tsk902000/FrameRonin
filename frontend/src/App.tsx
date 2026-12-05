@@ -40,6 +40,7 @@ import InfiniteMapPlaceholder from './components/InfiniteMapPlaceholder'
 import MapStitch from './components/MapStitch'
 
 const ImageMatte = lazy(() => import('./components/ImageMatte'))
+const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
@@ -588,6 +589,8 @@ function App() {
             <LayerComposer onBack={() => setMode(null)} />
           ) : mode === 'tileMap' ? (
             <TileMapEditor onBack={() => setMode(null)} />
+          ) : mode === 'modelOptimizer' ? (
+            <Suspense fallback={<Spin />}><ModelOptimizer onBack={() => setMode(null)} /></Suspense>
           ) : (
             <>
               <Steps

@@ -65,6 +65,7 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'effects', title: 'sequenceEffectsTitle', description: 'sequenceEffectsIntro', Icon: ThunderboltOutlined },
   { mode: 'layerComposer', title: 'layerComposerTitle', description: 'layerComposerIntro', Icon: BlockOutlined },
   { mode: 'tileMap', title: 'tileMapTitle', description: 'tileMapIntro', Icon: BorderOuterOutlined },
+  { mode: 'modelOptimizer', title: 'modelOptimizerTitle', description: 'modelOptimizerIntro', Icon: BlockOutlined },
 ] as const
 
 export type AppMode =

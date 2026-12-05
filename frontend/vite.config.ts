@@ -81,7 +81,11 @@ if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
 export default defineConfig({
   plugins: [opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin()],
   optimizeDeps: {
-    include: ['@techstark/opencv-js'],
+    include: [
+      '@techstark/opencv-js', 'ag-psd', '@gltf-transform/core', '@gltf-transform/extensions',
+      '@gltf-transform/functions', 'meshoptimizer/simplifier', 'meshoptimizer/decoder', 'three',
+      'three/addons/loaders/GLTFLoader.js', 'three/addons/controls/OrbitControls.js',
+    ],
   },
   worker: {
     format: 'es',

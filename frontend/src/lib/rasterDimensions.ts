@@ -1,6 +1,8 @@
 /** Read encoded dimensions before allocating a bitmap. Caller bounds the file size. */
-export function rasterDimensions(buffer: ArrayBuffer, mime: string) {
-  const data = new DataView(buffer)
+export function rasterDimensions(buffer: ArrayBuffer | Uint8Array, mime: string) {
+  const data = buffer instanceof Uint8Array
+    ? new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    : new DataView(buffer)
   const invalid = () => new Error('Invalid raster header')
   if (mime === 'image/png' && data.getUint32(0) === 0x89504e47 &&
       data.getUint32(4) === 0x0d0a1a0a && data.getUint32(8) === 13 && data.getUint32(12) === 0x49484452) {

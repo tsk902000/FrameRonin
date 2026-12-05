@@ -157,6 +157,12 @@ In **Free Sequence**, import a motion GIF or a sprite sheet to reorder frames, c
 
 For a Max sheet with uneven row spacing, **Align pose rows** previews the corrected cell boundaries before applying them. The **Max batch** controls run named characters and versions sequentially, save completed sheets in this browser and support explicit resume or individual retry. The RPG Maker card includes a 9×6 side-view battler layout for MV/MZ.
 
+**Quick Reskin** accepts multiple sprite sheets and GIFs, with up to three appearance reference views. Each frame must fit within 64×64 pixels. Preview the results and download each animation with its original grid and frame timing.
+
+**Layer Composer** opens layered RGB raster PSD files and can export an edited PSD or a flattened PNG. **Map Stitch** can expand into multiple positions using successive overlap references. **Tile Map Editor** supports 16- and 47-tile terrain rules and 16-tile wall rules. Download its Godot ZIP for a runnable project with an editable map and a reusable TileSet.
+
+For 3D assets, open **HD-2D Model Optimizer** and select one glTF or GLB plus any companion files, or select their folder. Preview the original and optimized model, then download the packed GLB. You can reduce triangles, resize textures, apply nearest-neighbor sampling and bake base-color tints. For a new material texture, choose the material and open the local image generator. Models and companion files are processed in the browser. A generation request sends its prompt and selected texture reference to your chosen CLI.
+
 ### Test the image generation UI
 
 Run these commands from the `frontend` directory.

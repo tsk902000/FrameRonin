@@ -16,6 +16,9 @@ import {
   validTileMapGrid,
   type TileMapGrid,
 } from '../lib/tileMapProject'
+import { useAgentImageGenerator } from '../agentImage/context'
+import { atlasMapping, ruleLayout, retile, textureAtlas, type AutoRule } from '../lib/autotiles'
+import { tileGodotProject } from '../lib/tileGodot'
 import StashDropZone from './StashDropZone'
 
 const DEFAULT_GRID: TileMapGrid = { tileWidth: 16, tileHeight: 16, columns: 16, rows: 12 }
@@ -43,7 +46,17 @@ function download(blob: Blob, name: string) {
 }
 
 export default function TileMapEditor({ onBack }: { onBack: () => void }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { openGenerator } = useAgentImageGenerator()
+  const labels = {
+    en: ['Autotiles', 'Manual', 'Terrain 16', 'Terrain 47', 'Wall 16', 'Apply rule to current atlas', 'Build from texture', 'Generate texture', 'Atlas PNG', 'Mask mapping JSON', 'Legend', 'Use a row-major atlas. Applying a rule connects all painted cells.'],
+    zh: ['自动拼接', '手动', '地形 16', '地形 47', '墙体 16', '将规则应用到当前图集', '从纹理构建', '生成纹理', '图集 PNG', '掩码映射 JSON', '拼接图例', '图集按行排列。应用规则后，已绘制单元按相邻关系连接。'],
+    ja: ['オートタイル', '手動', '地形 16', '地形 47', '壁 16', '現在のアトラスに適用', 'テクスチャから作成', 'テクスチャを生成', 'アトラス PNG', 'マスク対応表 JSON', '凡例', 'アトラスは行順です。適用すると描画済みセルが接続されます。'],
+  }[lang]
+  const [autoRule, setAutoRule] = useState<AutoRule>()
+  const [choice, setChoice] = useState<AutoRule>('terrain16')
+  const shape = ruleLayout(choice)
+  const ruleNames = { terrain16: labels[2], terrain47: labels[3], wall16: labels[4] }
   const { message } = App.useApp()
   const { token } = theme.useToken()
   const id = useId()
@@ -87,12 +100,15 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
     const tileCount = nextLayout ? nextLayout.columns * nextLayout.rows : 0
     const atlasColumns = layout && nextLayout ? { previous: layout.columns, next: nextLayout.columns } : undefined
     setGrid(next)
-    setCells((current) => resizeTileMapCells(current, grid, next, tileCount, atlasColumns))
+    setCells((current) => {
+      const resized = resizeTileMapCells(current, grid, next, tileCount, atlasColumns)
+      return autoRule ? retile(resized, next.columns, autoRule) : resized
+    })
     if (key === 'tileWidth' || key === 'tileHeight') setSelectedTile(0)
     setCursor(({ x, y }) => ({ x: Math.min(x, next.columns - 1), y: Math.min(y, next.rows - 1) }))
   }
 
-  async function importAtlas(file: File) {
+  async function importAtlas(file: File, rule?: AutoRule) {
     const request = ++requestId.current
     setLoading(true)
     try {
@@ -101,23 +117,25 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
         bitmap.close()
         return false
       }
+      const desired = rule && ruleLayout(rule)
       const canFitInitialAtlas = !atlas && grid.tileWidth === DEFAULT_GRID.tileWidth && grid.tileHeight === DEFAULT_GRID.tileHeight
-      let next = grid
-      if (canFitInitialAtlas && !getAtlasGrid(bitmap, grid)) {
+      let next = desired ? { ...grid, tileWidth: bitmap.width / desired.columns, tileHeight: bitmap.height / desired.rows } : grid
+      if (!desired && canFitInitialAtlas && !getAtlasGrid(bitmap, grid)) {
         next = [16, 32, 64, 128].map((size) => ({
           ...grid, tileWidth: Math.min(size, bitmap.width), tileHeight: Math.min(size, bitmap.height),
         })).find((candidate) => validTileMapGrid(candidate) && getAtlasGrid(bitmap, candidate)) ?? grid
       }
       const dimensions = getAtlasGrid(bitmap, next)
-      if (!dimensions) {
+      if (!dimensions || !validTileMapGrid(next)) {
         bitmap.close()
         void message.warning(t('tileMapLimit'))
         return false
       }
       const png = file.type === 'image/png' ? file : new File([file], file.name, { type: 'image/png' })
+      setAutoRule(rule)
       setAtlas({ file: png, bitmap, url: URL.createObjectURL(png) })
       const atlasColumns = layout ? { previous: layout.columns, next: dimensions.columns } : undefined
-      setCells((current) => resizeTileMapCells(current, grid, next, dimensions.columns * dimensions.rows, atlasColumns))
+      setCells((current) => rule ? retile(current, grid.columns, rule) : resizeTileMapCells(current, grid, next, dimensions.columns * dimensions.rows, atlasColumns))
       setGrid(next)
       setSelectedTile(0)
       setErasing(false)
@@ -140,6 +158,8 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
         return
       }
       setAtlas({ file: project.atlas, bitmap: project.bitmap, url: URL.createObjectURL(project.atlas) })
+      setAutoRule(project.autoRule)
+      if (project.autoRule) setChoice(project.autoRule)
       setGrid(project.grid)
       setCells(project.cells)
       setSelectedTile(0)
@@ -172,12 +192,12 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
   function paint(x: number, y: number) {
     if (!layout || loading) return
     const position = y * grid.columns + x
-    const tile = erasing ? EMPTY_TILE : selectedTile
+    const tile = erasing ? EMPTY_TILE : autoRule ? 0 : selectedTile
     setCells((current) => {
-      if (current[position] === tile) return current
+      if (current[position] === tile || (autoRule && !erasing && current[position] >= 0)) return current
       const next = [...current]
       next[position] = tile
-      return next
+      return autoRule ? retile(next, grid.columns, autoRule) : next
     })
   }
 
@@ -206,7 +226,45 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
   async function saveProject() {
     if (!atlas) return
     try {
-      download(await saveTileMapProject(grid, cells, atlas.file), 'tile-map.json')
+      download(await saveTileMapProject(grid, cells, atlas.file, autoRule), 'tile-map.json')
+    } catch {
+      void message.error(t('tileMapExportFailed'))
+    }
+  }
+
+  async function buildTexture(file: File) {
+    const request = ++requestId.current
+    setLoading(true)
+    try {
+      if (file.size > TILE_MAP_MAX_ATLAS_BYTES) throw Error('texture')
+      const sheet = await textureAtlas(file, choice, grid.tileWidth, grid.tileHeight)
+      return request === requestId.current && await importAtlas(sheet, choice)
+    } catch {
+      if (request === requestId.current) void message.error(t('tileMapInvalidAtlas'))
+      return false
+    } finally {
+      if (request === requestId.current) setLoading(false)
+    }
+  }
+
+  function applyRule() {
+    if (!atlas) return
+    const next = { ...grid, tileWidth: atlas.bitmap.width / shape.columns, tileHeight: atlas.bitmap.height / shape.rows }
+    if (!validTileMapGrid(next)) {
+      void message.warning(t('tileMapLimit'))
+      return
+    }
+    setGrid(next)
+    setAutoRule(choice)
+    setSelectedTile(0)
+    setCells(current => retile(current, next.columns, choice))
+    setErasing(false)
+  }
+
+  async function exportGodot() {
+    if (!atlas || !layout) return
+    try {
+      download(await tileGodotProject(atlas.file, layout, grid, cells, autoRule), 'tile-map-godot.zip')
     } catch {
       void message.error(t('tileMapExportFailed'))
     }
@@ -241,6 +299,7 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
           }}
         />
         <Button disabled={!atlas || loading} onClick={() => void saveProject()}>{t('tileMapSave')}</Button>
+        <Button disabled={!atlas || loading} icon={<DownloadOutlined />} onClick={exportGodot}>Godot 4 ZIP</Button>
         <Button type="primary" disabled={!atlas || loading} icon={<DownloadOutlined />} onClick={exportPng}>
           {t('tileMapExport')}
         </Button>
@@ -276,13 +335,40 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
                   min={1}
                   max={max}
                   precision={0}
-                  disabled={loading}
+                  disabled={loading || (!!autoRule && (key === 'tileWidth' || key === 'tileHeight'))}
                   style={{ width: 88 }}
                 />
               </Flex>
             ))}
           </Flex>
-          {atlas && layout && (
+          <Typography.Text strong>{labels[0]} · {autoRule ? ruleNames[autoRule] : labels[1]}</Typography.Text>
+          <select aria-label={labels[0]} disabled={loading} value={choice} onChange={e => setChoice(e.target.value as AutoRule)}>
+            {Object.entries(ruleNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+          </select>
+          <Typography.Text type="secondary">{shape.columns} × {shape.rows} · {labels[11]}</Typography.Text>
+          <Flex wrap="wrap" gap={6}>
+            <Upload accept="image/png" disabled={loading} showUploadList={false} beforeUpload={file => { void importAtlas(file, choice); return false }}>
+              <Button disabled={loading}>{{ en: 'Import rule atlas', zh: '导入规则图集', ja: 'ルールアトラスを読み込む' }[lang]}</Button>
+            </Upload>
+            <Button disabled={loading || !atlas} onClick={applyRule}>{labels[5]}</Button>
+            {autoRule && <Button disabled={loading} onClick={() => setAutoRule(undefined)}>{labels[1]}</Button>}
+            <Upload accept="image/png,image/jpeg,image/webp" disabled={loading} showUploadList={false} beforeUpload={file => { void buildTexture(file); return false }}>
+              <Button disabled={loading}>{labels[6]}</Button>
+            </Upload>
+            <Button disabled={loading} onClick={() => openGenerator({ title: ruleNames[choice],
+              initialPrompt: 'Create one seamless, top-down pixel-art ' + (choice === 'wall16' ? 'stone wall' : 'ground') + ' material texture. Fill the entire image edge to edge, with no borders, objects, text or grid.',
+              onUseImage: buildTexture })}>{labels[7]}</Button>
+          </Flex>
+          <details><summary>{labels[10]} · {ruleNames[choice]}</summary>
+            <div style={{ maxHeight: 180, overflow: 'auto' }}>{atlasMapping(choice, grid.tileWidth, grid.tileHeight).tiles.map(tile =>
+              <div key={tile.index}>#{tile.index} · {tile.mask} · {tile.neighbors.join(' + ') || '∅'}</div>)}</div>
+          </details>
+          {autoRule && atlas && <img src={atlas.url} alt={ruleNames[autoRule]} style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', alignSelf: 'start', imageRendering: 'pixelated', background: CHECKERBOARD }} />}
+          {autoRule && atlas && <Flex wrap="wrap" gap={6}>
+            <Button onClick={() => download(atlas.file, autoRule + '.png')}>{labels[8]}</Button>
+            <Button onClick={() => download(new Blob([JSON.stringify(atlasMapping(autoRule, grid.tileWidth, grid.tileHeight), null, 2)], { type: 'application/json' }), autoRule + '-mapping.json')}>{labels[9]}</Button>
+          </Flex>}
+          {atlas && layout && !autoRule && (
             <>
               <Typography.Text strong>{t('tileMapPalette')}</Typography.Text>
               <div style={{ maxHeight: 280, overflow: 'auto', padding: 4 }}>

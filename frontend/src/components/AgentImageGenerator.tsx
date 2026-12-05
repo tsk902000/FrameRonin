@@ -1,3 +1,4 @@
+import { AgentImageImportError } from '../agentImage/context'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
@@ -156,8 +157,8 @@ export default function AgentImageGenerator({
     try {
       const file = new File([preview.blob], preview.filename, { type: preview.blob.type })
       await onUseImage(file)
-    } catch {
-      setImportError(t('agentImageUseFailed'))
+    } catch (error) {
+      setImportError(error instanceof AgentImageImportError ? error.message : t('agentImageUseFailed'))
     } finally {
       setUsing(false)
       onBusyChange?.(false)

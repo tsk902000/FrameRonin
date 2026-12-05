@@ -1,9 +1,10 @@
+import { isAutoRule, ruleLayout, retile, type AutoRule } from './autotiles'
+import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
+export { TILE_MAP_MAX_ATLAS_BYTES } from './tileMapLimits'
 export const TILE_MAP_MAX_SIDE = 64
 export const TILE_MAP_MAX_TILE_SIZE = 128
 export const TILE_MAP_MAX_PALETTE_TILES = 1024
-export const TILE_MAP_MAX_ATLAS_BYTES = 8 * 1024 * 1024
 const MAX_IMAGE_SIDE = 4096
-const MAX_PIXELS = 8 * 1024 * 1024
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
 export const EMPTY_TILE = -1
 
@@ -21,6 +22,7 @@ interface ImageDimensions {
 
 interface TileMapProject extends TileMapGrid {
   version: 1
+  autoRule?: AutoRule
   atlas: { name: string; png: string }
   cells: number[]
 }
@@ -32,7 +34,7 @@ function isBoundedInteger(value: unknown, maximum: number): value is number {
 }
 
 function validImageSize(width: number, height: number) {
-  return isBoundedInteger(width, MAX_IMAGE_SIDE) && isBoundedInteger(height, MAX_IMAGE_SIDE) && width * height <= MAX_PIXELS
+  return isBoundedInteger(width, MAX_IMAGE_SIDE) && isBoundedInteger(height, MAX_IMAGE_SIDE) && width * height <= TILE_MAP_MAX_IMAGE_PIXELS
 }
 
 export function validTileMapGrid(grid: TileMapGrid): boolean {
@@ -118,10 +120,11 @@ function atlasBase64(atlas: Blob): Promise<string> {
   })
 }
 
-export async function saveTileMapProject(grid: TileMapGrid, cells: number[], atlas: File): Promise<Blob> {
+export async function saveTileMapProject(grid: TileMapGrid, cells: number[], atlas: File, autoRule?: AutoRule): Promise<Blob> {
   const project: TileMapProject = {
     version: 1,
     ...grid,
+    autoRule,
     cells,
     atlas: { name: atlas.name, png: await atlasBase64(atlas) },
   }
@@ -154,5 +157,14 @@ export async function loadTileMapProject(file: Blob) {
     bitmap.close()
     throw new Error('INVALID_TILE_PROJECT')
   }
-  return { atlas, bitmap, grid, cells: value.cells }
+  const autoRule = value.autoRule
+  if (autoRule !== undefined) {
+    if (!isAutoRule(autoRule) || bitmap.width !== ruleLayout(autoRule).columns * grid.tileWidth
+      || bitmap.height !== ruleLayout(autoRule).rows * grid.tileHeight
+      || value.cells.some(cell => cell >= ruleLayout(autoRule).masks.length)) {
+      bitmap.close()
+      throw new Error('INVALID_TILE_PROJECT')
+    }
+  }
+  return { atlas, bitmap, grid, autoRule, cells: autoRule ? retile(value.cells, grid.columns, autoRule) : value.cells }
 }

@@ -11,9 +11,10 @@ import {
   EyeOutlined,
   UploadOutlined,
 } from '@ant-design/icons'
-import { Button, message, Select, Slider, Space, Typography } from 'antd'
+import { Button, Input, InputNumber, Modal, message, Select, Slider, Space, Typography } from 'antd'
 import JSZip from 'jszip'
-import { useAgentImageGenerator } from '../agentImage/context'
+import { generateAgentImage, type ImageAgent } from '../api'
+import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
 
@@ -572,6 +573,39 @@ interface Props {
 export default function MapStitch({ onBack }: Props) {
   const { t } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
+  const { connection, provider, setProvider } = useAgentImageSession()
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [queueMode, setQueueMode] = useState<'grid' | 'positions'>('grid')
+  const [direction, setDirection] = useState<Side>('right')
+  const [columns, setColumns] = useState(2)
+  const [rows, setRows] = useState(1)
+  const [positions, setPositions] = useState<string[]>([])
+  const [queuePrompt, setQueuePrompt] = useState('')
+  const [queueStatus, setQueueStatus] = useState('')
+  const [queueRunning, setQueueRunning] = useState(false)
+  const [queueStopping, setQueueStopping] = useState(false)
+  const stopAfterTile = useRef(false)
+  const queueRun = useRef<AbortController | null>(null)
+  useEffect(() => () => queueRun.current?.abort(), [])
+  useEffect(() => {
+    if (!queueRunning) return
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    const guardHomeShortcut = (event: KeyboardEvent) => {
+      if (event.code === 'KeyB') {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }
+    window.addEventListener('keydown', guardHomeShortcut, true)
+    window.addEventListener('beforeunload', warnBeforeLeaving)
+    return () => {
+      window.removeEventListener('beforeunload', warnBeforeLeaving)
+      window.removeEventListener('keydown', guardHomeShortcut, true)
+    }
+  }, [queueRunning])
   const generationRequest = useRef(0)
   const [source, setSource] = useState<LoadedImage | null>(null)
   const [tiles, setTiles] = useState<Record<TileKey, Tile>>(() =>
@@ -835,21 +869,21 @@ export default function MapStitch({ onBack }: Props) {
     tileFileInputRef.current?.click()
   }
 
-  const findTemplateNeighbors = (target: Tile): Array<{ image: LoadedImage; tile: Tile }> => {
+  const findTemplateNeighbors = (target: Tile, layout: Tile[], uploads: typeof tileUploads): Array<{ image: LoadedImage; tile: Tile }> => {
     const targetKey = tileKey(target.x, target.y)
     const neighbors: Array<{ image: LoadedImage; tile: Tile }> = []
-    for (const completedTile of allTiles) {
+    for (const completedTile of layout) {
       const completedKey = tileKey(completedTile.x, completedTile.y)
       if (completedKey === targetKey) continue
-      const image = completedImageForKey(completedKey)
+      const image = completedKey === CENTER_KEY ? source : uploads[completedKey]
       if (!image) continue
       if (tilesIntersect(target, completedTile)) neighbors.push({ image, tile: completedTile })
     }
     return neighbors
   }
 
-  const createTileTemplate = async (key: TileKey, maxPixels = Infinity) => {
-    const tile = tiles[key]
+  const createTileTemplate = async (key: TileKey, maxPixels = Infinity, layout = tiles, uploads = tileUploads) => {
+    const tile = layout[key]
     if (!tile || !stage) return null
     const targetRect = tileRect(tile)
     if (!targetRect) return null
@@ -857,7 +891,7 @@ export default function MapStitch({ onBack }: Props) {
     const height = Math.max(1, Math.round(targetRect.height))
     if (width * height > maxPixels) return null
 
-    const layers = findTemplateNeighbors(tile).flatMap((neighbor): TemplateLayer[] => {
+    const layers = findTemplateNeighbors(tile, [CENTER_TILE, ...Object.values(layout)], uploads).flatMap((neighbor): TemplateLayer[] => {
       const neighborRect = tileRect(neighbor.tile)
       if (!neighborRect) return []
       return [{
@@ -1265,6 +1299,85 @@ export default function MapStitch({ onBack }: Props) {
     })
   }
 
+  const queueTargets: Tile[] = []
+  if (queueMode === 'positions') {
+    for (const key of positions) if (tiles[key]) queueTargets.push(tiles[key])
+  } else {
+    const horizontal = direction === 'left' || direction === 'right'
+    const sign = direction === 'left' || direction === 'top' ? -1 : 1
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < columns; col++) {
+        const step = (row % 2 ? columns - col : col + 1) * sign
+        queueTargets.push({
+          x: (horizontal ? step : row) * (1 - horizontalOverlapRatio),
+          y: (horizontal ? row : step) * (1 - verticalOverlapRatio),
+          w: 1, h: 1,
+        })
+      }
+    }
+  }
+  const pendingCount = queueTargets.filter(tile => !tileUploads[tileKey(tile.x, tile.y)]).length
+  const runQueue = async () => {
+    if (!source || queueRun.current || !pendingCount || !queuePrompt.trim()) return
+    const controller = new AbortController()
+    stopAfterTile.current = false
+    setQueueStopping(false)
+    queueRun.current = controller
+    setQueueRunning(true)
+    const layout = { ...tiles }
+    const uploads = { ...tileUploads }
+    let previous = source
+    let previousKey = CENTER_KEY
+    let currentKey = ''
+    let count = 0
+    try {
+      for (const tile of queueTargets) {
+        controller.signal.throwIfAborted()
+        currentKey = tileKey(tile.x, tile.y)
+        const existing = layout[currentKey]
+        if (existing && (Math.abs(existing.w - tile.w) > 0.0001 || Math.abs(existing.h - tile.h) > 0.0001)) {
+          throw new Error('该位置已有不同尺寸的图块，请改用指定位置。')
+        }
+        layout[currentKey] = tile
+        const alreadyFilled = uploads[currentKey]
+        if (alreadyFilled) {
+          previous = alreadyFilled
+          previousKey = currentKey
+          continue
+        }
+        setQueueStatus(`正在生成 ${count + 1}/${pendingCount} · ${currentKey}`)
+        if (Math.round(source.width * tile.w) * Math.round(source.height * tile.h) > 32 * 1024 * 1024) throw new Error('图块超过参考图的 32 MP 上限。')
+        const overlap = await createTileTemplate(currentKey, 32 * 1024 * 1024, layout, uploads)
+        if (stopAfterTile.current) break
+        controller.signal.throwIfAborted()
+        const instruction = `Generate one complete map tile at (${currentKey}), matching the first reference tile at (${previousKey}). Coordinates increase rightward and downward. Use the same perspective, lighting, terrain and scale. Target size ${Math.round(source.width * tile.w)} × ${Math.round(source.height * tile.h)} pixels.`
+        const prompt = [queuePrompt.trim(), instruction, overlap ? 'The second reference is the target canvas. Preserve its painted overlap pixels and extend the terrain into its transparent area.' : ''].join('\n')
+        const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal, overlap ? [previous.file, overlap] : [previous.file])
+        controller.signal.throwIfAborted()
+        const loaded = await loadImageFile(new File([blob], `tile_${currentKey}.png`, { type: 'image/png' }))
+        if (controller.signal.aborted) {
+          URL.revokeObjectURL(loaded.url)
+          controller.signal.throwIfAborted()
+        }
+        const key = currentKey
+        uploads[key] = loaded
+        previous = loaded
+        previousKey = key
+        setTiles(prev => ({ ...prev, [key]: tile }))
+        setTileUploads(prev => ({ ...prev, [key]: loaded }))
+        count++
+        if (stopAfterTile.current) break
+      }
+      setQueueStatus(`${stopAfterTile.current ? '已停止，已完成' : '已完成'} ${count} 块。`)
+    } catch (error) {
+      setQueueStatus(controller.signal.aborted ? `已停止，已完成 ${count} 块。` : `位置 ${currentKey} 生成失败，已完成 ${count} 块。 ${String(error)}`)
+    } finally {
+      queueRun.current = null
+      setQueueStopping(false)
+      setQueueRunning(false)
+    }
+  }
+
   const generationTile = selectedKey && selectedKey !== CENTER_KEY && tiles[selectedKey] ? selectedKey : null
   const mapGenerationTitle = t(generationTile ? 'agentImageMapTile' : 'agentImageMapSource')
   useEffect(() => () => {
@@ -1330,8 +1443,37 @@ export default function MapStitch({ onBack }: Props) {
           godot打包下载
         </Button>
       </div>
+      <Modal zIndex={2100} title="自动扩图" open={queueOpen} closable={!queueRunning} mask={{ closable: false }} keyboard={!queueRunning}
+        onCancel={() => setQueueOpen(false)} footer={queueRunning
+          ? <Button danger disabled={queueStopping} onClick={() => {
+            stopAfterTile.current = true
+            setQueueStopping(true)
+            setQueueStatus('正在停止。已提交的图块将先完成并保存。')
+          }}>{queueStopping ? '等待当前图块' : '停止队列'}</Button>
+          : <Button type="primary" disabled={!pendingCount || !queuePrompt.trim() || !connection.agents?.[provider] || !connection.token.trim()} onClick={() => void runQueue()}>开始生成 {pendingCount} 块</Button>}>
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select aria-label="生成代理" disabled={queueRunning} value={provider} onChange={setProvider}
+              options={(['codex', 'antigravity', 'claude'] as ImageAgent[]).map(value => ({ value, label: value }))} />
+            {!connection.agents?.[provider] && <Button onClick={() => { setQueueOpen(false); openGenerator() }}>连接本地生成代理</Button>}
+            <Select aria-label="安排图块" disabled={queueRunning} value={queueMode} onChange={setQueueMode}
+              options={[{ value: 'grid', label: '从中心向外铺设' }, { value: 'positions', label: '按指定位置生成' }]} />
+          </Space>
+          {queueMode === 'grid' ? <Space wrap>
+            <Select aria-label="扩展方向" disabled={queueRunning} value={direction} onChange={setDirection}
+              options={[{ value: 'right', label: '向右' }, { value: 'left', label: '向左' }, { value: 'top', label: '向上' }, { value: 'bottom', label: '向下' }]} />
+            <label>沿方向 <InputNumber aria-label="沿方向块数" disabled={queueRunning} min={1} max={16} precision={0} value={columns} onChange={v => setColumns(v ?? 1)} /></label>
+            <label>并排 <InputNumber aria-label="并排块数" disabled={queueRunning} min={1} max={16} precision={0} value={rows} onChange={v => setRows(v ?? 1)} /></label>
+          </Space> : <Select mode="multiple" aria-label="按生成顺序选择图块" placeholder="按生成顺序选择图块" style={{ width: '100%' }}
+            disabled={queueRunning} value={positions.filter(key => tiles[key])} onChange={setPositions}
+            options={Object.entries(tiles).map(([key, tile]) => ({ value: key, label: `${labelForTile(tile)} (${key})` }))} />}
+          <Input.TextArea aria-label="地图提示词" placeholder="描述地貌、视角、光照与道路走向" disabled={queueRunning} rows={3} value={queuePrompt} onChange={event => setQueuePrompt(event.target.value)} />
+          <Text>计划 {queueTargets.length} 块，跳过已填充的 {queueTargets.length - pendingCount} 块。</Text>
+          <Text role="status">{queueStatus}</Text>
+        </Space>
+      </Modal>
       <header className="map-stitch-toolbar">
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>
+        <Button type="text" icon={<ArrowLeftOutlined />} disabled={queueRunning} onClick={onBack}>
           返回首页
         </Button>
         <div className="map-stitch-title">
@@ -1341,6 +1483,7 @@ export default function MapStitch({ onBack }: Props) {
           </Text>
         </div>
         <Space wrap>
+          <Button disabled={!source || !!processingKey} onClick={() => setQueueOpen(true)}>自动扩图</Button>
           <div className="map-stitch-split-control">
             <Text type="secondary">扩图细分数</Text>
             <Select<ExpandSplit>

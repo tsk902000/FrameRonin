@@ -3,27 +3,36 @@ import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DownloadOutlined
 import { App, Button, Card, Col, Flex, InputNumber, Row, Typography, Upload } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { rasterDimensions } from '../lib/rasterDimensions'
+import { blendModes, exportPsd, importPsd, limits, type RasterBlend, type RasterLayer } from '../lib/layerPsd'
 import StashDropZone from './StashDropZone'
 
-const MAX_EDGE = 2048
-const MAX_OFFSET = MAX_EDGE * 4
-const MAX_LAYERS = 16
-const MAX_SOURCE_PIXELS = 16 * 1024 * 1024
+const { edge: MAX_EDGE, offset: MAX_OFFSET, layers: MAX_LAYERS, pixels: MAX_SOURCE_PIXELS } = limits
 const MAX_FILE_MB = 20
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
-interface Layer {
-  id: number
-  file: File
-  image: ImageBitmap
-  x: number
-  y: number
-  scale: number
-  opacity: number
-  visible: boolean
+interface Layer extends RasterLayer { id: number }
+type LayerSettings = Pick<Layer, 'x' | 'y' | 'scale' | 'opacity' | 'visible' | 'blend' | 'name'>
+
+const psdLabels = {
+  en: ['Open layered PSD', 'Export layered PSD', 'Download original PSD', 'Layer name', 'Blend mode',
+    'Open a PSD in an empty composition. Exported PSDs contain raster layers and omit document metadata.',
+    'Use an 8-bit RGB PSD with up to 16 ordinary raster layers, 2048 px per canvas edge and 96 MiB. Masks, effects, groups, profiles, extra channels and some blend modes are unsupported.'],
+  zh: ['打开分层 PSD', '导出分层 PSD', '下载原始 PSD', '图层名称', '混合模式',
+    '请在空白合成中打开 PSD。导出的 PSD 包含栅格图层，不含文档元数据。',
+    '请选择 8 位 RGB PSD，最多 16 个普通栅格图层，画布每边最多 2048 像素，文件最多 96 MiB。不支持蒙版、效果、组、颜色配置文件、额外通道和部分混合模式。'],
+  ja: ['レイヤー付き PSD を開く', 'レイヤー付き PSD を書き出す', '元の PSD をダウンロード', 'レイヤー名', '描画モード',
+    '空のキャンバスで PSD を開いてください。書き出しにはラスターレイヤーが含まれ、文書メタデータは省略されます。',
+    '8 ビット RGB の PSD を選んでください。最大 16 ラスターレイヤー、各辺 2048 px、96 MiB までです。マスク、効果、グループ、カラープロファイル、追加チャンネル、一部の描画モードには対応していません。'],
 }
 
-type LayerSettings = Pick<Layer, 'x' | 'y' | 'scale' | 'opacity' | 'visible'>
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 interface LayerComposerProps {
   onBack: () => void
@@ -38,7 +47,11 @@ function scaledEdge(edge: number, scale: number) {
 }
 
 export default function LayerComposer({ onBack }: LayerComposerProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const [openLabel, exportLabel, originalLabel, nameLabel, blendLabel, psdHint, psdError] = psdLabels[lang]
+  const [original, setOriginal] = useState<File | null>(null)
+  const opening = useRef(false)
+  const [busy, setBusy] = useState(false)
   const { message } = App.useApp()
   const id = useId()
   const preview = useRef<HTMLCanvasElement>(null)
@@ -72,16 +85,19 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
     ctx.imageSmoothingEnabled = false
     for (const layer of layers) {
       if (!layer.visible) continue
+      ctx.globalCompositeOperation = blendModes[layer.blend]
       ctx.globalAlpha = layer.opacity / 100
       ctx.drawImage(
         layer.image, layer.x, layer.y,
         scaledEdge(layer.image.width, layer.scale), scaledEdge(layer.image.height, layer.scale),
       )
     }
+    ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
   }, [width, height, layers])
 
   function addLayer(file: File) {
+    if (opening.current) return false
     if (!IMAGE_TYPES.includes(file.type) || file.size === 0) {
       void message.error(t('agentImageImportInvalid'))
       return false
@@ -121,7 +137,8 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
         const scale = Math.max(0.01, Math.floor(Math.min(1, canvas.width / image.width, canvas.height / image.height) * 10000) / 100)
         const layer: Layer = {
           id: ++nextId.current,
-          file,
+          name: file.name,
+          blend: 'normal',
           image,
           x: Math.floor((canvas.width - scaledEdge(image.width, scale)) / 2),
           y: Math.floor((canvas.height - scaledEdge(image.height, scale)) / 2),
@@ -170,6 +187,43 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
     setSelectedId((layers[selectedIndex + 1] ?? layers[selectedIndex - 1])?.id ?? null)
   }
 
+  async function openPsd(file: File) {
+    if (opening.current || pending.current || images.current.size) return
+    opening.current = true
+    setBusy(true)
+    try {
+      const doc = await importPsd(file)
+      if (!mounted.current) {
+        doc.layers.forEach(layer => layer.image.close())
+        return
+      }
+      const imported = doc.layers.map(layer => ({ ...layer, id: ++nextId.current }))
+      imported.forEach(layer => images.current.add(layer.image))
+      setLayers(imported)
+      setSelectedId(imported[imported.length - 1].id)
+      setWidth(doc.width)
+      setHeight(doc.height)
+      setOriginal(file)
+    } catch {
+      if (mounted.current) void message.error(psdError)
+    } finally {
+      opening.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  async function downloadPsd() {
+    if (!preview.current || exporting) return
+    setExporting(true)
+    try {
+      saveBlob(await exportPsd(preview.current, layers), 'layer-composition.psd')
+    } catch {
+      void message.error(t('layerComposerExportFailed'))
+    } finally {
+      if (mounted.current) setExporting(false)
+    }
+  }
+
   function download() {
     const canvas = preview.current
     if (!canvas || exporting) return
@@ -181,12 +235,7 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
         void message.error(t('layerComposerExportFailed'))
         return
       }
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'layer-composition.png'
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      saveBlob(blob, 'layer-composition.png')
     }, 'image/png')
   }
 
@@ -212,13 +261,21 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
                   onChange={(value) => { if (value !== null) setHeight(clamp(Math.round(value), 1, MAX_EDGE)) }} />
               </Flex>
             </Flex>
+            <Flex vertical gap={4} align="start">
+              <Upload accept=".psd" showUploadList={false} disabled={busy || !!layers.length}
+                beforeUpload={file => { void openPsd(file); return Upload.LIST_IGNORE }}>
+                <Button loading={busy} disabled={!!layers.length}>{openLabel}</Button>
+              </Upload>
+              <Typography.Text type="secondary">{psdHint}</Typography.Text>
+              {original && <Button onClick={() => saveBlob(original, original.name)}>{originalLabel}</Button>}
+            </Flex>
             <StashDropZone onStashDrop={addLayer} maxSizeMB={MAX_FILE_MB}
               onSizeError={() => void message.error(t('agentImageFileTooLarge', { size: MAX_FILE_MB }))}
               allowGenerate={layers.length < MAX_LAYERS}
             >
               <Upload.Dragger multiple accept={IMAGE_TYPES.join(',')} showUploadList={false}
                 beforeUpload={(file) => { void addLayer(file); return Upload.LIST_IGNORE }}
-                disabled={layers.length >= MAX_LAYERS}
+                disabled={busy || layers.length >= MAX_LAYERS}
               >
                 <Typography.Text><UploadOutlined aria-hidden="true" /> {t('layerComposerAddImages')}</Typography.Text>
               </Upload.Dragger>
@@ -235,11 +292,11 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
                         onClick={() => setSelectedId(layer.id)}
                         style={{ justifyContent: 'flex-start', flex: 1, height: 'auto', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
                       >
-                        {layer.file.name}
+                        {layer.name}
                       </Button>
                       <Button
                         icon={layer.visible ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}
-                        aria-label={`${t(layer.visible ? 'layerComposerHideLayer' : 'layerComposerShowLayer')} ${layer.file.name}`}
+                        aria-label={`${t(layer.visible ? 'layerComposerHideLayer' : 'layerComposerShowLayer')} ${layer.name}`}
                         onClick={() => updateLayer(layer.id, { visible: !layer.visible })}
                       />
                     </Flex>
@@ -249,6 +306,12 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
             )}
             {selected && (
               <>
+                <label>{nameLabel} <input value={selected.name} maxLength={255}
+                  onChange={event => updateLayer(selected.id, { name: event.target.value })} /></label>
+                <label>{blendLabel} <select value={selected.blend}
+                  onChange={event => updateLayer(selected.id, { blend: event.target.value as RasterBlend })}>
+                  {Object.keys(blendModes).map(mode => <option key={mode}>{mode}</option>)}
+                </select></label>
                 <Flex gap={6} wrap="wrap">
                   <Button size="small" icon={<ArrowUpOutlined aria-hidden="true" />}
                     disabled={selectedIndex === layers.length - 1} onClick={() => moveSelected(1)}>
@@ -304,6 +367,7 @@ export default function LayerComposer({ onBack }: LayerComposerProps) {
               onClick={download} disabled={layers.length === 0} loading={exporting}>
               {t('layerComposerDownload')}
             </Button>
+            <Button onClick={downloadPsd} disabled={!layers.length || exporting}>{exportLabel}</Button>
           </Flex>
         </Col>
       </Row>

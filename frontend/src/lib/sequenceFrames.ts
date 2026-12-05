@@ -23,12 +23,13 @@ function canvas(width: number, height: number) {
   return result
 }
 
-export async function readMotionGif(file: File): Promise<SequenceFrame[]> {
+export async function readMotionGif(file: File, maxFrames = 1000): Promise<SequenceFrame[]> {
   if (file.size > 20 * 1024 * 1024) throw new Error('20 MB')
   const gif = parseGIF(await file.arrayBuffer())
   const { width, height, backgroundColorIndex } = gif.lsd
   const images = gif.frames.filter(frame => 'image' in frame)
   if (gif.header.signature !== 'GIF' || !images.length || !width || !height) throw new Error('GIF')
+  if (images.length > maxFrames) throw new Error('Frame limit: ' + maxFrames)
   if (width * height * images.length > 32_000_000 || images.length > 1000) throw new Error('32 MP / 1000 frames')
   const stage = canvas(width, height)
   const context = stage.getContext('2d')!
@@ -98,7 +99,7 @@ export async function posePair(start: File, end: File) {
   return new File([blob], 'start-and-end-poses.png', { type: 'image/png' })
 }
 
-export function sequenceGif(frames: SequenceFrame[]) {
+export function sequenceGif(frames: SequenceFrame[], repeat = 0) {
   const encoder = GIFEncoder()
   for (const {canvas: source, delay} of frames) {
     const {width, height} = source
@@ -110,7 +111,7 @@ export function sequenceGif(frames: SequenceFrame[]) {
     for (let i = 0; i < indices.length; i++) {
       indices[i] = rgba[4 * i + 3] < 128 ? transparentIndex : indices[i] + 1
     }
-    encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat: 0})
+    encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat})
   }
   encoder.finish()
   return new Blob([encoder.bytes()], { type: 'image/gif' })

@@ -6,6 +6,7 @@ import { useLanguage } from '../i18n/context'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 import { posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
+import QuickReskin from './QuickReskin'
 import SpriteSheetTool from './SpriteSheetTool'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
@@ -37,20 +38,18 @@ const EFFECTS = [
 ] as const
 
 type Effect = typeof EFFECTS[number]['value']
-type ReferenceSlot = 'primary' | 'start' | 'end' | 'style'
+type ReferenceSlot = 'primary' | 'start' | 'end'
 
 const REFERENCE_LABELS = {
   primary: 'hd2dChooseReference',
   start: 'sequenceStartReference',
   end: 'sequenceEndReference',
-  style: 'sequenceStyleReference',
 } as const
 
 const REFERENCE_ROLES = {
   primary: 'the primary source artwork',
   start: 'the pose and framing for the first frame',
   end: 'the pose and framing for the last frame',
-  style: 'the new character appearance, not the source motion',
 } as const
 
 const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
@@ -98,16 +97,6 @@ function sequencePrompt(
       canvas,
     ].join('\n')
   }
-  if (mode === 'reskin') {
-    return [
-      'Reskin the attached sprite sheet. Use the attachment as the source.',
-      referenceNotes,
-      `Replacement appearance: ${description}`,
-      layout,
-      'Preserve the exact source canvas proportions, frame order, occupied and empty cells, facing directions, poses, silhouette, framing, and anchor alignment. Apply the new appearance consistently to the existing frames.',
-      canvas,
-    ].join('\n')
-  }
   const subject = mode === 'effects'
     ? 'Create a sprite sheet for an original pixel art effect.'
     : 'Create a game sprite sheet showing an original pixel art motion sequence.'
@@ -123,7 +112,11 @@ function sequencePrompt(
   ].filter(Boolean).join('\n')
 }
 
-export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
+export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
+  return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} /> : <SequenceStudio {...props} />
+}
+
+function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
   const { t, lang } = useLanguage()
   const copy = sequenceCopy[lang]
   const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
@@ -142,16 +135,14 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
   const [frameCount, setFrameCount] = useState(8)
   const [preferredColumns, setPreferredColumns] = useState(4)
-  const [sourceColumns, setSourceColumns] = useState(4)
-  const [sourceRows, setSourceRows] = useState(2)
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
-  const requiresReference = mode === 'turnaround' || mode === 'reskin'
+  const requiresReference = mode === 'turnaround'
   const usesFrameGrid = mode === 'freeSequence' || mode === 'effects'
   const activeDescription = (mode === 'effects' ? effectDescription : description).trim()
   const { title, intro } = MODE_LABELS[mode]
   const maxFrames = mode === 'freeSequence' ? 54 : 16
   const activeSlots: ReferenceSlot[] = mode === 'freeSequence' ? ['primary', 'start', 'end']
-    : mode === 'reskin' ? ['primary', 'style'] : ['primary']
+    : ['primary']
 
   const gridChoices = Array.from({ length: frameCount }, (_, index) => index + 1)
     .filter((columns) => columns <= 16 && frameCount % columns === 0)
@@ -160,9 +151,7 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
     : (gridChoices.find((columns) => columns >= Math.sqrt(frameCount)) ?? 1)
   const grid: SheetGrid = mode === 'turnaround'
     ? { columns: 3, rows: 3, omitCells: EMPTY_CENTER }
-    : mode === 'reskin'
-      ? { columns: sourceColumns, rows: sourceRows }
-      : { columns: sequenceColumns, rows: frameCount / sequenceColumns }
+    : { columns: sequenceColumns, rows: frameCount / sequenceColumns }
 
   function selectReference(file: File, slot: ReferenceSlot) {
     setReferenceError('')
@@ -267,14 +256,14 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
         {mode !== 'turnaround' && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-description`}>
-              {t(mode === 'effects' ? 'sequenceEffectDescription' : mode === 'reskin' ? 'sequenceAppearance' : 'sequenceMotion')}
+              {t(mode === 'effects' ? 'sequenceEffectDescription' : 'sequenceMotion')}
             </label>
             <Input.TextArea
               id={`${id}-description`}
               rows={3}
               maxLength={1200}
               value={mode === 'effects' ? effectDescription : description}
-              placeholder={mode === 'effects' ? undefined : t(mode === 'reskin' ? 'sequenceAppearancePlaceholder' : 'sequenceMotionPlaceholder')}
+              placeholder={mode === 'effects' ? undefined : t('sequenceMotionPlaceholder')}
               onChange={(event) => {
                 if (mode === 'effects') setEffectDescription(event.currentTarget.value)
                 else setDescription(event.currentTarget.value)
@@ -314,37 +303,6 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
             </Flex>
           </Flex>
         )}
-        {mode === 'reskin' && (
-          <Flex gap={16} wrap="wrap">
-            <Flex vertical gap={4}>
-              <label htmlFor={`${id}-columns`}>{t('spriteColumns')}</label>
-              <InputNumber<number>
-                id={`${id}-columns`}
-                min={1}
-                max={16}
-                precision={0}
-                value={sourceColumns}
-                onChange={(value) => {
-                  if (value !== null) setSourceColumns(Math.max(1, Math.min(16, value)))
-                }}
-              />
-            </Flex>
-            <Flex vertical gap={4}>
-              <label htmlFor={`${id}-rows`}>{t('spriteRows')}</label>
-              <InputNumber<number>
-                id={`${id}-rows`}
-                min={1}
-                max={16}
-                precision={0}
-                value={sourceRows}
-                onChange={(value) => {
-                  if (value !== null) setSourceRows(Math.max(1, Math.min(16, value)))
-                }}
-              />
-            </Flex>
-          </Flex>
-        )}
-
         {mode === 'freeSequence' && <Flex vertical gap={8}>
           <label>{copy.motion} <input type="file" aria-label={copy.motion} accept="image/gif,.gif" disabled={working} onChange={async event => {
             const file = event.currentTarget.files?.[0]

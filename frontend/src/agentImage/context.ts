@@ -1,6 +1,8 @@
 import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
 
+export class AgentImageImportError extends Error {}
+
 export type UseAgentImage = (file: File) => void | boolean | Promise<void | boolean>
 
 export interface AgentImageGeneratorOptions {
