@@ -5,6 +5,8 @@ import { promisify } from 'node:util'
 import { expect, test } from '@playwright/test'
 
 test('companion executes a saved graph and writes a portable filtered copy', async ({ page }, info) => {
+  // Three companion runs, each bundling the engine and launching a browser.
+  test.setTimeout(90000)
   const repo = resolve(info.file, '../../../..')
   const graph = JSON.parse(await readFile(join(repo, 'frontend/tests/fixtures/blueprint-v13/batch-clean.json'), 'utf8'))
   graph.nodes[0].apiKey = 'private-fixture-field'
@@ -53,6 +55,8 @@ test('companion sends composition and the selected ordered reference to the chos
   const repo = resolve(info.file, '../../../..')
   const runner = info.outputPath('blueprint.mjs')
   await writeFile(runner, await readFile(join(repo, 'skills/frameronin-local/scripts/blueprint.mjs')))
+  // frontend/package.json declares "type": "module"; give the CommonJS renderer double its own scope.
+  await writeFile(info.outputPath('package.json'), JSON.stringify({ type: 'commonjs' }))
   // Run a local renderer double with Node. It records the real command-line files.
   await writeFile(info.outputPath('render.py'), `
     const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2)
