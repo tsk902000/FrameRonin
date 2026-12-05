@@ -27,6 +27,11 @@ export interface AgentImageBatch {
   promptForDraw?: (index: number) => AgentImageDrawRequest
   /** Also offers region repaint; a repainted image is shown as a preview to download or stash, outside the batch. */
   repaint?: boolean
+  /**
+   * Runs draws at once, up to the local bridge's generation limit. `onImage` must then accept results in any
+   * order (each carries its draw index); draws that fail are not repeated on the next run.
+   */
+  parallel?: boolean
 }
 
 export interface AgentImageGeneratorOptions {

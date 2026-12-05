@@ -4,8 +4,9 @@ import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutl
 import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
 import { useAgentImageJobs, useAgentImageSession, type AgentImageDraw, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
 import { buildBackgroundRequests } from '../agentImage/backgroundRequests'
+import { retryWhileBusy, runDrawPool, useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
 import EngineSettingsButtons from '../agentImage/EngineSettingsButtons'
-import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
+import { generateAgentImage, getImageAgentConcurrency, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
 
@@ -56,6 +57,12 @@ interface AgentImageGeneratorProps {
   engineSettings?: boolean
 }
 
+const parallelLabels = {
+  en: (limit: number, count: number) => `The local bridge runs ${limit} generation${limit === 1 ? '' : 's'} at once, so up to ${Math.min(limit, count)} of these draws run together; the rest start as slots free up.`,
+  zh: (limit: number, count: number) => `本地桥接同时运行 ${limit} 个生成，因此这些抽取最多 ${Math.min(limit, count)} 个同时进行，其余在有空位时开始。`,
+  ja: (limit: number, count: number) => `ローカルブリッジは同時に ${limit} 件まで生成するため、このうち最大 ${Math.min(limit, count)} 件を同時に実行し、残りは空きが出しだい開始します。`,
+}
+
 const backgroundLabels = {
   en: { run: 'Run in background', hint: 'Queues the remaining images in the job dock and closes this dialog. Results arrive in this tool when they finish.' },
   zh: { run: '后台生成', hint: '把剩余图片加入右下角生成进程并关闭此窗口；完成后自动加入当前工具。' },
@@ -92,6 +99,8 @@ export default function AgentImageGenerator({
   const [stopping, setStopping] = useState(false)
   const stopAfterDraw = useRef(false)
   const batchInserting = useRef(false)
+  /** Draw indices already delivered to the tool; parallel batches finish out of order. */
+  const finishedDraws = useRef(new Set<number>())
   const batchPrompt = useRef('')
   const [using, setUsing] = useState(false)
   const [localError, setLocalError] = useState('')
@@ -123,6 +132,7 @@ export default function AgentImageGenerator({
   ].filter(Boolean).join('\n\n')
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
+  const bridgeLimit = useBridgeConcurrency(token, !!batch?.parallel && !!agents?.[provider])
 
   useEffect(() => () => requestRef.current?.abort(), [])
   useEffect(() => () => {
@@ -144,8 +154,10 @@ export default function AgentImageGenerator({
     onBusyChange?.(true)
     setLocalError('')
     try {
-      await batch.onImage(pending.file, pending.draw ?? { index: completed, prompt: description, source: 'import' })
-      setCompleted(count => count + 1)
+      const index = pending.draw?.index ?? nextDrawIndex()
+      await batch.onImage(pending.file, pending.draw ?? { index, prompt: description, source: 'import' })
+      finishedDraws.current.add(index)
+      setCompleted(finishedDraws.current.size)
       setPending(null)
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error))
@@ -154,6 +166,45 @@ export default function AgentImageGenerator({
       setUsing(false)
       onBusyChange?.(false)
     }
+  }
+
+  /** The first draw of the batch that has not been delivered yet. */
+  function nextDrawIndex(): number {
+    let index = 0
+    while (finishedDraws.current.has(index)) index++
+    return index
+  }
+
+  /** Generates one batch draw and hands it to the tool; the original is kept for a manual retry when that fails. */
+  async function runDraw(index: number, requestToken: string, signal: AbortSignal, retryBusy: boolean) {
+    if (!batch) return
+    const drawRequest = batch.promptForDraw?.(index)
+    const drawPrompt = drawRequest?.prompt ?? description
+    const generate = () => generateAgentImage(provider, drawPrompt, requestToken, signal, references)
+    const image = retryBusy ? await retryWhileBusy(generate, signal) : await generate()
+    signal.throwIfAborted()
+    const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
+    const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: 'agent' }
+    try {
+      await batch.onImage(file, draw)
+    } catch (error) {
+      retainOriginal(file, draw)
+      throw error
+    }
+    finishedDraws.current.add(index)
+    setLastBatchImage(file)
+    setCompleted(finishedDraws.current.size)
+  }
+
+  /** Runs the remaining draws one at a time, or up to the bridge's limit at once for a parallel batch. */
+  async function runBatch(requestToken: string, signal: AbortSignal) {
+    if (!batch) return
+    stopAfterDraw.current = false
+    setStopping(false)
+    const todo = Array.from({ length: batch.count }, (_, index) => index).filter(index => !finishedDraws.current.has(index))
+    const limit = batch.parallel ? bridgeLimit ?? await getImageAgentConcurrency(requestToken, signal) : 1
+    await runDrawPool(todo, limit, index => runDraw(index, requestToken, signal, !!batch.parallel),
+      () => stopAfterDraw.current || signal.aborted)
   }
 
   /** In a batch the prompt is unlocked for the repaint instruction and restored when repaint is turned off. */
@@ -191,24 +242,7 @@ export default function AgentImageGenerator({
           patch => compositeRepaint(area, patch))
         if (!request.signal.aborted) showImage(result, `frameronin-${provider}-repaint.png`)
       } else if (batch) {
-        stopAfterDraw.current = false
-        setStopping(false)
-        for (let index = completed; index < batch.count && !stopAfterDraw.current; index++) {
-          const drawRequest = batch.promptForDraw?.(index)
-          const drawPrompt = drawRequest?.prompt ?? description
-          const image = await generateAgentImage(provider, drawPrompt, requestToken, request.signal, references)
-          request.signal.throwIfAborted()
-          const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
-          const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: 'agent' }
-          try {
-            await batch.onImage(file, draw)
-          } catch (error) {
-            retainOriginal(file, draw)
-            throw error
-          }
-          setLastBatchImage(file)
-          setCompleted(index + 1)
-        }
+        await runBatch(requestToken, request.signal)
       } else {
         const png = await generateAgentImage(provider, description, requestToken, request.signal, references)
         if (!request.signal.aborted) showImage(png, `frameronin-${provider}.png`)
@@ -396,6 +430,8 @@ export default function AgentImageGenerator({
                   </Button>}
                 </div>
                 {onBackground && !repaint && <Text type="secondary">{backgroundLabels[lang].hint}</Text>}
+                {batch?.parallel && bridgeLimit !== null && !repaint && <Text type="secondary" data-testid="bridge-limit">
+                  {parallelLabels[lang](bridgeLimit, batch.count)}</Text>}
               </Flex>
             ),
           },

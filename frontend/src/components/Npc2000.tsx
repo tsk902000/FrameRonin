@@ -11,11 +11,21 @@ import { validMaxReference } from './hd2dMax'
 
 import { npc2000Copy } from '../i18n/npc2000'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
+import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 
 type View = 'front' | 'side' | 'back'
 const views: View[] = ['front', 'side', 'back']
 
-export default function Npc2000({ references, checking }: { references: Partial<Record<View, File>>; checking: boolean }) {
+const RESKIN_LABEL = { en: 'Reskin this sheet', zh: '用此图集快速换皮', ja: 'このシートをクイック着せ替え' }
+
+interface Npc2000Props {
+  references: Partial<Record<View, File>>
+  checking: boolean
+  /** Opens Quick Reskin with the result split by the grid entered below the motion editor. */
+  onReskin?: (handoff: LocalResultHandoff) => void
+}
+
+export default function Npc2000({ references, checking, onReskin }: Npc2000Props) {
   const { lang } = useLanguage()
   const copy = npc2000Copy[lang]
   const { openGenerator } = useAgentImageGenerator()
@@ -37,6 +47,8 @@ export default function Npc2000({ references, checking }: { references: Partial<
   const [processed, setProcessed] = useState<{ file: File; url: string } | null>(null)
   const [useCutout, setUseCutout] = useState(false)
   const active = useCutout && processed ? processed : result
+  const validGrid = !!result && Number.isInteger(grid.columns) && Number.isInteger(grid.rows) && grid.columns > 0 && grid.rows > 0
+    && grid.columns <= Math.min(64, result.width) && grid.rows <= Math.min(64, result.height)
   useEffect(() => () => { if (processed) URL.revokeObjectURL(processed.url) }, [processed])
   useEffect(() => () => { revision.current++ }, [])
 
@@ -122,9 +134,9 @@ export default function Npc2000({ references, checking }: { references: Partial<
       <NpcMotionEditor key={result.url} file={active.file} url={active.url} width={result.width} height={result.height} initialMetadata={result.metadata}>
         <Flex gap={8} wrap="wrap">{(['columns', 'rows'] as const).map(axis => <label key={axis}>{copy[axis]} <input type="number" min={1} max={Math.min(64, axis === 'columns' ? result.width : result.height)} value={grid[axis] || ''}
           onChange={e => setGrid({ ...grid, [axis]: Number(e.target.value) })} /></label>)}</Flex>
-        {Number.isInteger(grid.columns) && Number.isInteger(grid.rows) && grid.columns > 0 && grid.columns <= Math.min(64, result.width) && grid.rows > 0 && grid.rows <= Math.min(64, result.height) &&
-          <Hd2dGodotExport manifest key={`${result.url}-${grid.columns}-${grid.rows}`} file={active.file} columns={grid.columns}
-            rows={Array.from({ length: grid.rows }, (_, i) => `row_${i + 1}`)} preview={{ ...result, url: active.url }} />}
+        {validGrid && <Hd2dGodotExport manifest key={`${result.url}-${grid.columns}-${grid.rows}`} file={active.file} columns={grid.columns}
+          rows={Array.from({ length: grid.rows }, (_, i) => `row_${i + 1}`)} preview={{ ...result, url: active.url }} />}
+        {validGrid && onReskin && <Button onClick={() => onReskin({ file: active.file, kind: 'grid', grid })}>{RESKIN_LABEL[lang]}</Button>}
       </NpcMotionEditor>
       <Button href={result.url} download="result.png">{copy.png}</Button>
     </>}

@@ -37,9 +37,11 @@ function readPins(): number[] {
 }
 export type HomeTheme = 'wasteland' | 'forest' | 'ocean'
 
-export default function FeatureIndex({ onSelect, onStash, theme, onTheme, children }: {
+export default function FeatureIndex({ onSelect, onStash, onOpenDirections, theme, onTheme, children }: {
   children?: ReactNode;
   onSelect: (mode: AppMode, feature?: string) => void; onStash: () => void; theme: HomeTheme; onTheme: (value: HomeTheme) => void
+  /** Opens a recovered hosted Perfect Directions sheet from the history dialog. */
+  onOpenDirections?: (grid: File) => void
 }) {
   const { lang, t } = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'en' ? en : lang === 'zh' ? zh : ja
@@ -141,7 +143,7 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
       else if (id === 'v23') preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')
       else launch({hosted:id === 'about' ? '/pro' : '/api-image'})
     }} />
-    <AgentImageHistory open={history} onClose={() => setHistory(false)} />
+    <AgentImageHistory open={history} onClose={() => setHistory(false)} onOpenDirections={onOpenDirections} />
     <Modal open={menu !== null} onCancel={() => setMenu(null)} footer={null}
       title={inventory.find(r => r.id === ({ follow: 47, presets: 8, scenePreset: 13, rpgPreset: 32 }[menu ?? 'presets']))?.[lang]}>
       {menu === 'follow' ? <Flex gap={12} wrap="wrap">

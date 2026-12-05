@@ -144,8 +144,8 @@ export function useStitchQueue(options: QueueOptions) {
   }
 
   /**
-   * The local bridge generates one image at a time and answers 409 while busy. A tile that gets 409 while another
-   * tile of this run is at the bridge sends nothing until that request finishes. Only when the bridge is busy with
+   * The local bridge runs up to its configured limit (FRAMERONIN_IMAGE_AGENT_CONCURRENCY) and answers 409 when full.
+   * A tile that gets 409 while another tile of this run is at the bridge sends nothing until that request finishes. Only when the bridge is busy with
    * work this run did not send does it poll, with a cap. Resolves to null when the run stopped or failed meanwhile.
    */
   async function requestTile(ctx: RunContext, key: TileKey, prompt: string, refs: File[]): Promise<Blob | null> {

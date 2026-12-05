@@ -37,19 +37,17 @@ export default function SequencePosePreview({ start, end, layout, background, op
   useEffect(() => {
     if (!visible) return
     let active = true
-    const urls: { key: string; url: string }[] = []
     prepareEndpoints({ start, end }, layout, background, options)
       .then((result) => {
         if (!active) return
-        for (const [key, file] of Object.entries(result.files)) urls.push({ key, url: URL.createObjectURL(file) })
+        const urls = Object.entries(result.files).map(([key, file]) => ({ key, url: URL.createObjectURL(file) }))
         setPreview({ size: { width: result.width, height: result.height }, color: result.color, urls })
       })
       .catch((e: unknown) => { if (active) setError({ input, message: String(e) }) })
-    return () => {
-      active = false
-      urls.forEach((item) => URL.revokeObjectURL(item.url))
-    }
+    return () => { active = false }
   }, [input, visible, start, end, layout, background, options])
+  // The previous preview stays on screen until the next one is ready, so its URLs are revoked only once it is replaced.
+  useEffect(() => () => preview?.urls.forEach((item) => URL.revokeObjectURL(item.url)), [preview])
   return <>
     <Flex gap={12} align="center" wrap>
       <Button disabled={!canPreview} aria-pressed={visible} onClick={() => setVisible(!visible)}>{words[0]}</Button>

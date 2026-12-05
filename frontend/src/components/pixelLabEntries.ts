@@ -20,7 +20,7 @@ export const PIXEL_LAB_ENTRIES: readonly PixelLabEntry[] = [
   { key: 'photocraft', periodic: 42, title: l3('Online PS · PhotoCraft', '在线 PS · PhotoCraft', 'オンライン PS・PhotoCraft'),
     description: l3('Layered photo editing with masks and text that runs offline in the browser.', '离线运行的分层图片编辑，支持蒙版与文字。', 'マスクと文字に対応したオフラインのレイヤー編集。') },
   { key: 'fanAIWorld', periodic: 37, title: l3('fanAIworld', 'fanAIworld', 'fanAIworld'),
-    description: l3('Place a background, a player and NPCs, write dialogue and play the scene.', '摆放背景、玩家与 NPC，编写对话并试玩场景。', '背景・プレイヤー・NPC を配置し、会話を書いて遊べます。') },
+    description: l3('Walk an open world where NPCs act on their own, talk with you and join a battle royale; Scene Playground is one click away.', '在开放世界中漫游：NPC 自主行动、与你对话并参加大逃杀；一键即可进入场景游乐场。', 'NPC が自律して動き、会話やバトルロイヤルに加わるオープンワールド。シーンプレイグラウンドへもすぐ移れます。') },
   { key: 'starterCharacter', periodic: 7, title: l3('Beginner pixel character', '零基础像素角色', '初心者ピクセルキャラ'),
     description: l3('Describe a character once and pick from cropped, fixed-height candidates.', '描述一次角色，从定高裁切的候选中挑选。', '一度説明するだけで、高さをそろえた候補から選べます。') },
   { key: 'rpgmaker', periodic: 32, title: l3('RPG Maker collection', 'RPG Maker 大全', 'RPGツクール大全'),

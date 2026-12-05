@@ -80,7 +80,7 @@ export function ArchiveBrowser({ entries, busy, copy, locale, onOpen, onDelete }
     onOpen={() => onOpen(selected)} onDelete={() => { setDetail(null); onDelete(selected) }} />
   return <Flex vertical gap={8} style={{ width: '100%' }}>
     <Flex gap={8} wrap="wrap" align="center">
-      <Input.Search aria-label={copy.search} placeholder={copy.search} allowClear value={query} style={{ maxWidth: 280 }}
+      <Input.Search aria-label={copy.search} placeholder={copy.searchHint} allowClear value={query} style={{ maxWidth: 280 }}
         onChange={event => { setQuery(event.target.value); setPage(0) }} />
       <Segmented aria-label={copy.sort} value={order} onChange={value => setOrder(value as typeof order)}
         options={[{ value: 'newest', label: copy.newest }, { value: 'oldest', label: copy.oldest }]} />

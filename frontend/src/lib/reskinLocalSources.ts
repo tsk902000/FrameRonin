@@ -10,6 +10,15 @@ const MAX_BYTES = 20 * 1024 * 1024
 
 export interface LocalGrid { columns: number; rows: number }
 
+/** A sheet another tool hands to Quick Reskin ('Reskin this sheet'); it is added like a local result. */
+export interface LocalResultHandoff { file: File; kind: LocalResultKind; grid: LocalGrid }
+
+/** Hand-off for a One Image Max sheet; Quick Reskin checks its size against the standard layout. */
+export function maxResultHandoff(file: File, kind: 'max1' | 'max2'): LocalResultHandoff {
+  const { columns, rows } = maxAtlasGrid(kind)
+  return { file, kind, grid: { columns, rows } }
+}
+
 /** Max atlases use the standard layout: fixed 64 px cells and one frame rate for every clip. */
 export function maxAtlasGrid(kind: 'max1' | 'max2'): LocalGrid & { width: number; height: number; delay: number } {
   const layout = standard.layouts[kind]

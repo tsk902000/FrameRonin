@@ -1,6 +1,6 @@
 import { createRecordStore, type StoredRecord } from './localRecordStore'
-import { gridFromCanvas, GRID_SLOTS, type AssembledGrid, type GridSlot } from './perfectDirections'
-import { loadCanvas } from './spriteCanvas'
+import { DIAGONALS, gridFromCanvas, gridFromHostedSheet, GRID_SLOTS, type AssembledGrid, type GridSlot } from './perfectDirections'
+import { canvasBlob, loadCanvas } from './spriteCanvas'
 
 export type DirectionKind = 'basic' | 'complex'
 
@@ -46,6 +46,16 @@ export function toDirectionRecord(result: DirectionResult): DirectionRecord {
 function validSlots(slots: unknown): (GridSlot | null)[] {
   if (!Array.isArray(slots) || slots.length !== 9) return [...GRID_SLOTS]
   return slots.map((slot, index) => slot === null ? null : GRID_SLOTS[index] === slot ? slot : GRID_SLOTS[index])
+}
+
+/** A recovered hosted Perfect Directions sheet (directions.png) as a result that can be sliced and kept in the history. */
+export async function hostedDirectionResult(file: File): Promise<DirectionResult> {
+  const grid = gridFromHostedSheet(await loadCanvas(file))
+  const diagonal = DIAGONALS.some(slot => grid.slots.includes(slot))
+  return {
+    id: crypto.randomUUID(), createdAt: Date.now(), kind: 'basic', grid, gridBlob: await canvasBlob(grid.canvas),
+    complete: true, count: diagonal ? 8 : 4,
+  }
 }
 
 export async function fromDirectionRecord(record: DirectionRecord): Promise<DirectionResult> {

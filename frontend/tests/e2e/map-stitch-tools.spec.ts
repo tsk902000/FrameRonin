@@ -263,6 +263,65 @@ test('auto expansion waits for the busy local bridge instead of failing, and Sto
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(4)
 })
 
+async function queueTopAndBottom(page: Page, seed: Buffer) {
+  await openMapStitch(page)
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: seed })
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  const queue = page.getByRole('dialog', { name: '自动扩图' })
+  await connect(page, () => queue.getByRole('button', { name: '连接本地生成代理' }).click())
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  await queue.getByLabel('安排图块').click()
+  await page.locator('.ant-select-item-option[title="按指定位置生成"]').click()
+  await queue.getByLabel('按生成顺序选择图块').click()
+  for (const title of ['上方 (0,-0.85)', '下方 (0,0.85)']) await page.locator(`.ant-select-item-option[title="${title}"]`).click()
+  await queue.getByLabel('Tiles at once').click({ force: true })
+  await page.locator('.ant-select-item-option[title="2"]').click()
+  await queue.getByLabel('地图提示词').fill('Frozen lake')
+  return queue
+}
+
+/** A bridge with `slots` free generation slots that answers 409 with its current wording when full. */
+async function routeBridge(page: Page, tile: Buffer, slots: number) {
+  const bridge = { generating: 0, peak: 0, started: 0, conflicts: 0 }
+  await page.route('**/api/image-agents/concurrency', route => route.fulfill({ json: { limit: 2 } }))
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    if (bridge.generating >= slots) {
+      bridge.conflicts++
+      return route.fulfill({ status: 409, json: { detail: 'The local image agents are busy. Try again when a generation finishes.' } })
+    }
+    bridge.generating++
+    bridge.started++
+    bridge.peak = Math.max(bridge.peak, bridge.generating)
+    await new Promise(resolve => setTimeout(resolve, 400))
+    bridge.generating--
+    await route.fulfill({ contentType: 'image/png', body: tile })
+  })
+  return bridge
+}
+
+test('auto expansion shows the bridge limit and runs that many tiles at once', async ({ page }) => {
+  await page.goto('/')
+  const bridge = await routeBridge(page, await solidPng(page, 40, 20, '#87ceeb'), 2)
+  const queue = await queueTopAndBottom(page, await solidPng(page, 40, 20, '#4682b4'))
+  await expect(queue.getByTestId('map-bridge-limit')).toHaveText('The local bridge runs 2 at once: up to 2 tiles generate together and the others wait for a free slot.')
+  await queue.getByRole('button', { name: '开始生成 2 块' }).click()
+  await expect(queue.getByRole('status')).toHaveText('已完成 2 块。')
+  expect(bridge).toMatchObject({ started: 2, peak: 2, conflicts: 0 })
+})
+
+test('a full bridge answering 409 in its current wording makes tiles wait instead of failing the run', async ({ page }) => {
+  await page.goto('/')
+  // Another tab holds one of the two slots, so only one tile of this run fits at a time.
+  const bridge = await routeBridge(page, await solidPng(page, 40, 20, '#87ceeb'), 1)
+  const queue = await queueTopAndBottom(page, await solidPng(page, 40, 20, '#4682b4'))
+  await queue.getByRole('button', { name: '开始生成 2 块' }).click()
+  await expect(queue.getByRole('status')).toHaveText('已完成 2 块。')
+  expect(bridge.started).toBe(2)
+  expect(bridge.peak).toBe(1)
+  expect(bridge.conflicts).toBeGreaterThan(0)
+  await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(2)
+})
+
 test('a saved state whose image header declares huge dimensions is rejected before decoding', async ({ page }) => {
   await page.goto('/')
   await openMapStitch(page)

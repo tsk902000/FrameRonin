@@ -98,7 +98,8 @@ export function useStarterForm(copy: StarterCopy, draws: StarterDrawsState): Sta
         try { await draws.addDraw(file, context) } catch (cause) { throw new AgentImageImportError(fill(copy.failed, { reason: errorText(cause) })) }
       }
       const request = { title: t('starterCharacterTitle'), initialPrompt: prompt, referenceImages: files.length ? files : undefined }
-      openGenerator(settings.drawCount > 1 ? { ...request, batch: { count: settings.drawCount, onImage: use } } : { ...request, onUseImage: use })
+      // Draws are independent and addDraw keeps arrival order, so they may run at once up to the bridge's limit.
+      openGenerator(settings.drawCount > 1 ? { ...request, batch: { count: settings.drawCount, onImage: use, parallel: true } } : { ...request, onUseImage: use })
     } catch (cause) { setError(errorText(cause)) } finally { setBusy(false) }
   }
 

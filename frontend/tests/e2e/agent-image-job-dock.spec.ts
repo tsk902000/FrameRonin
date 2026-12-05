@@ -174,9 +174,9 @@ test('the image engine choice persists and imports or exports without the token'
   expect(exported).not.toContain('fixture-dock-token')
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('fixture-dock-token')
 
+  // The tool route survives a reload, so Free Image Canvas reopens directly.
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
-  await page.keyboard.press('z')
+  await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
   await page.getByLabel('Image description').fill('After reload')
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
   dialog = page.getByRole('dialog')

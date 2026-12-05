@@ -19,6 +19,7 @@ import { useAppRoute } from './config/useAppRoute'
 import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import type { CharacterHandoffTarget } from './lib/characterHandoff'
+import type { LocalResultHandoff } from './lib/reskinLocalSources'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import RoninLoginButton from './components/RoninLoginButton'
@@ -104,7 +105,7 @@ function ignoreEditorShortcut(event: KeyboardEvent) {
     || [...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.closest('.migration-notice-modal') && dialog.getClientRects().length > 0)
 }
 
-function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLang: (l: Lang) => void; onOpenDirections: (grid: File) => void }) {
   const { t } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
   const [showAgentImageHistory, setShowAgentImageHistory] = useState(false)
@@ -130,7 +131,7 @@ function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
         aria-label={t('agentImageHistoryTitle')}
         onClick={() => setShowAgentImageHistory(true)}
       />
-      <AgentImageHistory open={showAgentImageHistory} onClose={() => setShowAgentImageHistory(false)} />
+      <AgentImageHistory open={showAgentImageHistory} onClose={() => setShowAgentImageHistory(false)} onOpenDirections={onOpenDirections} />
       <Button
         type="primary"
         icon={<PictureOutlined />}
@@ -156,6 +157,8 @@ function App() {
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
   const [worldTerrain, setWorldTerrain] = useState<Terrain>()
+  const [reskinSource, setReskinSource] = useState<LocalResultHandoff>()
+  const [directionsGrid, setDirectionsGrid] = useState<File>()
   /** One-shot data passed from one tool to the next; dropped whenever a tool is left. */
   const clearHandoffs = useCallback(() => {
     setControlAction(undefined)
@@ -164,6 +167,8 @@ function App() {
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
     setSequenceReference(undefined)
+    setReskinSource(undefined)
+    setDirectionsGrid(undefined)
   }, [])
   const {
     mode, setMode, labReturn, wallTiles, hd2dLayout, roninProFeature, setRoninProFeature,
@@ -173,6 +178,12 @@ function App() {
   /** 常规处理 → 精细处理 图稿传递 */
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
   /** Starter and Perfect Directions hand one character image to another tool. */
+  /** A recovered hosted Perfect Directions sheet opens in Character Turnaround for slicing. */
+  const openDirectionsGrid = useCallback((grid: File) => {
+    clearHandoffs()
+    setDirectionsGrid(grid)
+    setMode('turnaround')
+  }, [clearHandoffs, setMode])
   const handOffCharacter = useCallback((file: File, next: CharacterHandoffTarget) => {
     if (next === 'fine') {
       setImageHandoffToFine(file)
@@ -327,7 +338,7 @@ function App() {
               </div>
             </div>
             <div className="app-header-right">
-              <AppHeaderRight lang={lang} setLang={setLang} />
+              <AppHeaderRight lang={lang} setLang={setLang} onOpenDirections={openDirectionsGrid} />
             </div>
           </div>
         </Header>
@@ -363,7 +374,7 @@ function App() {
           )}
           {mode === null ? (
             <Card>
-              <FeatureIndex onSelect={openTool} onStash={() => stashPanel.current?.open()} theme={theme} onTheme={value => {
+              <FeatureIndex onSelect={openTool} onStash={() => stashPanel.current?.open()} onOpenDirections={openDirectionsGrid} theme={theme} onTheme={value => {
                 setTheme(value)
                 try { localStorage.setItem('frameronin-theme', value) } catch { /* current session remains usable */ }
               }}>
@@ -649,10 +660,11 @@ function App() {
           ) : mode === 'customActions' ? (
             <Suspense fallback={<Spin />}><CustomActions onBack={() => goHome()} /></Suspense>
           ) : mode === 'hd2d' ? (
-            <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} />
+            <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} onReskin={handoff => { setReskinSource(handoff); setMode('reskin') }} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
             <>{mode === 'reskin' && <Button onClick={() => setMode('replaceCharacter')}>{{ en: 'Replace a single character', zh: '换人物（单帧）', ja: '1コマのキャラクターを交換' }[lang]}</Button>}
             <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate} onFollowUp={handOffCharacter}
+              reskinSource={mode === 'reskin' ? reskinSource : undefined} directionsGrid={mode === 'turnaround' ? directionsGrid : undefined}
               onOpenSheetPro={() => openTool('roninPro', 'sheetPro')}
               onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)

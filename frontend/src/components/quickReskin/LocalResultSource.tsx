@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, InputNumber, Typography } from 'antd'
 import type { ReskinSource } from '../../lib/reskin'
-import { LOCAL_GRID_LIMIT, LOCAL_RESULT_KINDS, localResultSource, type LocalResultKind } from '../../lib/reskinLocalSources'
+import {
+  LOCAL_GRID_LIMIT, LOCAL_RESULT_KINDS, localResultSource, type LocalGrid, type LocalResultHandoff, type LocalResultKind,
+} from '../../lib/reskinLocalSources'
 import type { ReskinCopy } from './copy'
 
 export interface LocalResultSourceProps {
@@ -11,23 +13,33 @@ export interface LocalResultSourceProps {
   onAdd: (source: ReskinSource) => void
   onError: (message: string) => void
   copy: ReskinCopy
+  /** A sheet handed over by another tool; it is added once when the panel mounts. */
+  initial?: LocalResultHandoff
 }
 
 /** Add a Max+1 / Max+2 / NPC 2000 or one-image result made locally as a reskin source (no bundled sheets). */
-export default function LocalResultSource({ disabled, remainingFrames, maxCell, onAdd, onError, copy }: LocalResultSourceProps) {
-  const [kind, setKind] = useState<LocalResultKind>('max1')
-  const [grid, setGrid] = useState({ columns: 4, rows: 4 })
+export default function LocalResultSource({ disabled, remainingFrames, maxCell, onAdd, onError, copy, initial }: LocalResultSourceProps) {
+  const [kind, setKind] = useState<LocalResultKind>(initial?.kind ?? 'max1')
+  const [grid, setGrid] = useState<LocalGrid>(initial?.grid ?? { columns: 4, rows: 4 })
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  async function add(file: File) {
+  const handedOver = useRef(false)
+  async function add(file: File, as: LocalResultKind = kind, layout: LocalGrid = grid) {
     setBusy(true)
-    try { onAdd(await localResultSource(file, kind, grid, remainingFrames, maxCell)) }
+    try { onAdd(await localResultSource(file, as, layout, remainingFrames, maxCell)) }
     catch (cause) { onError((cause instanceof Error ? cause.message : String(cause)) + ' ' + copy.localHelp) }
     finally { setBusy(false) }
   }
+  useEffect(() => {
+    if (!initial || handedOver.current) return
+    handedOver.current = true
+    void add(initial.file, initial.kind, initial.grid)
+    // Only the hand-off present at mount is added; later prop changes are ignored.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const setAxis = (axis: 'columns' | 'rows', value: number | null) =>
     setGrid(current => ({ ...current, [axis]: Math.max(1, Math.min(LOCAL_GRID_LIMIT, Math.round(value ?? 1))) }))
-  return <details>
+  return <details open={initial ? true : undefined}>
     <summary>{copy.local}</summary>
     <Flex vertical gap={6} style={{ marginTop: 6 }}>
       <Typography.Text type="secondary">{copy.localHelp}</Typography.Text>

@@ -384,14 +384,12 @@ function mergeNearbyColorsImage(img: HTMLImageElement, strength: number): Promis
 }
 
 interface ImagePixelateProps {
-  workbench?: 'alignment' | 'engine'
+  /** RoninPro's Pixel alignment shows only the Perfect Pixel tab. */
+  workbench?: 'alignment'
   onSendToFineProcess?: (blob: Blob, suggestedFilename: string) => void
 }
 
 export default function ImagePixelate({ workbench, onSendToFineProcess }: ImagePixelateProps) {
-  const [limitColors, setLimitColors] = useState(false)
-  const [engineColors, setEngineColors] = useState(16)
-  const [edgeErosion, setEdgeErosion] = useState(0)
   const { t, lang } = useLanguage()
   const [activeTab, setActiveTab] = useState<PixelTab>('perfectPixel')
   const [ppAlgorithm, setPpAlgorithm] = useState<'classic' | 'lattice'>('classic')
@@ -657,22 +655,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         fixSquare: ppFixSquare,
       })
       const finalOut = ppBinaryAlpha ? (await import('../lib/perfectPixel/lattice')).binaryAlpha(out) : out
-      let blob = await perfectPixelImageDataToPngBlob(finalOut)
-      if (workbench === 'engine' && (limitColors || edgeErosion > 0)) {
-        const { createWorkflowNode, runWorkflowOnBlob } = await import('../lib/roninProWorkflow')
-        const steps = []
-        if (limitColors) {
-          const colors = createWorkflowNode('colorQuantize')
-          colors.params = { qColors: engineColors, qDelta: 0 }
-          steps.push(colors)
-        }
-        if (edgeErosion > 0) {
-          const edges = createWorkflowNode('alphaFrontierErode')
-          edges.params.erosion = edgeErosion
-          steps.push(edges)
-        }
-        blob = await runWorkflowOnBlob(blob, steps)
-      }
+      const blob = await perfectPixelImageDataToPngBlob(finalOut)
       if (revision !== sourceRevision.current) return
       showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
@@ -1207,18 +1190,6 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
           },
         ].filter((item) => !workbench || item.key === 'perfectPixel')}
       />
-      {workbench === 'engine' && (
-        <Space wrap>
-          <Checkbox checked={limitColors} onChange={(e) => setLimitColors(e.target.checked)}>
-            {t('roninProWorkflowNode_colorQuantize')}
-          </Checkbox>
-          <InputNumber aria-label={t('roninProWorkflowQuantizeColors')} min={2} max={256} precision={0}
-            disabled={!limitColors} value={engineColors} onChange={(n) => setEngineColors(n ?? 16)} />
-          <label>{t('roninProWorkflowNode_alphaFrontierErode')}{' '}
-            <InputNumber min={0} max={100} precision={0} value={edgeErosion} onChange={(n) => setEdgeErosion(n ?? 0)} />
-          </label>
-        </Space>
-      )}
       <Space wrap>
         {activeTab === 'pixelate' && (
           <Button type="primary" loading={loading} onClick={runPixelate} disabled={!file}>

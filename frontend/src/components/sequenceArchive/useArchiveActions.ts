@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App } from 'antd'
 import {
-  clearSequenceResults, deleteSequenceResult, listSequenceResultEntries, promptKey, rememberSequencePrompt, saveSequenceResult,
-  sequencePrompts, type SequenceResultArchive,
+  clearSequenceResults, deleteSequenceResult, listSequenceResultEntries, promptKey, saveSequenceResult, type SequenceResultArchive,
 } from '../../lib/sequenceResultArchive'
 import { entryHash, exportSequenceArchive, readSequenceArchive, uniqueName } from '../../lib/sequenceArchiveBackup'
 import { downloadBlob } from '../../lib/imageFileInput'
@@ -28,7 +27,6 @@ async function importEntries(incoming: readonly SequenceResultArchive[]): Promis
 
 export interface ArchiveActions {
   entries: SequenceResultArchive[]
-  prompts: string[]
   busy: boolean
   error: string
   status: string
@@ -37,23 +35,9 @@ export interface ArchiveActions {
   /** Archives the snapshot `capture` returns (nothing when it returns null) under `name`. */
   save: (capture: () => Promise<Omit<SequenceResultArchive, 'name'> | null>, name: string) => Promise<void>
   remove: (entry: SequenceResultArchive) => Promise<void>
-  rememberPrompt: (prompt: string) => Promise<void>
   backup: () => Promise<void>
   restoreBackup: (file: File) => Promise<void>
   clear: () => void
-}
-
-/** Motion prompt history from local storage, kept in sync with other tabs and with rememberSequencePrompt. */
-function usePromptHistory(onError: (message: string) => void): string[] {
-  const [prompts, setPrompts] = useState<string[]>([])
-  useEffect(() => {
-    const reload = () => { try { setPrompts(sequencePrompts()) } catch (e) { onError(String(e)) } }
-    reload()
-    window.addEventListener(promptKey, reload)
-    window.addEventListener('storage', reload)
-    return () => { window.removeEventListener(promptKey, reload); window.removeEventListener('storage', reload) }
-  }, [onError])
-  return prompts
 }
 
 /** One archive task at a time, with a busy flag, a progress status and a visible error. */
@@ -73,12 +57,14 @@ function useArchiveTask() {
   return { error, setError, status, setStatus, busy, run }
 }
 
-/** Archive list, prompt history and the save / delete / backup / import / clear actions of the Free Sequence archive. */
+/**
+ * Archive list and the save / delete / backup / import / clear actions of the Free Sequence archive.
+ * Motion prompts live in the prompt library panel (SequencePromptLibrary); clearing the cache empties it too.
+ */
 export function useArchiveActions(copy: ArchiveCopy): ArchiveActions {
   const { message, modal } = App.useApp()
   const { error, setError, status, setStatus, busy, run } = useArchiveTask()
   const [entries, setEntries] = useState<SequenceResultArchive[]>([])
-  const prompts = usePromptHistory(setError)
   const refresh = useCallback(async () => { setEntries(await listSequenceResultEntries()) }, [])
   useEffect(() => {
     let cancelled = false
@@ -92,7 +78,6 @@ export function useArchiveActions(copy: ArchiveCopy): ArchiveActions {
     await refresh()
   })
   const remove = (entry: SequenceResultArchive) => run(async () => { await deleteSequenceResult(entry.name); await refresh() })
-  const rememberPrompt = (prompt: string) => run(async () => rememberSequencePrompt(prompt))
   const backup = () => run(async () => {
     const all = await listSequenceResultEntries()
     const blob = await exportSequenceArchive(all, done => setStatus(fillArchive(copy.exporting, { current: done, total: all.length })))
@@ -117,5 +102,5 @@ export function useArchiveActions(copy: ArchiveCopy): ArchiveActions {
       message.success(copy.cleared)
     }),
   })
-  return { entries, prompts, busy, error, status, run, save, remove, rememberPrompt, backup, restoreBackup, clear }
+  return { entries, busy, error, status, run, save, remove, backup, restoreBackup, clear }
 }

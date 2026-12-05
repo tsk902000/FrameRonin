@@ -248,8 +248,10 @@ test('cards hand off to the fine editor and to Perfect Directions', async ({ pag
   await page.keyboard.press('z')
   await page.locator('input[multiple]').setInputFiles({ name: 'knight.png', mimeType: 'image/png', buffer: art })
   await page.getByRole('article').first().getByLabel('Send card to').selectOption('turnaround')
-  await expect(page.getByRole('table', { name: 'Layout preview' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeEnabled()
+  // Character Turnaround is Perfect Directions; the card arrives as its source character.
+  await expect(page.getByRole('button', { name: 'Choose character image' })).toBeVisible()
+  await expect(page.getByText('knight.png', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Generate directions/ })).toBeEnabled()
 
   // The hand-off must not discard the unsaved canvas.
   await page.getByRole('button', { name: 'Back to home' }).click()

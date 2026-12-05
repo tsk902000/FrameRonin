@@ -17,6 +17,7 @@ import MaxResultViewer from './maxViewer/MaxResultViewer'
 import { maxMotionPrompt } from '../lib/maxMotion'
 import MaxPoseAlignment from './MaxPoseAlignment'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
+import { maxResultHandoff, type LocalResultHandoff } from '../lib/reskinLocalSources'
 
 type SheetLayout = 'npc2000' | 'max1' | 'max2' | 'fourDirections' | 'eightDirections' | 'actions' | 'atlas6' | 'atlas10'
 
@@ -69,7 +70,11 @@ const REFERENCE_LIMIT_MB = 20
 interface Hd2dCharacterSheetsProps {
   onBack: () => void
   initialLayout?: SheetLayout
+  /** Opens Quick Reskin with a finished sheet as its local source. */
+  onReskin?: (handoff: LocalResultHandoff) => void
 }
+
+const RESKIN_LABEL = { en: 'Reskin this sheet', zh: '用此图集快速换皮', ja: 'このシートをクイック着せ替え' }
 
 interface AcceptedSheet {
   file: File
@@ -81,7 +86,7 @@ interface AcceptedSheet {
   version: number
 }
 
-export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirections' }: Hd2dCharacterSheetsProps) {
+export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirections', onReskin }: Hd2dCharacterSheetsProps) {
   const { t, lang } = useLanguage()
   const copy = maxCopy[lang]
   const { token } = theme.useToken()
@@ -390,8 +395,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         {referenceError && <Alert type="error" title={referenceError} />}
       </Flex>
 
-      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} background={solidBackground ? background : undefined} />}
-      <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} /></div>
+      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} background={solidBackground ? background : undefined} onReskin={onReskin} />}
+      <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} onReskin={onReskin} /></div>
       <div hidden={npc}>
       <table aria-label={t('hd2dLayoutPreview')} style={{ borderSpacing: 4, width: '100%', maxWidth: 420, marginBottom: 12 }}>
         <caption style={{ textAlign: 'left', marginBottom: 6 }}>
@@ -421,6 +426,9 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
           <Button href={displayed.url} download={displayed.file.name}>{copy.download}</Button>
+          {onReskin && <Button onClick={() => onReskin(sheet.rowNames[0] === 'row_01'
+            ? maxResultHandoff(displayed.file, sheet.columns === 6 ? 'max1' : 'max2')
+            : { file: displayed.file, kind: 'grid', grid: { columns: sheet.columns, rows: sheet.rows } })}>{RESKIN_LABEL[lang]}</Button>}
           {cutout && <Button onClick={() => {
             setCutout(undefined)
             if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(alignment?.file ?? sheet.file) }
