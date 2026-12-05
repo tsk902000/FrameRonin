@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "durations": {
+    "half-second": 6,
+    "one-second": 24,
+    "one-half-seconds": 36,
+    "two-seconds": 54
+  },
+  "presets": [
+    {
+      "id": "slash", "token": "##单次斩击", "aliases": [], "category": "attack", "duration": "one-second", "frames": 24, "direction": true,
+      "name": { "en": "Single slash", "zh": "单次斩击", "ja": "一回斬り" },
+      "prompt": {
+        "en": "Lean into a single broad swing, follow the arc through, and recover to the opening pose.",
+        "zh": "先蓄力，沿清晰弧线挥动一次，随势收招并回到初始姿态。",
+        "ja": "踏み込んで一度大きく振り、軌道を描いて元の構えに戻る。"
+      }
+    },
+    {
+      "id": "combo", "token": "##多段攻击", "aliases": [], "category": "attack", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Multi-hit attack", "zh": "多段攻击", "ja": "連続攻撃" },
+      "prompt": {
+        "en": "Animate three distinct strikes. Build up the elemental effect between strikes, release it on the third beat, then recover.",
+        "zh": "连续三次出招。每段之间累积属性特效，第三段释放，最后收势。",
+        "ja": "三段の攻撃を描く。段ごとに属性効果を強め、三段目で解放してから構え直す。"
+      }
+    },
+    {
+      "id": "idle", "token": "##待机", "aliases": [], "category": "idle", "duration": "one-half-seconds", "frames": 36, "direction": true,
+      "name": { "en": "Idle", "zh": "待机", "ja": "待機" },
+      "prompt": {
+        "en": "Hold the same stance and facing. Show a gentle breathing loop with a slight rise and fall of the shoulders.",
+        "zh": "站姿与朝向保持不变，以肩部轻微起伏表现循环呼吸。",
+        "ja": "同じ向きと立ち姿で、肩を小さく上下させて呼吸を繰り返す。"
+      }
+    },
+    {
+      "id": "rear", "token": "##背对待机", "aliases": [], "category": "idle", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Back-facing idle", "zh": "背对待机", "ja": "背面待機" },
+      "prompt": {
+        "en": "Keep the back toward the camera for the entire breathing loop. Keep the feet planted and the face out of view.",
+        "zh": "背对镜头完成一次呼吸循环，双脚不动，全程不露正脸。",
+        "ja": "終始カメラに背を向け、足を固定し、顔を見せずに呼吸する。"
+      }
+    },
+    {
+      "id": "spin", "token": "##自转多向8", "aliases": ["##自转多项8", "自转多向"], "category": "turn", "duration": "two-seconds", "frames": 54, "direction": false,
+      "name": { "en": "Turn in place", "zh": "自转多向（八方向）", "ja": "その場で回転" },
+      "prompt": {
+        "en": "Rotate through a complete turn on a fixed center, showing the front, side and rear views. Finish facing the original direction.",
+        "zh": "以固定中心原地转一圈，依次展示正面、侧面和背面，最后回到原朝向。",
+        "ja": "同じ中心で一回転し、正面、側面、背面を経て最初の向きに戻る。"
+      }
+    },
+    {
+      "id": "stepTurn", "token": "##迈步转身8", "aliases": ["迈步转身"], "category": "turn", "duration": "two-seconds", "frames": 54, "direction": false,
+      "name": { "en": "Eight-direction step turn", "zh": "迈步转身（八方向）", "ja": "足踏み八方向ターン" },
+      "prompt": {
+        "en": "Alternate planted feet to step through eight equally spaced facings in one full turn. Keep the camera still.",
+        "zh": "双脚交替支撑，迈步转过等距的八个朝向，镜头固定。",
+        "ja": "左右の足を交互に軸にして八方向を一周する。カメラを固定する。"
+      }
+    },
+    {
+      "id": "walk", "token": "##双足行走", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": true,
+      "name": { "en": "Biped walk", "zh": "双足行走", "ja": "二足歩行" },
+      "prompt": {
+        "en": "Walk in place through a complete left and right step. Show heel contact, weight transfer, passing foot and opposite arm swing.",
+        "zh": "双足原地走完左右各一步，表现脚跟落地、重心转移、摆腿经过和对侧摆臂。",
+        "ja": "左右一歩ずつその場で歩く。接地、重心移動、足の通過、逆側の腕振りを描く。"
+      }
+    },
+    {
+      "id": "run", "token": "##双足奔跑", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": true,
+      "name": { "en": "Biped run", "zh": "双足奔跑", "ja": "二足走行" },
+      "prompt": {
+        "en": "Run in place with alternating push-offs, a short airborne phase and opposite arm drive. Complete one repeatable stride.",
+        "zh": "原地跑步，交替蹬地，表现短暂腾空和对侧摆臂，完成可循环的步幅。",
+        "ja": "交互の蹴り出し、短い滞空、逆側の腕振りを含む一周期の走りを描く。"
+      }
+    },
+    {
+      "id": "heavy", "token": "##重步行走", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Heavy walk", "zh": "重步行走", "ja": "重い歩行" },
+      "prompt": {
+        "en": "Give each step a heavy landing. Lower the body under its weight before pushing up into the next step.",
+        "zh": "每步沉重落地，身体随重量压低，再推起进入下一步。",
+        "ja": "一歩ごとに重く踏み込み、体を沈めてから次の一歩へ押し上げる。"
+      }
+    },
+    {
+      "id": "dash", "token": "##原地冲刺", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Dash in place", "zh": "原地冲刺", "ja": "その場でダッシュ" },
+      "prompt": {
+        "en": "Lean forward into a sprint and take long alternating strides while the character stays centered in every frame.",
+        "zh": "前倾冲刺，双腿交替大步跨出，角色始终位于每帧中心。",
+        "ja": "前傾して大股で疾走し、全コマでキャラクターを中央に保つ。"
+      }
+    },
+    {
+      "id": "crawl", "token": "##多足爬行", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Multi-legged crawl", "zh": "多足爬行", "ja": "多足歩行" },
+      "prompt": {
+        "en": "Crawl in place. Alternate groups of supporting and swinging legs, leaving the body level throughout the loop.",
+        "zh": "多足生物原地爬行，支撑腿与摆动腿分组交替，躯干高度平稳。",
+        "ja": "支持脚と遊脚の組を交互に切り替え、胴を水平に保ってその場で這う。"
+      }
+    },
+    {
+      "id": "sneak", "token": "##潜行", "aliases": [], "category": "move", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Sneak", "zh": "潜行", "ja": "忍び足" },
+      "prompt": {
+        "en": "Stay low and keep the reference facing. Alternate quiet left and right steps for three cycles without changing position.",
+        "zh": "压低身体保持参考朝向，左右脚交替，原地轻步潜行三个周期。",
+        "ja": "姿勢を低くして元の向きを保ち、静かな左右の歩みをその場で三周期繰り返す。"
+      }
+    }
+  ]
+}

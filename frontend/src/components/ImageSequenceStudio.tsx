@@ -6,7 +6,7 @@ import { defaultSequenceColorKey, keySequenceSheet } from '../lib/sequenceColorK
 import SequenceMatteOption from './SequenceMatteOption'
 import { matteSheet } from '../lib/localMatte'
 import type { EffectTemplateHandoff } from '../lib/effectLibrary'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
@@ -15,9 +15,16 @@ import { sequenceCopy } from '../i18n/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 import { defaultSequenceOutput } from '../lib/sequenceOutput'
 import { rasterDimensions } from '../lib/rasterDimensions'
-import { checkCanvasSize, posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
-import SequencePosePreview from './SequencePosePreview'
+import { checkCanvasSize, readSequenceSheet, type SequenceFrame } from '../lib/sequenceFrames'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
+import { assembleReferences, motionGuideReference, referenceNotes as notesFor, type AgentReference, type AuxiliaryReference } from '../lib/sequenceReferencePack'
+import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, resolvedBackground } from '../lib/sequenceCanvasSettings'
+import { adoptMotionFrames, type MotionReference } from '../lib/sequenceMotionGif'
+import SequenceCanvasSettings from './SequenceCanvasSettings'
+import SequenceMotionReference from './SequenceMotionReference'
+import SequenceAuxiliaryRefs from './SequenceAuxiliaryRefs'
+import SequencePromptLibrary from './SequencePromptLibrary'
+import SequenceResultActions, { type ContinueSlot } from './SequenceResultActions'
 import QuickReskin from './QuickReskin'
 import GatheringMotions from './GatheringMotions'
 import { motions } from '../lib/gatheringMotions'
@@ -145,7 +152,9 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
   const preset = motions.find(m => m.id === initialMotion)
   const template = mode === 'freeSequence' ? incomingTemplate : undefined
   const copy = sequenceCopy[lang]
-  const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
+  const [motion, setMotion] = useState<MotionReference | null>(null)
+  const [auxiliary, setAuxiliary] = useState<AuxiliaryReference[]>([])
+  const [notice, setNotice] = useState('')
   const [resultFrames, setResultFrames] = useState<SequenceFrame[]>([])
   const [working, setWorking] = useState(false)
   const resultVersion = useRef(0)
@@ -166,8 +175,11 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     return t(initialReference.size > REFERENCE_LIMIT_MB * 1024 * 1024 ? 'hd2dReferenceTotalLimit' : 'agentImageImportInvalid')
   })
   const [poseLayout, setPoseLayout] = useState(defaultPoseLayout)
-  const [background, setBackground] = useState('auto')
-  const [customColor, setCustomColor] = useState('#00ff00')
+  const [canvasSettings, setCanvasSettings] = useState(defaultCanvasSettings)
+  const motionWidth = motion?.frames[0]?.canvas.width ?? 0
+  const motionHeight = motion?.frames[0]?.canvas.height ?? 0
+  const poseOptions = useMemo(() => endpointOptions(canvasSettings, motionWidth ? { width: motionWidth, height: motionHeight } : undefined),
+    [canvasSettings, motionWidth, motionHeight])
   const [processingMatte, setProcessingMatte] = useState(false)
   const [traditional, setTraditional] = useState(false)
   const [colorKey, setColorKey] = useState(defaultSequenceColorKey)
@@ -222,15 +234,16 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     setReferenceError('')
     if (!REFERENCE_TYPES.includes(file.type) || file.size === 0) {
       setReferenceError(t('agentImageImportInvalid'))
-      return
+      return false
     }
     const next = { ...references, [slot]: file }
     const totalSize = Object.values(next).reduce((total, reference) => total + (reference?.size ?? 0), 0)
     if (totalSize > REFERENCE_LIMIT_MB * 1024 * 1024) {
       setReferenceError(t('hd2dReferenceTotalLimit'))
-      return
+      return false
     }
     setReferences(next)
+    return true
   }
 
   const canGenerate = (!requiresReference || Boolean(references.primary))
@@ -323,63 +336,67 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
       return
     }
     const inputs = { ...references }
-    let canvasNote = ''
-    if (mode === 'freeSequence' && (inputs.start || inputs.end || inputs.primary)) {
+    const canvasNotes: string[] = []
+    const solidCanvas = mode === 'freeSequence' && canvasSettings.solid && !inputs.start && !inputs.primary
+    if (mode === 'freeSequence' && (inputs.start || inputs.end || inputs.primary || solidCanvas)) {
       setWorking(true)
       try {
-        const poses = await prepareEndpoints({ start: inputs.start ?? inputs.primary, end: inputs.end }, poseLayout, background === 'custom' ? customColor : background)
-        if (inputs.start) inputs.start = poses.files.start
-        else if (inputs.primary) inputs.primary = poses.files.start
+        const poses = await prepareEndpoints({ start: inputs.start ?? inputs.primary, end: inputs.end }, poseLayout, resolvedBackground(canvasSettings), poseOptions)
+        if (inputs.primary && !inputs.start) inputs.primary = poses.files.start
+        else inputs.start = poses.files.start
         inputs.end = poses.files.end
-        canvasNote = `Endpoint canvases are ${poses.side}×${poses.side} px with ${poses.color} background. Preserve the subject's original size, anchor and movement space.`
+        canvasNotes.push(`Endpoint canvases are ${poses.width}×${poses.height} px with ${poses.color} background. Preserve the subject's original size, anchor and movement space.`, canvasSettingsNote(canvasSettings))
       } catch (cause) { setReferenceError(copy.failure + ' (' + String(cause) + ')'); return }
       finally { setWorking(false) }
     }
-    const selected = activeSlots.flatMap((slot) => {
+    const main: AgentReference[] = activeSlots.flatMap((slot) => {
       const file = inputs[slot]
-      return file ? [{ role: REFERENCE_ROLES[slot] as string, file }] : []
+      const role = solidCanvas && slot === 'start' ? 'a blank canvas that fixes the frame size and backdrop colour' : REFERENCE_ROLES[slot]
+      return file ? [{ kind: slot, role, file }] : []
     })
-    let motionFile: File | undefined
-    if (mode === 'freeSequence' && motion) {
+    let selected = main
+    if (mode === 'freeSequence' && (motion || auxiliary.length)) {
       setWorking(true)
       try {
-        // The agent accepts three reference files. Preserve both endpoint poses at their original size.
-        if (selected.length === 3 && inputs.start && inputs.end) {
-          const file = await posePair(inputs.start, inputs.end)
-          selected.splice(1, 2, { role: 'the first pose on the left and the last pose on the right', file })
-        }
-        const atlas = await sequenceAtlas(motion.frames)
-        motionFile = new File([atlas], 'motion-reference.png', { type: 'image/png' })
-        if (selected.reduce((sum, ref) => sum + ref.file.size, atlas.size) > REFERENCE_LIMIT_MB * 1024 * 1024) {
-          setReferenceError(t('hd2dReferenceTotalLimit'))
-          return
-        }
+        // The agent accepts three reference files; extras and endpoints are packed without resizing.
+        selected = await assembleReferences(main, auxiliary, motion ? await motionGuideReference(motion.frames) : undefined)
         setReferenceError('')
       } catch (cause) { setReferenceError(copy.failure + ' (' + String(cause) + ')'); return }
       finally { setWorking(false) }
     }
-    const referenceNotes = selected.map(({ role }, index) => `Reference ${index + 1} is ${role}.`)
-    if (motionFile && motion) {
-      const frames = motion.frames
-      const timing = frames.length <= 128
-        ? 'Frame durations in milliseconds: ' + frames.map(frame => frame.delay).join(', ') + '.'
-        : 'Total motion duration in milliseconds: ' + frames.reduce((sum, frame) => sum + frame.delay, 0) + '.'
-      referenceNotes.push(`Reference ${selected.length + 1} is a motion guide with ${frames.length} poses in reading order, ${Math.ceil(Math.sqrt(frames.length))} columns. ${timing} Follow its movement.`)
-    }
-    if (selected.reduce((bytes, ref) => bytes + ref.file.size, motionFile?.size ?? 0) > REFERENCE_LIMIT_MB * 1024 * 1024) {
+    if (selected.reduce((bytes, ref) => bytes + ref.file.size, 0) > REFERENCE_LIMIT_MB * 1024 * 1024) {
       setReferenceError(t('hd2dReferenceTotalLimit'))
       return
     }
-    if (canvasNote) referenceNotes.push(canvasNote)
+    const referenceNotes = [...notesFor(selected), ...canvasNotes.filter(Boolean)]
     if (mode === 'freeSequence' && character.trim()) referenceNotes.push('Target character: ' + character.trim())
     openGenerator({
       batch,
       initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' '),
         mode === 'freeSequence' && traditional ? `a flat solid ${colorKey.color} background edge to edge, including the spaces between frames` : undefined),
       title: t(title),
-      referenceImages: [...selected.map(({ file }) => file), ...(motionFile ? [motionFile] : [])],
+      referenceImages: selected.map(({ file }) => file),
       onUseImage: file => acceptSheet(file, grid),
     })
+  }
+
+  function reskinFromResult(frames: SequenceFrame[]) {
+    try {
+      const next = adoptMotionFrames('result-motion.gif', frames)
+      setMotion(next)
+      setFrameCount(next.frames.length)
+      setReferences({})
+      setReferenceError('')
+      setNotice({ en: 'The current result is now the motion reference. Upload the new character reference.', zh: '当前成果已设为动作参考，请上传新的角色参考图。', ja: '現在の結果をモーション参照にしました。新しいキャラクター参照画像をアップロードしてください。' }[lang])
+      activeReferenceSlot.current = 'primary'
+      referenceInput.current?.click()
+    } catch { setReferenceError({ en: 'Could not read the current animation: use 2–240 frames up to 1024 px per side.', zh: '无法读取当前动画：需要 2～240 帧，每边不超过 1024 像素。', ja: '現在のアニメーションを読み込めません：2～240 コマ、各辺 1024 px 以下にしてください。' }[lang]) }
+  }
+
+  function continueFromFrame(file: File, slot: ContinueSlot) {
+    if (!selectReference(file, slot)) return
+    setNotice({ en: 'Result frame loaded as a reference. Adjust the reference and prompt, then generate again.', zh: '已载入成果帧作为参考图。可调整参考图和提示词，再次生成。', ja: '結果のコマを参照画像に読み込みました。参照とプロンプトを調整して再生成してください。' }[lang])
+    document.getElementById(`${id}-reference-notice`)?.scrollIntoView({ block: 'center' })
   }
 
   return (
@@ -415,7 +432,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             setPreferredColumns(columns)
             setFrameCount(columns * rows)
           }} />
-          <SequenceMotionLibrary apply={setDescription} />
+          <SequenceMotionLibrary description={description} apply={setDescription} frameCount={frameCount}
+            setFrameCount={frames => setFrameCount(Math.max(2, Math.min(maxFrames, frames)))} />
           <label>{{ en: 'Target character', zh: '目标角色', ja: '対象キャラクター' }[lang]}
             <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
           </label>
@@ -436,6 +454,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
                 else setDescription(event.currentTarget.value)
               }}
             />
+            {mode === 'freeSequence' && !template && <SequencePromptLibrary prompt={description} applyPrompt={setDescription} />}
           </Flex>
         )}
 
@@ -471,33 +490,10 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           </Flex>
         )}
         {mode === 'freeSequence' && !template && <Flex vertical gap={8}>
-          <details><summary>{words[0]}</summary>
-            <Flex gap={8} wrap="wrap">
-              {(Object.keys(poseLayout) as (keyof typeof poseLayout)[]).map((key, i) => <label key={key}>{words[i + 1]} <InputNumber
-                min={key === 'x' || key === 'y' ? -4096 : 0} max={4096} precision={0} value={poseLayout[key]} onChange={value => setPoseLayout({ ...poseLayout, [key]: value ?? 0 })} /></label>)}
-              <label>{words[7]} <select aria-label={words[7]} value={background} onChange={e => setBackground(e.target.value)}>
-                {['auto', 'transparent', 'custom'].map((value, i) => <option key={value} value={value}>{words[8 + i]}</option>)}
-              </select></label>
-              {background === 'custom' && <input aria-label={words[10]} type="color" value={customColor} onChange={e => setCustomColor(e.target.value)} />}
-            </Flex>
-            <SequencePosePreview start={references.start ?? references.primary} end={references.end} layout={poseLayout} background={background === 'custom' ? customColor : background} />
-          </details>
-          <label>{copy.motion} <input type="file" aria-label={copy.motion} accept="image/gif,.gif" disabled={working} onChange={async event => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (!file) return
-            setWorking(true)
-            try {
-              const frames = await readMotionGif(file)
-              setMotion({ name: file.name, frames })
-              setReferenceError('')
-            } catch (error) { setReferenceError(copy.failure + ' (' + String(error) + ')') }
-            finally { setWorking(false) }
-          }} /></label>
-          {motion && <>
-            <Flex gap={8} align="center">{motion.name}<Button disabled={working} onClick={() => setMotion(null)}>{copy.clear}</Button></Flex>
-            <SequenceFrameEditor frames={motion.frames} name={motion.name} change={frames => setMotion({ ...motion, frames })} />
-          </>}
+          <SequenceCanvasSettings start={references.start ?? references.primary} end={references.end} layout={poseLayout} setLayout={setPoseLayout}
+            settings={canvasSettings} change={setCanvasSettings} options={poseOptions} />
+          <SequenceMotionReference motion={motion} setMotion={setMotion} working={working} setWorking={setWorking} onError={setReferenceError}
+            setFrameCount={setFrameCount} imageSize={!canvasSettings.gifCanvas} setImageSize={value => setCanvasSettings({ ...canvasSettings, gifCanvas: !value })} />
         </Flex>}
         {mode !== 'effects' && !template && (
           <Flex vertical gap={6}>
@@ -529,6 +525,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
                 )}
               </Flex>
             ))}
+            {mode === 'freeSequence' && <SequenceAuxiliaryRefs items={auxiliary} change={setAuxiliary} onError={setReferenceError} disabled={working} />}
             <input
               ref={referenceInput}
               type="file"
@@ -537,13 +534,14 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
               hidden
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0]
-                if (file) selectReference(file, activeReferenceSlot.current)
+                if (file && selectReference(file, activeReferenceSlot.current)) setNotice('')
                 event.currentTarget.value = ''
               }}
             />
             <Typography.Text type="secondary" id={`${id}-reference-notice`}>
               {t(requiresReference ? 'sequenceReferenceRequired' : 'hd2dReferenceNotice')}
             </Typography.Text>
+            {notice && <Alert type="info" showIcon title={notice} closable={{ onClose: () => setNotice('') }} />}
             {referenceError && <Alert type="error" title={referenceError} />}
           </Flex>
         )}
@@ -644,6 +642,10 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             setReferenceError('')
           }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceResultActions sheet={sheet} frames={resultFrames} currentIndex={() => archiveView.current.index}
+            disabled={processingMatte || working} sendFrame={continueFromFrame} reskin={reskinFromResult}
+            applyProcessed={async processed => { await acceptSheet(sheet.original ?? sheet.file, { columns: sheet.columns, rows: sheet.rows }, {
+              processed, view: { ...archiveView.current }, frames: resultFrames.map(({ sourceIndex, delay }) => ({ sourceIndex: sourceIndex!, delay })) }) }} />}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={frames => {
             setResultFrames(frames)
