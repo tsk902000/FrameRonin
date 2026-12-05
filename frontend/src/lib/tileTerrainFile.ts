@@ -1,7 +1,9 @@
-import { ruleLayout, type AutoRule } from './autotiles'
+import type { AutoRule } from './autotiles'
 import { borderAnchors, isBorderEdgeStyle, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderRelation } from './tileBorders'
 import { TILE_VARIATION_MAX_WEIGHT, type TileVariations, type TileVariationWeights } from './tileLayers'
-import { placeRelation, relationSpan, terrainIndex, TILE_MAP_MAX_RELATIONS, type TerrainProxies, type TerrainRelation } from './tileTerrain'
+import {
+  placeRelation, relationSpan, ruleTileCount, terrainIndex, TILE_MAP_MAX_RELATIONS, validProxy, type TerrainProxies, type TerrainRelation,
+} from './tileTerrain'
 
 /** Validation of the version 3 project fields: terrain relations, terrain proxies and variation weights. */
 const MAX_TERRAIN_NAME = 40
@@ -80,12 +82,11 @@ export function parseTerrainProxies(value: unknown, tileCount: number, relations
   if (value === undefined) return {}
   if (!isObject(value) || Object.keys(value).length > MAX_PROXIES) invalid()
   const members = terrainIndex(relations)
-  const ruleTiles = rule ? ruleLayout(rule).masks.length : 0
+  const ruleTiles = ruleTileCount(rule)
   const result: Record<number, number> = {}
   for (const [key, target] of Object.entries(value)) {
     const proxy = tileKey(key, tileCount)
-    if (!isTile(target, tileCount) || proxy === target || members.has(proxy) || (rule && proxy < ruleTiles)) invalid()
-    if (!members.has(target) && !(rule && target < ruleTiles)) invalid()
+    if (!isTile(target, tileCount) || !validProxy(members, ruleTiles, proxy, target)) invalid()
     result[proxy] = target
   }
   return result

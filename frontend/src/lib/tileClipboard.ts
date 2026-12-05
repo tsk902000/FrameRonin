@@ -1,6 +1,9 @@
+import type { AutoRule } from './autotiles'
 import { maxTileCount, normalizedLayer, type TileDefinition, type TileSetError, type TileSetModel, type TileSize } from './tileDefinitions'
-import { addVariation, type TileVariations, type TileVariationWeights } from './tileLayers'
-import { newRelationId, relationSpan, type TerrainProxies, type TerrainRelation } from './tileTerrain'
+import { addVariation, prunedWeights, type TileVariations, type TileVariationWeights } from './tileLayers'
+import {
+  liveProxies, newRelationId, relationSpan, TILE_MAP_MAX_RELATIONS, type TerrainProxies, type TerrainRelation,
+} from './tileTerrain'
 
 /**
  * The editor's in-app clipboard (hosted RoninTile keeps its clipboard in the page too): map cells, tile set
@@ -127,22 +130,23 @@ export function pasteTiles(model: TileSetModel, clip: TilesClip, at: number, siz
   return { model: { ...model, tiles, proxies }, mapping }
 }
 
-/** Relations, proxies and variations after a tile paste: those overwritten are dropped, those copied move along. */
-export function pastedExtras(extras: TileSetExtras, clip: TilesClip, mapping: ReadonlyMap<number, number>): TileSetExtras {
-  const written = new Set(mapping.values())
-  // A relation keeps working only while none of its tiles was overwritten.
-  const kept = extras.relations.filter(relation => relationInside(relation, tile => !written.has(tile)))
-  const moved = clip.relations.flatMap(relation => {
+export interface PastedExtras extends TileSetExtras {
+  /** Copied relations that were pasted as plain tiles: the map has a whole-atlas rule or no room for more sets. */
+  skippedRelations: number
+}
+
+/** Copied relations placed at their pasted tiles (those clipped by the tile set edge are left out). */
+function movedRelations(clip: TilesClip, mapping: ReadonlyMap<number, number>): TerrainRelation[] {
+  return clip.relations.flatMap(relation => {
     const shift = (mapping.get(relation.offset) ?? NaN) - relation.offset
     // A relation moves only when every tile kept its place relative to the others (nothing clipped).
     if (!relationInside(relation, tile => mapping.get(tile) === tile + shift)) return []
     return [{ ...relation, id: newRelationId(), offset: relation.offset + shift, fill: relation.fill + shift, full: relation.full + shift }]
   })
-  const proxies: Record<number, number> = Object.fromEntries(Object.entries(extras.proxies).filter(([proxy]) => !written.has(Number(proxy))))
-  for (const [proxy, target] of Object.entries(clip.proxies)) {
-    const to = mapping.get(Number(proxy)), onto = mapping.get(target)
-    if (to !== undefined && onto !== undefined) proxies[to] = onto
-  }
+}
+
+/** Variations and weights after a paste: groups on overwritten bases are dropped, copied groups move along. */
+function pastedVariations(extras: TileSetExtras, clip: TilesClip, mapping: ReadonlyMap<number, number>, written: ReadonlySet<number>) {
   let variations: TileVariations = Object.fromEntries(Object.entries(extras.variations).filter(([base]) => !written.has(Number(base))))
   const weights: Record<number, Record<number, number>> = Object.fromEntries(Object.entries(extras.weights).filter(([base]) => !written.has(Number(base))))
   for (const [base, list] of Object.entries(clip.variations)) {
@@ -152,5 +156,30 @@ export function pastedExtras(extras: TileSetExtras, clip: TilesClip, mapping: Re
     const entries = clip.weights[Number(base)]
     if (entries) weights[to] = Object.fromEntries(Object.entries(entries).map(([tile, weight]) => [mapping.get(Number(tile)) ?? Number(tile), weight]))
   }
-  return { relations: [...kept, ...moved], proxies, variations, weights }
+  // Weights only for groups that still exist, and never a group with every tile at weight 0.
+  return { variations, weights: prunedWeights(variations, weights) }
+}
+
+/**
+ * Relations, proxies and variations after a tile paste: those overwritten are dropped, those copied move along.
+ * The result always passes the project loader's checks: a map with a whole-atlas rule (`rule`) takes no
+ * relations, at most `TILE_MAP_MAX_RELATIONS` are kept, and proxies whose target is no longer a relation (or
+ * rule) tile are dropped.
+ */
+export function pastedExtras(extras: TileSetExtras, clip: TilesClip, mapping: ReadonlyMap<number, number>, rule?: AutoRule): PastedExtras {
+  const written = new Set(mapping.values())
+  // A relation keeps working only while none of its tiles was overwritten.
+  const kept = extras.relations.filter(relation => relationInside(relation, tile => !written.has(tile)))
+  const candidates = movedRelations(clip, mapping)
+  const room = rule ? 0 : Math.max(0, TILE_MAP_MAX_RELATIONS - kept.length)
+  const relations = [...kept, ...candidates.slice(0, room)]
+  const proxies: Record<number, number> = Object.fromEntries(Object.entries(extras.proxies).filter(([proxy]) => !written.has(Number(proxy))))
+  for (const [proxy, target] of Object.entries(clip.proxies)) {
+    const to = mapping.get(Number(proxy)), onto = mapping.get(target)
+    if (to !== undefined && onto !== undefined) proxies[to] = onto
+  }
+  return {
+    relations, proxies: liveProxies(proxies, relations, rule), ...pastedVariations(extras, clip, mapping, written),
+    skippedRelations: candidates.length - Math.min(candidates.length, room),
+  }
 }

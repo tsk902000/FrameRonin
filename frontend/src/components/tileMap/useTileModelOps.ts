@@ -1,6 +1,5 @@
 import { useState, type Dispatch } from 'react'
 import { App } from 'antd'
-import { ruleLayout } from '../../lib/autotiles'
 import {
   appendTiles, clearProxy, copyTileSource, isTileSetError, maxTileCount, pasteTileSource, removeSource, setProxy, sourceLayer,
   TILE_MAP_MAX_SOURCES, TILE_MAX_COMPOSITE_LAYERS, type TileDefinition, type TileSetError, type TileSetModel, type TileSize,
@@ -8,7 +7,7 @@ import {
 import { buildFaceCells, FACE_PIECE_SIDE } from '../../lib/tileFaces'
 import { createSyncRegion, placeCells, TILE_MAP_MAX_SYNC_REGIONS, type TileSyncRegion } from '../../lib/tileImageImport'
 import { addVariation, createRawLayer, TILE_MAP_MAX_LAYERS, type TileLayer } from '../../lib/tileLayers'
-import { terrainIndex } from '../../lib/tileTerrain'
+import { ruleTileCount, terrainIndex, validProxy } from '../../lib/tileTerrain'
 import { withCellEdit, type TileDoc } from './tileDoc'
 import type { TileHistoryAction } from './tileHistory'
 import { useTileModelText, type ModelTextFn } from './tileModelText'
@@ -36,7 +35,8 @@ export interface TilePicking {
 
 export type TerrainProxyError = 'proxySelf' | 'proxyTarget' | 'proxyOnTerrain'
 
-function failureText(text: ModelTextFn, failure: TileSetFailure, columns: number, size: TileSize): string {
+/** The message for a refused tile set change. */
+export function tileSetFailureText(text: ModelTextFn, failure: TileSetFailure, columns: number, size: TileSize): string {
   if (failure === 'sourceLimit') return text('sourceLimit', { max: TILE_MAP_MAX_SOURCES })
   if (failure === 'tileLimit') return text('tileLimit', { max: maxTileCount(columns, size) })
   if (failure === 'layerLimit') return text('layerLimit', { max: TILE_MAX_COMPOSITE_LAYERS })
@@ -63,9 +63,9 @@ function placeSheet(doc: TileDoc, sheet: SlicedSheet, layerId: string, at: { x: 
 export function terrainProxyError(doc: TileDoc, proxy: number, target: number): TerrainProxyError | null {
   if (proxy === target) return 'proxySelf'
   const members = terrainIndex(doc.relations)
-  const ruleTiles = doc.autoRule ? ruleLayout(doc.autoRule).masks.length : 0
+  const ruleTiles = ruleTileCount(doc.autoRule)
   if (members.has(proxy) || proxy < ruleTiles) return 'proxyOnTerrain'
-  return members.has(target) || target < ruleTiles ? null : 'proxyTarget'
+  return validProxy(members, ruleTiles, proxy, target) ? null : 'proxyTarget'
 }
 
 /** Editor actions on the tile set that also touch map layers: image import, sync regions, faces and decoration layers. */
@@ -80,7 +80,7 @@ export function useTileModelOps(options: TileModelOpsOptions) {
 
   function report<T extends object>(result: T | TileSetFailure): result is T {
     if (typeof result === 'object') return true
-    void message.warning(failureText(text, result, columns, size))
+    void message.warning(tileSetFailureText(text, result, columns, size))
     return false
   }
 

@@ -1,4 +1,4 @@
-import { cornerBits, ruleLayout } from './autotiles'
+import { cornerBits, ruleLayout, type AutoRule } from './autotiles'
 import { borderAnchors, type BorderKind, type BorderRelation } from './tileBorders'
 
 /**
@@ -70,6 +70,27 @@ export function terrainIndex(relations: readonly TerrainRelation[], proxies: Ter
     if (member && !index.has(Number(proxy))) index.set(Number(proxy), member)
   }
   return index
+}
+
+/** Tiles at the start of the atlas that a whole-atlas rule owns (0 without a rule). */
+export function ruleTileCount(rule: AutoRule | undefined): number {
+  return rule ? ruleLayout(rule).masks.length : 0
+}
+
+/**
+ * Whether `proxy` may stand for `target`: the target is a relation tile (or a tile of the whole-atlas rule) and
+ * the proxy is neither. The project loader and every editor action that changes relations use this one rule.
+ */
+export function validProxy(members: TerrainIndex, ruleTiles: number, proxy: number, target: number): boolean {
+  return proxy !== target && !members.has(proxy) && proxy >= ruleTiles && (members.has(target) || target < ruleTiles)
+}
+
+/** Proxies still valid for these relations and rule (the same object when every one is). */
+export function liveProxies(proxies: TerrainProxies, relations: readonly TerrainRelation[], rule?: AutoRule): TerrainProxies {
+  const members = terrainIndex(relations)
+  const ruleTiles = ruleTileCount(rule)
+  const entries = Object.entries(proxies).filter(([proxy, target]) => validProxy(members, ruleTiles, Number(proxy), target))
+  return entries.length === Object.keys(proxies).length ? proxies : Object.fromEntries(entries)
 }
 
 /** Whether a relation tile shows `terrain` or sits on it (a mask tile sits on its relation's border terrain). */

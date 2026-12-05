@@ -11,7 +11,7 @@ import {
   createProp, paletteRange, propAnchorOffset, propRangeError, TILE_MAP_MAX_PROPS, TILE_PROP_MAX_SIDE, type PropRangeError,
 } from '../lib/tileProps'
 import { terrainIndex } from '../lib/tileTerrain'
-import { THEME_SET_COLUMNS, THEME_SET_TILES, THEME_SHEET_TILES, type ThemeGroup } from '../lib/tileThemeAtlas'
+import { THEME_GROUPS, THEME_SET_COLUMNS, THEME_SET_TILES, THEME_SHEET_TILES, themeSheetColumns, type ThemeGroup } from '../lib/tileThemeAtlas'
 import type { TileExportInput } from '../lib/tileExport/shared'
 import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
@@ -270,13 +270,14 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     }, 'image/png')
   }
 
+  const themeColumns = themeSheetColumns(grid) ?? THEME_SET_COLUMNS
   /** Four Blob 47 sets of a themed atlas sheet, added as terrain relations in one undo step; resolves how many. */
   async function addThemeSets(file: File, groups: readonly ThemeGroup[]): Promise<number> {
     const sets = groups.map((group, index) => ({
       relation: { kind: 'blob' as const, base: group.base, border: group.border, fill: 0, full: 0, edge: 25, style: 'straight' as const, outline: false },
       local: index * THEME_SET_TILES,
     }))
-    return (await project.addTerrainSheet(file, sets, THEME_SHEET_TILES, THEME_SET_COLUMNS))?.length ?? 0
+    return (await project.addTerrainSheet(file, sets, THEME_SHEET_TILES, themeColumns))?.length ?? 0
   }
 
   /** Restore the offered autosave; the offer (and the autosave pause) ends only once it has opened. */
@@ -353,7 +354,8 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               onUseImage: project.buildTexture })} />
           <TileBorderBuilder grid={grid} shape={shape} selectedTile={selectedTile} disabled={loading} onBuilt={project.addBorderSet}
             atlas={atlas && layout ? { bitmap: atlas.bitmap, columns: layout.columns } : undefined} />
-          <TileThemeAtlas grid={grid} shape={shape} disabled={loading} onDownload={download} onSheet={addThemeSets} />
+          <TileThemeAtlas grid={grid} shape={shape} disabled={loading} onDownload={download} onSheet={addThemeSets}
+            refusal={project.terrainSheetRefusal(THEME_GROUPS, THEME_SHEET_TILES, themeColumns)} />
           <TileRelationsPanel relations={doc.relations} atlas={paletteAtlas} disabled={loading}
             onPaint={tile => pickTile(tile, false, true)} onRemove={project.removeRelation} />
           {paletteAtlas && <>

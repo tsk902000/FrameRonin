@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n/context'
 import type { TileMapShape } from '../../lib/tileIsometric'
 import { TILE_MAP_MAX_ATLAS_BYTES } from '../../lib/tileMapLimits'
 import type { TileMapGrid } from '../../lib/tileMapProject'
-import { buildThemeSheet, themePrompt, themeReferenceFile, type ThemeGroup } from '../../lib/tileThemeAtlas'
+import { buildThemeSheet, themePrompt, themeReferenceFile, themeSheetColumns, type ThemeGroup } from '../../lib/tileThemeAtlas'
 
 const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 12px 12px'
 const NAME_LIMIT = 40
@@ -20,6 +20,7 @@ const COPY = {
     reference: 'Layout reference', download: 'Download reference', generate: 'Generate themed atlas',
     local: 'Use a local image', localLabel: 'Restyled reference image', isoRatio: 'Isometric terrain sets need tiles exactly twice as wide as they are tall.',
     failed: 'The image could not be turned into terrain sets.', added: 'Added {n} terrain sets.',
+    tooLarge: 'Tiles of this size are too large for a themed atlas: four sets of 48 tiles must fit in one 4096 × 4096 px sheet.',
     defaults: [['Grass', 'Path'], ['Grass', 'Water'], ['Stone', 'Grass'], ['Sand', 'Water']] as const,
   },
   zh: {
@@ -30,6 +31,7 @@ const COPY = {
     reference: '布局参考图', download: '下载参考图', generate: '生成主题图集',
     local: '使用本地图片', localLabel: '换好风格的参考图', isoRatio: '等距地形组要求图块宽度正好是高度的两倍。',
     failed: '无法把这张图片转换为地形组。', added: '已添加 {n} 组地形。',
+    tooLarge: '当前图块尺寸过大，无法生成主题图集：四组共 4 × 48 个图块必须放进一张 4096 × 4096 像素的图中。',
     defaults: [['草地', '小路'], ['草地', '水'], ['石地', '草地'], ['沙地', '水']] as const,
   },
   ja: {
@@ -40,6 +42,7 @@ const COPY = {
     reference: 'レイアウト参照画像', download: '参照画像をダウンロード', generate: 'テーマアトラスを生成',
     local: 'ローカル画像を使う', localLabel: '描き直した参照画像', isoRatio: 'アイソメトリックの地形セットにはタイル幅が高さのちょうど 2 倍である必要があります。',
     failed: 'この画像を地形セットに変換できませんでした。', added: '{n} 個の地形セットを追加しました。',
+    tooLarge: 'このタイルサイズではテーマアトラスを作れません。48 タイルのセット 4 つが 4096 × 4096 px の 1 枚に収まる必要があります。',
     defaults: [['草地', '小道'], ['草地', '水'], ['石', '草地'], ['砂', '水']] as const,
   },
 }
@@ -50,6 +53,8 @@ interface TileThemeAtlasProps {
   grid: TileMapGrid
   shape: TileMapShape
   disabled: boolean
+  /** Why the project cannot take four more terrain sets now (terrain set, source or tile limit), checked before any agent run. */
+  refusal?: string
   /** Add the composed sheet's four terrain sets; resolves how many were added. */
   onSheet: (file: File, groups: readonly ThemeGroup[]) => Promise<number>
   onDownload: (blob: Blob, name: string) => void
@@ -74,7 +79,7 @@ function useReferenceImage() {
 }
 
 /** Lab: restyle an original terrain layout reference with one local agent run and split it into four terrain sets. */
-export default function TileThemeAtlas({ grid, shape, disabled, onSheet, onDownload }: TileThemeAtlasProps) {
+export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet, onDownload }: TileThemeAtlasProps) {
   const { lang } = useLanguage()
   const copy = COPY[lang]
   const { message } = App.useApp()
@@ -85,6 +90,8 @@ export default function TileThemeAtlas({ grid, shape, disabled, onSheet, onDownl
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const ratioOk = shape !== 'isometric' || grid.tileWidth === grid.tileHeight * 2
+  // Refused before the agent runs: the sheet would not fit the image limits, or the project has no room for it.
+  const blocked = !ratioOk ? copy.isoRatio : !themeSheetColumns(grid) ? copy.tooLarge : refusal
 
   const named = (): ThemeGroup[] => groups.map((group, index) => ({
     base: group.base.trim().slice(0, NAME_LIMIT) || copy.defaults[index][0],
@@ -92,8 +99,8 @@ export default function TileThemeAtlas({ grid, shape, disabled, onSheet, onDownl
   }))
 
   async function applyImage(file: File): Promise<boolean> {
-    if (!ratioOk) {
-      void message.warning(copy.isoRatio)
+    if (blocked) {
+      void message.warning(blocked)
       return false
     }
     setBusy(true)
@@ -133,16 +140,16 @@ export default function TileThemeAtlas({ grid, shape, disabled, onSheet, onDownl
           {reference && <img src={reference.url} alt={copy.reference} width={PREVIEW} height={PREVIEW}
             style={{ imageRendering: 'pixelated', background: CHECKERBOARD, border: '1px solid rgba(0,0,0,.2)' }} />}
           <Flex vertical gap={6}>
-            <Button type="primary" loading={busy} disabled={off || !ratioOk} onClick={() => reference && openGenerator({
+            <Button type="primary" loading={busy} disabled={off || !!blocked} onClick={() => reference && openGenerator({
               title: copy.title, initialPrompt: themePrompt(theme, named()), referenceImage: reference.file, onUseImage: applyImage,
             })}>{copy.generate}</Button>
-            <Button disabled={off} onClick={() => input.current?.click()}>{copy.local}</Button>
+            <Button disabled={off || !!blocked} onClick={() => input.current?.click()}>{copy.local}</Button>
             <Button disabled={!reference} onClick={() => reference && onDownload(reference.file, reference.file.name)}>{copy.download}</Button>
           </Flex>
         </Flex>
         <input ref={input} type="file" hidden aria-label={copy.localLabel} accept="image/png,image/jpeg,image/webp"
           onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void applyImage(file); event.currentTarget.value = '' }} />
-        {!ratioOk && <Typography.Text type="warning">{copy.isoRatio}</Typography.Text>}
+        {blocked && <Typography.Text type="warning">{blocked}</Typography.Text>}
       </Flex>
     </details>
   )

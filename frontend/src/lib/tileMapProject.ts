@@ -7,7 +7,7 @@ import {
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
 import { coveredCells, parsePlacements, parseProps, type PropPlacement, type TileProp } from './tileProps'
 import { bakeTileSet } from './tileBake'
-import { type TileSetModel } from './tileDefinitions'
+import { TILE_MAP_MAX_SOURCES, type TileSetModel } from './tileDefinitions'
 import { parseSyncRegions, type TileSyncRegion } from './tileImageImport'
 import { parseStoredSources, parseTileSetModel, storedTileSet, type StoredTileSet } from './tileSetFile'
 import { retileTerrain, type TerrainProxies, type TerrainRelation } from './tileTerrain'
@@ -21,14 +21,13 @@ export const TILE_MAP_MAX_PALETTE_TILES = 1024
 const MAX_IMAGE_SIDE = 4096
 /** Largest base64 string of an image the user picks (an atlas or a source sheet). */
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
-/** Large source sheets a project file has room for (generated border sets are far smaller). */
-const PROJECT_SHEET_BUDGET = 6
 /**
- * A project file holds every source sheet plus the atlas, with room for the JSON around them. The atlas of a
- * tile set is baked in the editor, so its encoded size has no cap of its own: it is bounded by the image side
- * and pixel limits and by this file limit, which saving checks so that every saved project opens again.
+ * A project file holds every source sheet plus the atlas, with room for the JSON around them, so a tile set
+ * with every allowed source sheet at its largest still saves. The atlas of a tile set is baked in the editor,
+ * so its encoded size has no cap of its own: it is bounded by the image side and pixel limits and by this file
+ * limit, which saving checks so that every saved project opens again.
  */
-const MAX_PROJECT_BYTES = (PROJECT_SHEET_BUDGET + 1) * MAX_BASE64_LENGTH + 1024 * 1024
+const MAX_PROJECT_BYTES = (TILE_MAP_MAX_SOURCES + 1) * MAX_BASE64_LENGTH + 1024 * 1024
 export const EMPTY_TILE = -1
 /**
  * Version 1: one atlas. Version 2 adds tile definitions with source sheets, decoration layers and sync regions.
@@ -245,8 +244,38 @@ async function storedTileSetFor(tileSet: TileSetDocument): Promise<StoredTileSet
   return storedTileSet(tileSet.model, pngs)
 }
 
+/** Width and height from a PNG header, or null when the file is not a PNG. */
+async function pngSize(file: Blob): Promise<ImageDimensions | null> {
+  if (file.size < 24) return null
+  const header = new Uint8Array(await file.slice(0, 24).arrayBuffer())
+  if (!PNG_HEADER.every((byte, index) => header[index] === byte)) return null
+  const data = new DataView(header.buffer)
+  return { width: data.getUint32(16), height: data.getUint32(20) }
+}
+
+/** Tiles the loader will see: those of the tile set (its atlas is baked again on load) or of the plain atlas. */
+async function savedTileCount(doc: TileMapDocument, atlas: File): Promise<number> {
+  if (doc.tileSet) return doc.tileSet.model.tiles.length
+  const size = await pngSize(atlas)
+  const layout = size && getAtlasGrid(size, doc.grid)
+  return layout ? layout.columns * layout.rows : invalid()
+}
+
+/**
+ * Run the loader's checks of the version 3 fields on the document before writing it, so that terrain relations,
+ * proxies and variation weights the editor got wrong fail the save instead of producing a file that never opens.
+ */
+async function checkVersion3Fields(doc: TileMapDocument, atlas: File): Promise<void> {
+  const tileCount = await savedTileCount(doc, atlas)
+  const relations = parseRelations(doc.relations.map(relation => ({ ...relation })), tileCount)
+  if (doc.autoRule && relations.length) invalid()
+  parseTerrainProxies(storedTerrainProxies(doc.terrainProxies), tileCount, relations, doc.autoRule)
+  parseVariationWeights(storedVariationWeights(doc.variationWeights), parseVariations(variationsForFile(doc.variations), tileCount), tileCount)
+}
+
 export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Promise<Blob> {
   const version = tileProjectVersion(doc)
+  if (version === 3) await checkVersion3Fields(doc, atlas)
   const project: TileMapProjectFile = {
     version,
     shape: doc.shape,

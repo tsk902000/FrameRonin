@@ -3,18 +3,19 @@ import { App } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { retile, ruleLayout, textureAtlas, type AutoRule } from '../../lib/autotiles'
 import type { BorderRelation, BuiltBorderSet } from '../../lib/tileBorders'
-import { maxTileCount, TILE_MAP_MAX_SOURCES } from '../../lib/tileDefinitions'
+import { maxTileCount, TILE_MAP_MAX_SOURCES, usedTileCount } from '../../lib/tileDefinitions'
 import { isoSizeFromSquare, isoTileError, projectAtlasFile, type TileMapShape } from '../../lib/tileIsometric'
-import { convertRuleCells, createLayer, type TileLayer, type TileVariations } from '../../lib/tileLayers'
+import { convertRuleCells, createLayer, prunedWeights, type TileLayer } from '../../lib/tileLayers'
 import {
   TILE_MAP_MAX_ATLAS_BYTES, closeTileSources, getAtlasGrid, loadTileMapProject, packSpacedAtlas, readTileAtlas, resizeTileMapCells,
   validTileMapGrid, type AtlasSpacing, type TileMapGrid,
 } from '../../lib/tileMapProject'
-import { newRelationId, placeRelation, relationSpan, terrainIndex, type TerrainRelation } from '../../lib/tileTerrain'
+import { liveProxies, newRelationId, placeRelation, relationSpan, TILE_MAP_MAX_RELATIONS, type TerrainRelation } from '../../lib/tileTerrain'
 import { emptyTileDoc, settleTerrain, type TileDoc } from './tileDoc'
 import type { TileHistoryAction } from './tileHistory'
 import { useTileText } from './tileMapText'
 import { useTileModelText } from './tileModelText'
+import { tileSetFailureText } from './useTileModelOps'
 import type { TileSetController } from './useTileSet'
 
 export const DEFAULT_GRID: TileMapGrid = { tileWidth: 16, tileHeight: 16, columns: 16, rows: 12 }
@@ -76,18 +77,25 @@ export interface SheetSet {
   variations?: Readonly<Record<number, number[]>>
 }
 
-/** Add placed relations and their variations; a map with nothing painted starts filled with the first border terrain. */
-function withTerrainSets(current: TileDoc, relations: readonly TerrainRelation[], sets: readonly SheetSet[], first: number): TileDoc {
+/**
+ * Add placed relations and their variations; a map with nothing painted starts filled with the first border terrain.
+ * The whole-atlas rule is switched off, so proxies of its tiles go, and the relation count stays within the limit.
+ */
+function withTerrainSets(current: TileDoc, placed: readonly TerrainRelation[], sets: readonly SheetSet[], first: number): TileDoc {
+  const relations = [...current.relations, ...placed].slice(0, TILE_MAP_MAX_RELATIONS)
   const variations: Record<number, readonly number[]> = { ...current.variations }
   for (const set of sets) {
     for (const [base, list] of Object.entries(set.variations ?? {})) variations[Number(base) + first] = list.map(tile => tile + first)
   }
   const empty = !current.relations.length && current.layers.every(layer => layer.cells.every(cell => cell < 0))
   const target = current.layers.find(layer => !layer.raw)
-  const layers = empty && target
-    ? current.layers.map(layer => layer === target ? { ...layer, cells: Array<number>(layer.cells.length).fill(relations[0].fill) } : layer)
+  const layers = empty && target && placed.length
+    ? current.layers.map(layer => layer === target ? { ...layer, cells: Array<number>(layer.cells.length).fill(placed[0].fill) } : layer)
     : current.layers
-  return { ...current, autoRule: undefined, relations: [...current.relations, ...relations], variations: variations as TileVariations, layers }
+  return {
+    ...current, autoRule: undefined, relations, terrainProxies: liveProxies(current.terrainProxies, relations), variations,
+    variationWeights: prunedWeights(variations, current.variationWeights), layers,
+  }
 }
 
 /** Project-level edits: atlas import and swap, open/new, isometric conversion, grid size, rules and border sets. */
@@ -302,19 +310,36 @@ export function useTileProject(options: TileProjectOptions) {
     }
   }
 
+  /** Why a sheet of `sets` terrain sets (`tiles` tiles, `columns` wide) cannot be added now, or undefined. */
+  function terrainSheetRefusal(sets: number, tiles: number, columns: number): string | undefined {
+    if (doc.relations.length + sets > TILE_MAP_MAX_RELATIONS) return text('relationLimit', { max: TILE_MAP_MAX_RELATIONS })
+    const model = tileSets.state?.model
+    const size = { tileWidth: doc.grid.tileWidth, tileHeight: doc.grid.tileHeight }
+    // Without a tile set yet, the plain atlas becomes one (every atlas tile used) or a new empty one is started.
+    const setColumns = model?.columns ?? layout?.columns ?? columns
+    const used = model ? usedTileCount(model) : layout ? layout.columns * layout.rows : 0
+    if ((model?.sources.length ?? (doc.base ? 1 : 0)) >= TILE_MAP_MAX_SOURCES) return modelText('sourceLimit', { max: TILE_MAP_MAX_SOURCES })
+    const limit = maxTileCount(setColumns, size)
+    return used + tiles > limit ? modelText('tileLimit', { max: limit }) : undefined
+  }
+
   /**
    * Write generated terrain sets into the tile set next to existing tiles (one new source sheet) and add their
    * relations, all in one undo step. Resolves the placed relations, or undefined when nothing was added.
    */
   async function addTerrainSheet(file: File, sets: readonly SheetSet[], count: number, columns: number): Promise<TerrainRelation[] | undefined> {
+    const refusal = terrainSheetRefusal(sets.length, count, columns)
+    if (refusal) {
+      void message.warning(refusal)
+      return undefined
+    }
     const ids = sets.map(() => newRelationId())
     const place = (first: number) => sets.map((set, index) => placeRelation(set.relation, first + set.local, ids[index]))
     const ruled = !!doc.autoRule
     const result = await tileSets.appendSheet(file, count, columns, (current, appended) => withTerrainSets(current, place(appended.first), sets, appended.first))
     if (typeof result === 'string') {
       const size = { tileWidth: doc.grid.tileWidth, tileHeight: doc.grid.tileHeight }
-      void message.warning(result === 'sourceLimit' ? modelText('sourceLimit', { max: TILE_MAP_MAX_SOURCES })
-        : result === 'tileLimit' ? modelText('tileLimit', { max: maxTileCount(doc.tileSet?.model.columns ?? columns, size) }) : text('needBothTiles'))
+      void message.warning(tileSetFailureText(modelText, result, doc.tileSet?.model.columns ?? columns, size))
       return undefined
     }
     if (ruled) void message.info(text('ruleReplaced'))
@@ -337,17 +362,21 @@ export function useTileProject(options: TileProjectOptions) {
 
   function removeRelation(id: string) {
     dispatch({ type: 'edit', update: current => {
-      const relation = current.relations.find(entry => entry.id === id)
-      if (!relation) return current
-      const members = terrainIndex([relation])
-      const terrainProxies = Object.fromEntries(Object.entries(current.terrainProxies).filter(([, target]) => !members.has(target)))
-      return { ...current, relations: current.relations.filter(entry => entry.id !== id), terrainProxies }
+      if (!current.relations.some(entry => entry.id === id)) return current
+      const relations = current.relations.filter(entry => entry.id !== id)
+      return { ...current, relations, terrainProxies: liveProxies(current.terrainProxies, relations, current.autoRule) }
     } })
+  }
+
+  /** Switch the whole-atlas rule off: proxies that stood for its tiles go with it. */
+  function manualMode() {
+    dispatch({ type: 'edit', update: current => current.autoRule
+      ? { ...current, autoRule: undefined, terrainProxies: liveProxies(current.terrainProxies, current.relations) } : current })
   }
 
   return {
     loading, importAtlas, openProject, newProject, convertToIso, resizeGrid, applyRule, buildTexture, addBorderSet, addTerrainSheet, removeRelation,
-    manualMode: () => dispatch({ type: 'edit', update: current => ({ ...current, autoRule: undefined }) }),
+    manualMode, terrainSheetRefusal,
   }
 }
 

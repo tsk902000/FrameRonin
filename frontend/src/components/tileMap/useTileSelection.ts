@@ -6,6 +6,7 @@ import {
 import { isTileSetError, sourceLayer, type TileDefinition } from '../../lib/tileDefinitions'
 import { resolvedCells, type TileLayer } from '../../lib/tileLayers'
 import { paletteRange } from '../../lib/tileProps'
+import { TILE_MAP_MAX_RELATIONS } from '../../lib/tileTerrain'
 import type { Cell, TileSelection } from './TileMapCanvas'
 import { settleTerrain, withCellEdit, type TileDoc } from './tileDoc'
 import type { TileHistoryAction } from './tileHistory'
@@ -184,6 +185,8 @@ export function useTileSelection(options: TileSelectionOptions) {
   function pasteTileSet(tilesClip: TilesClip) {
     const at = options.selectedTile
     let mapping: ReadonlyMap<number, number> = new Map()
+    const extrasOf = (current: TileDoc) => pastedExtras({ relations: current.relations, proxies: current.terrainProxies,
+      variations: current.variations, weights: current.variationWeights }, tilesClip, mapping, current.autoRule)
     const result = tileSets.edit(state => {
       const primary = state.model.sources[0]?.id
       const pasted = pasteTiles(state.model, tilesClip, at, state.size, definition => ({
@@ -193,12 +196,16 @@ export function useTileSelection(options: TileSelectionOptions) {
       mapping = pasted.mapping
       return pasted.model
     }, current => {
-      const extras = pastedExtras({ relations: current.relations, proxies: current.terrainProxies, variations: current.variations,
-        weights: current.variationWeights }, tilesClip, mapping)
+      const extras = extrasOf(current)
       return { ...current, relations: extras.relations, terrainProxies: extras.proxies, variations: extras.variations, variationWeights: extras.weights }
     })
-    if (typeof result === 'string') void message.warning(text('pasteFailed'))
-    else options.onSelectTile(at)
+    if (typeof result === 'string') {
+      void message.warning(text('pasteFailed'))
+      return
+    }
+    options.onSelectTile(at)
+    // The history applies the edit later; the warning is worked out from the document the paste started from.
+    if (extrasOf(doc).skippedRelations) void message.warning(text('pasteSetsSkipped', { max: TILE_MAP_MAX_RELATIONS }))
   }
 
   function pasteMap(cells: readonly number[], columns: number, rows: number) {

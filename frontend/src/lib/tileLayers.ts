@@ -244,15 +244,20 @@ export function setVariationWeight(variations: TileVariations, weights: TileVari
   return result
 }
 
-/** Weights restricted to tiles still in their groups (after a variation was removed). */
+/**
+ * Weights restricted to tiles still in their groups (after a variation was removed or tiles were pasted). A
+ * group left with every tile at weight 0 loses its weights and picks every tile equally often again, so the
+ * result always follows the rule `setVariationWeight` enforces (and the project loader checks).
+ */
 export function prunedWeights(variations: TileVariations, weights: TileVariationWeights): TileVariationWeights {
   const result: Record<number, Readonly<Record<number, number>>> = {}
   for (const [key, entries] of Object.entries(weights)) {
     const base = Number(key)
-    const group = new Set([base, ...(variations[base] ?? [])])
     if (!variations[base]?.length) continue
-    const kept = Object.fromEntries(Object.entries(entries).filter(([tile]) => group.has(Number(tile))))
-    if (Object.keys(kept).length) result[base] = kept
+    const group = [base, ...variations[base]]
+    const kept = Object.fromEntries(Object.entries(entries).filter(([tile]) => group.includes(Number(tile))))
+    const allZero = group.every(tile => (kept[tile] ?? DEFAULT_VARIATION_WEIGHT) === 0)
+    if (Object.keys(kept).length && !allZero) result[base] = kept
   }
   return result
 }

@@ -1,11 +1,13 @@
 import { ruleLayout } from './autotiles'
 import { projectAtlasFile } from './tileIsometric'
+import { TILE_MAP_MAX_IMAGE_PIXELS, TILE_MAP_MAX_IMAGE_SIDE } from './tileMapLimits'
 
 /**
  * Themed terrain atlas (lab "tile 16/47"): an original 128 × 128 layout reference of four 3 × 3 "island"
  * samples (base terrain surrounded by a border terrain) on a 16 px grid. A local image agent restyles it;
  * the result is hard-scaled back to 128 px and every group is expanded into a Blob 47 set (plus the pure
  * border tile) by quarter-tile composition, so four terrain relations come out of one image.
+ * Scope: flat two-terrain transitions only; cliff, wall, notch and decoration groups are not produced.
  */
 export const THEME_REFERENCE_SIZE = 128
 export const THEME_CELL = 16
@@ -13,6 +15,8 @@ export const THEME_GROUPS = 4
 export const THEME_SET_TILES = 48
 export const THEME_SET_COLUMNS = 8
 export const THEME_SHEET_TILES = THEME_SET_TILES * THEME_GROUPS
+/** Sheet widths in tiles, narrowest first: large tiles need a wider sheet to stay within the image side limit. */
+const THEME_COLUMN_CHOICES = [THEME_SET_COLUMNS, 16, 24, 48, 96]
 const GROUP_SIDE = 3
 const NOTCH_DIVISOR = 4
 
@@ -158,25 +162,39 @@ async function referencePixels(image: Blob): Promise<ImageData> {
   }
 }
 
-/** Compose four Blob 47 sets (48 tiles each: the masks, then the border tile), 8 tiles per row, at 16 px. */
-function composeSets(pixels: ImageData): OffscreenCanvas {
+/**
+ * Tiles per row of the themed sheet for this tile size (8 when it fits), or undefined when four sets of 48 tiles
+ * cannot fit in one sheet within the image side and pixel limits at all. Tile i of the sheet is always cell i.
+ */
+export function themeSheetColumns(size: { tileWidth: number; tileHeight: number }): number | undefined {
+  return THEME_COLUMN_CHOICES.find(columns => {
+    const width = columns * size.tileWidth, height = Math.ceil(THEME_SHEET_TILES / columns) * size.tileHeight
+    return width <= TILE_MAP_MAX_IMAGE_SIDE && height <= TILE_MAP_MAX_IMAGE_SIDE && width * height <= TILE_MAP_MAX_IMAGE_PIXELS
+  })
+}
+
+/** Compose four Blob 47 sets (48 tiles each: the masks, then the border tile), row-major `columns` per row, at 16 px. */
+function composeSets(pixels: ImageData, columns: number): OffscreenCanvas {
   const masks = ruleLayout('terrain47').masks
-  const rowsPerSet = THEME_SET_TILES / THEME_SET_COLUMNS
-  const canvas = new OffscreenCanvas(THEME_SET_COLUMNS * THEME_CELL, rowsPerSet * THEME_GROUPS * THEME_CELL)
+  const canvas = new OffscreenCanvas(columns * THEME_CELL, Math.ceil(THEME_SHEET_TILES / columns) * THEME_CELL)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
   for (let group = 0; group < THEME_GROUPS; group++) {
     const nine = nineGrid(pixels, group)
     const tiles = [...masks.map(mask => composeBlobTile(mask, nine)), composeBorderTile(nine)]
-    tiles.forEach((tile, index) => ctx.putImageData(tile, (index % THEME_SET_COLUMNS) * THEME_CELL,
-      (group * rowsPerSet + Math.floor(index / THEME_SET_COLUMNS)) * THEME_CELL))
+    tiles.forEach((tile, index) => {
+      const cell = group * THEME_SET_TILES + index
+      ctx.putImageData(tile, (cell % columns) * THEME_CELL, Math.floor(cell / columns) * THEME_CELL)
+    })
   }
   return canvas
 }
 
-/** Turn a restyled reference into one sheet of four terrain sets at the project's tile size. */
+/** Turn a restyled reference into one sheet of four terrain sets at the project's tile size, `themeSheetColumns` wide. */
 export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): Promise<File> {
-  const sets = composeSets(await referencePixels(image))
+  const columns = themeSheetColumns(options)
+  if (!columns) throw new Error('THEME_SHEET_TOO_LARGE')
+  const sets = composeSets(await referencePixels(image), columns)
   const side = options.isometric ? options.tileHeight : undefined
   const width = side ?? options.tileWidth, height = side ?? options.tileHeight
   const scaled = new OffscreenCanvas(sets.width / THEME_CELL * width, sets.height / THEME_CELL * height)
