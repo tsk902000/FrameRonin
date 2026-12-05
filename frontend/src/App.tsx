@@ -185,6 +185,9 @@ function App() {
     setMode('turnaround')
   }, [clearHandoffs, setMode])
   const handOffCharacter = useCallback((file: File, next: CharacterHandoffTarget) => {
+    // A recovered sheet or reskin source was for the tool being left; a later visit must not re-import it.
+    setDirectionsGrid(undefined)
+    setReskinSource(undefined)
     if (next === 'fine') {
       setImageHandoffToFine(file)
       setImageSubMode('fine')
@@ -193,7 +196,7 @@ function App() {
     }
     setSequenceReference(file)
     setMode(next)
-  }, [])
+  }, [setImageSubMode, setMode])
 
   useEffect(() => {
     const id = setInterval(() => setGemToken(getGemToken()), 60_000)
@@ -631,10 +634,7 @@ function App() {
             }} /></Suspense>
           ) : mode === 'spriteEquipment' || mode === 'replaceCharacter' ? (
             <Suspense fallback={<Spin />}>
-              <SpriteEquipment initialOperation={mode === 'replaceCharacter' ? 'replace' : 'hold'} initialCharacter={mode === 'spriteEquipment' ? sequenceReference : undefined} onBack={() => mode === 'replaceCharacter' ? setMode('reskin') : goHome()} onContinue={(next, reference) => {
-                setSequenceReference(reference)
-                setMode(next)
-              }} />
+              <SpriteEquipment initialOperation={mode === 'replaceCharacter' ? 'replace' : 'hold'} initialCharacter={mode === 'spriteEquipment' ? sequenceReference : undefined} onBack={() => mode === 'replaceCharacter' ? setMode('reskin') : goHome()} onContinue={(next, reference) => handOffCharacter(reference, next)} />
             </Suspense>
           ) : mode === 'videoTimeline' ? (
             <Suspense fallback={<Spin />}><VideoTimeline onBack={() => goHome()} /></Suspense>

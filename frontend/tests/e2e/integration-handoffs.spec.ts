@@ -88,6 +88,24 @@ test('a recovered hosted Perfect Directions sheet opens in Character Turnaround 
   expect(Object.keys(zip.files).sort()).toEqual(['back.png', 'front.png', 'left.png', 'perfect-four-directions.png', 'right.png'])
   await page.getByRole('tab', { name: 'History' }).click()
   await expect(page.getByRole('listitem')).toHaveCount(1)
+
+  // The recovered sheet is a one-shot hand-off: taking a direction through Sprite Equipment and on
+  // to Character Turnaround opens the equipped character, not a second copy of the old sheet.
+  await page.getByRole('tab', { name: 'Result' }).click()
+  await page.getByRole('button', { name: 'Left ←' }).click()
+  await page.getByRole('button', { name: 'Add weapon' }).click()
+  await expect(page.getByRole('img', { name: 'direction-left.png' })).toBeVisible()
+  await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, claude: true, antigravity: true } }))
+  await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({ contentType: 'image/png', body: sheet }))
+  await page.getByLabel('Item image').setInputFiles({ name: 'prop.png', mimeType: 'image/png', buffer: sheet })
+  await page.getByRole('textbox', { name: 'Local connection token' }).fill('fixture-token')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('button', { name: 'Generate variations' }).click()
+  await page.getByRole('button', { name: 'Character Turnaround', exact: true }).click()
+  await expect(page.getByText('direction-left-equipped-1.png', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download direction PNGs (ZIP)' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'History' }).click()
+  await expect(page.getByRole('listitem')).toHaveCount(1)
 })
 
 test('fanAIworld has its own address, so a reload reopens it', async ({ page }) => {
