@@ -91,3 +91,20 @@ test('effect cards play or pause together, switch styles and keep a customizatio
   await expect(library.getByRole('heading', { name: /^Source sample/ })).toBeVisible()
   await expect(library.getByTestId('effect-draft-bar')).toHaveCount(0)
 })
+
+test('cards that first appear while paused still load a still frame', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  const gif = fixtureGif()
+  await page.route('https://frameronin.com/effects/**', route => route.request().url().endsWith('.gif')
+    ? route.fulfill({ contentType: 'image/gif', body: gif }) : route.abort())
+  const library = await openLibrary(page)
+  await library.getByRole('button', { name: 'Pause all GIFs (show still frames)' }).click()
+  // Filtering rebuilds the list while paused: its lazy thumbnails must still load and draw their first frame.
+  await library.getByLabel('Element', { exact: true }).selectOption('雷电')
+  const card = library.getByRole('list', { name: 'Effect cards' }).locator('[data-effect-card]').first()
+  await expect(card).toHaveAttribute('data-playing', 'false')
+  await expect(card.locator('canvas')).toHaveAttribute('data-poster-ready', 'true')
+  await expect(card.locator('img')).toBeHidden()
+  const size = await card.locator('canvas').evaluate(canvas => [(canvas as HTMLCanvasElement).width, (canvas as HTMLCanvasElement).height])
+  expect(size).toEqual([8, 8])
+})

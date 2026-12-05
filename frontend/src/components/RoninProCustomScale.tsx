@@ -18,7 +18,7 @@ import {
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 
 export default function RoninProCustomScale() {
   const { t } = useLanguage()

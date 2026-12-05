@@ -26,6 +26,7 @@ import {
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB, normalizeImageFile } from '../config/imageUpload'
 import CropPreview from './CropPreview'
 import { clearSheetProHandoff, peekSheetProHandoff } from '../lib/sheetProHandoff'
 import SheetProGridDetect from './sheetPro/SheetProGridDetect'
@@ -38,8 +39,6 @@ import { scaleNearestByFactor } from '../lib/pixellise/imageDataOps'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
 
 type FrameOffset = { dx: number; dy: number }
 
@@ -1471,14 +1470,15 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
       <Text type="secondary">{t('spriteAdjustHint')}</Text>
       <StashDropZone
         onStashDrop={(f) => setFile(f)}
-        maxSizeMB={IMAGE_MAX_MB}
+        maxSizeMB={IMAGE_UPLOAD_MAX_MB}
+        onSizeError={() => message.error(t('imageSizeError'))}
       >
         <Dragger
-          accept={IMAGE_ACCEPT.join(',')}
+          accept={IMAGE_UPLOAD_ACCEPT.join(',')}
           maxCount={1}
           fileList={file ? [{ uid: '1', name: file.name } as UploadFile] : []}
           beforeUpload={(f) => {
-            setFile(f)
+            setFile(normalizeImageFile(f))
             return false
           }}
           onRemove={() => setFile(null)}

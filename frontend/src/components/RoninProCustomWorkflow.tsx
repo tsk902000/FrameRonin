@@ -70,7 +70,7 @@ const { Dragger } = Upload
 const { Text } = Typography
 
 const STORAGE_KEY = 'roninProCustomWorkflow.v3'
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 const LOCAL_AGENT_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const IMAGE_AGENT_NAMES: Record<ImageAgent, string> = {
   codex: 'Codex',

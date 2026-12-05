@@ -9,7 +9,7 @@ import StashDropZone from './StashDropZone'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 
 type UnifyPadH = 'left' | 'center' | 'right'
 type UnifyPadV = 'top' | 'center' | 'bottom'

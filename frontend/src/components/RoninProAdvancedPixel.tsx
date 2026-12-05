@@ -24,7 +24,7 @@ import StashDropZone from './StashDropZone'
 const { Dragger } = Upload
 const { Text, Title } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 
 type InputMode = 'files' | 'sheet'
 
