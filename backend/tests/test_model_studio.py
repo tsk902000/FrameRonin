@@ -95,6 +95,24 @@ class StudioTest(IsolatedAsyncioTestCase):
                 self.assertEqual((await self.client.post("/studio/chat", json=invalid, headers={"X-Grsai-Key": "fixture-grsai"})).status_code, 422)
             send.assert_not_awaited()
 
+    async def test_optional_temperature_reaches_each_provider(self):
+        messages = [{"role": "user", "text": "Pick an action"}]
+        with patch.object(model_studio, "provider_json", new_callable=AsyncMock) as send:
+            send.return_value = {"message": {"content": "{}"}}
+            await self.client.post("/studio/chat", json={"provider": "ollama", "model": "gemma3", "messages": messages, "temperature": 0.3})
+            self.assertEqual(send.call_args.kwargs["payload"]["options"], {"temperature": 0.3})
+            self.assertNotIn("temperature", send.call_args.kwargs["payload"])
+            await self.client.post("/studio/chat", json={"provider": "ollama", "model": "gemma3", "messages": messages})
+            self.assertNotIn("options", send.call_args.kwargs["payload"])
+            send.return_value = {"choices": [{"message": {"content": "{}"}}]}
+            await self.client.post("/studio/chat", json={"provider": "qwen", "model": "qwen3-vl-plus", "messages": messages, "temperature": 1.2})
+            self.assertEqual(send.call_args.args[3]["temperature"], 1.2)
+            send.reset_mock()
+            for bad in (-0.1, 2.5, "warm"):
+                response = await self.client.post("/studio/chat", json={"provider": "ollama", "model": "gemma3", "messages": messages, "temperature": bad})
+                self.assertEqual(response.status_code, 422)
+            send.assert_not_awaited()
+
     async def test_wan_async_protocol_and_credential_separation(self):
         output = {"output": {"task_id": "job-fixture", "task_status": "PENDING"}}
         with patch.object(model_studio, "fetch", new_callable=AsyncMock) as send:
