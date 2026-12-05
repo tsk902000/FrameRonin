@@ -14,9 +14,14 @@ function intersects(a: PixelPoint, b: PixelPoint, c: PixelPoint, d: PixelPoint) 
 
 export function validateRegionPolygon(raw: unknown, width: number, height: number): RegionPolygon {
   if (!raw || typeof raw !== 'object' || !('kind' in raw) || !('points' in raw) ||
-      (raw.kind !== 'collision' && raw.kind !== 'occlusion') || !Array.isArray(raw.points) ||
-      raw.points.length < 3 || raw.points.length > 64) throw Error('A polygon needs 3–64 points.')
-  const points: PixelPoint[] = raw.points.map(p => {
+      (raw.kind !== 'collision' && raw.kind !== 'occlusion')) throw Error('A polygon needs 3–64 points.')
+  return { kind: raw.kind, points: validatePolygonPoints(raw.points, width, height) }
+}
+
+/** Validate a simple polygon of 3–64 distinct whole-pixel points inside a width × height box. */
+export function validatePolygonPoints(raw: unknown, width: number, height: number): PixelPoint[] {
+  if (!Array.isArray(raw) || raw.length < 3 || raw.length > 64) throw Error('A polygon needs 3–64 points.')
+  const points: PixelPoint[] = raw.map(p => {
     if (!Array.isArray(p) || p.length !== 2 || !p.every(Number.isInteger) ||
         p[0] < 0 || p[0] > width || p[1] < 0 || p[1] > height) throw Error('Points must be within the region in whole pixels.')
     return [p[0], p[1]]
@@ -33,5 +38,5 @@ export function validateRegionPolygon(raw: unknown, width: number, height: numbe
     }
   }
   if (!area) throw Error('Polygon must enclose an area.')
-  return { kind: raw.kind, points }
+  return points
 }

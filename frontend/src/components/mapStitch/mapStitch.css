@@ -1,0 +1,249 @@
+/* Map Stitch layer, region and tooling UI. Palette follows the warm paper look of .map-stitch-fullscreen. */
+.map-stitch-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-layer-panel {
+  --map-panel-ink: #241f19;
+  --map-panel-accent: #b55233;
+  --map-panel-paper: rgba(248, 244, 237, 0.97);
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 2001;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 292px;
+  max-height: calc(100% - 24px);
+  padding: 12px 14px;
+  overflow-y: auto;
+  color: var(--map-panel-ink);
+  background: var(--map-panel-paper);
+  border: 2px solid #9a8b78;
+  border-left: 6px solid var(--map-panel-accent);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(40, 32, 24, 0.22);
+}
+
+.map-layer-panel-collapsed {
+  width: auto;
+  min-width: 140px;
+}
+
+.map-layer-panel .ant-segmented {
+  flex-wrap: wrap;
+}
+
+.map-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed #b8a993;
+}
+
+.map-panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-panel-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.map-panel-hint {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.map-panel-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b3a22;
+}
+
+.map-region-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map-region-overlay-editable {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.map-region-overlay-delete {
+  cursor: not-allowed;
+}
+
+.map-region-overlay-delete polygon:hover {
+  stroke-width: 4;
+  filter: brightness(1.3);
+}
+
+.map-stitch-layer-missing img {
+  opacity: 0.22;
+  filter: grayscale(0.7);
+}
+
+.map-stitch-cards-hidden .map-stitch-frame-label,
+.map-stitch-cards-hidden .map-stitch-frame-actions {
+  display: none;
+}
+
+.map-stitch-source-frame {
+  cursor: pointer;
+}
+
+.map-stitch-source-frame.selected {
+  outline-width: 5px;
+  outline-color: #2f9e62;
+}
+
+.map-stitch-order-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.map-stitch-pan-mode {
+  cursor: grab;
+}
+
+.map-stitch-pan-mode:active {
+  cursor: grabbing;
+}
+
+.map-stitch-memory {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #3d3428;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid #9a8b78;
+  border-radius: 14px;
+}
+
+.map-beginner fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.map-beginner legend {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+
+.map-beginner-cards.ant-radio-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.map-beginner-cards .ant-radio-button-wrapper {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.3;
+  border-radius: 8px;
+  border-inline-start-width: 1px;
+}
+
+.map-beginner-cards .ant-radio-button-wrapper::before {
+  display: none;
+}
+
+.map-beginner-cards .ant-radio-button-wrapper strong,
+.map-beginner-cards .ant-radio-button-wrapper small {
+  display: block;
+}
+
+.map-beginner-cards .ant-radio-button-wrapper small {
+  color: #6b5d4d;
+}
+
+.map-beginner-preview {
+  width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+  border-radius: 6px;
+}
+
+.map-style-refs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.map-style-ref {
+  width: 64px;
+  height: 64px;
+  padding: 2px;
+  cursor: pointer;
+  background: #fff;
+  border: 2px solid #c9bba7;
+  border-radius: 6px;
+}
+
+.map-style-ref[aria-pressed='true'] {
+  border-color: #b55233;
+  box-shadow: 0 0 0 2px rgba(181, 82, 51, 0.3);
+}
+
+.map-style-ref img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.map-help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 20px;
+}
+
+.map-godot-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .map-layer-panel {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    width: calc(100% - 24px);
+    max-height: 42%;
+  }
+}
