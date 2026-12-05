@@ -46,6 +46,8 @@ export default function SheetProFrameCleanup({ frameUrls, selected, onSelect, on
   const deleteUnselected = () => {
     const indices = frameUrls.map((_, i) => i).filter(i => !selected[i])
     if (!indices.length) { message.info(copy.noUnselected); return }
+    // Deleting every frame is never what "delete unselected" means; refuse instead of emptying the sheet.
+    if (indices.length === frameUrls.length) { message.warning(copy.noneSelected); return }
     onDelete(indices)
     message.success(fillSheetCopy(copy.deletedUnselected, { n: indices.length }))
   }

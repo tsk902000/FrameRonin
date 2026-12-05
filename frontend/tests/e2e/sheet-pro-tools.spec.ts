@@ -40,6 +40,11 @@ test('Sheet Pro detects the grid, cleans frames, adjusts the combined sheet and 
   await page.getByRole('button', { name: /Auto-detect columns × rows/ }).click()
   await expect(page.getByText('Detected 6 columns × 4 rows')).toBeVisible()
   await expect(count).toHaveText('6 / 24 frames selected')
+  await page.getByTitle('Select row').first().click()
+  await expect(count).toHaveText('0 / 24 frames selected')
+  await page.getByRole('button', { name: 'Delete unselected frames' }).click()
+  await expect(page.getByText('No frames are selected, so nothing was deleted. Select the frames to keep first.')).toBeVisible()
+  await expect(count).toHaveText('0 / 24 frames selected')
 
   await page.getByRole('button', { name: 'Select all frames' }).click()
   await expect(count).toHaveText('24 / 24 frames selected')

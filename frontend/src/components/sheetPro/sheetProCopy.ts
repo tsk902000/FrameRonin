@@ -17,6 +17,7 @@ export interface SheetProCopy {
   noBlank: string
   noDuplicate: string
   noUnselected: string
+  noneSelected: string
   scanFailed: string
   selectedCount: string
   edgesTitle: string
@@ -43,6 +44,7 @@ export const sheetProCopy: Record<Lang, SheetProCopy> = {
     deleteDuplicate: '删除相同帧', deleteUnselected: '删除未选中帧',
     excludedBlank: '已取消勾选 {n} 个空白帧', deletedBlank: '已删除 {n} 个空白帧', deletedDuplicate: '已删除 {n} 个相同帧',
     deletedUnselected: '已删除 {n} 个未选中帧', noBlank: '没有空白帧', noDuplicate: '没有相同帧', noUnselected: '没有未选中的帧',
+    noneSelected: '没有选中任何帧，未删除。请先勾选要保留的帧',
     scanFailed: '扫描帧失败', selectedCount: '已选 {n} / {total} 帧',
     edgesTitle: '拼合图裁边 / 扩边', edgesHint: '单位：像素。正数裁掉该侧，负数增加透明边，0 不调整；下载与添加到缓存都使用调整后的图片。',
     top: '上', right: '右', bottom: '下', left: '左', edgesInvalid: '边缘设置超出范围：不能裁掉整张图。', edgesFailed: '裁边失败',
@@ -55,6 +57,7 @@ export const sheetProCopy: Record<Lang, SheetProCopy> = {
     deleteDuplicate: 'Delete identical frames', deleteUnselected: 'Delete unselected frames',
     excludedBlank: 'Unchecked {n} blank frame(s)', deletedBlank: 'Deleted {n} blank frame(s)', deletedDuplicate: 'Deleted {n} identical frame(s)',
     deletedUnselected: 'Deleted {n} unselected frame(s)', noBlank: 'No blank frames found', noDuplicate: 'No identical frames found', noUnselected: 'No unselected frames',
+    noneSelected: 'No frames are selected, so nothing was deleted. Select the frames to keep first.',
     scanFailed: 'Could not scan the frames', selectedCount: '{n} / {total} frames selected',
     edgesTitle: 'Combined sheet crop / expand', edgesHint: 'Pixels per side: positive crops, negative adds transparent margin, 0 leaves the side. Download and Add to stash use the adjusted image.',
     top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left', edgesInvalid: 'Edge values out of range: the crop cannot remove the whole sheet.', edgesFailed: 'Could not adjust the edges',
@@ -67,6 +70,7 @@ export const sheetProCopy: Record<Lang, SheetProCopy> = {
     deleteDuplicate: '同一フレームを削除', deleteUnselected: '未選択フレームを削除',
     excludedBlank: '空白フレーム {n} 件の選択を外しました', deletedBlank: '空白フレーム {n} 件を削除しました', deletedDuplicate: '同一フレーム {n} 件を削除しました',
     deletedUnselected: '未選択フレーム {n} 件を削除しました', noBlank: '空白フレームはありません', noDuplicate: '同一フレームはありません', noUnselected: '未選択のフレームはありません',
+    noneSelected: 'フレームが選択されていないため削除しませんでした。残すフレームを先に選択してください',
     scanFailed: 'フレームを解析できませんでした', selectedCount: '{n} / {total} フレーム選択中',
     edgesTitle: '結合画像のトリミング / 拡張', edgesHint: '単位はピクセル。正の値でその辺を切り取り、負の値で透明な余白を追加、0 は変更なし。ダウンロードとストックには調整後の画像を使います。',
     top: '上', right: '右', bottom: '下', left: '左', edgesInvalid: '辺の値が範囲外です：シート全体を切り取ることはできません。', edgesFailed: '辺の調整に失敗しました',

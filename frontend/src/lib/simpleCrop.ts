@@ -16,13 +16,17 @@ export function cropOutputSize(width: number, height: number, edges: CropEdges):
   return { width: width - edges.left - edges.right, height: height - edges.top - edges.bottom }
 }
 
-/** Rejects edge sets that would keep no source pixel or exceed the padded-output limits. */
+/**
+ * Rejects edge sets that would keep no source pixel or exceed the padded-output limits.
+ * The size limits apply only when some edge pads (as in cropImageBlob): a pure trim never grows past the decoded source.
+ */
 export function validateCropEdges(width: number, height: number, edges: CropEdges): CropValidation {
   const values = [edges.left, edges.top, edges.right, edges.bottom]
   if (!values.every(Number.isInteger)) return 'notInteger'
   const keptW = width - Math.max(0, edges.left) - Math.max(0, edges.right)
   const keptH = height - Math.max(0, edges.top) - Math.max(0, edges.bottom)
   if (keptW < 1 || keptH < 1) return 'throughImage'
+  if (Math.min(...values) >= 0) return 'ok'
   const out = cropOutputSize(width, height, edges)
   if (Math.max(out.width, out.height) > SIMPLE_CROP_MAX_SIDE || out.width * out.height > SIMPLE_CROP_MAX_PIXELS) return 'tooLarge'
   return 'ok'

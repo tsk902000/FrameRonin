@@ -61,9 +61,18 @@ export default function RoninProPixelEngine({ onSendToFineProcess }: RoninProPix
     outputRef.current?.bitmap.close()
   }, [])
 
+  /** Drop the shown result so its exports can never be named after, or mistaken for, a different source. */
+  const clearOutput = useCallback(() => {
+    outputRef.current?.bitmap.close()
+    outputRef.current = null
+    setOutput(null)
+  }, [])
+
   const load = async (file: File) => {
     try {
       const bitmap = await decodeBoundedRaster(file, MAX_BYTES, MAX_PIXELS)
+      revision.current++
+      clearOutput()
       sourceRef.current?.bitmap.close()
       sourceRef.current = { file, bitmap }
       setSource(sourceRef.current)
@@ -86,11 +95,15 @@ export default function RoninProPixelEngine({ onSendToFineProcess }: RoninProPix
           outputRef.current = { result, bitmap }
           setOutput(outputRef.current)
         })
-        .catch(() => { if (id === revision.current) message.error(copy.failed) })
+        .catch(() => {
+          if (id !== revision.current) return
+          clearOutput()
+          message.error(copy.failed)
+        })
         .finally(() => { if (id === revision.current) setBusy(false) })
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [source, applied, copy.failed])
+  }, [source, applied, copy.failed, clearOutput])
 
   const toggleLive = (on: boolean) => {
     if (!on) setManualSettings(settings)

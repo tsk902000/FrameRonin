@@ -89,4 +89,9 @@ test('duplicate frames skip blanks, confirm outline merges and export deduped or
   const merged = await exportSheet(page, 'Deduplicate (remove later frames)')
   expect(merged.slots.slice(0, 5).map(pixel => pixel[3] > 0)).toEqual([true, false, false, true, false])
   await expect(page.getByText('Deduplicated sheet ready: kept 5 frame(s), removed 3')).toBeVisible()
+
+  // Editing the grid inputs after analysis must not change how the analysed cells are repacked.
+  await page.getByRole('spinbutton').nth(0).fill('8')
+  const repacked = await exportSheet(page, 'Deduplicate (remove later frames)')
+  expect(repacked.size).toEqual([16, 8])
 })

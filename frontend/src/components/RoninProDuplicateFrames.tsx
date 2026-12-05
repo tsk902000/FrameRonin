@@ -46,6 +46,8 @@ async function canvasUrls(cells: HTMLCanvasElement[]): Promise<string[]> {
   return urls
 }
 
+const clampGrid = (value: number) => Math.max(1, Math.min(64, Math.floor(value)))
+
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
@@ -66,6 +68,8 @@ export default function RoninProDuplicateFrames() {
   const [thumbUrls, setThumbUrls] = useState<string[]>([])
   const [cells, setCells] = useState<HTMLCanvasElement[]>([])
   const [analysis, setAnalysis] = useState<DuplicateFrameAnalysis | null>(null)
+  /** Column count the current cells were split with; exports repack with it even if the inputs change later. */
+  const [analyzedCols, setAnalyzedCols] = useState(1)
   const [mergeOutline, setMergeOutline] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -91,10 +95,12 @@ export default function RoninProDuplicateFrames() {
     reset()
     try {
       const img = await loadImage(spritePreviewUrl)
-      const split = splitSpriteSheetGrid(img, Math.max(1, Math.min(64, Math.floor(columns))), Math.max(1, Math.min(64, Math.floor(rows))))
+      const cols = clampGrid(columns)
+      const split = splitSpriteSheetGrid(img, cols, clampGrid(rows))
       const result = analyzeDuplicateFrames(split)
       setThumbUrls(await canvasUrls(split))
       setCells(split)
+      setAnalyzedCols(cols)
       setAnalysis(result)
       if (result.outline.length) setConfirmOpen(true)
       if (!result.exact.length && !result.outline.length) message.info(c.noDup)
@@ -166,7 +172,7 @@ export default function RoninProDuplicateFrames() {
           )}
 
           {analysis && <DuplicateExportPanel copy={c} cells={cells} analysis={analysis} mergeOutline={mergeOutline}
-            columns={Math.max(1, Math.min(64, Math.floor(columns)))} baseName={baseName} />}
+            columns={analyzedCols} baseName={baseName} />}
         </>
       )}
 

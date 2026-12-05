@@ -1,10 +1,10 @@
-import { message } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { appendGraph } from '../lib/workflowEditorOperations'
 import {BLUEPRINT_NODE_WIDTH, BLUEPRINT_INPUT_IMAGE_NODE_WIDTH, getBlueprintNodeWidth} from '../lib/workflowNodeLayout'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
-import { fillWorkflowCopy, workflowUiCopy } from './workflow/workflowUiCopy'
+import { BlueprintGroupBar, BlueprintToolbar } from './workflow/BlueprintGroupBar'
+import { HOLD_KEY_NODES, isTypingTarget, useBlueprintHoldKeys, type HoldKeyNode } from './workflow/useBlueprintHoldKeys'
+import { workflowUiCopy } from './workflow/workflowUiCopy'
 import type { GraphNode, WorkflowEdge, WorkflowNodeType, WorkflowGroup } from '../lib/roninProWorkflow'
 import { getCopyOutputCount, getStitchInputSlotCount, WORKFLOW_DRAG_INPUT_IMAGE_INDEX } from '../lib/roninProWorkflow'
 
@@ -49,29 +49,7 @@ function stitchNodeMinHeight(n: GraphNode): number | undefined {
 
 export type BlueprintToolPlaceAction =
   | { type: 'inputImage'; imageIndex1: number }
-  | { type: 'resize' | 'perfectMatte' | 'padExpand' | 'crop' | 'matteContiguous' | 'matteGlobal' }
-
-/** Hold-click letters that drop a node; they also suppress the global language hotkeys while over the canvas. */
-const HOLD_KEY_NODES: Readonly<Record<string, 'padExpand' | 'crop' | 'matteContiguous' | 'matteGlobal'>> = {
-  KeyK: 'padExpand',
-  KeyC: 'crop',
-  KeyQ: 'matteContiguous',
-  KeyE: 'matteGlobal',
-}
-
-function digitFromKeyCode(code: string): number | null {
-  const dm = /^Digit(\d)$/.exec(code)
-  if (dm) {
-    const n = parseInt(dm[1]!, 10)
-    return n >= 1 && n <= 9 ? n : null
-  }
-  const nm = /^Numpad(\d)$/.exec(code)
-  if (nm) {
-    const n = parseInt(nm[1]!, 10)
-    return n >= 1 && n <= 9 ? n : null
-  }
-  return null
-}
+  | { type: 'resize' | 'perfectMatte' | HoldKeyNode }
 
 export interface WorkflowBlueprintCanvasProps {
   nodes: GraphNode[]
@@ -118,9 +96,8 @@ export default function WorkflowBlueprintCanvas({
 }: WorkflowBlueprintCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
-  /** 按住数字 1–9：对应序号输入图；按住 S：缩放节点；按住 K/C/Q/E：扩边/裁剪/连通去背/全局去背 */
-  const heldPlaceRef = useRef({ heldDigit: 0 as number, keyS: false, keyM: false, letter: '' })
   const pointerInsideRef = useRef(false)
+  const heldPlaceRef = useBlueprintHoldKeys(pointerInsideRef)
   const [fullscreen, setFullscreen] = useState(false)
   const toggleFullscreen = useCallback((next: boolean) => {
     setFullscreen(next)
@@ -157,32 +134,7 @@ export default function WorkflowBlueprintCanvas({
 
   const { lang } = useLanguage()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [groupName, setGroupName] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const labels = {
-    en: ['Group name', 'Group selected nodes', 'Select group', 'Copy group'],
-    zh: ['组名', '选中节点打组', '选择组', '复制组'],
-    ja: ['グループ名', '選択ノードをグループ化', 'グループを選択', 'グループを複製'],
-  }[lang]
   const ui = workflowUiCopy[lang]
-  const selectedMembers = nodes.filter(node => selectedIds.includes(node.id))
-  const selectedGroup = groups.find(group => group.id === groupId)
-  const defaultGroupName = () => {
-    let n = groups.length + 1
-    while (groups.some(group => group.name === fillWorkflowCopy(ui.groupDefault, { n }))) n++
-    return fillWorkflowCopy(ui.groupDefault, { n })
-  }
-  const renameGroup = () => {
-    if (!selectedGroup || !setGroups) return
-    const next = window.prompt(ui.renamePrompt, selectedGroup.name)?.trim().slice(0, 120)
-    if (!next) return
-    setGroups(prev => prev.map(group => (group.id === selectedGroup.id ? { ...group, name: next } : group)))
-  }
-  const ungroup = () => {
-    if (!selectedGroup || !setGroups) return
-    setGroups(prev => prev.filter(group => group.id !== selectedGroup.id))
-    setGroupId('')
-  }
   function removeNodes(ids: string[]) {
     setNodes(prev => prev.filter(node => !ids.includes(node.id)))
     setEdges(prev => prev.filter(edge => !ids.includes(edge.source) && !ids.includes(edge.target)))
@@ -341,55 +293,6 @@ export default function WorkflowBlueprintCanvas({
   }, [setNodes, setEdges, scale, clientToWorld])
 
   useEffect(() => {
-    const isTypingTarget = (el: EventTarget | null) => {
-      const t = el as HTMLElement | null
-      if (!t) return false
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
-      if (t.isContentEditable) return true
-      return !!t.closest?.('input, textarea, select, [contenteditable="true"]')
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return
-      const d = digitFromKeyCode(e.code)
-      if (d !== null) {
-        heldPlaceRef.current.heldDigit = d
-        return
-      }
-      const plain = !e.ctrlKey && !e.metaKey && !e.altKey
-      if (e.code === 'KeyM' && plain) heldPlaceRef.current.keyM = true
-      if (e.code === 'KeyS' && plain) {
-        heldPlaceRef.current.keyS = true
-      }
-      if (HOLD_KEY_NODES[e.code] && plain && pointerInsideRef.current) {
-        heldPlaceRef.current.letter = e.code
-        // Keep C (and friends) from also switching the UI language while placing nodes.
-        e.preventDefault()
-        e.stopImmediatePropagation()
-      }
-    }
-    const onKeyUp = (e: KeyboardEvent) => {
-      const d = digitFromKeyCode(e.code)
-      if (d !== null && heldPlaceRef.current.heldDigit === d) {
-        heldPlaceRef.current.heldDigit = 0
-      }
-      if (e.code === 'KeyM') heldPlaceRef.current.keyM = false
-      if (e.code === 'KeyS') heldPlaceRef.current.keyS = false
-      if (e.code === heldPlaceRef.current.letter) heldPlaceRef.current.letter = ''
-    }
-    const onBlur = () => {
-      heldPlaceRef.current = { heldDigit: 0, keyS: false, keyM: false, letter: '' }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [])
-
-  useEffect(() => {
     if (!fullscreen) return
     const onEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') toggleFullscreen(false)
@@ -399,13 +302,6 @@ export default function WorkflowBlueprintCanvas({
   }, [fullscreen, toggleFullscreen])
 
   useEffect(() => {
-    const isTypingTarget = (el: EventTarget | null) => {
-      const t = el as HTMLElement | null
-      if (!t) return false
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
-      if (t.isContentEditable) return true
-      return !!t.closest?.('input, textarea, select, [contenteditable="true"]')
-    }
     const onKey = (e: KeyboardEvent) => {
       // 输入框内不删节点；Backspace 不用于删除（避免误触），仅 Delete 删除选中连线/节点
       if (e.key !== 'Delete') return
@@ -526,59 +422,9 @@ export default function WorkflowBlueprintCanvas({
 
   return (
     <div style={outerStyle} data-testid="workflow-blueprint" data-fullscreen={fullscreen ? 'true' : 'false'}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-        <button type="button" onClick={() => toggleFullscreen(!fullscreen)}>{fullscreen ? ui.exitFullscreen : ui.enterFullscreen}</button>
-        <span style={{ fontSize: 12, color: fullscreen ? '#c8d0dc' : '#888' }} data-testid="workflow-selected-count">
-          {fillWorkflowCopy(ui.selectedNodes, { n: selectedIds.length })}
-        </span>
-      </div>
-      {setGroups && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        <input aria-label={labels[0]} placeholder={defaultGroupName()} value={groupName} maxLength={120}
-          onChange={event => setGroupName(event.target.value)} />
-        <button onClick={() => {
-          if (!selectedMembers.length) {
-            message.warning(ui.selectNodesFirst)
-            return
-          }
-          const group = { id: globalThis.crypto?.randomUUID?.() ?? `g-${Date.now()}-${Math.random()}`,
-            name: groupName.trim() || defaultGroupName(), nodeIds: selectedMembers.map(n => n.id) }
-          setGroups(previous => [...previous, group])
-          setGroupId(group.id)
-          setGroupName('')
-        }}>{labels[1]}</button>
-        <select aria-label={labels[2]} value={selectedGroup?.id ?? ''} onChange={e => {
-          setGroupId(e.target.value)
-          setSelectedIds(groups.find(g => g.id === e.target.value)?.nodeIds ?? [])
-        }}>
-          <option value="">{labels[2]}</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-        <button disabled={!selectedGroup} onClick={() => {
-          if (!selectedGroup) return
-          const members = nodes.filter(n => selectedGroup.nodeIds.includes(n.id))
-          if (!members.length) return
-          let next: ReturnType<typeof appendGraph>
-          try {
-            next = appendGraph({ nodes, edges, groups }, { nodes: members, edges }, selectedGroup.name + ui.groupCopySuffix)
-          } catch {
-            message.error({
-              en: 'This group cannot be copied as a valid workflow. Include the complete connected input chain.',
-              zh: '复制此组后流程无效。请将完整的输入连线链加入组中。',
-              ja: 'このグループを複製すると無効なフローになります。入力元までの接続をグループに含めてください。',
-            }[lang])
-            return
-          }
-          setNodes(next.nodes)
-          setEdges(next.edges)
-          setGroups(next.groups)
-          onNodesCopied?.(next.nodeIds)
-          const copied = next.groups[next.groups.length - 1]
-          setGroupId(copied.id)
-          setSelectedIds(copied.nodeIds)
-        }}>{labels[3]}</button>
-        <button disabled={!selectedGroup} onClick={renameGroup}>{ui.renameGroup}</button>
-        <button disabled={!selectedGroup} onClick={ungroup}>{ui.ungroup}</button>
-      </div>}
+      <BlueprintToolbar fullscreen={fullscreen} onToggleFullscreen={() => toggleFullscreen(!fullscreen)} selectedCount={selectedIds.length} />
+      {setGroups && <BlueprintGroupBar nodes={nodes} edges={edges} groups={groups} setNodes={setNodes} setEdges={setEdges}
+        setGroups={setGroups} selectedIds={selectedIds} setSelectedIds={setSelectedIds} onNodesCopied={onNodesCopied} />}
       <div
         data-testid="workflow-blueprint-viewport"
         ref={viewportRef}

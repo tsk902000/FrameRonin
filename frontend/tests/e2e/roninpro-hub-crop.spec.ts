@@ -111,6 +111,35 @@ test('Simple crop tightens to opaque pixels, locks a fixed box and renders the d
   await expect(page.getByRole('button', { name: /Apply & preview$/ })).toBeDisabled()
 })
 
+test('Simple crop downloads real PNG bytes for an untouched JPEG and limits only padded output size', async ({ page }) => {
+  await home(page)
+  await page.keyboard.press('f')
+  const jpeg = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 6
+    c.height = 4
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#808080'
+    ctx.fillRect(0, 0, 6, 4)
+    return c.toDataURL('image/jpeg').split(',')[1]
+  })
+  await page.locator('main input[type=file]').first().setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') })
+  await expect(page.getByTestId('simple-crop-output')).toHaveText('Output 6 × 4 px')
+  await page.getByRole('button', { name: /Apply & preview$/ }).click()
+  await expect(page.getByText('Cropped preview · 6 × 4 px')).toBeVisible()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('button', { name: /\bDownload$/ }).click()
+  const file = await saving
+  expect(file.suggestedFilename()).toBe('photo_crop.png')
+  const bytes = await readFile((await file.path())!)
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
+  const left = page.getByRole('spinbutton', { name: 'Left', exact: true })
+  await left.fill('-16380')
+  await left.press('Tab')
+  await expect(page.getByRole('alert')).toContainText('Padded output too large')
+  await expect(page.getByRole('button', { name: /Apply & preview$/ })).toBeDisabled()
+})
+
 test('Simple crop warns when the image has no opaque pixels', async ({ page }) => {
   await home(page)
   await page.keyboard.press('f')

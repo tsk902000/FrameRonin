@@ -1,97 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Checkbox, InputNumber, message, Space, Switch, Typography, Upload } from 'antd'
-import { DownloadOutlined, ScissorOutlined } from '@ant-design/icons'
-import type { Lang } from '../i18n/locales'
+import { Alert, Button, message, Space, Typography, Upload } from 'antd'
+import { ScissorOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
-import {
-  boxEdges,
-  centreLockedBox,
-  cropOutputSize,
-  FULL_IMAGE_EDGES,
-  lockBoxSize,
-  opaqueBoundsEdges,
-  SIMPLE_CROP_MAX_SIDE,
-  validateCropEdges,
-  type CropEdges,
-  type CropValidation,
-} from '../lib/simpleCrop'
+import { boxEdges, cropOutputSize, FULL_IMAGE_EDGES, opaqueBoundsEdges, validateCropEdges, type CropEdges, type CropValidation } from '../lib/simpleCrop'
 import { cropImageBlob } from './ParamsStep/utils'
 import ImageCropEditor from './ImageResizeStroke/ImageCropEditor'
-import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
+import { SimpleCropBoxControls, SimpleCropEdgeInputs, SimpleCropResult, type SimpleCropResultData } from './simpleCrop/SimpleCropControls'
+import { CROP_PREVIEW_FRAME, cropPreviewWidth, simpleCropCopy } from './simpleCrop/simpleCropCopy'
+import { useCropEdges } from './simpleCrop/useCropEdges'
 
 const { Dragger } = Upload
 const { Text } = Typography
 const MAX_BYTES = 40 * 1024 * 1024
 const MAX_PIXELS = 40_000_000
-const CHECKER = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'
-const EDGE_KEYS = ['left', 'top', 'right', 'bottom'] as const
-
-const COPY: Record<Lang, Record<string, string>> = {
-  zh: {
-    hint: '上传单张图片后自动适配预览区。', upload: '点击或拖拽一张 PNG / JPEG / WebP 到此处',
-    left: '左', top: '上', right: '右', bottom: '下',
-    edgeHint: '四边为像素量：正数裁掉该侧，负数在该侧增加透明边。', box: '选框模式',
-    full: '铺满全图', tight: '按不透明区', lock: '固定裁切大小', lockW: '选框宽', lockH: '选框高',
-    apply: '应用裁切并预览', download: '下载', fine: '发送到精细修图', result: '裁切结果预览',
-    output: '输出 {w} × {h} px', source: '原图 {w} × {h} px', invalid: '边缘设置无效：不能裁穿图片。',
-    tooLarge: '输出过大：每边最多 16384 像素、总计 3200 万像素。', notInteger: '边缘值必须是整数。',
-    noOpaque: '没有不透明像素，请改用铺满全图或手动选框。', readFailed: '读取图片失败（最多 40 MB、4000 万像素）。',
-    done: '已生成裁切结果', failed: '裁切失败', preview: '裁切预览',
-  },
-  en: {
-    hint: 'Open one image; it fits the preview area automatically.', upload: 'Click or drag one PNG / JPEG / WebP here',
-    left: 'Left', top: 'Top', right: 'Right', bottom: 'Bottom',
-    edgeHint: 'Pixels per edge: positive trims that side, negative adds transparent padding.', box: 'Selection box',
-    full: 'Full image', tight: 'Tight (opaque)', lock: 'Fixed box size', lockW: 'Box width', lockH: 'Box height',
-    apply: 'Apply & preview', download: 'Download', fine: 'Send to fine editor', result: 'Cropped preview',
-    output: 'Output {w} × {h} px', source: 'Source {w} × {h} px', invalid: 'Invalid edges: the crop cannot cut through the whole image.',
-    tooLarge: 'Output too large: at most 16384 px per side and 32 MP.', notInteger: 'Edge values must be whole pixels.',
-    noOpaque: 'No opaque pixels. Use Full image or draw the box by hand.', readFailed: 'Could not read the image (max 40 MB and 40 MP).',
-    done: 'Crop ready', failed: 'Crop failed', preview: 'Crop preview',
-  },
-  ja: {
-    hint: '画像を1枚開くとプレビュー領域に自動で合わせます。', upload: 'PNG / JPEG / WebP を1枚クリックまたはドラッグ',
-    left: '左', top: '上', right: '右', bottom: '下',
-    edgeHint: '各辺のピクセル数：正の値はその辺を切り取り、負の値は透明な余白を追加します。', box: '選択枠モード',
-    full: '画像全体', tight: '不透明部分に合わせる', lock: '枠サイズを固定', lockW: '枠の幅', lockH: '枠の高さ',
-    apply: '適用してプレビュー', download: 'ダウンロード', fine: '精細編集へ送る', result: 'トリミング結果',
-    output: '出力 {w} × {h} px', source: '元画像 {w} × {h} px', invalid: '辺の値が無効です：画像全体を切り抜くことはできません。',
-    tooLarge: '出力が大きすぎます（各辺 16384 px、合計 3200 万画素まで）。', notInteger: '辺の値は整数で指定してください。',
-    noOpaque: '不透明なピクセルがありません。画像全体を使うか枠を手動で指定してください。', readFailed: '画像を読み込めませんでした（最大 40 MB・4000 万画素）。',
-    done: 'トリミング結果を作成しました', failed: 'トリミングに失敗しました', preview: 'トリミングプレビュー',
-  },
-}
 
 interface Source { file: File; url: string; width: number; height: number; bitmap: ImageBitmap }
-interface Result { url: string; blob: Blob; width: number; height: number }
 
-function fill(text: string, values: Record<string, number>) {
-  return text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
-}
-
-function sourcePixels(bitmap: ImageBitmap): ImageData {
+function sourceCanvas(bitmap: ImageBitmap) {
   const canvas = document.createElement('canvas')
   canvas.width = bitmap.width
   canvas.height = bitmap.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('canvas')
   ctx.drawImage(bitmap, 0, 0)
-  return ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+  return { canvas, ctx }
 }
 
-/** Scale so small sprites grow and large sheets shrink to a comfortable preview. */
-function previewWidth(width: number, height: number) {
-  const scale = Math.min(8, 960 / width, 620 / height)
-  return Math.max(1, Math.round(width * scale))
+function sourcePixels(bitmap: ImageBitmap): ImageData {
+  return sourceCanvas(bitmap).ctx.getImageData(0, 0, bitmap.width, bitmap.height)
 }
 
-function downloadBlobUrl(url: string, name: string) {
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
+/** Crop, always as PNG: cropImageBlob hands back the untouched source (maybe JPEG or WebP) when no edge moves. */
+async function cropToPng(source: Source, edges: CropEdges): Promise<Blob> {
+  const blob = await cropImageBlob(source.file, edges)
+  if (blob.type === 'image/png') return blob
+  const { canvas } = sourceCanvas(source.bitmap)
+  return new Promise<Blob>((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('png'))), 'image/png'))
 }
 
 export interface RoninProSimpleCropProps {
@@ -100,17 +46,15 @@ export interface RoninProSimpleCropProps {
 
 export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimpleCropProps) {
   const { lang } = useLanguage()
-  const c = COPY[lang]
+  const c = simpleCropCopy[lang]
   const [source, setSource] = useState<Source | null>(null)
-  const [edges, setEdges] = useState<CropEdges>(FULL_IMAGE_EDGES)
+  const crop = useCropEdges(source)
   const [boxMode, setBoxMode] = useState(false)
-  const [locked, setLocked] = useState(false)
-  const [lockSize, setLockSize] = useState({ w: 64, h: 64 })
-  const [result, setResult] = useState<Result | null>(null)
+  const [result, setResult] = useState<SimpleCropResultData | null>(null)
   const [busy, setBusy] = useState(false)
   const loadId = useRef(0)
   const sourceRef = useRef<Source | null>(null)
-  const resultRef = useRef<Result | null>(null)
+  const resultRef = useRef<SimpleCropResultData | null>(null)
 
   useEffect(() => () => {
     loadId.current++
@@ -118,7 +62,7 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
     if (resultRef.current) URL.revokeObjectURL(resultRef.current.url)
   }, [])
 
-  const replaceResult = (next: Result | null) => {
+  const replaceResult = (next: SimpleCropResultData | null) => {
     if (resultRef.current) URL.revokeObjectURL(resultRef.current.url)
     resultRef.current = next
     setResult(next)
@@ -133,52 +77,24 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
       const next = { file, url: URL.createObjectURL(file), width: bitmap.width, height: bitmap.height, bitmap }
       sourceRef.current = next
       setSource(next)
-      setEdges(FULL_IMAGE_EDGES)
-      setLocked(false)
-      setLockSize({ w: bitmap.width, h: bitmap.height })
+      crop.reset(bitmap.width, bitmap.height)
       replaceResult(null)
     } catch {
       if (id === loadId.current) message.error(c.readFailed)
     }
   }
 
+  const { edges } = crop
   const validation: CropValidation = source ? validateCropEdges(source.width, source.height, edges) : 'ok'
   const output = source ? cropOutputSize(source.width, source.height, edges) : null
   const validationText = validation === 'throughImage' ? c.invalid : validation === 'tooLarge' ? c.tooLarge
     : validation === 'notInteger' ? c.notInteger : ''
 
-  const setEdge = (key: keyof CropEdges, value: number | null) => {
-    setEdges(prev => ({ ...prev, [key]: Math.round(value ?? 0) }))
-    setLocked(false)
-  }
-
-  const onBoxChange = (next: CropEdges) => {
-    if (!source) return
-    setEdges(locked ? lockBoxSize(next, source.width, source.height, lockSize.w, lockSize.h) : next)
-  }
-
   const tighten = () => {
     if (!source) return
     const bounds = opaqueBoundsEdges(sourcePixels(source.bitmap))
     if (!bounds) { message.warning(c.noOpaque); return }
-    setLocked(false)
-    setEdges(bounds)
-  }
-
-  const toggleLock = (on: boolean) => {
-    setLocked(on)
-    if (!on || !source) return
-    const box = boxEdges(edges)
-    const size = { w: source.width - box.left - box.right, h: source.height - box.top - box.bottom }
-    setLockSize(size)
-    setEdges(centreLockedBox(box, source.width, source.height, size.w, size.h))
-  }
-
-  const resizeLock = (key: 'w' | 'h', value: number | null) => {
-    if (!source) return
-    const size = { ...lockSize, [key]: Math.max(1, Math.round(value ?? 1)) }
-    setLockSize(size)
-    setEdges(centreLockedBox(edges, source.width, source.height, size.w, size.h))
+    crop.setFree(bounds)
   }
 
   const apply = async () => {
@@ -186,7 +102,7 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
     if (validation !== 'ok') { message.error(validationText); return }
     setBusy(true)
     try {
-      const blob = await cropImageBlob(source.file, edges)
+      const blob = await cropToPng(source, edges)
       const bitmap = await createImageBitmap(blob)
       const size = { width: bitmap.width, height: bitmap.height }
       bitmap.close()
@@ -200,8 +116,7 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
   }
 
   const baseName = source?.file.name.replace(/\.[^.]+$/, '') || 'image'
-  const displayWidth = source ? previewWidth(source.width, source.height) : 0
-  const frame = { display: 'inline-block', alignSelf: 'flex-start', maxWidth: '100%', padding: 8, background: CHECKER, borderRadius: 8, border: '1px solid #9a8b78' }
+  const displayWidth = source ? cropPreviewWidth(source.width, source.height) : 0
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -214,40 +129,17 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
       </StashDropZone>
       {source && output && (
         <>
-          <Space wrap align="center">
-            {EDGE_KEYS.map(key => (
-              <label key={key}>{c[key]}{' '}
-                <InputNumber aria-label={c[key]} precision={0} min={-SIMPLE_CROP_MAX_SIDE} max={SIMPLE_CROP_MAX_SIDE}
-                  value={edges[key]} onChange={(v) => setEdge(key, v)} style={{ width: 92 }} />
-              </label>
-            ))}
-            <Text type="secondary">{fill(c.source, { w: source.width, h: source.height })}</Text>
-            <Text strong data-testid="simple-crop-output">{fill(c.output, { w: output.width, h: output.height })}</Text>
-          </Space>
-          <Text type="secondary" style={{ fontSize: 12 }}>{c.edgeHint}</Text>
-          <Space wrap align="center">
-            <Switch checked={boxMode} onChange={setBoxMode} aria-label={c.box} />
-            <Text>{c.box}</Text>
-            {boxMode && (
-              <>
-                <Button onClick={() => { setLocked(false); setEdges(FULL_IMAGE_EDGES) }}>{c.full}</Button>
-                <Button onClick={tighten}>{c.tight}</Button>
-                <Checkbox checked={locked} onChange={(e) => toggleLock(e.target.checked)}>{c.lock}</Checkbox>
-                <InputNumber aria-label={c.lockW} disabled={!locked} min={1} max={source.width} precision={0}
-                  value={lockSize.w} onChange={(v) => resizeLock('w', v)} style={{ width: 96 }} />
-                <InputNumber aria-label={c.lockH} disabled={!locked} min={1} max={source.height} precision={0}
-                  value={lockSize.h} onChange={(v) => resizeLock('h', v)} style={{ width: 96 }} />
-              </>
-            )}
-          </Space>
+          <SimpleCropEdgeInputs copy={c} edges={edges} source={source} output={output} onEdge={crop.setEdge} />
+          <SimpleCropBoxControls copy={c} source={source} crop={crop} boxMode={boxMode} onBoxMode={setBoxMode}
+            onFull={() => crop.setFree(FULL_IMAGE_EDGES)} onTight={tighten} />
           {validationText && <Alert type="error" showIcon message={validationText} />}
           {boxMode ? (
             <ImageCropEditor imageUrl={source.url} imageSize={{ w: source.width, h: source.height }}
-              cropRegion={boxEdges(edges)} onChange={onBoxChange} canvasLabel={c.preview}
+              cropRegion={boxEdges(edges)} onChange={crop.moveBox} canvasLabel={c.preview}
               containerStyle={{ maxHeight: 'none', display: 'inline-block', maxWidth: '100%' }}
               canvasStyle={{ width: `min(100%, ${displayWidth}px)` }} />
           ) : (
-            <div style={frame}>
+            <div style={CROP_PREVIEW_FRAME}>
               <img src={source.url} alt={c.preview} style={{ display: 'block', width: `min(100%, ${displayWidth}px)`, imageRendering: 'pixelated' }} />
             </div>
           )}
@@ -258,19 +150,7 @@ export default function RoninProSimpleCrop({ onSendToFineProcess }: RoninProSimp
           </Space>
         </>
       )}
-      {result && (
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Text strong>{c.result} · {result.width} × {result.height} px</Text>
-          <div style={frame}>
-            <StashableImage src={result.url} alt={c.result}
-              style={{ display: 'block', width: `min(100%, ${previewWidth(result.width, result.height)}px)`, imageRendering: 'pixelated' }} />
-          </div>
-          <Space wrap>
-            <Button icon={<DownloadOutlined />} onClick={() => downloadBlobUrl(result.url, `${baseName}_crop.png`)}>{c.download}</Button>
-            {onSendToFineProcess && <Button onClick={() => onSendToFineProcess(result.blob, `${baseName}_crop.png`)}>{c.fine}</Button>}
-          </Space>
-        </Space>
-      )}
+      {result && <SimpleCropResult copy={c} result={result} fileName={`${baseName}_crop.png`} onSendToFineProcess={onSendToFineProcess} />}
     </Space>
   )
 }
