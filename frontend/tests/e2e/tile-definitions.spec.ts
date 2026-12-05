@@ -202,6 +202,47 @@ test('migrates a version 1 project: it saves unchanged as version 1 until a tile
   expect(await pngPixels(page, Buffer.from(migrated.atlas.png, 'base64'), [[1, 1], [1, 14]])).toEqual([RED, WHITE])
 })
 
+test('a project whose baked atlas outgrows the 8 MB upload limit still opens, saves and reopens', async ({ page }) => {
+  test.setTimeout(180_000)
+  await enter(page)
+  // Two noisy 2048 × 1024 sheets stay under the upload limit; the atlas baked from all their cells does not.
+  const sheets = await page.evaluate(() => Array.from({ length: 2 }, () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 2048
+    canvas.height = 1024
+    const ctx = canvas.getContext('2d')!
+    const image = ctx.createImageData(2048, 1024)
+    for (let i = 0; i < image.data.length; i++) image.data[i] = i % 4 === 3 ? 255 : Math.floor(Math.random() * 256)
+    ctx.putImageData(image, 0, 0)
+    return canvas.toDataURL().split(',')[1]
+  }))
+  expect(sheets.every(sheet => Buffer.from(sheet, 'base64').length < 8 * 1024 * 1024)).toBe(true)
+  const tiny = await png(page, 16, 16, [{ x: 0, y: 0, w: 16, h: 16, color: '#ff0000' }])
+  const layer = (source: string, cell: number) => ({ source, cell, rotation: 0, flipX: false, flipY: false, cutoff: { up: 0, right: 0, down: 0, left: 0 } })
+  const project = {
+    version: 2, tileWidth: 128, tileHeight: 128, columns: 2, rows: 1, cells: [0, 255],
+    layers: [{ id: 'layer-a', name: 'Ground', visible: true, cells: [0, 255] }],
+    atlas: { name: 'atlas.png', png: tiny.toString('base64') },
+    tileSet: {
+      columns: 16, proxies: {},
+      sources: sheets.map((sheet, index) => ({ id: `src-${index}`, name: `noise-${index}.png`, png: sheet })),
+      tiles: Array.from({ length: 256 }, (_, tile) => ({ layers: [layer(`src-${Math.floor(tile / 128)}`, tile % 128)] })),
+    },
+    syncRegions: [],
+  }
+  const load = (value: unknown) => page.getByLabel('Load project', { exact: true })
+    .setInputFiles({ name: 'large.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) })
+  await load(project)
+  await expect(page.getByLabel('Map columns')).toHaveValue('2')
+  const saved = await saveProject(page)
+  expect(Buffer.from(saved.atlas.png, 'base64').length).toBeGreaterThan(8 * 1024 * 1024)
+  await confirmNew(page, 'New orthographic project')
+  await expect(page.getByLabel('Map columns')).toHaveValue('16')
+  await load(saved)
+  await expect(page.getByLabel('Map columns')).toHaveValue('2')
+  await expect(page.getByText('This file is not a valid Tile Map Editor project.')).toHaveCount(0)
+})
+
 test('isometric projects bake flipped definitions into the canvas, Unity sprites and the Godot atlas', async ({ page }) => {
   await enter(page)
   await confirmNew(page, 'New isometric project')
@@ -261,9 +302,52 @@ test('imports an image into the map as deduplicated tiles and re-syncs its regio
   await page.keyboard.press('Control+z')
   await expect.poll(() => pixel(page, 56, 8)).toBe(CLEAR)
 
+  // A sync region the shrunk map no longer reaches is dropped, so the project saves and opens again.
+  await page.getByLabel('Map columns').fill('1')
+  await expect(panel.getByText('3 × 1 at column 2, row 1')).toHaveCount(0)
+  const shrunk = await saveProject(page)
+  expect(shrunk).toMatchObject({ version: 2, columns: 1, syncRegions: [] })
+  await confirmNew(page, 'New orthographic project')
+  await page.getByLabel('Load project', { exact: true }).setInputFiles({ name: 'shrunk.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(shrunk)) })
+  await expect(page.getByLabel('Map columns')).toHaveValue('1')
+  // Older files can still hold such a region: it is dropped on load instead of rejecting the whole project.
+  const stale = { ...saved, syncRegions: [{ ...saved.syncRegions[0], x: 4 }] }
+  await page.getByLabel('Load project', { exact: true }).setInputFiles({ name: 'stale.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(stale)) })
+  await expect(page.getByLabel('Map columns')).toHaveValue('4')
+  await expect.poll(() => pixel(page, 24, 8)).toBe('255,255,0,255')
+  await expect(page.getByText('This file is not a valid Tile Map Editor project.')).toHaveCount(0)
+  await expect(panel.getByText('at column 5, row 1')).toHaveCount(0)
+
   await confirmNew(page, 'New isometric project')
   await expect(panel.getByText('Importing images into the map editor is disabled for isometric.')).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Choose image' })).toBeDisabled()
+})
+
+test('replacing a source sheet swaps its image without appending its transformed tiles again', async ({ page }) => {
+  await enter(page)
+  const atlas = await png(page, 32, 16, [{ x: 0, y: 0, w: 16, h: 16, color: '#ff0000' }, { x: 16, y: 0, w: 16, h: 16, color: '#00ff00' }])
+  await page.locator('input[accept=".png,image/png"]').first().setInputFiles({ name: 'tiles.png', mimeType: 'image/png', buffer: atlas })
+  await page.getByLabel('Map columns').fill('2')
+  await page.getByLabel('Map rows').fill('1')
+  const canvas = page.getByLabel('Tile map canvas')
+  await canvas.press('Space')
+  await paletteTile(page, 2).click()
+  await canvas.press('ArrowRight')
+  await canvas.press('Space')
+  await expect.poll(() => Promise.all([pixel(page, 8, 8), pixel(page, 24, 8)])).toEqual([RED, GREEN])
+  await paletteTile(page, 1).click()
+  await openSection(page, 'Tile definition')
+  await page.getByRole('region', { name: 'Tile definition' }).getByLabel('Up Cutoff').fill('2')
+  await expect.poll(() => pixel(page, 8, 0)).toBe(CLEAR)
+
+  await openSection(page, 'Source sheets')
+  const recoloured = await png(page, 32, 16, [{ x: 0, y: 0, w: 16, h: 16, color: '#ff0000' }, { x: 16, y: 0, w: 16, h: 16, color: '#0000ff' }])
+  await page.getByRole('region', { name: 'Source sheets' }).getByLabel('Replace image of tiles.png')
+    .setInputFiles({ name: 'tiles.png', mimeType: 'image/png', buffer: recoloured })
+  await expect.poll(() => pixel(page, 24, 8)).toBe('0,0,255,255')
+  // The cut-off tile 1 no longer matches its raw cell, but no sync region needs new tiles: nothing is appended.
+  await expect(page.getByRole('group', { name: 'Tile palette' }).getByRole('button')).toHaveCount(2)
+  expect(await Promise.all([pixel(page, 8, 0), pixel(page, 8, 8)])).toEqual([CLEAR, RED])
 })
 
 test('paints a decoration layer from a second atlas over an autotiled map and generates cliff faces', async ({ page }) => {
@@ -287,6 +371,17 @@ test('paints a decoration layer from a second atlas over an autotiled map and ge
   await page.getByRole('button', { name: 'New decoration layer' }).click()
   await paletteTile(page, 17).click()
   for (const key of ['ArrowUp', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Space']) await canvas.press(key)
+  await expect.poll(() => pixel(page, 8, 8)).toBe('255,0,255,255')
+
+  // Rebuilding the rule atlas would drop the second source and the decoration tiles, so it asks first.
+  const rebuild = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Build from texture', exact: true }).click()
+  await (await rebuild).setFiles({ name: 'texture.png', mimeType: 'image/png', buffer: texture })
+  const dialog = page.getByRole('dialog', { name: 'Replace the tile set with the new atlas?' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Tile palette' }).getByRole('button')).toHaveCount(20)
   await expect.poll(() => pixel(page, 8, 8)).toBe('255,0,255,255')
 
   await page.getByRole('button', { name: 'Edit layer Layer 1' }).click()
@@ -327,8 +422,14 @@ test('converts a Tile15 wall sheet to Tile16 and restores it exactly with the re
   const panel = page.getByRole('region', { name: 'Tile15 ↔ Tile16 converter' })
   await panel.getByLabel('Choose sheet PNG').setInputFiles({ name: 'wall.png', mimeType: 'image/png', buffer: original })
   await expect(panel.getByText('Cyclic shift')).toHaveCount(2)
+  // Cutting only the top 16 rows grows the sheet by the cut and clears the cut strip; the bottom cut then
+  // covers 64 of the 72 columns, so it grows the sheet too.
   await panel.getByLabel('Rows from top').fill('16')
-  await expect(panel.getByText('Cut & splice')).toBeVisible()
+  await expect(panel.getByText('Cut & splice')).toHaveCount(2)
+  await panel.getByRole('button', { name: 'Convert', exact: true }).click()
+  const spliced = await download(page, panel.getByRole('button', { name: 'Download PNG' }))
+  expect(await pngPixels(page, spliced, [[0, 0], [0, 8], [64, 8], [71, 20], [10, 70]]))
+    .toEqual(['0,224,128,255', CLEAR, '0,0,128,255', '28,48,128,255', CLEAR])
   await panel.getByRole('button', { name: 'Tile15 → Tile16' }).click()
   await expect(panel.getByText('Cyclic shift')).toHaveCount(2)
   await panel.getByRole('button', { name: 'Convert', exact: true }).click()
@@ -336,8 +437,8 @@ test('converts a Tile15 wall sheet to Tile16 and restores it exactly with the re
   const recipe = JSON.parse((await download(page, panel.getByRole('button', { name: 'Download recipe JSON' }))).toString())
   expect(recipe).toMatchObject({ format: 'frameronin-tile-shift', mode: 'tile15-to-tile16', width: 64, height: 64,
     steps: [{ axis: 'x', amount: 8, band: 64 }, { axis: 'y', amount: 8, band: 64 }] })
-  // Every pixel moved 8 left and 8 up, wrapping around the sheet.
-  expect(await pngPixels(page, converted, [[0, 0], [60, 60]])).toEqual(['32,32,128,255', '16,16,128,255'])
+  // As in the hosted tool: every pixel moved 8 left (left cut) and 8 down (bottom cut), wrapping around the sheet.
+  expect(await pngPixels(page, converted, [[0, 0], [60, 60]])).toEqual(['32,224,128,255', '16,208,128,255'])
 
   await panel.getByLabel('Choose sheet PNG').setInputFiles({ name: 'wall-tile16.png', mimeType: 'image/png', buffer: converted })
   await panel.getByLabel('Revert with recipe JSON').setInputFiles({ name: 'wall.shift.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(recipe)) })

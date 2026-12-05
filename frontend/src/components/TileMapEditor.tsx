@@ -81,7 +81,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const text = useTileText()
   const modelText = useTileModelText()
   const ruleNames = useRuleNames()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const { openGenerator } = useAgentImageGenerator()
   const id = useId()
   const [adjust, setAdjust] = useState(initialMode === 'adjust')
@@ -123,7 +123,9 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     solid: (layer, cell) => cell >= 0 && (!!layer.raw || !autoRule || cell !== relation?.fill),
     onSelectTile: tile => { setSelectedTile(tile); setRangeEnd(undefined) },
   })
-  const syncRegions = useMemo(() => ops.syncRegions.filter(region => layers.some(layer => layer.id === region.layer)), [ops.syncRegions, layers])
+  // Regions on missing layers or outside the map are never saved (the loader rejects or drops them).
+  const syncRegions = useMemo(() => ops.syncRegions.filter(region => layers.some(layer => layer.id === region.layer)
+    && region.x < grid.columns && region.y < grid.rows), [ops.syncRegions, layers, grid.columns, grid.rows])
   const doc = useMemo<TileMapDocument>(() => ({
     shape, grid, autoRule, relation, layers, activeLayer: activeLayer.id, variations, props, tileSet: tileSets.document, syncRegions,
   }), [shape, grid, autoRule, relation, layers, activeLayer.id, variations, props, tileSets.document, syncRegions])
@@ -204,6 +206,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       return { ...layer, cells: autoRule && !layer.raw ? retile(resized, next.columns, autoRule, relation?.fill) : resized }
     }), activeLayer.id)
     setGrid(next)
+    ops.setSyncRegions(current => current.filter(region => region.x < next.columns && region.y < next.rows))
     if (tileChanged) {
       resetTileSelection()
       setVariations({})
@@ -223,6 +226,19 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     return FIT_SIZES.map(size => ({
       ...grid, tileWidth: Math.min(size, bitmap.width), tileHeight: Math.min(iso ? size / 2 : size, bitmap.height),
     })).find(candidate => validTileMapGrid(candidate) && getAtlasGrid(bitmap, candidate) && (!iso || !isoTileError(candidate))) ?? grid
+  }
+
+  /** Whether adopting a new atlas would drop work held only by the tile set, sync regions or decoration layers. */
+  function atlasSwapLosesWork(): boolean {
+    const model = tileSets.state?.model
+    return (!!model && (model.sources.length > 1 || Object.keys(model.proxies).length > 0)) || ops.syncRegions.length > 0
+      || layers.some(layer => layer.raw && layer.cells.some(cell => cell >= 0))
+  }
+
+  /** Ask before a new atlas replaces such work: it cannot be undone because the undo history is reset. */
+  async function confirmAtlasSwap(): Promise<boolean> {
+    if (!atlasSwapLosesWork()) return true
+    return await modal.confirm({ title: modelText('replaceAtlasTitle'), content: modelText('replaceAtlasBody') })
   }
 
   // Importing or opening never answers a pending autosave offer: autosave stays paused until Restore or Discard.
@@ -267,6 +283,10 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       if (!dimensions || !validTileMapGrid(next) || shapeError) {
         bitmap.close()
         void message.warning(shapeError ? text(shapeError) : t('tileMapLimit'))
+        return false
+      }
+      if (!await confirmAtlasSwap() || request !== requestId.current) {
+        bitmap.close()
         return false
       }
       adoptAtlas(source, bitmap, next, options, dimensions.columns * dimensions.rows)

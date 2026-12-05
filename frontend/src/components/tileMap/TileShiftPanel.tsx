@@ -4,8 +4,8 @@ import { App, Button, Flex, InputNumber, Tag, Typography } from 'antd'
 import { imagePixels } from '../../lib/tileBake'
 import { readTileAtlas } from '../../lib/tileMapProject'
 import {
-  applyShiftRecipe, invertShiftRecipe, isCyclicStep, parseShiftRecipe, tile15Recipe, TILE_SHIFT_FORMAT,
-  type RgbaImage, type ShiftRecipe, type ShiftStep,
+  applyShiftRecipe, hostedShiftRecipe, invertShiftRecipe, isCyclicStep, isHostedShiftRecipe, parseShiftRecipe, shiftedSize, tile15Recipe,
+  TILE_SHIFT_FORMAT, type RgbaImage, type ShiftRecipe, type ShiftStep,
 } from '../../lib/tileShift'
 import { PickPngButton } from './TileSourcesPanel'
 import { useTileModelText } from './tileModelText'
@@ -48,23 +48,41 @@ async function readSheet(file: File): Promise<Sheet> {
   }
 }
 
-async function readRecipe(file: File): Promise<ShiftRecipe> {
+/** A recipe file of this tool, or a hosted v4.0 recipe whose conversion produced `converted`. */
+async function readRecipe(file: File, converted: RgbaImage, tile: { tileWidth: number; tileHeight: number }): Promise<ShiftRecipe> {
   if (file.size > MAX_RECIPE_BYTES) throw new Error('INVALID_SHIFT_RECIPE')
-  return parseShiftRecipe(JSON.parse(await file.text()))
+  const value: unknown = JSON.parse(await file.text())
+  return isHostedShiftRecipe(value) ? hostedShiftRecipe(value, converted, tile) : parseShiftRecipe(value)
+}
+
+interface ImageSize {
+  width: number
+  height: number
 }
 
 interface StepFieldsProps {
   step: ShiftStep
-  sheet?: Sheet
+  /** Size of the image this step receives (earlier cuts of a band grow it); unknown before a sheet is chosen. */
+  input?: ImageSize
   amountLabel: string
   bandLabel: string
   onChange: (step: ShiftStep) => void
 }
 
-function StepFields({ step, sheet, amountLabel, bandLabel, onChange }: StepFieldsProps) {
+/** Size each step receives when the recipe runs on `image`; after a step that does not fit, the last known size. */
+function stepInputs(steps: readonly ShiftStep[], image?: ImageSize): (ImageSize | undefined)[] {
+  let size = image
+  return steps.map(step => {
+    const input = size
+    size = input && (shiftedSize(input, step) ?? input)
+    return input
+  })
+}
+
+function StepFields({ step, input, amountLabel, bandLabel, onChange }: StepFieldsProps) {
   const text = useTileModelText()
-  const span = sheet ? (step.axis === 'x' ? sheet.image.width : sheet.image.height) : 4096
-  const bandMax = sheet ? (step.axis === 'x' ? sheet.image.height : sheet.image.width) : 4096
+  const span = input ? (step.axis === 'x' ? input.width : input.height) : 4096
+  const bandMax = input ? (step.axis === 'x' ? input.height : input.width) : 4096
   const number = (value: number | null) => typeof value === 'number' ? Math.round(value) : undefined
   return (
     <Flex gap={8} wrap="wrap" align="end">
@@ -78,12 +96,12 @@ function StepFields({ step, sheet, amountLabel, bandLabel, onChange }: StepField
         <InputNumber size="small" aria-label={bandLabel} min={1} max={bandMax} value={step.band}
           onChange={value => { const band = number(value); if (band !== undefined) onChange({ ...step, band }) }} />
       </label>
-      {sheet && <Tag>{isCyclicStep(step, sheet.image) ? text('cyclic') : text('cutSplice')}</Tag>}
+      {input && <Tag>{isCyclicStep(step, input) ? text('cyclic') : text('cutSplice')}</Tag>}
     </Flex>
   )
 }
 
-/** Wall Tile15 ↔ Tile16 converter: half-tile cyclic shifts or band cut-and-splice, with a reversible recipe JSON. */
+/** Wall Tile15 ↔ Tile16 converter: half-tile cyclic shifts or band cut-and-splice, with a reversible recipe JSON (hosted v4.0 recipes revert too). */
 export default function TileShiftPanel({ tileWidth, tileHeight, onDownload, onUseAtlas }: TileShiftPanelProps) {
   const text = useTileModelText()
   const { message } = App.useApp()
@@ -125,14 +143,16 @@ export default function TileShiftPanel({ tileWidth, tileHeight, onDownload, onUs
   }
 
   async function revert(file: File) {
+    if (!sheet) return
     try {
-      await run(invertShiftRecipe(await readRecipe(file)))
+      await run(invertShiftRecipe(await readRecipe(file, sheet.image, size)))
     } catch {
       void message.error(text('invalidRecipe'))
     }
   }
 
   const steps = recipe?.steps ?? []
+  const inputs = stepInputs(steps, sheet?.image)
   const setStep = (index: number, step: ShiftStep) => recipe && setRecipe({ ...recipe, mode: 'custom', steps: steps.map((s, i) => i === index ? step : s) })
   return (
     <Flex vertical gap={6} role="region" aria-label={text('shift')}>
@@ -151,8 +171,8 @@ export default function TileShiftPanel({ tileWidth, tileHeight, onDownload, onUs
         <Button size="small" disabled={!sheet} onClick={() => preset(false)}>{text('preset16')}</Button>
       </Flex>
       {steps.map((step, index) => (
-        <StepFields key={index} step={step} sheet={sheet} onChange={next => setStep(index, next)}
-          amountLabel={step.axis === 'x' ? text('moveLeft') : text('moveUp')} bandLabel={step.axis === 'x' ? text('rowsFromTop') : text('columnsFromLeft')} />
+        <StepFields key={index} step={step} input={inputs[index]} onChange={next => setStep(index, next)}
+          amountLabel={step.axis === 'x' ? text('cutLeft') : text('cutBottom')} bandLabel={step.axis === 'x' ? text('rowsFromTop') : text('columnsFromLeft')} />
       ))}
       <Flex gap={6} wrap="wrap">
         <Button size="small" type="primary" disabled={!sheet || !recipe} onClick={() => recipe && void run(recipe)}>{text('convert')}</Button>

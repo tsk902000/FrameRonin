@@ -14,6 +14,7 @@ export interface TileSyncRegion {
 
 export const TILE_MAP_MAX_SYNC_REGIONS = 16
 const NAME_LENGTH = 64
+const MAX_REGION_SIDE = 4096
 
 interface PixelSource {
   width: number
@@ -128,18 +129,22 @@ function isCount(value: unknown, minimum: number, maximum: number): value is num
   return typeof value === 'number' && Number.isInteger(value) && value >= minimum && value <= maximum
 }
 
-/** Validate sync regions from a project file against its layers, sources and map size. */
+/**
+ * Validate sync regions from a project file against its layers, sources and map size. A region whose origin
+ * lies outside the map (left behind by a map shrink in older files) is dropped rather than failing the project.
+ */
 export function parseSyncRegions(value: unknown, layers: ReadonlySet<string>, sources: ReadonlySet<string>,
   map: { columns: number; rows: number }): TileSyncRegion[] {
   if (value === undefined) return []
   if (!Array.isArray(value) || value.length > TILE_MAP_MAX_SYNC_REGIONS) throw new Error('INVALID_TILE_PROJECT')
-  return value.map((entry: unknown, index) => {
+  const regions = value.map((entry: unknown, index): TileSyncRegion => {
     const region = (entry && typeof entry === 'object' ? entry : {}) as Partial<Record<keyof TileSyncRegion, unknown>>
     if (typeof region.layer !== 'string' || !layers.has(region.layer) || typeof region.source !== 'string' || !sources.has(region.source)
-      || !isCount(region.x, 0, map.columns - 1) || !isCount(region.y, 0, map.rows - 1)
-      || !isCount(region.columns, 1, 4096) || !isCount(region.rows, 1, 4096)) throw new Error('INVALID_TILE_PROJECT')
+      || !isCount(region.x, 0, MAX_REGION_SIDE) || !isCount(region.y, 0, MAX_REGION_SIDE)
+      || !isCount(region.columns, 1, MAX_REGION_SIDE) || !isCount(region.rows, 1, MAX_REGION_SIDE)) throw new Error('INVALID_TILE_PROJECT')
     const id = typeof region.id === 'string' && /^[\w-]{1,64}$/.test(region.id) ? region.id : `sync-${index + 1}`
     const name = typeof region.name === 'string' && region.name.trim() ? region.name.slice(0, NAME_LENGTH) : `Region ${index + 1}`
     return { id, name, layer: region.layer, source: region.source, x: region.x, y: region.y, columns: region.columns, rows: region.rows }
   })
+  return regions.filter(region => region.x < map.columns && region.y < map.rows)
 }

@@ -7,7 +7,7 @@ import { buildFaceCells } from '../../src/lib/tileFaces'
 import { dedupeCells, parseSyncRegions, placeCells, sliceTilePixels } from '../../src/lib/tileImageImport'
 import { parseStoredSources, parseTileSetModel, storedTileSet } from '../../src/lib/tileSetFile'
 import {
-  applyShiftRecipe, invertShiftRecipe, isCyclicStep, parseShiftRecipe, shiftImage, tile15Recipe, type RgbaImage,
+  applyShiftRecipe, hostedShiftRecipe, invertShiftRecipe, isCyclicStep, parseShiftRecipe, shiftImage, tile15Recipe, type RgbaImage,
 } from '../../src/lib/tileShift'
 
 const SIZE = { tileWidth: 16, tileHeight: 16 }
@@ -105,7 +105,10 @@ test('image cells deduplicate against existing tiles, blank cells stay empty and
   const region = { id: 'sync-1', name: 'r', layer: 'l1', source: 's1', x: 1, y: 1, columns: 2, rows: 1 }
   expect(parseSyncRegions([region], new Set(['l1']), new Set(['s1']), map)).toEqual([region])
   expect(() => parseSyncRegions([{ ...region, layer: 'gone' }], new Set(['l1']), new Set(['s1']), map)).toThrow()
-  expect(() => parseSyncRegions([{ ...region, x: 3 }], new Set(['l1']), new Set(['s1']), map)).toThrow()
+  // A region left outside a shrunk map is dropped so the project still opens; malformed ones still fail.
+  expect(parseSyncRegions([{ ...region, x: 3 }, region], new Set(['l1']), new Set(['s1']), map)).toEqual([region])
+  expect(parseSyncRegions([{ ...region, y: 2 }], new Set(['l1']), new Set(['s1']), map)).toEqual([])
+  expect(() => parseSyncRegions([{ ...region, x: -1 }], new Set(['l1']), new Set(['s1']), map)).toThrow()
 })
 
 test('faces hang below southern edges with end pieces and the chosen height, stopping at raised cells', () => {
@@ -126,27 +129,55 @@ test('faces hang below southern edges with end pieces and the chosen height, sto
   expect(single).toEqual([-1, 31])
 })
 
-test('Tile15 recipes shift cyclically or cut and splice a band, and the inverse restores every pixel', () => {
+const at = (picture: RgbaImage, x: number, y: number) => Array.from(picture.data.subarray((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4))
+
+test('Tile15 recipes cut left and bottom like the hosted tool, cyclically or growing the sheet, and the inverse restores every pixel', () => {
   const sheet = image(8, 4, (x, y) => [x * 30, y * 60, 7, 255])
   const left = shiftImage(sheet, { axis: 'x', amount: 2, band: 4 })
-  expect(Array.from(left.data.subarray(0, 4))).toEqual([60, 0, 7, 255])
-  const banded = shiftImage(sheet, { axis: 'x', amount: 2, band: 1 })
-  expect(Array.from(banded.data.subarray(0, 4))).toEqual([60, 0, 7, 255])
-  expect(Array.from(banded.data.subarray(32, 36))).toEqual([0, 60, 7, 255])
+  expect([left.width, left.height]).toEqual([8, 4])
+  expect(at(left, 0, 0)).toEqual([60, 0, 7, 255])
+  expect(at(left, 6, 3)).toEqual([0, 180, 7, 255])
+  // The bottom cut moves content down and splices the bottom strip onto the top.
+  const down = shiftImage(sheet, { axis: 'y', amount: 1, band: 8 })
+  expect(at(down, 0, 0)).toEqual([0, 180, 7, 255])
+  expect(at(down, 0, 1)).toEqual([0, 0, 7, 255])
   expect(isCyclicStep({ axis: 'x', amount: 2, band: 4 }, sheet)).toBe(true)
   expect(isCyclicStep({ axis: 'x', amount: 2, band: 1 }, sheet)).toBe(false)
-  const up = shiftImage(sheet, { axis: 'y', amount: 1, band: 8 })
-  expect(Array.from(up.data.subarray(0, 4))).toEqual([0, 60, 7, 255])
+
+  // Cut & splice of a band grows the sheet by the cut and clears the strip's old place.
+  const banded = shiftImage(sheet, { axis: 'x', amount: 2, band: 1 })
+  expect([banded.width, banded.height]).toEqual([10, 4])
+  expect([at(banded, 0, 0), at(banded, 2, 0), at(banded, 8, 0), at(banded, 9, 0)])
+    .toEqual([[0, 0, 0, 0], [60, 0, 7, 255], [0, 0, 7, 255], [30, 0, 7, 255]])
+  expect([at(banded, 0, 1), at(banded, 8, 1)]).toEqual([[0, 60, 7, 255], [0, 0, 0, 0]])
+  const bottom = shiftImage(sheet, { axis: 'y', amount: 1, band: 2 })
+  expect([bottom.width, bottom.height]).toEqual([8, 5])
+  expect([at(bottom, 0, 0), at(bottom, 0, 1), at(bottom, 0, 4)]).toEqual([[0, 180, 7, 255], [0, 0, 7, 255], [0, 0, 0, 0]])
+  expect([at(bottom, 2, 0), at(bottom, 2, 1), at(bottom, 2, 4)]).toEqual([[0, 0, 0, 0], [60, 0, 7, 255], [60, 180, 7, 255]])
 
   const recipe = tile15Recipe(8, 4, 4, 2)
   expect(recipe.steps).toEqual([{ axis: 'x', amount: 2, band: 4 }, { axis: 'y', amount: 1, band: 8 }])
   const converted = applyShiftRecipe(sheet, recipe)
+  expect(at(converted, 0, 0)).toEqual([60, 180, 7, 255])
   const restored = applyShiftRecipe(converted, parseShiftRecipe(JSON.parse(JSON.stringify(invertShiftRecipe(recipe)))))
   expect(Array.from(restored.data)).toEqual(Array.from(sheet.data))
-  const custom = { ...recipe, mode: 'custom' as const, steps: [{ axis: 'x' as const, amount: 3, band: 2 }, { axis: 'y' as const, amount: -1, band: 5 }] }
-  expect(Array.from(applyShiftRecipe(applyShiftRecipe(sheet, custom), invertShiftRecipe(custom)).data)).toEqual(Array.from(sheet.data))
+  const custom = { ...recipe, mode: 'custom' as const, steps: [{ axis: 'x' as const, amount: 3, band: 2 }, { axis: 'y' as const, amount: 1, band: 5 }] }
+  const spliced = applyShiftRecipe(sheet, custom)
+  expect([spliced.width, spliced.height]).toEqual([11, 5])
+  const inverse = invertShiftRecipe(custom)
+  expect([inverse.width, inverse.height]).toEqual([11, 5])
+  expect(Array.from(applyShiftRecipe(spliced, inverse).data)).toEqual(Array.from(sheet.data))
+
+  // Hosted v4.0 recipes do not store the sheet size: the one that converts to the given sheet is used.
+  const hosted = { version: '4.0', cutLeft: 3, cutLeftHeight: 2, cutBottom: 1, cutBottomWidth: 5 }
+  expect(hostedShiftRecipe(hosted, spliced, { tileWidth: 4, tileHeight: 2 })).toMatchObject({ width: 8, height: 4, steps: custom.steps })
+  expect(hostedShiftRecipe({ version: '4.0', cutLeft: 2, cutLeftHeight: 4, cutBottom: 1, cutBottomWidth: 8 }, converted, { tileWidth: 4, tileHeight: 2 }).steps)
+    .toEqual(recipe.steps)
+  expect(() => hostedShiftRecipe({ version: '4.0', cutLeft: -1 }, sheet, { tileWidth: 4, tileHeight: 2 })).toThrow()
+
   expect(() => applyShiftRecipe(image(4, 4, () => [0, 0, 0, 0]), recipe)).toThrow()
   expect(() => parseShiftRecipe({ ...recipe, steps: [{ axis: 'z', amount: 1, band: 1 }] })).toThrow()
   expect(() => parseShiftRecipe({ ...recipe, steps: [{ axis: 'x', amount: 9, band: 1 }] })).toThrow()
+  expect(() => parseShiftRecipe({ ...recipe, steps: [{ axis: 'x', amount: -5, band: 1 }] })).toThrow()
   expect(() => parseShiftRecipe({ ...recipe, format: 'other' })).toThrow()
 })

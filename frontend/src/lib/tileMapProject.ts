@@ -15,8 +15,13 @@ export const TILE_MAP_MAX_SIDE = 64
 export const TILE_MAP_MAX_TILE_SIZE = 128
 export const TILE_MAP_MAX_PALETTE_TILES = 1024
 const MAX_IMAGE_SIDE = 4096
+/** Largest base64 string of an image the user picks (an atlas or a source sheet). */
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
-/** Baked atlas plus every source sheet, with room for the JSON around them. */
+/**
+ * A project file holds every source sheet plus the atlas, with room for the JSON around them. The atlas of a
+ * tile set is baked in the editor, so its encoded size has no cap of its own: it is bounded by the image side
+ * and pixel limits and by this file limit, which saving checks so that every saved project opens again.
+ */
 const MAX_PROJECT_BYTES = (TILE_MAP_MAX_SOURCES + 1) * MAX_BASE64_LENGTH + 1024 * 1024
 const MAX_TERRAIN_NAME = 40
 export const EMPTY_TILE = -1
@@ -103,8 +108,9 @@ export function getAtlasGrid(image: ImageDimensions, settings: TileMapGrid): { c
   return { columns, rows }
 }
 
-export async function readTileAtlas(file: Blob): Promise<ImageBitmap> {
-  if (file.size < 24 || file.size > TILE_MAP_MAX_ATLAS_BYTES) throw new Error('INVALID_TILE_ATLAS')
+/** Decode a PNG within the image side and pixel limits; `maxBytes` caps its encoded size. */
+async function decodeTilePng(file: Blob, maxBytes: number): Promise<ImageBitmap> {
+  if (file.size < 24 || file.size > maxBytes) throw new Error('INVALID_TILE_ATLAS')
   const header = new Uint8Array(await file.slice(0, 24).arrayBuffer())
   if (!PNG_HEADER.every((byte, index) => header[index] === byte)) throw new Error('INVALID_TILE_ATLAS')
   const data = new DataView(header.buffer)
@@ -117,6 +123,16 @@ export async function readTileAtlas(file: Blob): Promise<ImageBitmap> {
     throw new Error('INVALID_TILE_ATLAS')
   }
   return bitmap
+}
+
+/** Decode an atlas or source sheet the user picked (at most `TILE_MAP_MAX_ATLAS_BYTES`). */
+export function readTileAtlas(file: Blob): Promise<ImageBitmap> {
+  return decodeTilePng(file, TILE_MAP_MAX_ATLAS_BYTES)
+}
+
+/** Decode a project's atlas, which may be a baked one larger than any picked image. */
+function readProjectAtlas(file: Blob): Promise<ImageBitmap> {
+  return decodeTilePng(file, MAX_PROJECT_BYTES)
 }
 
 export interface AtlasSpacing {
@@ -218,7 +234,10 @@ export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Pro
       syncRegions: doc.syncRegions?.map(region => ({ ...region })) ?? [],
     } : {}),
   }
-  return new Blob([JSON.stringify(project)], { type: 'application/json' })
+  const blob = new Blob([JSON.stringify(project)], { type: 'application/json' })
+  // The loader refuses larger files, so never write one that cannot be opened again.
+  if (blob.size > MAX_PROJECT_BYTES) throw new Error('TILE_PROJECT_TOO_LARGE')
+  return blob
 }
 
 function invalid(): never {
@@ -276,7 +295,7 @@ function parseRelation(value: unknown, rule: AutoRule | undefined): BorderRelati
 
 function parseHeader(value: Partial<TileMapProjectFile> | null) {
   if (!value || (value.version !== 1 && value.version !== 2) || !value.atlas || typeof value.atlas.name !== 'string'
-    || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_BASE64_LENGTH
+    || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_PROJECT_BYTES
     || value.atlas.png.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.atlas.png)) invalid()
   const grid = { columns: value.columns, rows: value.rows, tileWidth: value.tileWidth, tileHeight: value.tileHeight } as TileMapGrid
   const shape = value.shape ?? 'orthogonal'
@@ -341,7 +360,7 @@ async function loadTileSet(value: unknown, grid: TileMapGrid, name: string): Pro
     })
     const model = parseTileSetModel(value, metas, grid)
     const atlas = await bakeTileSet(model, new Map([...sources].map(([id, source]) => [id, source.bitmap])), grid, name)
-    const bitmap = await readTileAtlas(atlas)
+    const bitmap = await readProjectAtlas(atlas)
     return { atlas, bitmap, sources, tileSet: { model, files: new Map([...sources].map(([id, source]) => [id, source.file])) } }
   } catch (error) {
     closeTileSources(sources)
@@ -380,7 +399,7 @@ export async function loadTileMapProject(file: Blob): Promise<LoadedTileMapProje
     ? await loadTileSet(project.tileSet, header.grid, header.name)
     : await (async () => {
       const atlas = base64File(header.png, header.name)
-      return { atlas, bitmap: await readTileAtlas(atlas), sources: new Map<string, LoadedTileSource>() }
+      return { atlas, bitmap: await readProjectAtlas(atlas), sources: new Map<string, LoadedTileSource>() }
     })()
   try {
     return { atlas: loaded.atlas, bitmap: loaded.bitmap, doc: parseDocument(project, header, loaded), sources: loaded.sources }

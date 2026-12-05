@@ -42,7 +42,11 @@ export interface TileSetController {
   /** Add an image as a source sheet; with `place` its cells are also deduplicated into the tile set. */
   addSheet: (file: File, place: boolean, keepSource: boolean) => Promise<SlicedSheet | TileSetFailure>
   appendSourceTiles: (id: string) => Promise<SlicedSheet | TileSetFailure>
-  replaceSheet: (id: string, file: File) => Promise<SlicedSheet | TileSetFailure>
+  /**
+   * Swap a source's image and re-bake. With `append` (a sync region shows this source) cells that no tile
+   * shows yet become new tiles; without it no tiles are added.
+   */
+  replaceSheet: (id: string, file: File, append: boolean) => Promise<SlicedSheet | TileSetFailure>
   reset: () => void
   adopt: (model: TileSetModel, sources: ReadonlyMap<string, LoadedTileSource>, size: TileSize) => void
 }
@@ -187,7 +191,7 @@ export function useTileSet(host: TileSetHost): TileSetController {
     return merged.sheet
   }
 
-  async function replaceSheet(id: string, file: File): Promise<SlicedSheet | TileSetFailure> {
+  async function replaceSheet(id: string, file: File, append: boolean): Promise<SlicedSheet | TileSetFailure> {
     const base = current.current
     if (!base?.sources.has(id)) return 'noTileSet'
     const bitmap = await readSheet(file, base.size)
@@ -195,6 +199,11 @@ export function useTileSet(host: TileSetHost): TileSetController {
     const meta: TileSourceMeta = { id, name: file.name, width: bitmap.width, height: bitmap.height }
     const swapped: TileSetState = {
       ...base, model: replaceSource(base.model, meta, base.size), sources: new Map([...base.sources, [id, { file, bitmap }]]),
+    }
+    if (!append) {
+      // Transformed tiles no longer match their raw cells, so merging would append duplicates of them.
+      commit(swapped)
+      return { source: id, ...sourceGrid(bitmap, base.size), cells: [], added: 0 }
     }
     const merged = mergeSheet(swapped, id, bitmap)
     if (isTileSetError(merged)) {

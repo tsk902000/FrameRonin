@@ -85,11 +85,14 @@ export function useTileModelOps(options: TileModelOpsOptions) {
     void message.success(text('imported', { cells: sheet.cells.filter(cell => cell >= 0).length, added: sheet.added }))
   }
 
-  /** Swap a source sheet's image; every sync region bound to it is re-sliced in place as one undo step. */
+  /**
+   * Swap a source sheet's image; every sync region bound to it is re-sliced in place as one undo step.
+   * New tiles are added only for such regions, so a plain replace never duplicates transformed tiles.
+   */
   async function replaceSheet(id: string, file: File) {
-    const sheet = await tileSets.replaceSheet(id, file)
-    if (!report(sheet)) return
     const bound = syncRegions.filter(region => region.source === id && layers.some(layer => layer.id === region.layer))
+    const sheet = await tileSets.replaceSheet(id, file, bound.length > 0)
+    if (!report(sheet)) return
     dispatch({ type: 'begin' })
     bound.forEach(region => place(sheet, region.layer, region, true))
     dispatch({ type: 'end' })
