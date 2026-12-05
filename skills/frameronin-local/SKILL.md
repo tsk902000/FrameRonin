@@ -19,7 +19,7 @@ python <skill-directory>/scripts/render.py --agent codex --workflow turnaround -
 python <skill-directory>/scripts/render.py --agent claude --workflow image --prompt-file ./scene.txt --output ./village
 ```
 
-Choose the agent the user requested. Use `--list-agents` to check installed renderers. Each render writes the original PNG to a new output directory. Starter also writes the character with transparent margins trimmed at the requested height. Max+1 and Max+2 also write a 64-pixel-cell atlas. Inspect the original and the actual poses before accepting either atlas. For Max+1 to Max+2 conversion, use the complete Max+1 PNG with the `max1-to-max2` workflow. For `npc2000`, the original image is the result. The image agent returns no service-generated animation ranges.
+Choose the agent the user requested. Use `--list-agents` to check installed renderers. Each render writes the original PNG to a new output directory. Starter fits the whole source on a 128×128 or 256×256 transparent canvas. Pass `--starter-mode trimmed` for the older height-only crop. Max+1 and Max+2 also write a 64-pixel-cell atlas and `standard-max-layout.json` with the requested frame map. The map can be imported into the local editor. It describes the intended poses, so compare it to the actual image before exporting. Optional flags include `--background-color "#00FF00"`, `--no-weapons` or `--keep-held-items`, and `--palette64`. Inspect the original and the actual poses before accepting either atlas. For Max+1 to Max+2 conversion, use the complete Max+1 PNG with the `max1-to-max2` workflow. For `npc2000`, supply one to three character references, each at most 4 MiB and 16 MP. The original-size image is the result. The workbench can import a matching service-produced `animation-data.json` or author ranges manually.
 
 For an ordinary character design with no specified size, use Starter at 128 pixels. Use 256 for a large creature when the added detail matters. For animals or monsters with a non-human body plan, add `--non-humanoid` to Starter to preserve their anatomy. Carry visual references in their intended order with repeated `--reference`. For a sequence with endpoint poses or a motion reference, use the Free Sequence workbench to prepare the square reference canvases and preserve original pixels.
 
@@ -56,7 +56,7 @@ python <skill-directory>/scripts/production.py max-batch --repo . --agent codex 
 {"turnaround":"turnaround.png","actions":["walk","attack"],"delayMs":80,"prompt":"Keep the cloak and spear consistent."}
 ```
 
-**Max batch.** List 1–64 explicit jobs. Use a distinct lower-case ASCII ID starting with a letter, followed by letters, digits, hyphens or underscores. Reuse ordered references across jobs as needed. Each job accepts up to three references totaling at most 20 MiB. For `max1-to-max2` supply a single complete 384×832 Max+1 PNG of at most 4 MiB.
+**Max batch.** List 1–64 explicit jobs. Use a distinct lower-case ASCII ID starting with a letter, followed by letters, digits, hyphens or underscores. Reuse ordered references across jobs as needed. Each job accepts up to three still PNG/JPEG/WebP references of at most 4 MiB and 16 MP each. Set `backgroundColor`, `noWeapons` and `palette64` per job as needed. For `max1-to-max2` supply a single complete 384×832 Max+1 PNG of at most 4 MiB.
 
 ```json
 {"jobs":[{"id":"mage-plus1","workflow":"max1","prompt":"Silver-haired mage","references":["front.png","side.png"]},{"id":"mage-plus2","workflow":"max2","prompt":"Silver-haired mage","references":["front.png","side.png"]}]}
@@ -82,3 +82,25 @@ python <skill-directory>/scripts/effects.py export nova --original ./violet-nova
 ```
 
 Each variant includes 12 numbered PNGs, a 4×3 atlas, a GIF preview and JSON timings. Transparent PNGs preserve partial alpha in the glow. Black PNGs composite the same frames over opaque black. Transparent GIF previews approximate soft edges with a fixed dither pattern and a limited palette. Godot 4 ZIPs contain an AnimatedSprite2D scene and atlas; black variants use additive blending. Generated artwork stays in `generated/original.png`. A fully opaque result can be exported with `--variant black`. An entirely invisible result requires a different source. Exported custom frames use the template’s 64×64 resolution and timing. The hosted website’s effects catalog and billing routes are separate.
+
+## Starter candidates
+
+Use `starter_candidates.py generate` when the user requests multiple fixed-height designs. This local implementation makes one signed-in image request per candidate, from one to six. A run saves the originals, numbered choices, sizes, hashes and a contact sheet. Review the candidates before selecting. For existing classic-mode candidates, `prepare --mode classic` preserves the original dimensions.
+
+```text
+python <skill-directory>/scripts/starter_candidates.py generate --repo . --agent codex --prompt-file character.txt --height 128 --count 3 --out ./heroes
+python <skill-directory>/scripts/starter_candidates.py select --run ./heroes/candidates --number 2
+python <skill-directory>/scripts/starter_candidates.py prepare --mode classic --input a.png b.png --out ./classic-choices
+```
+
+## Processing existing art and selecting directions
+
+`process_image.py` works on existing artwork without a generation request. It can remove a chosen backdrop, resize and quantize, and export a sheet or GIF as numbered PNGs with timing metadata. A GIF retains its frame durations. Use `--fps` for a still sheet.
+
+```text
+python <skill-directory>/scripts/process_image.py --input walk.png --columns 6 --frames 36 --fps 8 --out ./walk-export
+python <skill-directory>/scripts/turnaround_frames.py preview --input spin.gif --directions 4 --out ./spin-preview
+python <skill-directory>/scripts/turnaround_frames.py select --preview-run ./spin-preview --selection picks.json --out ./directions
+```
+
+Inspect the numbered contact sheets, then write a UTF-8 JSON object mapping each direction to its 1-based frame number and a short visual reason. For four directions use `front`, `back`, `left` and `right`. Eight directions also use `frontLeft`, `frontRight`, `backLeft` and `backRight`. For a still atlas give `preview` its `--columns` and `--frames`. The selector writes the original selected frames, a contact sheet, a provenance manifest and a 3×3 direction grid. Use an eight-view grid for Action Pack.

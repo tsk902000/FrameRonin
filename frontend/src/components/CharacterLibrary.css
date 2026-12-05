@@ -1,0 +1,11 @@
+.character-library { max-width: 880px; margin: 0 auto; padding: 20px; }
+.character-library fieldset { border: 0; margin: 0 0 16px; padding: 0; }
+.character-library legend { margin-bottom: 6px; font-weight: 600; }
+.character-choice { border: 1px solid #808895; padding: 4px 16px 4px 8px; border-radius: 8px; color: inherit; font: inherit; background: transparent; display: flex; align-items: center; cursor: pointer; }
+.character-choice[aria-pressed=true] { outline: 2px solid #5895ee; }
+.character-choice span { width: 48px; height: 48px; background-size: 288px 48px; image-rendering: pixelated; }
+.character-stage { display: grid; place-items: center; min-height: 205px; background: #272e42; border-radius: 12px; margin: 12px 0; }
+.character-motion { width: 160px; height: 160px; background-size: 960px 160px; image-rendering: pixelated; animation: character-library-play 1s steps(6, end) infinite; }
+@keyframes character-library-play { to { background-position-x: -960px; } }
+.character-strip { display: block; width: min(100%, 384px); height: auto; image-rendering: pixelated; background: #272e42; border-radius: 6px; margin: 12px 0 18px; }
+.character-import { margin-top: 28px; border-top: 1px solid #808895; padding-top: 8px; } .character-import input { margin-bottom: 12px; } .character-import select { max-width: 100%; }

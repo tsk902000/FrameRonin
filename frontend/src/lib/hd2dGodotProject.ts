@@ -1,3 +1,4 @@
+import { gridMotionData, type MotionData } from './npcMotion'
 import JSZip from 'jszip'
 import { rasterDimensions } from './rasterDimensions'
 
@@ -30,7 +31,7 @@ export function parseClipRanges(text: string, total: number) {
 }
 
 export async function buildHd2dGodotProject(file: File, columns: number, rows: readonly string[], fps: number,
-  ranges = defaultClipRanges(columns, rows)) {
+  ranges = defaultClipRanges(columns, rows), includeManifest = false) {
   if (!Number.isInteger(columns) || columns < 1 || columns > 64 || !rows.length || rows.length > 64 ||
       rows.some(name => !/^[a-z0-9_]+$/.test(name)) || new Set(rows).size !== rows.length ||
       !Number.isInteger(fps) || fps < 1 || fps > 60) throw new Error('Invalid animation layout')
@@ -59,28 +60,42 @@ export async function buildHd2dGodotProject(file: File, columns: number, rows: r
     bitmap.close()
   }
 
+  const data = gridMotionData(width, height, columns, rows.length, clips, fps)
+  const manifest = includeManifest ? new File([JSON.stringify(data, null, 2)], 'animation-data.json') : undefined
+  return packMotionProject(texture, data, manifest, { columns, rows: rows.length })
+}
+
+export async function packMotionProject(texture: ArrayBuffer, data: MotionData, metadata?: File, grid?: { columns: number; rows: number }) {
   const subresources: string[] = []
-  const usedCells = new Set(Array.from(clips.values()).flat())
-  for (const cell of usedCells) {
-    const row = Math.floor(cell / columns)
-    const col = cell % columns
-    const y = Math.floor(row * height / rows.length)
-    const cellHeight = Math.floor((row + 1) * height / rows.length) - y
-    const x = Math.floor(col * width / columns)
-    const cellWidth = Math.floor((col + 1) * width / columns) - x
-    subresources.push(`[sub_resource type="AtlasTexture" id="Atlas_${cell}"]
+  const regionIds = new Map<string, number>()
+  let maxWidth = 1
+  let maxHeight = 1
+  const animations = data.animations.map(clip => {
+    const frames = clip.frames.map(frame => {
+      const region = [frame.x, frame.y, frame.width, frame.height].join(', ')
+      let id = regionIds.get(region)
+      if (id === undefined) {
+        id = grid ? Math.ceil(frame.y * grid.rows / data.image.height) * grid.columns + Math.ceil(frame.x * grid.columns / data.image.width) : regionIds.size
+        regionIds.set(region, id)
+        subresources.push(`[sub_resource type="AtlasTexture" id="Atlas_${id}"]
 atlas = ExtResource("1")
-region = Rect2(${x}, ${y}, ${cellWidth}, ${cellHeight})
+region = Rect2(${region})
 filter_clip = true`)
-  }
-  const animations = Array.from(clips, ([name, cells]) => {
-    const frames = cells.map(cell => `{"duration": 1.0, "texture": SubResource("Atlas_${cell}")}`)
-    return `{"name": &"${name}", "speed": ${fps}.0, "loop": true, "frames": [${frames.join(', ')}]}`
+      }
+      maxWidth = Math.max(maxWidth, frame.width)
+      maxHeight = Math.max(maxHeight, frame.height)
+      return `{"duration": ${frame.duration * clip.fps}, "texture": SubResource("Atlas_${id}")}`
+    })
+    return `{"name": &${JSON.stringify(clip.name)}, "speed": ${Number.isInteger(clip.fps) ? clip.fps.toFixed(1) : clip.fps}, "loop": ${clip.loop}, "frames": [${frames.join(', ')}]}`
   })
-  const scale = Math.min(300 / Math.ceil(width / columns), 220 / Math.ceil(height / rows.length))
+  const scale = Math.min(300 / maxWidth, 220 / maxHeight)
   const zoom = scale >= 1 ? Math.min(8, Math.floor(scale)) : scale
+  // Frame the full animation while keeping the imported pivot in sprite coordinates.
+  const previewX = metadata ? 240 + (data.pivot.x - maxWidth / 2) * zoom : 240
+  const previewY = metadata ? 175 + (data.pivot.y - maxHeight / 2) * zoom : 175
   const zip = new JSZip()
   zip.file('character.png', texture)
+  if (metadata) zip.file('animation-data.json', await metadata.arrayBuffer())
   zip.file('character.tres', [
     `[gd_resource type="SpriteFrames" load_steps=${subresources.length + 2} format=3]`,
     '[ext_resource type="Texture2D" path="res://character.png" id="1"]',
@@ -100,7 +115,7 @@ window/stretch/mode="canvas_items"
 renderer/rendering_method="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 `)
-  const firstAnimation = clips.keys().next().value!
+  const firstAnimation = JSON.stringify(data.animations[0].name)
   zip.file('preview.tscn', `[gd_scene load_steps=3 format=3]
 
 [ext_resource type="SpriteFrames" path="res://character.tres" id="1"]
@@ -110,12 +125,12 @@ textures/default_filters/use_nearest_mipmap_filter=false
 script = ExtResource("2")
 
 [node name="Character" type="AnimatedSprite2D" parent="."]
-position = Vector2(240, 175)
+position = Vector2(${previewX}, ${previewY})
 scale = Vector2(${zoom}, ${zoom})
 texture_filter = 1
-sprite_frames = ExtResource("1")
-animation = &"${firstAnimation}"
-autoplay = "${firstAnimation}"
+${metadata ? `centered = false\noffset = Vector2(${-data.pivot.x}, ${-data.pivot.y})\n` : ''}sprite_frames = ExtResource("1")
+animation = &${firstAnimation}
+autoplay = ${firstAnimation}
 
 [node name="Animation" type="OptionButton" parent="."]
 offset_left = 12.0

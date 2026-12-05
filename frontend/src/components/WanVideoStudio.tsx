@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { canConnect, referenceData, studioRequest, useStudioCredentials, type Region } from '../lib/modelStudio'
+import {
+  canConnect,
+  referenceData,
+  studioRequest,
+  useStudioCredentials,
+  type Region,
+  type StudioCredentials,
+} from '../lib/modelStudio'
 import { StudioConnection } from './ModelStudioConnection'
+
+import { emptyVideoRefs, encodeVideoReferences, type VideoMode, type VideoReferences } from '../lib/grsaiVideo'
 
 type Status = 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED' | 'UNKNOWN'
 interface Job {
@@ -14,9 +23,8 @@ interface Job {
   created: number
   model: string
 }
-const storeKey = 'frameronin.wan.jobs.v1'
 const states = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELED', 'UNKNOWN']
-function readJobs(): Job[] {
+function readJobs(storeKey: string): Job[] {
   try {
     const raw = JSON.parse(localStorage.getItem(storeKey) || '[]')
     return Array.isArray(raw)
@@ -36,22 +44,54 @@ function readJobs(): Job[] {
     return []
   }
 }
-export default function WanVideoStudio({
+type VideoProps = { onBack: () => void; onUseVideo?: (file: File) => void }
+type VideoService = 'qwen' | 'grsai'
+
+export default function WanVideoStudio(props: VideoProps) {
+  const [service, setService] = useState<VideoService>('qwen')
+  const [credentials, setCredentials] = useStudioCredentials()
+  return (
+    <VideoSession
+      key={service === 'grsai' ? service + credentials.grsaiRoute : service}
+      {...props}
+      service={service}
+      setService={setService}
+      credentials={credentials}
+      setCredentials={setCredentials}
+    />
+  )
+}
+
+function VideoSession({
   onBack,
   onUseVideo,
-}: {
-  onBack: () => void
-  onUseVideo?: (file: File) => void
+  service,
+  setService,
+  credentials,
+  setCredentials,
+}: VideoProps & {
+  service: VideoService
+  setService: (value: VideoService) => void
+  credentials: StudioCredentials
+  setCredentials: (value: StudioCredentials) => void
 }) {
   const { t, lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
-  const [credentials, setCredentials] = useStudioCredentials()
+  const grsai = service === 'grsai'
+  const storeKey = grsai ? 'frameronin.grsai.video.jobs.v1.' + credentials.grsaiRoute : 'frameronin.wan.jobs.v1'
+  const path = grsai ? 'grsai-video' : 'video'
+  const [grsaiModel, setGrsaiModel] = useState('wan-3.0')
+  const wan = grsaiModel === 'wan-3.0'
+  const [aspectRatio, setAspectRatio] = useState('16:9')
+  const [seed, setSeed] = useState<number | null>(null)
+  const [mode, setMode] = useState<VideoMode>('text')
+  const [refs, setRefs] = useState<VideoReferences>(emptyVideoRefs)
   const [prompt, setPrompt] = useState('')
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
-  const [resolution, setResolution] = useState('720P')
+  const [resolution, setResolution] = useState(grsai ? '720p' : '720P')
   const [duration, setDuration] = useState(5)
-  const [jobs, setJobs] = useState<Job[]>(readJobs)
+  const [jobs, setJobs] = useState<Job[]>(() => readJobs(storeKey))
   const [active, setActive] = useState('')
   const [taskInput, setTaskInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,51 +117,55 @@ export default function WanVideoStudio({
   useEffect(() => {
     const changed = (event: StorageEvent) => {
       if (event.key !== storeKey) return
-      const records = readJobs()
+      const records = readJobs(storeKey)
       jobsRef.current = records
       setJobs(records)
     }
     window.addEventListener('storage', changed)
     return () => window.removeEventListener('storage', changed)
-  }, [])
-  async function storeJob(job: Job) {
-    const merge = (records: Job[]) => {
-      const matches = (r: Job) => r.id === job.id && r.region === job.region && r.workspace === job.workspace
-      const old = records.find(matches)
-      const stale = old && !['PENDING', 'RUNNING'].includes(old.status) && ['PENDING', 'RUNNING'].includes(job.status)
-      return [stale ? old : job, ...records.filter((r) => !matches(r))]
-    }
-    let next = merge(jobsRef.current)
-    try {
-      await navigator.locks.request(storeKey, () => {
-        next = merge(readJobs())
-        localStorage.setItem(storeKey, JSON.stringify(next))
-      })
-      setVolatile(false)
-    } catch {
-      setVolatile(true)
-    }
-    jobsRef.current = next
-    setJobs(next)
-  }
+  }, [storeKey])
+  const storeJob = useCallback(
+    async (job: Job) => {
+      const merge = (records: Job[]) => {
+        const matches = (r: Job) =>
+          r.id === job.id && (grsai || (r.region === job.region && r.workspace === job.workspace))
+        const old = records.find(matches)
+        const stale = old && !['PENDING', 'RUNNING'].includes(old.status) && ['PENDING', 'RUNNING'].includes(job.status)
+        return [stale ? old : job, ...records.filter((r) => !matches(r))]
+      }
+      let next = merge(jobsRef.current)
+      try {
+        await navigator.locks.request(storeKey, () => {
+          next = merge(readJobs(storeKey))
+          localStorage.setItem(storeKey, JSON.stringify(next))
+        })
+        setVolatile(false)
+      } catch {
+        setVolatile(true)
+      }
+      jobsRef.current = next
+      setJobs(next)
+    },
+    [grsai, storeKey],
+  )
   const selected = jobs.find((j) => j.id === active)
-  const valid = canConnect(credentials, true)
+  const valid = canConnect(credentials, service)
   const sameRegion =
-    !!selected && selected.region === credentials.region && selected.workspace === credentials.workspace
+    !!selected && (grsai || (selected.region === credentials.region && selected.workspace === credentials.workspace))
   const working = selected?.status === 'PENDING' || selected?.status === 'RUNNING'
   const [poll, setPoll] = useState(false)
   const [pollStep, setPollStep] = useState(0)
-  const { token, apiKey, region, workspace } = credentials
+  const { region, workspace, grsaiRoute } = credentials
   useEffect(() => {
     if (!poll || !selected || !working || !sameRegion || !valid || busy) return
     const abort = new AbortController()
     const timer = window.setTimeout(async () => {
       try {
         const response = await studioRequest(
-          'video/' + selected.id + '/status',
-          { token, apiKey, region, workspace },
-          { region, workspace },
-          true,
+          path + '/' + selected.id + '/status',
+          credentials,
+          grsai ? { route: grsaiRoute } : { region, workspace },
+          service,
           abort.signal,
         )
         const update = await response.json()
@@ -140,7 +184,23 @@ export default function WanVideoStudio({
       clearTimeout(timer)
       abort.abort()
     }
-  }, [poll, selected, working, sameRegion, valid, busy, token, apiKey, region, workspace, pollStep])
+  }, [
+    poll,
+    selected,
+    working,
+    sameRegion,
+    valid,
+    busy,
+    credentials,
+    region,
+    workspace,
+    pollStep,
+    service,
+    grsai,
+    path,
+    grsaiRoute,
+    storeJob,
+  ])
   async function action(work: (signal: AbortSignal) => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -182,21 +242,38 @@ export default function WanVideoStudio({
       </Flex>
     )
   }
-  const model = first ? 'wan2.7-i2v' : region === 'cn-beijing' ? 'wanx2.1-t2v-plus' : 'wan2.1-t2v-plus'
+  const model = grsai
+    ? grsaiModel
+    : first
+      ? 'wan2.7-i2v'
+      : region === 'cn-beijing'
+        ? 'wanx2.1-t2v-plus'
+        : 'wan2.1-t2v-plus'
   async function submit(signal: AbortSignal) {
     const response = await studioRequest(
-      'video',
+      path,
       credentials,
-      {
-        prompt: prompt.trim(),
-        first,
-        last,
-        workspace,
-        region,
-        duration: first ? duration : 5,
-        resolution: first ? resolution : '720P',
-      },
-      true,
+      grsai
+        ? {
+            route: grsaiRoute,
+            prompt: prompt.trim(),
+            model,
+            duration,
+            resolution,
+            aspectRatio,
+            ...(seed === null ? {} : { seed }),
+            ...(await encodeVideoReferences(refs, mode, wan)),
+          }
+        : {
+            prompt: prompt.trim(),
+            first,
+            last,
+            workspace,
+            region,
+            duration: first ? duration : 5,
+            resolution: first ? resolution : '720P',
+          },
+      service,
       signal,
     )
     const job = await response.json()
@@ -217,17 +294,25 @@ export default function WanVideoStudio({
   }
   async function resume(signal: AbortSignal) {
     const id = taskInput.trim()
-    const response = await studioRequest('video/' + id + '/status', credentials, { region, workspace }, true, signal)
+    const response = await studioRequest(
+      path + '/' + id + '/status',
+      credentials,
+      grsai ? { route: grsaiRoute } : { region, workspace },
+      service,
+      signal,
+    )
     const update = await response.json()
     if (update.id !== id || !states.includes(update.status)) throw Error('Invalid status response')
-    const existing = jobsRef.current.find((j) => j.id === id && j.region === region && j.workspace === workspace)
+    const existing = jobsRef.current.find(
+      (j) => j.id === id && (grsai || (j.region === region && j.workspace === workspace)),
+    )
     await storeJob({
       ...existing,
       id,
       region,
       workspace,
       created: existing?.created ?? Date.now(),
-      model: existing?.model ?? 'Wan',
+      model: existing?.model ?? (grsai ? 'GrsAI' : 'Wan'),
       status: update.status,
       code: update.code,
     })
@@ -239,10 +324,10 @@ export default function WanVideoStudio({
   async function refresh(signal: AbortSignal) {
     if (!selected || !sameRegion) return
     const response = await studioRequest(
-      'video/' + selected.id + '/status',
+      path + '/' + selected.id + '/status',
       credentials,
-      { region, workspace },
-      true,
+      grsai ? { route: grsaiRoute } : { region, workspace },
+      service,
       signal,
     )
     const update = await response.json()
@@ -253,14 +338,16 @@ export default function WanVideoStudio({
   async function loadResult(signal: AbortSignal) {
     if (!selected || !sameRegion) return
     const response = await studioRequest(
-      'video/' + selected.id + '/download',
+      path + '/' + selected.id + '/download',
       credentials,
-      { region, workspace },
-      true,
+      grsai ? { route: grsaiRoute } : { region, workspace },
+      service,
       signal,
     )
     if (!response.headers.get('content-type')?.startsWith('video/mp4')) throw Error('Expected MP4.')
-    const file = new File([await response.blob()], 'wan-' + selected.id + '.mp4', { type: 'video/mp4' })
+    const file = new File([await response.blob()], (grsai ? 'grsai-' : 'wan-') + selected.id + '.mp4', {
+      type: 'video/mp4',
+    })
     setVideo({ file, url: URL.createObjectURL(file), id: selected.id })
   }
   return (
@@ -270,59 +357,168 @@ export default function WanVideoStudio({
       </Button>
       <Typography.Title level={4}>{l('Video Generation', '视频生成', '動画生成')}</Typography.Title>
       <Flex vertical gap={12}>
-        <StudioConnection value={credentials} change={setCredentials} cloud disabled={busy} />
+        <label>
+          {l('Video provider', '视频供应商', '動画プロバイダー')}{' '}
+          <select disabled={busy} value={service} onChange={(e) => setService(e.target.value as VideoService)}>
+            <option value="qwen">Alibaba Model Studio</option>
+            <option value="grsai">GrsAI · Wan / Agnes</option>
+          </select>
+        </label>
+        <StudioConnection value={credentials} change={setCredentials} service={service} disabled={busy} />
+        {grsai && (
+          <label>
+            {l('Video model', '生成模型', '動画モデル')}{' '}
+            <select
+              disabled={busy}
+              value={grsaiModel}
+              onChange={(e) => {
+                setGrsaiModel(e.target.value)
+                setDuration(5)
+                setResolution('720p')
+              }}
+            >
+              <option>wan-3.0</option>
+              <option>agnes-video-2.5</option>
+            </select>
+          </label>
+        )}
         <Input.TextArea
           rows={3}
-          maxLength={1500}
+          maxLength={grsai ? 20000 : 1500}
           disabled={busy}
           aria-label={l('Video prompt', '视频提示词', '動画プロンプト')}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
         />
-        {reference(l('First frame', '首帧', '開始フレーム'), first, setFirst)}
-        {reference(l('Last frame (optional)', '尾帧（可选）', '終了フレーム（任意）'), last, setLast)}
-        <Typography.Text type="secondary">
-          {l(
-            'Reference images are sent with white behind transparent pixels.',
-            '参考图的透明区域将填充白色后发送。',
-            '参照画像の透明部分は白色で送信されます。',
-          )}
-        </Typography.Text>
+        {!grsai && (
+          <>
+            {reference(l('First frame', '首帧', '開始フレーム'), first, setFirst)}
+            {reference(l('Last frame (optional)', '尾帧（可选）', '終了フレーム（任意）'), last, setLast)}
+            <Typography.Text type="secondary">
+              {l(
+                'Reference images are sent with white behind transparent pixels.',
+                '参考图的透明区域将填充白色后发送。',
+                '参照画像の透明部分は白色で送信されます。',
+              )}
+            </Typography.Text>
+          </>
+        )}
         <Flex align="center" wrap="wrap" gap={8}>
-          <span>{model}</span>
+          {!grsai && <span>{model}</span>}
+          {grsai && (
+            <>
+              <label>
+                {l('Aspect ratio', '画面比例', '縦横比')}{' '}
+                <select disabled={busy} value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)}>
+                  {['16:9', '9:16', '21:9', '4:3', '1:1', '3:4'].map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {l('Random seed (optional)', '随机种子（可选）', 'シード（任意）')}{' '}
+                <InputNumber disabled={busy} precision={0} min={0} max={2147483647} value={seed} onChange={setSeed} />
+              </label>
+              <label>
+                {l('Reference mode', '参考方式', '参照モード')}{' '}
+                <select
+                  disabled={busy}
+                  value={mode}
+                  onChange={(e) => {
+                    setRefs(emptyVideoRefs)
+                    setMode(e.target.value as VideoMode)
+                  }}
+                >
+                  <option value="text">{l('Text only', '纯文字', 'テキストのみ')}</option>
+                  <option value="references">{l('Images and audio', '图片和音频', '画像と音声')}</option>
+                  <option value="frames">{l('First and last frames', '首尾帧', '開始・終了フレーム')}</option>
+                </select>
+              </label>
+              {mode !== 'text' &&
+                (mode === 'frames' ? (['first', 'last'] as const) : (['images', 'audios'] as const)).map((field) => (
+                  <label key={field}>
+                    {
+                      {
+                        first: l('First frame', '首帧', '開始フレーム'),
+                        last: l('Last frame (optional)', '尾帧（可选）', '終了フレーム（任意）'),
+                        images: l('Reference images', '参考图片', '参照画像') + ' (≤' + (wan ? 10 : 5) + ')',
+                        audios: l('Reference audio', '参考音频', '参照音声') + ' (≤' + (wan ? 5 : 3) + ')',
+                      }[field]
+                    }{' '}
+                    <input
+                      disabled={busy}
+                      type="file"
+                      multiple={mode === 'references'}
+                      accept={
+                        field === 'audios'
+                          ? 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac'
+                          : 'image/png,image/jpeg,image/gif,image/webp'
+                      }
+                      onChange={(e) => setRefs({ ...refs, [field]: Array.from(e.target.files ?? []) })}
+                    />
+                  </label>
+                ))}
+            </>
+          )}
           <label>
             {l('Duration (s)', '时长（秒）', '長さ（秒）')}{' '}
             <InputNumber
-              min={2}
-              max={15}
+              min={grsai && !wan ? 4 : 2}
+              max={grsai ? (wan ? 30 : 12) : 15}
               precision={0}
-              disabled={!first || busy}
-              value={first ? duration : 5}
+              disabled={(!grsai && !first) || busy}
+              value={grsai || first ? duration : 5}
               onChange={(v) => {
-                if (v !== null && v >= 2 && v <= 15) setDuration(v)
+                if (v !== null && v >= (grsai && !wan ? 4 : 2) && v <= (grsai ? (wan ? 30 : 12) : 15)) setDuration(v)
               }}
             />
           </label>
           <select
             aria-label={l('Resolution', '分辨率', '解像度')}
-            value={first ? resolution : '720P'}
-            disabled={!first || busy}
+            value={grsai || first ? resolution : '720P'}
+            disabled={(!grsai && !first) || busy}
             onChange={(e) => setResolution(e.target.value)}
           >
-            <option>720P</option>
-            <option>1080P</option>
+            {(grsai ? (wan ? ['480p', '720p', '1080p'] : ['720p', '1080p', '2k']) : ['720P', '1080P']).map((r) => (
+              <option key={r}>{r}</option>
+            ))}
           </select>
           <Button
             type="primary"
             loading={busy}
-            disabled={!valid || !prompt.trim() || (!!last && !first) || busy}
+            disabled={!valid || !prompt.trim() || (!grsai && !!last && !first) || busy}
             onClick={() => void action(submit)}
           >
-            {l('Submit billable Wan job', '提交阿里云计费任务', 'Wan の課金ジョブを送信')}
+            {grsai
+              ? l('Submit billable GrsAI job', '提交 GrsAI 计费任务', 'GrsAI の課金ジョブを送信')
+              : l('Submit billable Wan job', '提交阿里云计费任务', 'Wan の課金ジョブを送信')}
           </Button>
         </Flex>
-        <a href="https://www.alibabacloud.com/help/en/model-studio/model-pricing" target="_blank" rel="noreferrer">
-          {l('Alibaba Model Studio pricing', '阿里云百炼定价', 'Alibaba Model Studio の料金')}
+        {grsai && (
+          <Typography.Text>
+            {l('Estimated GrsAI credits', '预计 GrsAI 积分', 'GrsAI クレジットの目安')} ·{' '}
+            {(
+              duration *
+              (wan
+                ? ({ '480p': 2700, '720p': 5400, '1080p': 10800 }[resolution] ?? 0)
+                : ({ '720p': 2000, '1080p': 3400, '2k': 4600 }[resolution] ?? 0))
+            ).toLocaleString()}{' '}
+            ·{' '}
+            {l(
+              'Rates checked Dec 5, 2026. See current provider pricing below.',
+              '费率核对日期为 2026 年 12 月 5 日。以供应商现行价格为准。',
+              '2026 年 12 月 5 日時点。最新料金は以下をご確認ください。',
+            )}
+          </Typography.Text>
+        )}
+        <a
+          href={grsai ? 'https://grsai.com/models' : 'https://www.alibabacloud.com/help/en/model-studio/model-pricing'}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {grsai
+            ? l('GrsAI model pricing', 'GrsAI 模型价格', 'GrsAI の料金')
+            : l('Alibaba Model Studio pricing', '阿里云百炼定价', 'Alibaba Model Studio の料金')}
         </a>
         <Flex gap={8} align="center" wrap="wrap">
           <label>
@@ -345,7 +541,7 @@ export default function WanVideoStudio({
                 value={active}
                 onChange={(e) => {
                   const saved = jobs.find((j) => j.id === e.target.value)
-                  if (saved && (region !== saved.region || workspace !== saved.workspace))
+                  if (!grsai && saved && (region !== saved.region || workspace !== saved.workspace))
                     setCredentials({ ...credentials, region: saved.region, workspace: saved.workspace, apiKey: '' })
                   setActive(e.target.value)
                   setPoll(false)
@@ -364,7 +560,8 @@ export default function WanVideoStudio({
             {selected && (
               <>
                 <span>
-                  {selected.status} {selected.code} · {selected.region} {selected.workspace}
+                  {selected.status} {selected.code} · {grsai ? grsaiRoute : selected.region}{' '}
+                  {grsai ? '' : selected.workspace}
                 </span>
                 {!sameRegion && (
                   <Alert

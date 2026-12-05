@@ -1,4 +1,5 @@
 import type { ImageAgent } from '../api'
+import { maxMotionPrompt } from './maxMotion'
 
 export type BatchStatus = 'pending' | 'running' | 'failed' | 'uncertain' | 'done'
 export interface BatchJob {
@@ -37,6 +38,7 @@ export function batchPrompt(batch: MaxBatch, job: BatchJob) {
   return [
     `Create one ${batch.background ? '' : 'transparent '}HD-2D pixel-art Max+${job.version} character atlas with exactly ${grid}, using 64×64 square cells.`,
     `Character: ${job.name}. ${job.description}`,
+    job.version === 1 ? maxMotionPrompt(384, 832) : maxMotionPrompt(640, 896),
     job.source ? 'Convert the attached complete Max+1 atlas to Max+2. Preserve the source character and pixel-art style.' : views.map((view, i) => `Reference ${i + 1}: ${view} view.`).join(' '),
     (job.noWeapons ?? batch.noWeapons) ? 'No weapons.' : 'Preserve requested weapons or held props.',
     `Group frames by action and direction in rows. Animate left to right. Keep consistent costume, scale and footing, with clear space around each sprite. Leave unused cells ${batch.background ?? 'transparent'}. No labels, grid or scenery.`,

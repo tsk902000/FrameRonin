@@ -1,0 +1,70 @@
+{
+  "sources": [
+    "https://frameronin.com/assets/RoninProPerfectCut-BtogbT7D.js",
+    "https://frameronin.com/assets/oneImageMaxGodot-BFMpyAkz.js"
+  ],
+  "cellSize": 64,
+  "fps": 8,
+  "pivot": {
+    "x": 32,
+    "y": 64
+  },
+  "layouts": {
+    "max1": {
+      "width": 384,
+      "height": 832,
+      "clips": [
+        {"name": "待机", "row": 5, "column": 0, "count": 6},
+        {"name": "攻击", "row": 1, "column": 0, "count": 6},
+        {"name": "使用道具", "row": 0, "column": 4, "count": 2},
+        {"name": "休息", "row": 6, "column": 0, "count": 3},
+        {"name": "奔跑 · 朝下", "row": 7, "column": 0, "count": 6},
+        {"name": "奔跑 · 朝左", "row": 8, "column": 0, "count": 6},
+        {"name": "奔跑 · 朝上", "row": 9, "column": 0, "count": 6},
+        {"name": "行走 · 朝下", "row": 10, "column": 0, "count": 6},
+        {"name": "行走 · 朝左", "row": 11, "column": 0, "count": 6},
+        {"name": "行走 · 朝上", "row": 12, "column": 0, "count": 6},
+        {"name": "受伤", "row": 0, "column": 0, "count": 1},
+        {"name": "眩晕", "row": 0, "column": 1, "count": 1},
+        {"name": "防御", "row": 0, "column": 2, "count": 1},
+        {"name": "疲惫", "row": 0, "column": 3, "count": 1},
+        {"name": "开心眨眼", "row": 2, "column": 0, "count": 1},
+        {"name": "站立 · 朝下", "row": 2, "column": 1, "count": 1},
+        {"name": "站立闭眼 · 朝下", "row": 2, "column": 2, "count": 1},
+        {"name": "站立 · 朝上", "row": 2, "column": 3, "count": 1},
+        {"name": "跳跃 · 朝下", "row": 2, "column": 4, "count": 1},
+        {"name": "跳跃 · 朝上", "row": 2, "column": 5, "count": 1},
+        {"name": "休息姿态一", "row": 3, "column": 0, "count": 1},
+        {"name": "休息姿态二", "row": 3, "column": 1, "count": 1},
+        {"name": "休息姿态二闭眼", "row": 3, "column": 2, "count": 1},
+        {"name": "休息姿态三闭眼", "row": 3, "column": 3, "count": 1},
+        {"name": "休息姿态一闭眼", "row": 3, "column": 4, "count": 1},
+        {"name": "坐姿", "row": 3, "column": 5, "count": 1},
+        {"name": "席地而坐", "row": 4, "column": 0, "count": 1},
+        {"name": "说话一", "row": 4, "column": 1, "count": 1},
+        {"name": "说话二", "row": 4, "column": 2, "count": 1},
+        {"name": "倒地", "row": 4, "column": 3, "count": 1}
+      ]
+    },
+    "max2": {
+      "width": 640,
+      "height": 896,
+      "clips": [
+        {"name": "弓箭攻击", "row": 0, "column": 0, "count": 9},
+        {"name": "匕首攻击", "row": 1, "column": 0, "count": 8},
+        {"name": "重锤攻击", "row": 2, "column": 0, "count": 10},
+        {"name": "长枪攻击", "row": 3, "column": 0, "count": 8},
+        {"name": "长剑攻击", "row": 4, "column": 0, "count": 8},
+        {"name": "闪避", "row": 5, "column": 0, "count": 6},
+        {"name": "斧头准备", "row": 6, "column": 0, "count": 3},
+        {"name": "弓箭准备", "row": 7, "column": 0, "count": 6},
+        {"name": "匕首准备", "row": 8, "column": 0, "count": 6},
+        {"name": "长枪准备", "row": 9, "column": 0, "count": 6},
+        {"name": "长剑准备", "row": 10, "column": 0, "count": 6},
+        {"name": "奔跑 · 左下", "row": 11, "column": 0, "count": 6},
+        {"name": "奔跑 · 左上", "row": 12, "column": 0, "count": 6},
+        {"name": "行走 · 左上", "row": 13, "column": 0, "count": 6}
+      ]
+    }
+  }
+}

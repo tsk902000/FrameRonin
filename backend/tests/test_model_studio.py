@@ -71,6 +71,30 @@ class StudioTest(IsolatedAsyncioTestCase):
                 payload["messages"][0]["content"][1]["image_url"]["url"], data
             )
 
+    async def test_grsai_routes_and_credentials(self):
+        image = "data:image/png;base64,YWJj"
+        body = {"provider": "grsai", "model": "gemini-3.1-pro", "messages": [{"role": "user", "text": "Describe", "images": [image]}]}
+        with patch.object(model_studio, "provider_json", new_callable=AsyncMock) as send:
+            send.return_value = {"choices": [{"message": {"content": "A forest."}}]}
+            for route, host in model_studio.GRSAI_ORIGINS.items():
+                result = await self.client.post("/studio/chat", json={**body, "route": route}, headers={"X-Grsai-Key": "fixture-grsai"})
+                self.assertEqual(result.json(), {"text": "A forest."})
+                method, url, headers, payload = send.call_args.args
+                self.assertEqual((method, url), ("POST", host + "/v1/chat/completions"))
+                self.assertEqual(headers, {"Authorization": "Bearer fixture-grsai"})
+                self.assertEqual(payload["messages"][0]["content"][1], {"type": "image_url", "image_url": {"url": image}})
+                self.assertFalse(payload["stream"])
+            send.reset_mock()
+            for key in ("", self.client.headers["X-FrameRonin-Image-Agent-Token"]):
+                self.assertEqual((await self.client.post("/studio/chat", json=body, headers={"X-Grsai-Key": key})).status_code, 401)
+            for invalid in (
+                {**body, "route": "other"},
+                {**body, "messages": [{"role": "user", "text": "a" * 20001}]},
+                {**body, "messages": [{"role": "user", "text": "large", "images": ["data:image/png;base64," + "AAAA" * (5 * 1024**2 // 3 + 1)]}]},
+            ):
+                self.assertEqual((await self.client.post("/studio/chat", json=invalid, headers={"X-Grsai-Key": "fixture-grsai"})).status_code, 422)
+            send.assert_not_awaited()
+
     async def test_wan_async_protocol_and_credential_separation(self):
         output = {"output": {"task_id": "job-fixture", "task_status": "PENDING"}}
         with patch.object(model_studio, "fetch", new_callable=AsyncMock) as send:

@@ -3,7 +3,7 @@ import { Button, Card, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { checkArtBudget, maxActors, newScene, openScene, readArt, type Actor, type Point } from '../lib/scenePlayground'
-import { useStudioCredentials } from '../lib/modelStudio'
+import { type StudioService, useStudioCredentials } from '../lib/modelStudio'
 import SceneNpcDialogue from './SceneNpcDialogue'
 import { imageTypes } from '../lib/freeImageCanvas'
 
@@ -18,7 +18,7 @@ export default function ScenePlayground({ onBack, initialNpc }: { onBack: () => 
   const [selection, select] = useState('player')
   const [position, setPosition] = useState<Point | null>(null)
   const [credentials,setCredentials]=useStudioCredentials()
-  const [provider,setProvider]=useState<'ollama'|'qwen'>('ollama')
+  const [provider,setProvider]=useState<StudioService>('ollama')
   const [model,setModel]=useState('gemma3')
   const [useModel,setUseModel] = useState(false)
   const [talking,setTalking] = useState<Actor>()

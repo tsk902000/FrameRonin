@@ -15,6 +15,18 @@ spec.loader.exec_module(render)
 
 
 class LocalSkillTest(unittest.TestCase):
+    def setUp(self):
+        # Match running render.py from its installed skills directory.
+        search_path = patch.object(sys, "path", [str(SCRIPT.parent), *sys.path])
+        search_path.start()
+        self.addCleanup(search_path.stop)
+
+    def test_hd2d_accepts_jpeg_reference(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "side.jpg"
+            Image.new("RGB", (3, 4), "red").save(path)
+            render.validate_hd2d_reference(path)
+
     def test_provider_quota_is_reported_without_echoing_the_request(self):
         from io import BytesIO
 
@@ -58,6 +70,8 @@ class LocalSkillTest(unittest.TestCase):
                 "antigravity",
                 "--workflow",
                 "starter",
+                "--starter-mode",
+                "trimmed",
                 "--output",
                 str(out),
                 "--prompt",
@@ -257,7 +271,8 @@ class LocalSkillTest(unittest.TestCase):
                 render.main()
             self.assertEqual(dispatch.call_count, 1)
             with Image.open(out / "starter.png") as img:
-                self.assertEqual(img.size, (320, 256))
+                self.assertEqual(img.size, (256, 256))
+                self.assertEqual(img.getchannel("A").getbbox(), (0, 25, 256, 230))
             self.assertNotIn(
                 "non-humanoid", render.prepare_prompt("starter", "beetle", 256)
             )

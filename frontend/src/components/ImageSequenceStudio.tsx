@@ -169,7 +169,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   const usesFrameGrid = mode === 'freeSequence' || mode === 'effects'
   const activeDescription = (mode === 'effects' ? effectDescription : description).trim()
   const { title, intro } = MODE_LABELS[mode]
-  const maxFrames = mode === 'freeSequence' ? 54 : 16
+  const maxFrames = mode === 'freeSequence' ? 256 : 16
   const activeSlots: ReferenceSlot[] = mode === 'freeSequence' ? ['primary', 'start', 'end']
     : ['primary']
 
@@ -498,9 +498,9 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={sheet.file.name}>{words[11]}</Button>}
-          {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={sheet.version} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
-          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={sheet.version} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
-          <SpriteSheetTool key={sheet.version} initialSheet={sheet} />
+          {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
+          <SpriteSheetTool key={`sheet-${sheet.version}`} initialSheet={sheet} />
         </section>
       )}
     </Card>

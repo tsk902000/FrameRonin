@@ -226,6 +226,7 @@ test('exports a starter sprite at the selected character height', async ({ page 
   await dialog.getByRole('button', { name: 'Use in this tool', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('img', { name: 'Starter Character' })).toHaveJSProperty('naturalHeight', 256)
+  await expect(page.getByRole('img', { name: 'Starter Character' })).toHaveJSProperty('naturalWidth', 256)
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Download image' }).click()
   expect((await downloadEvent).suggestedFilename()).toBe('starter-character-256px.png')

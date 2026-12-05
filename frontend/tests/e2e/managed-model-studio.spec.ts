@@ -26,6 +26,42 @@ test('changing the Alibaba workspace starts a separate chat history', async ({ p
   expect(requests[1].workspace).toBe('second')
   expect(requests[1].messages.map(message => message.text)).toEqual(['Second workspace only'])
 })
+test('GrsAI uses the selected route and starts fresh when it changes', async ({ page }) => {
+  const sent: { provider: string; route: string; model: string; messages: { text: string; images: string[] }[] }[] = []
+  await page.route('**/api/studio/chat', route => {
+    expect(route.request().headers()['x-grsai-key']).toBe('fixture-grsai')
+    expect(route.request().headers()['x-model-studio-key']).toBeUndefined()
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: { text: 'A forest.' } })
+  })
+  await page.getByRole('button', { name: 'Model Chat', exact: true }).click()
+  await page.getByRole('radio', { name: /FrameRonin top-up/ }).check()
+  await page.getByLabel('Local bridge token').fill('fixture-bridge')
+  await page.getByLabel('FrameRonin top-up / GrsAI key').fill('fixture-grsai')
+  await expect(page.getByLabel('Model ID')).toHaveValue('gemini-3.1-pro')
+  await page.getByRole('button', { name: 'Write a pixel-art forest scene prompt' }).click()
+  const message = page.getByRole('textbox', { name: 'Message', exact: true })
+  await expect(message).toHaveAttribute('maxlength', '20000')
+  await message.press('End')
+  await message.press('Shift+Enter')
+  await message.pressSequentially('With mushrooms.')
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await page.getByLabel('Reference images', { exact: true }).setInputFiles({name: 'forest.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')})
+  await expect(page.getByRole('button', { name: 'Remove reference 1' })).toBeVisible()
+  await message.press('Enter')
+  await expect(page.getByText('A forest.', { exact: true })).toBeVisible()
+  expect(sent[0]).toMatchObject({ provider: 'grsai', route: 'domestic', model: 'gemini-3.1-pro' })
+  expect(sent[0].messages[0].images[0]).toMatch(/^data:image\/png;base64,/)
+  expect(sent[0].messages[0].text).toContain('\nWith mushrooms.')
+  await page.getByLabel('GrsAI route').selectOption('global')
+  await expect(page.getByText('A forest.', { exact: true })).toHaveCount(0)
+  await message.fill('New conversation')
+  await message.press('Enter')
+  await expect(page.getByText('A forest.', { exact: true })).toBeVisible()
+  expect(sent[1]).toMatchObject({route: 'global', messages: [{role:'user',text:'New conversation',images:[]}]})
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('fixture-grsai')
+})
+
 test('Ollama vision chat includes the prior reply on a follow-up and keeps credentials in memory', async ({ page }) => {
   const sent: { role: string; text: string; images: string[] }[][] = []
   await page.route('**/api/studio/chat', async (route) => {
@@ -147,9 +183,9 @@ test('blocks oversized encoded chat history before dispatch', async ({ page }) =
     try {
       await studioRequest(
         'chat',
-        { token: 'fixture', apiKey: '', workspace: '', region: 'ap-southeast-1' },
+        { token: 'fixture', apiKey: '', workspace: '', region: 'ap-southeast-1', grsaiKey: '', grsaiRoute: 'domestic' },
         { messages },
-        false,
+        'ollama',
       )
       return ''
     } catch (e) {

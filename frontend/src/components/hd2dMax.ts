@@ -3,6 +3,7 @@ import { createWorkflowNode, runWorkflowOnBlob } from '../lib/roninProWorkflow'
 
 export const maxCopy = {
   en: {
+    importMax2: 'Import completed Max+2 PNG', errorMax2: 'Choose a complete 640×896 PNG up to 4 MiB.',
     beforeAlignment: 'Download atlas before alignment',
     original: 'Download original generated image',
     referenceLimit: 'Each Max reference must be a valid PNG, JPEG or WebP up to 4 MiB and 16 million pixels.',
@@ -13,6 +14,7 @@ export const maxCopy = {
     converted: 'Generate Max+2 from Max+1', source: 'Conversion source', row: 'Row',
   },
   zh: {
+    importMax2: '导入已完成的 Max+2 PNG', errorMax2: '请选择完整的 640×896 PNG，大小不超过 4 MiB。',
     beforeAlignment: '下载对齐前的图集',
     original: '下载生成原图',
     referenceLimit: '每张 Max 参考图必须为有效的 PNG、JPEG 或 WebP，不超过 4 MiB 和 1600 万像素。',
@@ -23,6 +25,7 @@ export const maxCopy = {
     converted: '从 Max+1 生成 Max+2', source: '转生原图', row: '行',
   },
   ja: {
+    importMax2: '完成した Max+2 PNG を読み込む', errorMax2: '4 MiB 以下の完全な 640×896 PNG を選択してください。',
     beforeAlignment: '整列前のアトラスを保存',
     original: '生成した元画像を保存',
     referenceLimit: '各 Max 参照画像には、4 MiB 以下かつ1600万画素以下の PNG、JPEG、WebP を指定してください。',
@@ -44,13 +47,15 @@ export async function validMaxReference(file: File) {
   }
 }
 
-export async function validMaxSource(file: File) {
+export async function validMaxSource(file: File, version: 1 | 2 = 1) {
   if (file.size < 24 || file.size > 4 * 1024 * 1024) return false
+  const width = version === 1 ? 384 : 640
+  const height = version === 1 ? 832 : 896
   const header = new DataView(await file.slice(0, 24).arrayBuffer())
   if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
-      header.getUint32(16) !== 384 || header.getUint32(20) !== 832) return false
-  const bitmap = await decodeBoundedRaster(file, 4 * 1024 * 1024, 384 * 832)
-  try { return bitmap.width === 384 && bitmap.height === 832 } finally { bitmap.close() }
+      header.getUint32(16) !== width || header.getUint32(20) !== height) return false
+  const bitmap = await decodeBoundedRaster(file, 4 * 1024 * 1024, width * height)
+  try { return bitmap.width === width && bitmap.height === height } finally { bitmap.close() }
 }
 
 export async function normalizeMaxSheet(file: File, columns: number, rows: number, limitPalette: boolean) {

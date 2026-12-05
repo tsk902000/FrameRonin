@@ -225,13 +225,18 @@ def jobs_for(kind, plan, base, prep):
         raise TypeError("prompt must be text.")
     delay = integer(plan.get("delayMs", 100), 10, 60000)
     if kind == "max-batch":
-        from render import prepare_prompt
+        from render import prepare_prompt, save_max_metadata, validate_hd2d_reference
 
         items = plan["jobs"]
         integer(len(items), 1, 64)
         for item in items:
             mode = item["workflow"]
             images = refs(item)
+            for reference in images:
+                validate_hd2d_reference(reference)
+            palette = item.get("palette64", False)
+            if type(palette) is not bool:
+                raise ValueError("palette64 must be true or false.")
             if not item.get("prompt", "").strip() and not images:
                 raise ValueError("Provide a prompt or a reference for every Max job.")
             if mode == "max1-to-max2":
@@ -247,14 +252,15 @@ def jobs_for(kind, plan, base, prep):
             if mode not in ("max1", "max2", "max1-to-max2"):
                 raise ValueError("Choose max1, max2 or max1-to-max2.")
 
-            def export(raw, out, mode=mode):
-                normalized_image(raw.read_bytes(), mode, 128).save(
+            def export(raw, out, mode=mode, palette=palette):
+                normalized_image(raw.read_bytes(), mode, 128, palette=palette).save(
                     out / (mode + ".png")
                 )
+                save_max_metadata(mode, out)
 
             yield job(
                 item["id"],
-                prepare_prompt(mode, item.get("prompt", ""), 128),
+                prepare_prompt(mode, item.get("prompt", ""), 128, background=item.get("backgroundColor"), no_weapons=item.get("noWeapons")),
                 images,
                 export,
             )

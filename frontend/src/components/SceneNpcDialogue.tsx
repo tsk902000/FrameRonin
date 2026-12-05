@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Flex, Input } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { canConnect, studioRequest, type StudioCredentials } from '../lib/modelStudio'
+import { canConnect, studioAccountChanged, studioModels, studioRequest, studioSettings, type StudioCredentials, type StudioService } from '../lib/modelStudio'
 import { StudioConnection } from './ModelStudioConnection'
 import type { Actor } from '../lib/scenePlayground'
 
@@ -17,8 +17,8 @@ export default function SceneNpcDialogue({
   actor: Actor
   credentials: StudioCredentials
   setCredentials: (credentials: StudioCredentials) => void
-  provider: 'ollama' | 'qwen'
-  setProvider: (provider: 'ollama' | 'qwen') => void
+  provider: StudioService
+  setProvider: (provider: StudioService) => void
   model: string
   setModel: (model: string) => void
 }) {
@@ -30,8 +30,7 @@ export default function SceneNpcDialogue({
   const [error, setError] = useState('')
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
-  const cloud = provider === 'qwen'
-  const ready = canConnect(credentials, cloud) && /^[a-zA-Z0-9_./:-]{1,128}$/.test(model)
+  const ready = canConnect(credentials, provider) && /^[a-zA-Z0-9_./:-]{1,128}$/.test(model)
   async function send() {
     if (!ready || !draft.trim() || active.current) return
     const controller = new AbortController()
@@ -47,15 +46,14 @@ export default function SceneNpcDialogue({
         {
           provider,
           model,
-          workspace: credentials.workspace,
-          region: credentials.region,
+          ...studioSettings(credentials, provider),
           messages: next
             .slice(-21)
             .map((message, index) =>
               index === 0 ? { ...message, text: prompt + '\nPlayer: ' + message.text } : message,
             ),
         },
-        cloud,
+        provider,
         controller.signal,
       )
       const { text } = await response.json()
@@ -85,12 +83,13 @@ export default function SceneNpcDialogue({
             onChange={(e) => {
               const next = e.target.value as typeof provider
               setProvider(next)
-              setModel(next === 'ollama' ? 'gemma3' : 'qwen3-vl-plus')
+              setModel(studioModels[next])
               setTurns([])
             }}
           >
             <option value="ollama">Ollama</option>
             <option value="qwen">Alibaba Model Studio</option>
+            <option value="grsai">FrameRonin / GrsAI</option>
           </select>
         </label>
         <label>
@@ -105,8 +104,8 @@ export default function SceneNpcDialogue({
             }}
           />
         </label>
-        <StudioConnection value={credentials} cloud={cloud} disabled={busy} change={next => {
-          if (next.workspace !== credentials.workspace || next.region !== credentials.region || next.apiKey !== credentials.apiKey) setTurns([])
+        <StudioConnection value={credentials} service={provider} disabled={busy} change={next => {
+          if (studioAccountChanged(next, credentials)) setTurns([])
           setCredentials(next)
         }} />
         {turns.map((m, index) => (

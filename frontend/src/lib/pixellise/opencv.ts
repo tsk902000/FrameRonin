@@ -23,8 +23,8 @@ async function waitUntilMatUsable(cv: CvModule, timeoutMs: number): Promise<void
 }
 
 async function resolveImportedCv(): Promise<CvModule> {
-  const opencvStar = await import('@techstark/opencv-js')
-  const cvModuleRaw = (opencvStar as { default?: unknown }).default ?? opencvStar
+  const { openCvRuntime } = await import('./opencvRuntime')
+  const cvModuleRaw = openCvRuntime()
 
   let cv: CvModule
 

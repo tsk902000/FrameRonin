@@ -146,6 +146,25 @@ test('uses the selected Free Sequence grid in a plain JSON request', async ({ pa
   await expectGrid(page, 3, 4)
 })
 
+test('preserves the skill’s 126 and 156 frame sequence layouts through export', async ({ page }) => {
+  await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
+  for (const [count, columns, rows] of [[126,14,9], [156,13,12]]) {
+    await page.getByLabel('Frames', { exact: true }).fill(String(count))
+    await page.getByLabel('Layout', { exact: true }).click()
+    await page.getByRole('option', { name: columns + ' columns × ' + rows + ' rows', exact: true }).click()
+    await expect(page.getByRole('table', { name: 'Layout preview' }).getByRole('cell')).toHaveCount(count)
+    const generated = await fixtureSheet(page, columns, rows)
+    await page.getByLabel('Import sheet to edit with this layout').setInputFiles({name: 'long-sequence.png', mimeType: 'image/png', buffer: generated})
+    await expect(page.getByRole('spinbutton', {name:'Frame', exact:true}).first()).toHaveAttribute('aria-valuemax', String(count))
+    const result = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download frames and timing (ZIP)' }).first().click()
+    const zip = await JSZip.loadAsync(await readFile((await (await result).path())!))
+    const timing = JSON.parse(await zip.file('sequence.json')!.async('string'))
+    expect(timing.frames).toHaveLength(count)
+    expect(zip.file('frame_' + String(count).padStart(4, '0') + '.png')).toBeTruthy()
+  }
+})
+
 test('requires a Quick Reskin reference and forwards the original grid', async ({ page }) => {
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   const submit = page.getByRole('button', { name: 'Generate sheet' })

@@ -10,6 +10,8 @@ import Hd2dMaxBatch from './Hd2dMaxBatch'
 import Npc2000 from './Npc2000'
 import { npc2000Copy } from '../i18n/npc2000'
 import Hd2dGodotExport from './Hd2dGodotExport'
+import MaxMotionExport from './MaxMotionExport'
+import { maxMotionPrompt } from '../lib/maxMotion'
 import MaxPoseAlignment from './MaxPoseAlignment'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 
@@ -89,6 +91,9 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
   const [alignment, setAlignment] = useState<{ file: File; url: string }>()
   useEffect(() => () => { if (alignment) URL.revokeObjectURL(alignment.url) }, [alignment])
+  const [cutout, setCutout] = useState<{ file: File; url: string }>()
+  useEffect(() => () => { if (cutout) URL.revokeObjectURL(cutout.url) }, [cutout])
+  const displayed = cutout ?? alignment ?? sheet
   const [references, setReferences] = useState<Partial<Record<ReferenceView, File>>>({})
   const [referenceError, setReferenceError] = useState('')
   const inputs = useRef<Partial<Record<ReferenceView, HTMLInputElement | null>>>({})
@@ -101,8 +106,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
   const [background, setBackground] = useState('#ffffff')
   const [solidBackground, setSolidBackground] = useState(false)
   const [limitPalette, setLimitPalette] = useState(false)
-  const [sourceError, setSourceError] = useState(false)
-  const sourceInput = useRef<HTMLInputElement>(null)
+  const [sourceError, setSourceError] = useState<1 | 2 | false>(false)
+  const maxInputs = useRef<Partial<Record<1 | 2, HTMLInputElement | null>>>({})
   const sourceSelection = useRef(0)
   useEffect(() => {
     if (sheet) return () => {
@@ -154,6 +159,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
 
   function acceptSheet(file: File, cols: number, rowNames: string[], raw?: File) {
     setAlignment(undefined)
+    setCutout(undefined)
     const url = URL.createObjectURL(file)
     const original = raw && { url: URL.createObjectURL(raw), name: raw.name }
     setSheet(previous => ({ file, url, original, columns: cols, rows: rowNames.length, rowNames, version: (previous?.version ?? 0) + 1 }))
@@ -163,15 +169,15 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
     return Array.from({ length: count }, (_, i) => `row_${String(i + 1).padStart(2, '0')}`)
   }
 
-  async function importMaxSource(file: File) {
+  async function importMaxSource(file: File, version: 1 | 2 = 1) {
     const selection = ++sourceSelection.current
     let valid = false
-    try { valid = await validMaxSource(file) } catch { /* Invalid or damaged PNG. */ }
+    try { valid = await validMaxSource(file, version) } catch { /* Invalid or damaged PNG. */ }
     if (sourceSelection.current !== selection) return
-    setSourceError(!valid)
+    setSourceError(valid ? false : version)
     if (!valid) return
-    setMaxSource(file)
-    acceptSheet(file, 6, maxRows(13))
+    if (version === 1) setMaxSource(file)
+    acceptSheet(file, version === 1 ? 6 : 10, maxRows(version === 1 ? 13 : 14))
   }
 
   function convertSheet() {
@@ -181,9 +187,14 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       referenceImages: [maxSource],
       initialPrompt: [
         'Convert the attached complete 384×832 Max+1 source atlas into a 640×896 Max+2 character atlas. Use exactly 10 columns and 14 rows of 64×64 cells. Preserve the original character, palette and pixel-art style. Build on the actions and facing directions visible in the source sheet, with consistent footing and transparent space around each sprite. Do not add text or grid lines.',
+        maxMotionPrompt(640, 896),
         solidBackground ? `Use a flat uniform ${background} background in all empty areas.` : '', character.trim(), noWeapons ? 'No weapons.' : 'Preserve weapons or held props.',
       ].filter(Boolean).join('\n'),
-      onUseImage: async file => acceptSheet(await normalizeMaxSheet(file, 10, 14, limitPalette), 10, maxRows(14), file),
+      onUseImage: async file => {
+        const selection = ++sourceSelection.current
+        const normalized = await normalizeMaxSheet(file, 10, 14, limitPalette)
+        if (sourceSelection.current === selection) acceptSheet(normalized, 10, maxRows(14), file)
+      },
     })
   }
 
@@ -212,7 +223,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         : layout === 'actions'
           ? `Keep every frame facing ${DIRECTIONS[facing].prompt}. Use the action listed for each row.`
           : `Use the same animation on every row: ${ACTIONS[animation].prompt}. Use the facing direction listed for each row.`,
-      max ? '' : rowInstructions,
+      max ? maxMotionPrompt(gridColumns * 64, rows * 64) : rowInstructions,
       `Center each sprite in its cell with consistent footing and clear ${max && solidBackground ? background : 'transparent'} space between frames. No scenery, cast shadows, labels, dividers, grid lines, margins outside the grid, or checkerboard.`,
     ].join('\n')
 
@@ -221,7 +232,9 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       title: t('hd2dGenerateSheet'),
       referenceImages: selected.map(({ file }) => file),
       onUseImage: async (file) => {
+        const selection = ++sourceSelection.current
         const result = max ? await normalizeMaxSheet(file, gridColumns, rows, limitPalette) : file
+        if (sourceSelection.current !== selection) return
         const slug = (key: string) => key.replace('hd2d', '').toLowerCase()
         const names = max ? maxRows(rows) : atlas
           ? ATLAS_ROW_ORDER.slice(0, rows).map(([action, dir]) => `${slug(ACTIONS[action].key)}_${slug(DIRECTIONS[dir].key)}`)
@@ -252,7 +265,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
           <Select<SheetLayout>
             id={`${id}-layout`}
             value={layout}
-            onChange={setLayout}
+            onChange={value => { ++sourceSelection.current; setSourceError(false); setLayout(value) }}
             options={[...LAYOUT_OPTIONS.map(({ value, key }) => ({ value, label: t(key) })), { value: 'npc2000', label: npc2000Copy[lang].name }, { value: 'max1', label: 'Max+1 (384×832)' }, { value: 'max2', label: 'Max+2 (640×896)' }]}
             style={{ minWidth: 170 }}
           />
@@ -306,16 +319,18 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         {solidBackground && <input aria-label={npc2000Copy[lang].color} type="color" value={background} onChange={e => setBackground(e.target.value)} />}
         <Checkbox checked={limitPalette} onChange={event => setLimitPalette(event.target.checked)}>{copy.palette}</Checkbox>
         <Flex gap={8} wrap="wrap">
-          <Button onClick={() => sourceInput.current?.click()}>{copy.import}</Button>
-          <input type="file" accept="image/png" hidden ref={sourceInput} onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            if (file) void importMaxSource(file)
-            event.currentTarget.value = ''
-          }} />
+          {([1, 2] as const).map(version => <span key={version}>
+            <Button onClick={() => maxInputs.current[version]?.click()}>{version === 1 ? copy.import : copy.importMax2}</Button>
+            <input type="file" accept="image/png" hidden ref={element => { maxInputs.current[version] = element }} onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (file) void importMaxSource(file, version)
+            }} />
+          </span>)}
           <Button disabled={!maxSource} onClick={convertSheet}>{copy.convert}</Button>
         </Flex>
         {maxSource && <Typography.Text>{copy.source} · {maxSource.name}</Typography.Text>}
-        {sourceError && <Alert type="error" title={copy.error} />}
+        {sourceError && <Alert type="error" title={sourceError === 2 ? copy.errorMax2 : copy.error} />}
       </Flex>}
 
       {atlas && !max && <Alert type="info" title={t('hd2dAtlasDraft')} style={{ marginBottom: 16 }} />}
@@ -384,20 +399,30 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
 
       <Button type="primary" disabled={Object.values(checking).some(Boolean) || (max && !character.trim() && !Object.values(references).some(Boolean))} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
 
-      {sheet && (
+      {sheet && displayed && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
-          <Button href={alignment?.url ?? sheet.url} download={alignment?.file.name ?? sheet.file.name}>{copy.download}</Button>
+          <Button href={displayed.url} download={displayed.file.name}>{copy.download}</Button>
+          {cutout && <Button onClick={() => {
+            setCutout(undefined)
+            if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(alignment?.file ?? sheet.file) }
+          }}>{{en:'Restore before cutout', zh:'恢复抠图前版本', ja:'切り抜き前に戻す'}[lang]}</Button>}
           {alignment && <Button href={sheet.url} download={sheet.file.name}>{copy.beforeAlignment}</Button>}
           {sheet.original && <Button href={sheet.original.url} download={sheet.original.name}>{copy.original}</Button>}
           {sheet.rowNames[0] === 'row_01' && <MaxPoseAlignment key={`align-${sheet.version}`} file={sheet.file} columns={sheet.columns} rows={sheet.rows}
             onApply={file => {
+              setCutout(undefined)
               setAlignment({ file, url: URL.createObjectURL(file) })
               if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
             }} />}
-          {sheet.rowNames[0] === 'row_01' && <Hd2dCutout key={alignment?.url ?? sheet.url} url={alignment?.url ?? sheet.url} background={background} />}
-          <Hd2dGodotExport key={`godot-${alignment?.url ?? sheet.version}`} file={alignment?.file ?? sheet.file} columns={sheet.columns} rows={sheet.rowNames} />
-          <SpriteSheetTool key={`split-${alignment?.url ?? sheet.version}`} initialSheet={{ ...sheet, file: alignment?.file ?? sheet.file }} />
+          <Hd2dCutout key={alignment?.url ?? sheet.url} url={alignment?.url ?? sheet.url} background={background} onUseResult={file => {
+            setCutout({file, url: URL.createObjectURL(file)})
+            if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
+          }} />
+          {sheet.rowNames[0] === 'row_01'
+            ? <MaxMotionExport key={sheet.version} file={displayed.file} url={displayed.url} columns={sheet.columns} rows={sheet.rowNames} />
+            : <Hd2dGodotExport key={sheet.version} file={displayed.file} columns={sheet.columns} rows={sheet.rowNames} manifest />}
+          <SpriteSheetTool key={displayed.url} initialSheet={{ ...sheet, file: displayed.file }} />
         </section>
       )}
       </div>

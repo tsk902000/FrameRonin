@@ -90,6 +90,8 @@ export type AppMode =
   | 'image'
   | 'gif'
   | 'spritesheet'
+  | 'characterLibrary'
+  | 'resourceLibrary'
   | 'spriteadjust'
   | 'pixelate'
   | 'expandshrink'

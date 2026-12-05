@@ -3,10 +3,15 @@ import { Alert, Button, Card, Flex, Input, Radio, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import {
   canConnect,
+  hostedChatModels,
+  studioModels,
+  studioAccountChanged,
+  type StudioService,
   referenceData,
   serializeStudioPayload,
   studioBodyLimit,
   studioRequest,
+  studioSettings,
   useStudioCredentials,
 } from '../lib/modelStudio'
 import { StudioConnection } from './ModelStudioConnection'
@@ -21,7 +26,7 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
   const [credentials, setCredentials] = useStudioCredentials()
-  const [provider, setProvider] = useState<'ollama' | 'qwen'>('ollama')
+  const [provider, setProvider] = useState<StudioService>('ollama')
   const [model, setModel] = useState('gemma3')
   const [turns, setTurns] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
@@ -30,9 +35,8 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState('')
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
-  const cloud = provider === 'qwen'
   async function send() {
-    if (busy || !draft.trim()) return
+    if (busy || abort.current || !draft.trim() || !model.trim() || turns.length >= 80 || !canConnect(credentials, provider)) return
     const next: ChatMessage[] = [...turns, { role: 'user', text: draft.trim(), images: refs }]
     const controller = new AbortController()
     abort.current = controller
@@ -42,18 +46,20 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
       const response = await studioRequest(
         'chat',
         credentials,
-        { provider, model, messages: next, workspace: credentials.workspace, region: credentials.region },
-        cloud,
+        { provider, model, messages: next, ...studioSettings(credentials, provider) },
+        provider,
         controller.signal,
       )
       const { text } = await response.json()
       if (typeof text !== 'string') throw Error('No model reply')
+      if (controller.signal.aborted) return
       setTurns([...next, { role: 'assistant', text, images: [] }])
       setDraft('')
       setRefs([])
     } catch (e) {
       if (!controller.signal.aborted) setError(String(e))
     } finally {
+      abort.current = null
       setBusy(false)
     }
   }
@@ -61,6 +67,8 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
     setBusy(true)
     setError('')
     try {
+      if (provider === 'grsai' && files.some(f => f.size > 5 * 1024 * 1024))
+        throw Error(l('GrsAI accepts up to 5 MiB per image.', 'GrsAI 每张图片最多 5 MiB。', 'GrsAI の画像は 1 枚 5 MiB までです。'))
       if (files.length + refs.length > 4)
         throw Error(
           l(
@@ -72,8 +80,7 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
       const payload = {
         provider,
         model,
-        workspace: credentials.workspace,
-        region: credentials.region,
+        ...studioSettings(credentials, provider),
         messages: [...turns, { role: 'user', text: draft, images: refs }],
       }
       const bytes = new Blob([serializeStudioPayload(payload)]).size
@@ -102,16 +109,20 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
           disabled={busy || !!turns.length}
           value={provider}
           onChange={(e) => {
-            setProvider(e.target.value)
-            setModel(e.target.value === 'ollama' ? 'gemma3' : 'qwen3-vl-plus')
+            const next = e.target.value as StudioService
+            setProvider(next)
+            setModel(studioModels[next])
+            setRefs([])
+            setError('')
           }}
           options={[
             { label: 'Ollama', value: 'ollama' },
             { label: 'Alibaba Qwen', value: 'qwen' },
+            { label: l('FrameRonin top-up (GrsAI)', 'FrameRonin 代充（GrsAI）', 'FrameRonin チャージ（GrsAI）'), value: 'grsai' },
           ]}
         />
-        <StudioConnection value={credentials} cloud={cloud} disabled={busy} change={next => {
-          if (next.workspace !== credentials.workspace || next.region !== credentials.region || next.apiKey !== credentials.apiKey) {
+        <StudioConnection value={credentials} service={provider} disabled={busy} change={next => {
+          if (studioAccountChanged(next, credentials)) {
             setTurns([])
             setRefs([])
           }
@@ -120,13 +131,15 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
         <label>
           {l('Model ID', '模型 ID', 'モデル ID')}{' '}
           <Input
+            list={provider === 'grsai' ? 'hosted-chat-models' : undefined}
             disabled={busy || !!turns.length}
             value={model}
             onChange={(e) => setModel(e.target.value)}
             maxLength={128}
           />
         </label>
-        {!cloud && (
+        {provider === 'grsai' && <datalist id="hosted-chat-models">{hostedChatModels.map(name => <option key={name} value={name}/>)}</datalist>}
+        {provider === 'ollama' && (
           <Typography.Text type="secondary">
             {l(
               'Use an installed Ollama model. Image references require a vision model.',
@@ -149,12 +162,23 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
             ))}
           </article>
         ))}
+        {turns.length === 0 && !draft && <Flex gap={6} wrap="wrap">
+          {[
+            l('Write a pixel-art forest scene prompt', '帮我写一段像素风森林场景的提示词', 'ピクセルアートの森のプロンプトを書く'),
+            l('Design a game NPC with three lines of dialogue', '设计一个有趣的游戏 NPC 和三句台词', 'ゲーム NPC と3つのセリフを考える'),
+            l('How can I make a walk cycle feel natural?', '如何让角色的行走动画更自然？', '歩行アニメーションを自然にするには？'),
+            l('Write an animation prompt for my image', '基于图片生成动画提示词', '画像を元にアニメーションのプロンプトを書く'),
+          ].map(prompt => <Button key={prompt} disabled={busy} onClick={() => setDraft(prompt)}>{prompt}</Button>)}
+        </Flex>}
         <Input.TextArea
           aria-label={l('Message', '消息', 'メッセージ')}
           rows={3}
           disabled={busy}
           value={draft}
-          maxLength={12000}
+          maxLength={provider === 'grsai' ? 20000 : 100000}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() }
+          }}
           onChange={(e) => setDraft(e.target.value)}
         />
         <label>
@@ -186,10 +210,10 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
           <Button
             type="primary"
             loading={busy}
-            disabled={busy || !canConnect(credentials, cloud) || !model.trim() || !draft.trim() || turns.length >= 80}
+            disabled={busy || !canConnect(credentials, provider) || !model.trim() || !draft.trim() || turns.length >= 80}
             onClick={() => void send()}
           >
-            {cloud
+            {provider === 'grsai' ? l('Send to GrsAI', '发送至 GrsAI', 'GrsAI に送信') : provider === 'qwen'
               ? l('Send to Alibaba', '发送至阿里云', 'Alibaba に送信')
               : l('Send to Ollama', '发送至 Ollama', 'Ollama に送信')}
           </Button>

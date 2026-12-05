@@ -5,7 +5,9 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
 
-async function fitCharacter(file: File, height: number): Promise<Blob> {
+type StarterMode = 'fixed-height' | 'trimmed' | 'classic'
+
+async function fitCharacter(file: File, height: number, mode: StarterMode): Promise<Blob> {
   const image = await createImageBitmap(file)
   try {
     const source = document.createElement('canvas')
@@ -33,15 +35,25 @@ async function fitCharacter(file: File, height: number): Promise<Blob> {
     const croppedWidth = right - left + 1
     const croppedHeight = bottom - top + 1
     const width = Math.max(1, Math.round(croppedWidth * height / croppedHeight))
-    if (width > 4096) throw new Error('The cropped character is too wide to export.')
+    if (mode === 'trimmed' && width > 4096) throw new Error('The cropped character is too wide to export.')
 
     const output = document.createElement('canvas')
-    output.width = width
-    output.height = height
+    output.width = mode === 'classic' ? image.width : mode === 'trimmed' ? width : height
+    output.height = mode === 'classic' ? image.height : height
     const context = output.getContext('2d')
     if (!context) throw new Error('Could not render the character.')
     context.imageSmoothingEnabled = false
-    context.drawImage(image, left, top, croppedWidth, croppedHeight, 0, 0, width, height)
+    if (mode === 'trimmed') {
+      context.drawImage(image, left, top, croppedWidth, croppedHeight, 0, 0, width, height)
+    } else if (mode === 'classic') {
+      context.drawImage(image, 0, 0)
+    } else {
+      const scale = height / Math.max(image.width, image.height)
+      const w = Math.max(1, Math.round(image.width * scale))
+      const h = Math.max(1, Math.round(image.height * scale))
+      context.drawImage(image, Math.floor((height - w) / 2), Math.floor((height - h) / 2), w, h)
+      if (!context.getImageData(0, 0, height, height).data.some((alpha, i) => i % 4 === 3 && alpha > 0)) throw new Error('The character vanished at this resolution.')
+    }
     return await new Promise<Blob>((resolve, reject) => {
       output.toBlob((blob) => {
         if (blob) resolve(blob)
@@ -63,6 +75,7 @@ export default function StarterCharacter({ onBack, onUseCandidate }: StarterChar
   const { openGenerator } = useAgentImageGenerator()
   const { addImage } = useImageStash()
   const heightId = useId()
+  const [mode, setMode] = useState<StarterMode>('fixed-height')
   const [height, setHeight] = useState(128)
   const [nonHumanoid, setNonHumanoid] = useState(false)
   const [candidates, setCandidates] = useState<{ blob: Blob; url: string; raw: string; name: string; height: number }[]>([])
@@ -74,7 +87,8 @@ export default function StarterCharacter({ onBack, onUseCandidate }: StarterChar
   }, [])
   const result = candidates[index]
   const words = lang === 'zh' ? ['非人形角色或怪物', '候选角色', '下载原图'] : lang === 'ja' ? ['人型以外のキャラクター・モンスター', '候補', '元画像を保存'] : ['Non-humanoid creature', 'Candidate', 'Download original']
-  const filename = result && `starter-character-${result.height}px.png`
+  const labels = lang === 'zh' ? ['画布', '定高方形', '紧裁定高', '经典原尺寸', '新建候选组'] : lang === 'ja' ? ['キャンバス', '固定正方形', '高さ指定トリム', '元サイズ', '新しい候補グループ'] : ['Canvas', 'Fixed square', 'Trim to height', 'Classic source size', 'New candidate group']
+  const filename = result && `starter-character-${mode === 'classic' ? 'classic' : result.height + 'px'}${candidates.length > 1 ? '-' + (index + 1) : ''}.png`
 
   return (
     <Card>
@@ -85,9 +99,15 @@ export default function StarterCharacter({ onBack, onUseCandidate }: StarterChar
       <Typography.Paragraph type="secondary">{t('starterCharacterIntro')}</Typography.Paragraph>
       <Flex align="end" gap={12} wrap="wrap">
         <Flex vertical gap={4}>
+          <span>{labels[0]}</span>
+          <Select aria-label={labels[0]} value={mode} disabled={candidates.length > 0} onChange={setMode}
+            options={(['fixed-height', 'trimmed', 'classic'] as const).map((value, i) => ({ value, label: labels[i + 1] }))} />
+        </Flex>
+        <Flex vertical gap={4}>
           <label htmlFor={heightId}>{t('starterCharacterHeight')}</label>
           <Select
             id={heightId}
+            disabled={mode === 'classic' || candidates.length > 0}
             value={height}
             onChange={setHeight}
             options={[128, 256].map((value) => ({ value, label: `${value} px` }))}
@@ -95,27 +115,32 @@ export default function StarterCharacter({ onBack, onUseCandidate }: StarterChar
           />
         </Flex>
         <Checkbox checked={nonHumanoid} onChange={e => setNonHumanoid(e.target.checked)}>{words[0]}</Checkbox>
-        <Button type="primary" onClick={() => openGenerator({
+        <Button type="primary" disabled={candidates.length >= 6} onClick={() => openGenerator({
           title: t('starterCharacterTitle'),
           initialPrompt: nonHumanoid ? 'Create one original full-body non-humanoid HD-2D pixel-art creature. Use anatomy, stance and limb structure appropriate to the species. Keep all limbs, wings and tail in frame, with transparent background and a readable silhouette.' : 'Create one original full-body HD-2D pixel-art game character, a traveling botanist with a green coat, a brown satchel, and a copper lantern. Show the whole figure in a neutral three-quarter standing pose. Use a clear readable silhouette and hard pixel edges. Keep the background transparent with no floor, shadows, captions, grid, border, or additional characters.',
           onUseImage: async (file) => {
-            const blob = await fitCharacter(file, height)
+            const blob = await fitCharacter(file, height, mode)
             const url = URL.createObjectURL(blob)
             const raw = URL.createObjectURL(file)
             urls.current.push(url, raw)
             setCandidates(previous => [...previous, { blob, url, raw, name: file.name, height }])
-            setIndex(candidates.length)
+            setIndex(candidates.length === 0 ? 0 : -1)
           },
         })}>
           {t('agentImageGenerate')}
         </Button>
       </Flex>
-      {result && filename && (
-        <Flex vertical align="start" gap={8} style={{ marginTop: 20 }}>
+      {candidates.length > 0 && <Button style={{ marginTop: 12 }} onClick={() => {
+        urls.current.splice(0).forEach(url => URL.revokeObjectURL(url))
+        setCandidates([])
+        setIndex(-1)
+      }}>{labels[4]}</Button>}
           {candidates.length > 1 && <Flex wrap="wrap" gap={6}>{candidates.map((item, i) =>
             <button key={item.url} aria-label={`${words[1]} ${i + 1}`} aria-pressed={i === index} onClick={() => setIndex(i)}>
               <img src={item.url} alt="" width={48} height={48} style={{ objectFit: 'contain', imageRendering: 'pixelated' }} /> {i + 1}
             </button>)}</Flex>}
+      {result && filename && (
+        <Flex vertical align="start" gap={8} style={{ marginTop: 20 }}>
           <img
             src={result.url}
             alt={t('starterCharacterTitle')}

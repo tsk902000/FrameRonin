@@ -1,4 +1,4 @@
-"""Loopback-only, per-request relay for local Ollama and Alibaba Model Studio."""
+"""Loopback-only, per-request relay for Ollama, GrsAI and Alibaba Model Studio."""
 
 import json
 import re
@@ -44,8 +44,12 @@ class Message(BaseModel):
     images: list[str] = Field(default_factory=list, max_length=4)
 
 
+GRSAI_ORIGINS = {"domestic": "https://grsai.dakka.com.cn", "global": "https://grsaiapi.com"}
+
+
 class Chat(Settings):
-    provider: Literal["ollama", "qwen"]
+    provider: Literal["ollama", "qwen", "grsai"]
+    route: Literal["domestic", "global"] = "domestic"
     model: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_./:-]+$")
     messages: list[Message] = Field(min_length=1, max_length=80)
 
@@ -76,8 +80,9 @@ def image_url(value):
     return value
 
 
-def auth(request):
-    key = request.headers.get("x-model-studio-key", "")
+def auth(request, grsai=False):
+    service = "GrsAI" if grsai else "Alibaba Model Studio"
+    key = request.headers.get("x-grsai-key" if grsai else "x-model-studio-key", "")
     if (
         not key
         or len(key) > 2048
@@ -85,10 +90,10 @@ def auth(request):
         or not all(33 <= ord(c) <= 126 for c in key)
     ):
         raise HTTPException(
-            401, "Enter the Alibaba Model Studio API key for this region."
+            401, f"Enter the {service} API key for this route."
         )
     if key == request.headers.get("x-frameronin-image-agent-token"):
-        raise HTTPException(401, "Use a separate Alibaba Model Studio key.")
+        raise HTTPException(401, f"Use a separate {service} key.")
     return {"Authorization": "Bearer " + key}
 
 
@@ -136,6 +141,14 @@ async def chat(request: Request):
     messages = []
     for message in info.messages:
         images = [image_url(v) for v in message.images]
+        if info.provider == "grsai":
+            if message.role == "user" and len(message.text) > 20_000:
+                raise HTTPException(422, "GrsAI accepts up to 20,000 characters per user message.")
+            for image in images:
+                encoded = image.partition(",")[2]
+                padding = len(encoded) - len(encoded.rstrip("="))
+                if len(encoded) % 4 or (len(encoded) // 4) * 3 - padding > 5 * 1024 * 1024:
+                    raise HTTPException(422, "GrsAI expects a base64 image of up to 5 MiB.")
         if images and message.role != "user":
             raise HTTPException(422, "Images may accompany user messages.")
         if info.provider == "ollama":
@@ -159,11 +172,11 @@ async def chat(request: Request):
         )
         candidate = result.get("message")
     else:
+        grsai = info.provider == "grsai"
+        url = (GRSAI_ORIGINS[info.route] + "/v1/chat/completions" if grsai
+               else info.host() + "/compatible-mode/v1/chat/completions")
         result = await provider_json(
-            "POST",
-            info.host() + "/compatible-mode/v1/chat/completions",
-            auth(request),
-            payload,
+            "POST", url, auth(request, grsai=grsai), payload,
         )
         choices = result.get("choices")
         candidate = (

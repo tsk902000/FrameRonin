@@ -171,6 +171,11 @@ class ProductionTests(unittest.TestCase):
         ]:
             with Image.open(self.out / name / (mode + ".png")) as image:
                 self.assertEqual(image.size, size)
+            motion = json.loads((self.out / name / "standard-max-layout.json").read_text(encoding="utf-8"))
+            self.assertEqual(motion["image"], {"file": mode + ".png", "width": size[0], "height": size[1]})
+            self.assertEqual(len(motion["animations"]), 30 if mode == "max1" else 14)
+            first = motion["animations"][0]["frames"][0]
+            self.assertEqual((first["y"], first["duration"]), (320 if mode == "max1" else 0, 0.125))
 
     def test_all_jobs_validate_before_dispatch(self):
         dispatch = Mock()

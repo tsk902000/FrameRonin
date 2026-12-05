@@ -44,6 +44,8 @@ import InfiniteMapPlaceholder from './components/InfiniteMapPlaceholder'
 import MapStitch from './components/MapStitch'
 
 const ImageMatte = lazy(() => import('./components/ImageMatte'))
+const CharacterLibrary = lazy(() => import('./components/CharacterLibrary'))
+const ResourceLibrary = lazy(() => import('./components/ResourceLibrary'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
@@ -134,11 +136,13 @@ function App() {
   })
   const stashPanel = useRef<{ open: () => void }>(null)
   const [sequenceReference, setSequenceReference] = useState<File>()
+  const [librarySheet, setLibrarySheet] = useState<{file: File; columns: number; rows: number}>()
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
   const [wallTiles, setWallTiles] = useState(false)
   const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
   const goHome = useCallback(() => {
+    setLibrarySheet(undefined)
     setWallTiles(false)
     setHd2dLayout(undefined)
     setTavernNpc(undefined)
@@ -402,6 +406,13 @@ function App() {
               </div>
               <GifFrameConverter initialMode={mode === 'gifLayers' ? 'layered' : undefined} />
             </Card>
+          ) : mode === 'resourceLibrary' ? (
+            <Suspense fallback={<Spin />}><ResourceLibrary onBack={goHome} /></Suspense>
+          ) : mode === 'characterLibrary' ? (
+            <Suspense fallback={<Spin />}><CharacterLibrary onBack={goHome} onEdit={next => {
+              setLibrarySheet(next)
+              setMode('spritesheet')
+            }} /></Suspense>
           ) : mode === 'spritesheet' ? (
             <Card>
               <div style={{ marginBottom: 16 }}>
@@ -413,7 +424,7 @@ function App() {
                   {t('backToHome')}
                 </Button>
               </div>
-              <SpriteSheetTool />
+              <SpriteSheetTool initialSheet={librarySheet} />
             </Card>
           ) : mode === 'pixelate' ? (
             <Card>

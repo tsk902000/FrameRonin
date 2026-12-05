@@ -1,16 +1,16 @@
 import { Flex, Input, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { destination, type StudioCredentials } from '../lib/modelStudio'
+import { destination, grsaiOrigins, type StudioCredentials, type StudioService } from '../lib/modelStudio'
 
 export function StudioConnection({
   value,
   change,
-  cloud,
+  service,
   disabled = false,
 }: {
   value: StudioCredentials
   change: (c: StudioCredentials) => void
-  cloud: boolean
+  service: StudioService
   disabled?: boolean
 }) {
   const { lang } = useLanguage()
@@ -27,7 +27,18 @@ export function StudioConnection({
           onChange={(e) => input('token', e.target.value)}
         />
       </label>
-      {cloud && (
+      {service === 'grsai' && <>
+        <label>{l('GrsAI route','代充线路','GrsAI 接続先')}{' '}
+          <select value={value.grsaiRoute} disabled={disabled} onChange={e => input('grsaiRoute', e.target.value)}>
+            <option value="domestic">{l('Domestic route (China)','国内线路（免魔法）','中国国内')}</option>
+            <option value="global">{l('International route','国际线路','海外')}</option>
+          </select>
+        </label>
+        <label>{l('FrameRonin top-up / GrsAI key','FrameRonin 代充 / GrsAI Key','FrameRonin チャージ / GrsAI キー')}{' '}
+          <Input.Password autoComplete="off" disabled={disabled} value={value.grsaiKey} onChange={e => input('grsaiKey', e.target.value)} />
+        </label>
+      </>}
+      {service === 'qwen' && (
         <>
           <label>
             {l('Alibaba Model Studio region', '阿里云百炼地域', 'Alibaba Model Studio リージョン')}{' '}
@@ -58,7 +69,9 @@ export function StudioConnection({
         </>
       )}
       <Typography.Text type="secondary">
-        {cloud
+        {service === 'grsai'
+          ? l('Your GrsAI key and request go to ', 'GrsAI 密钥与请求将发送至 ', 'GrsAI キーとリクエストの送信先 ') + grsaiOrigins[value.grsaiRoute]
+          : service === 'qwen'
           ? l(
               'The local bridge sends this Alibaba key and your request to ',
               '本机桥接将此阿里云密钥和请求发送至 ',
