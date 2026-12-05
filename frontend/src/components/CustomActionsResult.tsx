@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { EditOutlined, PauseOutlined, CaretRightOutlined } from '@ant-design/icons'
 import { Button, Flex, InputNumber, Segmented, Select, Switch, Tag, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
@@ -60,7 +60,7 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
   const scale = zoom === 'fit' ? Math.min(FIT_BOX / rect.w, FIT_BOX / rect.h) : zoom
   const source = custom ? (layers ? (edited ?? (showWeapon && result.weapon.enabled ? layers.composite : layers.back)) : null) : maxCanvas
   // Weapon changes redraw the composite, so a hand edit of the old composite no longer applies.
-  const setWeapon = (weapon: WeaponConfig) => onChange({ ...result, weapon, composite: undefined })
+  const setWeapon = useCallback((weapon: WeaponConfig) => onChange({ ...result, weapon, composite: undefined }), [result, onChange])
   const saveEdit = (file: File) => onChange(maxOnly ? { ...result, atlas: file, maxPlusOne: file } : { ...result, composite: file })
 
   useEffect(() => {
@@ -74,11 +74,11 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
     const onKey = (event: KeyboardEvent) => {
       if (typing() || event.ctrlKey || event.metaKey || event.altKey || (event.code !== 'BracketLeft' && event.code !== 'BracketRight')) return
       event.preventDefault()
-      onChange({ ...result, weapon: stepAssignment(result.weapon, row.id, event.code === 'BracketLeft' ? -1 : 1) })
+      setWeapon(stepAssignment(result.weapon, row.id, event.code === 'BracketLeft' ? -1 : 1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [custom, row, result, onChange])
+  }, [custom, row, result.weapon, setWeapon])
 
   return <section className="ca-section" aria-labelledby="ca-result">
     <Typography.Title level={4} id="ca-result">{copy.result} · {result.name}</Typography.Title>

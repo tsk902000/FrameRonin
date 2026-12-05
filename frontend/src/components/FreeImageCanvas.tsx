@@ -25,7 +25,7 @@ interface FreeImageCanvasProps {
   onHandoff?: (target: CardHandoff, file: File, card: ImageCard) => void
 }
 
-const CACHE_NOTICE_KEYS = { loading: 'cacheLoading', restored: 'cacheRestored', failed: 'cacheFailed' } as const
+const CACHE_NOTICE_KEYS = { loading: 'cacheLoading', restored: 'cacheRestored', unrestored: 'cacheUnrestored', failed: 'cacheFailed' } as const
 
 function downloadText(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -61,7 +61,7 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
           onSave={() => downloadText(serializeProject(project), 'free-image-canvas.json')}
           onLoad={() => projectInput.current?.click()} onNew={store.newCanvas} />
         <ReferenceTray project={project} setProject={setProject} busy={busy} onError={setError} />
-        {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
+        {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' || store.cacheNotice === 'unrestored' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
           {ct(CACHE_NOTICE_KEYS[store.cacheNotice])}</Typography.Text>}
         <FolderArchives busy={busy} empty={!project.cards.length} serialize={() => serializeProject(project)} onLoad={store.confirmLoad} />
         <CanvasDropZone busy={busy} stashItems={items} folderItems={localFolderItems} onError={setError}

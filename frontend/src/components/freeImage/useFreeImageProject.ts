@@ -3,12 +3,12 @@ import { App } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { canvasText } from '../../i18n/freeImageCanvas'
 import {
-  checkCapacity, emptyProject, fetchImageLink, importCard, readProject, serializeProject, withHistory, type ImageCard, type ImageProject,
+  checkCapacity, emptyProject, fetchImageLink, importCard, readProject, withHistory, type ImageCard, type ImageProject,
 } from '../../lib/freeImageCanvas'
 import type { StashItem } from '../../stash/context'
 import { setCanvasSink, takeWaitingReturns, type CanvasSink } from './canvasSink'
-import { loadCachedCanvas, saveCachedCanvas } from './projectCache'
 import { storedProject, storeProject } from './projectStore'
+import { useCanvasCache, type CacheNotice } from './useCanvasCache'
 import type { CanvasTask } from './useCanvasTask'
 import { useCardText } from './useCardText'
 
@@ -37,11 +37,6 @@ export interface FreeImageProject extends ProjectImports {
   cacheNotice: CacheNotice
 }
 
-export type CacheNotice = '' | 'loading' | 'restored' | 'failed'
-const CACHE_DELAY_MS = 800
-/** The cache is read once per page load, before the first save may overwrite it. */
-let cacheRestoreStarted = false
-
 /** Registers this canvas as the destination for generated images, including background jobs. */
 function useCanvasSink(projectRef: ProjectRef, setProject: SetProject) {
   useEffect(() => {
@@ -63,45 +58,6 @@ function useCanvasSink(projectRef: ProjectRef, setProject: SetProject) {
     }
     return () => setCanvasSink(null)
   }, [projectRef, setProject])
-}
-
-/** Restores the unsaved canvas from the browser cache after a reload and keeps the cache up to date. */
-function useCanvasCache(project: ImageProject, projectRef: ProjectRef, setProject: SetProject): CacheNotice {
-  // The first canvas of a page load reads the cache when it is still empty; the notice shows while that runs.
-  const [notice, setNotice] = useState<CacheNotice>(() => !cacheRestoreStarted && !project.cards.length && !project.history.length ? 'loading' : '')
-  const ready = useRef(cacheRestoreStarted)
-  const timer = useRef<number | null>(null)
-  useEffect(() => {
-    if (cacheRestoreStarted) return
-    cacheRestoreStarted = true
-    const untouched = () => !projectRef.current.cards.length && !projectRef.current.history.length
-    if (!untouched()) { ready.current = true; return }
-    loadCachedCanvas()
-      .then(async text => {
-        const restored = text ? await readProject(new File([text], 'cached-canvas.json', { type: 'application/json' })) : null
-        if (restored?.cards.length && untouched()) {
-          setProject(restored)
-          setNotice('restored')
-        } else setNotice('')
-      })
-      // An unreadable or invalid cache is ignored; the next save replaces it.
-      .catch(() => setNotice(''))
-      .finally(() => { ready.current = true })
-  }, [projectRef, setProject])
-  useEffect(() => {
-    if (!ready.current) return
-    if (timer.current !== null) window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      timer.current = null
-      saveCachedCanvas(serializeProject(projectRef.current)).catch(() => setNotice('failed'))
-    }, CACHE_DELAY_MS)
-  }, [project, projectRef])
-  useEffect(() => () => {
-    if (timer.current === null) return
-    window.clearTimeout(timer.current)
-    void saveCachedCanvas(serializeProject(projectRef.current)).catch(() => undefined)
-  }, [projectRef])
-  return notice
 }
 
 /** Adds imported files, stashed images and image links as new cards, respecting the card limit. */

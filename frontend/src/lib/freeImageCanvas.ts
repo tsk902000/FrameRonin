@@ -71,6 +71,13 @@ const MiB = 1024 * 1024
 const maxPixels = 16 * MiB
 const maxFile = 12 * MiB
 const maxData = 48 * MiB
+/**
+ * Total size of the uploaded references the tray keeps, as data URL text (about 21 MiB of image files, above the
+ * 20 MiB of references one request may send). Saved canvases include them, so readProject allows for it.
+ */
+export const MAX_REFERENCE_DATA = 28 * MiB
+/** Room in a saved canvas for everything besides image data (names, prompts, history), at up to 3 UTF-8 bytes a character. */
+const maxMetadata = 8 * MiB
 /** Room for a 10 × 10 item sheet split into separate cards. */
 export const maxCards = 200
 const maxHistory = 200
@@ -151,9 +158,12 @@ async function readReferences(value: unknown): Promise<ReferenceImage[]> {
   if (value === undefined) return []
   if (!Array.isArray(value) || value.length > MAX_UPLOADED_REFERENCES) throw new Error('Invalid references')
   const references: ReferenceImage[] = []
+  let total = 0
   for (const item of value as Record<string, unknown>[]) {
     if (!item || typeof item.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(item.id) || typeof item.name !== 'string' || !item.name
         || item.name.length > 200 || typeof item.data !== 'string' || item.data.split(',').length !== 2) throw new Error('Invalid references')
+    total += item.data.length
+    if (total > MAX_REFERENCE_DATA) throw new Error('Invalid references')
     references.push({ id: item.id, name: item.name, data: item.data, ...(await decodedSize(item.data, item.name)) })
   }
   return references
@@ -166,9 +176,21 @@ function readStyles(project: Record<string, unknown>, ids: Set<string>): string[
   return [...new Set(raw as string[])]
 }
 
+/** Adds uploaded references, keeping the newest ones that fit the tray's count and total size limits. */
+export function keepReferences(current: readonly ReferenceImage[], added: readonly ReferenceImage[]): ReferenceImage[] {
+  const all = [...current, ...added]
+  let start = all.length
+  let total = 0
+  while (start > 0 && all.length - start < MAX_UPLOADED_REFERENCES && total + all[start - 1].data.length <= MAX_REFERENCE_DATA) {
+    start -= 1
+    total += all[start].data.length
+  }
+  return all.slice(start)
+}
+
 /** Validates a saved canvas (all fields untrusted); files from before quality/history existed still load. */
 export async function readProject(file: File): Promise<ImageProject> {
-  if (file.size > maxData + MiB) throw new Error('Project too large')
+  if (file.size > maxData + MAX_REFERENCE_DATA + maxMetadata) throw new Error('Project too large')
   const project = JSON.parse(await file.text())
   if ((project?.format !== PROJECT_FORMAT && project?.format !== LEGACY_FORMAT) || !Array.isArray(project.cards) || project.cards.length > maxCards ||
       typeof project.prompt !== 'string' || project.prompt.length > 8000) throw new Error('Invalid project')

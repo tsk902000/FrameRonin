@@ -169,18 +169,21 @@ export class ImageJobRunner {
     if (!request) return
     const controller = new AbortController()
     this.controllers.set(id, controller)
+    let generated = false
     try {
       const blob = await this.deps.generate(request.provider, request.prompt, request.token, controller.signal, request.references, request.finishImage)
       const number = this.find(id)?.number ?? 0
       const file = new File([blob], `frameronin-${request.provider}-job-${number}.png`, { type: blob.type || 'image/png' })
       this.commit(jobs => patchJob(jobs, id, { status: 'done', result: { file, url: URL.createObjectURL(file) }, finishedAt: Date.now(), detail: '' }))
-      await this.deliver(id)
+      generated = true
     } catch (error) {
       if (!controller.signal.aborted) this.handleFailure(id, request, error)
     } finally {
       this.controllers.delete(id)
       this.pump()
     }
+    // The bridge slot is free again, so delivery and one-click processing run beside the next queued draw.
+    if (generated) await this.deliver(id)
   }
 
   private handleFailure(id: string, request: ImageJobRequest, error: unknown): void {

@@ -3,18 +3,22 @@ import { Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import type { Lang } from '../../i18n/locales'
 import {
-  MAX_SENT_REFERENCES, MAX_UPLOADED_REFERENCES, buildGenerationPrompt, imageTypes, importCard, type ImageProject, type ReferenceImage,
+  MAX_REFERENCE_DATA, MAX_SENT_REFERENCES, MAX_UPLOADED_REFERENCES, buildGenerationPrompt, imageTypes, importCard, keepReferences,
+  type ImageProject, type ReferenceImage,
 } from '../../lib/freeImageCanvas'
 
+/** The tray's total size limit in MB of image files (data URLs are base64, 4 characters per 3 bytes). */
+const TRAY_MB = Math.floor(MAX_REFERENCE_DATA * 3 / 4 / (1024 * 1024))
+
 const COPY: Record<Lang, Record<'title' | 'add' | 'remove' | 'hint' | 'trimmed' | 'sent' | 'dropped', string>> = {
-  zh: { title: '上传参考图', add: '添加参考图', remove: '移除参考图', hint: `最多保留 ${MAX_UPLOADED_REFERENCES} 张上传参考图；卡片上的“参考”“风格参考”可多选。`,
-    trimmed: `最多保留 ${MAX_UPLOADED_REFERENCES} 张参考图，已自动保留最新的参考图。`, sent: '本次发送 {sent} / {total} 张参考图',
+  zh: { title: '上传参考图', add: '添加参考图', remove: '移除参考图', hint: `最多保留 ${MAX_UPLOADED_REFERENCES} 张上传参考图（合计约 ${TRAY_MB} MB）；卡片上的“参考”“风格参考”可多选。`,
+    trimmed: `最多保留 ${MAX_UPLOADED_REFERENCES} 张、合计约 ${TRAY_MB} MB 的参考图，已自动保留最新的参考图。`, sent: '本次发送 {sent} / {total} 张参考图',
     dropped: `本地智能体每次最多接收 ${MAX_SENT_REFERENCES} 张参考图（顺序：内容参考、风格参考、上传参考），其余 {n} 张不会发送。` },
-  en: { title: 'Uploaded references', add: 'Add reference images', remove: 'Remove reference', hint: `Keeps up to ${MAX_UPLOADED_REFERENCES} uploaded references; cards can be marked as content or style references, several at once.`,
-    trimmed: `Up to ${MAX_UPLOADED_REFERENCES} references are kept, so the newest ones were kept.`, sent: '{sent} of {total} references are sent',
+  en: { title: 'Uploaded references', add: 'Add reference images', remove: 'Remove reference', hint: `Keeps up to ${MAX_UPLOADED_REFERENCES} uploaded references (about ${TRAY_MB} MB in total); cards can be marked as content or style references, several at once.`,
+    trimmed: `Up to ${MAX_UPLOADED_REFERENCES} references (about ${TRAY_MB} MB in total) are kept, so the newest ones were kept.`, sent: '{sent} of {total} references are sent',
     dropped: `The local agent accepts ${MAX_SENT_REFERENCES} reference images per request (content card, then style cards, then uploads), so {n} are left out.` },
-  ja: { title: 'アップロードした参照画像', add: '参照画像を追加', remove: '参照画像を外す', hint: `アップロードした参照画像は ${MAX_UPLOADED_REFERENCES} 枚まで保持します。カードは内容参照・スタイル参照として複数選べます。`,
-    trimmed: `参照画像は ${MAX_UPLOADED_REFERENCES} 枚までのため、新しいものを残しました。`, sent: '{total} 枚中 {sent} 枚の参照画像を送信します',
+  ja: { title: 'アップロードした参照画像', add: '参照画像を追加', remove: '参照画像を外す', hint: `アップロードした参照画像は ${MAX_UPLOADED_REFERENCES} 枚（合計約 ${TRAY_MB} MB）まで保持します。カードは内容参照・スタイル参照として複数選べます。`,
+    trimmed: `参照画像は ${MAX_UPLOADED_REFERENCES} 枚・合計約 ${TRAY_MB} MB までのため、新しいものを残しました。`, sent: '{total} 枚中 {sent} 枚の参照画像を送信します',
     dropped: `ローカルエージェントは 1 回に ${MAX_SENT_REFERENCES} 枚まで受け取ります（内容参照、スタイル参照、アップロードの順）。残りの {n} 枚は送信しません。` },
 }
 
@@ -45,9 +49,9 @@ export default function ReferenceTray({ project, setProject, busy, onError }: Re
         const card = await importCard(file)
         added.push({ id: card.id, name: card.name, data: card.data, width: card.width, height: card.height })
       }
-      const all = [...project.references, ...added]
-      setTrimmed(all.length > MAX_UPLOADED_REFERENCES)
-      setProject(current => ({ ...current, references: [...current.references, ...added].slice(-MAX_UPLOADED_REFERENCES) }))
+      // The tray is bounded in count and total size, so a saved canvas that includes it still loads.
+      setTrimmed(keepReferences(project.references, added).length < project.references.length + added.length)
+      setProject(current => ({ ...current, references: keepReferences(current.references, added) }))
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause))
     }

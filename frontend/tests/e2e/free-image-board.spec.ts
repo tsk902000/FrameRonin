@@ -1,7 +1,27 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { MAX_REFERENCE_DATA, emptyProject, keepReferences, readProject, serializeProject } from '../../src/lib/freeImageCanvas'
 
 type Box = [number, number, number, number, string]
+
+const DAMAGED_CACHE = '{"format":"frameronin-image-canvas/2","cards":"damaged"}'
+
+/** Reads (or, with `value`, writes) the cached Free Image canvas in IndexedDB. */
+function canvasCache(page: Page, value?: string): Promise<string | null> {
+  return page.evaluate(value => new Promise<string | null>((resolve, reject) => {
+    const request = indexedDB.open('frameronin-free-image', 1)
+    request.onupgradeneeded = () => { request.result.createObjectStore('canvas') }
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('canvas', value === undefined ? 'readonly' : 'readwrite')
+      const store = tx.objectStore('canvas')
+      const access = value === undefined ? store.get('current') : store.put(value, 'current')
+      tx.oncomplete = () => { db.close(); resolve(value === undefined ? (typeof access.result === 'string' ? access.result : null) : value) }
+      tx.onerror = () => reject(tx.error)
+    }
+    request.onerror = () => reject(request.error)
+  }), value)
+}
 
 async function openFreeImage(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
@@ -113,6 +133,45 @@ test('cards are placed freely, the wheel zooms and tidy returns them to the grid
   await expect(page.getByTestId('canvas-cache')).toHaveText('Restored the unsaved canvas from the browser cache')
   await expect(wrappers).toHaveCount(2)
   await expect(wrappers.nth(0)).toHaveAttribute('data-card-x', '16')
+})
+
+test('a cached canvas that cannot be restored is kept until the canvas changes', async ({ page }) => {
+  const unrestored = 'The cached canvas could not be restored. It stays in the browser cache until you change this canvas.'
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await canvasCache(page, DAMAGED_CACHE)
+  await page.locator('.migration-notice-secondary').click()
+  await page.keyboard.press('z')
+  await expect(page.getByTestId('canvas-cache')).toHaveText(unrestored)
+  // Neither the empty canvas nor reopening it saves over the cache that could not be read.
+  await page.waitForTimeout(1200)
+  expect(await canvasCache(page)).toBe(DAMAGED_CACHE)
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await page.keyboard.press('z')
+  await expect(page.getByTestId('canvas-cache')).toHaveText(unrestored)
+  await page.waitForTimeout(1200)
+  expect(await canvasCache(page)).toBe(DAMAGED_CACHE)
+
+  // Changing the canvas makes it the one the cache keeps.
+  await page.locator('input[multiple]').setInputFiles({ name: 'fresh.png', mimeType: 'image/png', buffer: await png(page, 6, 6, [], '#123456') })
+  await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByTestId('canvas-cache')).toHaveCount(0)
+  await expect.poll(() => canvasCache(page)).toContain('fresh.png')
+})
+
+test('the reference tray keeps the newest uploads within its count and total size', () => {
+  const reference = (id: string, size: number) => ({ id, name: `${id}.png`, data: 'x'.repeat(size), width: 1, height: 1 })
+  const ids = (list: { id: string }[]) => list.map(item => item.id)
+  expect(ids(keepReferences([reference('a', 10)], [reference('b', 10)]))).toEqual(['a', 'b'])
+  expect(ids(keepReferences(['a', 'b', 'c', 'd'].map(id => reference(id, 10)), [reference('e', 10)]))).toEqual(['b', 'c', 'd', 'e'])
+  const third = Math.floor(MAX_REFERENCE_DATA / 3)
+  expect(ids(keepReferences([reference('a', third), reference('b', third)], [reference('c', third), reference('d', 10)]))).toEqual(['b', 'c', 'd'])
+})
+
+test('saved canvases whose uploaded references exceed the tray size are rejected', async () => {
+  const data = 'data:image/png;base64,' + 'A'.repeat(MAX_REFERENCE_DATA)
+  const text = serializeProject({ ...emptyProject, references: [{ id: 'big', name: 'big.png', data, width: 1, height: 1 }] })
+  await expect(readProject(new File([text], 'canvas.json', { type: 'application/json' }))).rejects.toThrow('Invalid references')
 })
 
 test('Perfect Directions sends its sheet back to the source card as a branch', async ({ page }) => {

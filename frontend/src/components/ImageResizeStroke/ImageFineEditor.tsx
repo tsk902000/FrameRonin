@@ -32,8 +32,8 @@ const DEFAULT_SETTINGS: ToolSettings = {
 interface ImageFineEditorProps {
   imageUrl: string
   onExport?: (blob: Blob) => void
-  /** Hands the flattened PNG back to the host (e.g. "Save to result"); shown as the primary action when given. */
-  onApply?: (blob: Blob) => void
+  /** Shows a primary button that hands the edited PNG back to the host instead of downloading it. */
+  onApply?: (blob: Blob) => void | Promise<void>
   applyLabel?: string
 }
 
@@ -151,7 +151,7 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
         {bg.on && <ColorPicker size="small" value={bg.color} onChange={(_: unknown, hex: string) => setBg((b) => ({ ...b, color: hex || '#ffffff' }))} showText />}
         {onApply && <Button type="primary" icon={<CheckOutlined />} disabled={!doc} onClick={async () => {
           const blob = await exportBlob()
-          if (blob) onApply(blob)
+          if (blob) await onApply(blob)
         }}>{applyLabel}</Button>}
         <Button type={onApply ? 'default' : 'primary'} icon={<DownloadOutlined />} disabled={!doc} onClick={async () => {
           const blob = await exportBlob()

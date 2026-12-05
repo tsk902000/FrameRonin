@@ -102,6 +102,7 @@ const strings = {
   cacheLoading: ['正在加载缓存图片…', 'Loading the cached canvas…', 'キャッシュしたキャンバスを読み込み中…'],
   cacheRestored: ['已从浏览器缓存恢复未保存的画布', 'Restored the unsaved canvas from the browser cache', '未保存のキャンバスをブラウザーのキャッシュから復元しました'],
   cacheFailed: ['浏览器缓存不可用，刷新页面后未保存的画布会丢失。', 'The browser cache is unavailable, so a reload would lose the unsaved canvas.', 'ブラウザーのキャッシュが使えないため、再読み込みすると未保存のキャンバスは失われます。'],
+  cacheUnrestored: ['无法从浏览器缓存恢复画布。修改当前画布之前，缓存会保留不被覆盖。', 'The cached canvas could not be restored. It stays in the browser cache until you change this canvas.', 'キャッシュしたキャンバスを復元できませんでした。このキャンバスを変更するまで、キャッシュは上書きされずに残ります。'],
   directionsReturned: ['完美八方结果已作为分支卡片加入画布', 'Perfect Directions result added to the canvas as a branch card', 'パーフェクト八方向の結果を分岐カードとして追加しました'],
 } as const
 
