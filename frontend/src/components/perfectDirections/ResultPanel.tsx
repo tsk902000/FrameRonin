@@ -47,6 +47,8 @@ export default function ResultPanel({ lang, copy, result, busy, onFollowUp }: Re
   const cell = slot ? directionCell(result.grid, slot) : null
   const usable = !!cell && !!alphaBounds(cell)
   const locked = busy || working
+  /** Complex results export the full grid only once all four diagonals and both sides exist. */
+  const gridLocked = locked || (result.kind === 'complex' && !result.complete)
 
   async function run(action: () => Promise<void>) {
     setWorking(true)
@@ -70,20 +72,20 @@ export default function ResultPanel({ lang, copy, result, busy, onFollowUp }: Re
     </div>
     {slot && <Typography.Text>{fill(copy.selected, { name: names[slot] })}</Typography.Text>}
     <Flex gap={8} wrap="wrap">
-      <Button icon={<DownloadOutlined />} disabled={locked} onClick={() => downloadBlob(result.gridBlob, sheetName(result))}>{copy.downloadGrid}</Button>
-      <Button disabled={locked} onClick={() => void run(async () => downloadBlob(await directionArchive(result.grid, sheetName(result), filledDirections(result)), 'perfect-directions.zip'))}>{copy.downloadZip}</Button>
+      {result.kind === 'basic' && <Button icon={<DownloadOutlined />} disabled={locked} onClick={() => downloadBlob(result.gridBlob, sheetName(result))}>{copy.downloadGrid}</Button>}
+      <Button disabled={gridLocked} onClick={() => void run(async () => downloadBlob(await directionArchive(result.grid, sheetName(result), filledDirections(result)), 'perfect-directions.zip'))}>{copy.downloadZip}</Button>
       <Button disabled={locked || !usable} onClick={() => void run(async () => downloadBlob(await cellFile(), `${slot ?? 'direction'}.png`))}>{copy.downloadCell}</Button>
     </Flex>
     {result.kind === 'complex' && <Flex gap={8} wrap="wrap" align="center">
       {result.diagonalBlob && <Button disabled={locked} onClick={() => downloadBlob(result.diagonalBlob!, 'diagonal-directions.png')}>{copy.downloadDiagonal}</Button>}
       <Button disabled={locked} onClick={() => void run(async () => downloadBlob(await diagonalArchive(result), 'diagonal-directions.zip'))}>{copy.downloadDiagonalZip}</Button>
-      <Button disabled={locked || !result.complete} onClick={() => downloadBlob(result.gridBlob, 'perfect-eight-directions.png')}>{copy.downloadFull}</Button>
+      <Button icon={<DownloadOutlined />} disabled={gridLocked} onClick={() => downloadBlob(result.gridBlob, 'perfect-eight-directions.png')}>{copy.downloadFull}</Button>
       {!result.complete && <Typography.Text type="secondary">{copy.incomplete}</Typography.Text>}
     </Flex>}
     {onFollowUp && <Flex gap={8} wrap="wrap">
       <Button disabled={locked || !usable} onClick={() => void run(async () => onFollowUp(await cellFile(), 'freeSequence'))}>{copy.freeSequence}</Button>
       <Button disabled={locked || !usable} onClick={() => void run(async () => onFollowUp(await cellFile(), 'spriteEquipment'))}>{copy.addWeapon}</Button>
-      <Button disabled={locked} onClick={() => onFollowUp(new File([result.gridBlob], sheetName(result), { type: 'image/png' }), 'fine')}>{copy.fine}</Button>
+      <Button disabled={gridLocked} onClick={() => onFollowUp(new File([result.gridBlob], sheetName(result), { type: 'image/png' }), 'fine')}>{copy.fine}</Button>
     </Flex>}
     {result.brief && <Typography.Text type="secondary">{result.brief}</Typography.Text>}
     {error && <Alert type="error" showIcon title={error} />}

@@ -71,6 +71,14 @@ async function download(page: Page, name: string | RegExp) {
   return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
 }
 
+/** The PNG bytes behind an image shown on the page. */
+async function shownImage(page: Page, name: string): Promise<Buffer> {
+  const image = page.getByRole('img', { name, exact: true })
+  await expect(image).toHaveAttribute('src', /^blob:/)
+  const bytes = await image.evaluate(async element => [...new Uint8Array(await (await fetch((element as HTMLImageElement).src)).arrayBuffer())])
+  return Buffer.from(bytes)
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
@@ -146,6 +154,9 @@ test('combines two requests for a wide character and keeps records for follow-up
     await route.fulfill({ contentType: 'image/png', body: parts[prompts.length - 1] })
   })
   await page.getByRole('button', { name: 'Generate directions (2 requests)' }).click()
+  // A copied prompt is one desktop request, so it lists both parts in import order.
+  await expect(page.getByRole('dialog', { name: 'Character Turnaround' }).getByLabel('Image description'))
+    .toHaveValue(/^Generate the following 2 images in this order[\s\S]*Image 1 of 2:\n.*\(part 1 of 2\)[\s\S]*Image 2 of 2:\n.*\(part 2 of 2\)/)
   await acceptGenerated(page, true)
   expect(prompts).toHaveLength(2)
   expect(prompts[0]).toContain('(part 1 of 2)')
@@ -245,14 +256,18 @@ test('complex mode keeps the supplied views and fills only the selected diagonal
   await page.getByRole('button', { name: 'Generate directions (1 request)' }).click()
   await acceptGenerated(page)
 
+  // Without the right side and the back-right diagonal only the diagonal exports are offered.
   await expect(page.getByRole('button', { name: 'Download complete grid' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Download grid PNG' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Download direction PNGs (ZIP)' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Fine processing' })).toBeDisabled()
   const zip = await download(page, 'Download individual PNGs (ZIP)')
   expect(zip.name).toBe('diagonal-directions.zip')
   const archive = await JSZip.loadAsync(zip.bytes, { checkCRC32: true })
   expect(Object.keys(archive.files).sort()).toEqual(['backLeft.png', 'diagonal-directions.png', 'frontLeft.png', 'frontRight.png'])
   // Generated 6 px figures are scaled ×2 to the supplied 12 px height; supplied views keep their pixels.
-  const full = await download(page, 'Download grid PNG')
-  const cell = (await pixels(page, full.bytes, [])).width / 3
-  const values = await pixels(page, full.bytes, [[cell * 1.5, cell * 3 - 4], [cell / 2, cell * 2 - 4], [cell * 2.5, cell * 2 - 4], [cell / 2, cell - 4]])
+  const full = await shownImage(page, 'Direction grid')
+  const cell = (await pixels(page, full, [])).width / 3
+  const values = await pixels(page, full, [[cell * 1.5, cell * 3 - 4], [cell / 2, cell * 2 - 4], [cell * 2.5, cell * 2 - 4], [cell / 2, cell - 4]])
   expect(values.values).toEqual([[10, 10, 200, 255], [200, 200, 10, 255], [0, 0, 0, 0], [...cellColor(0), 255]])
 })

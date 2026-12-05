@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Button, Flex, Input, Radio, Select, Typography } from 'antd'
-import { generateAgentImage, getImageAgents, type ImageAgent } from '../../api'
+import { getImageAgents, type ImageAgent } from '../../api'
 import { useAgentImageSession } from '../../agentImage/context'
 import { useLanguage } from '../../i18n/context'
-import {
-  finishMaterial, materialArchive, materialName, newMaterialJobs, validMaterials, type MaterialJob, type MaterialScale,
-} from '../../lib/starterBatch'
-import { compressReference, measureSample } from '../../lib/starterImage'
-import { materialPrompt } from '../../lib/starterTemplates'
-import { canvasBlob, downloadBlob, errorText, IMAGE_TYPES } from '../../lib/spriteCanvas'
+import { materialArchive, validMaterials, type MaterialJob, type MaterialScale } from '../../lib/starterBatch'
+import { measureSample } from '../../lib/starterImage'
+import { downloadBlob, errorText, IMAGE_TYPES } from '../../lib/spriteCanvas'
 import { fill, type StarterCopy } from './copy'
+import { useMaterialBatch } from './useMaterialBatch'
 
 const AGENTS: { value: ImageAgent; label: string }[] = [
   { value: 'codex', label: 'Codex' }, { value: 'antigravity', label: 'Antigravity' }, { value: 'claude', label: 'Claude Code' },
@@ -40,34 +38,46 @@ function AgentBar({ disabled }: { disabled: boolean }) {
   </Flex>
 }
 
+interface MaterialJobListProps {
+  copy: StarterCopy
+  jobs: readonly MaterialJob[]
+  canRetry: boolean
+  retryDisabled: boolean
+  onRetry: (id: string) => void
+}
+
+/** Each material with its status, its converted file and a retry for a failed one. */
+function MaterialJobList({ copy, jobs, canRetry, retryDisabled, onRetry }: MaterialJobListProps) {
+  const statusText = { pending: copy.pending, running: copy.running, done: copy.done, failed: copy.failedStatus }
+  return <ol>{jobs.map(job => <li key={job.id}>
+    {job.file.name} · {statusText[job.status]}{job.result && ` · ${job.result.width}×${job.result.height}`}
+    {job.detail && <div>{job.detail}</div>}
+    {job.result && <Button type="link" onClick={() => downloadBlob(job.result!.blob, job.result!.name)}>{job.result.name}</Button>}
+    {job.status === 'failed' && canRetry && <Button size="small" disabled={retryDisabled} onClick={() => onRetry(job.id)}>{copy.retry}</Button>}
+  </li>)}</ol>
+}
+
 interface StarterBatchPanelProps {
   copy: StarterCopy
   background: string | null
+  /** Told when a run starts and ends; leaving the panel mid-run would abort it and drop the converted results. */
+  onRunningChange?: (running: boolean) => void
 }
 
 /** Converts many material images, one local agent request each, to one consistent pixel scale. */
-export default function StarterBatchPanel({ copy, background }: StarterBatchPanelProps) {
-  const { provider, connection } = useAgentImageSession()
-  const [jobs, setJobs] = useState<MaterialJob[]>([])
-  const jobsRef = useRef<MaterialJob[]>([])
+export default function StarterBatchPanel({ copy, background, onRunningChange }: StarterBatchPanelProps) {
   const [sample, setSample] = useState<{ file: File; height: number }>()
   const [character, setCharacter] = useState<File>()
   const [scale, setScale] = useState<MaterialScale>('grid')
-  const [running, setRunning] = useState(false)
-  const [stopping, setStopping] = useState(false)
   const [error, setError] = useState('')
-  const stop = useRef(false)
-  const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
   const local = LOCAL_HOSTS.includes(window.location.hostname)
-  const ready = local && !!background && !!connection.agents?.[provider] && !running
-  const commit = (next: MaterialJob[]) => { jobsRef.current = next; setJobs(next) }
-  const update = (id: string, patch: Partial<MaterialJob>) => commit(jobsRef.current.map(job => job.id === id ? { ...job, ...patch } : job))
+  const batch = useMaterialBatch({ background, sample, character, scale }, local, onRunningChange)
+  const { jobs, running, ready } = batch
 
   async function chooseMaterials(files: File[]) {
     setError('')
     if (!await validMaterials(files)) { setError(copy.materialLimit); return }
-    commit(newMaterialJobs(files))
+    batch.load(files)
   }
 
   async function chooseSample(file: File | undefined) {
@@ -76,37 +86,9 @@ export default function StarterBatchPanel({ copy, background }: StarterBatchPane
     try { setSample({ file, height: await measureSample(file) }); setScale('sample') } catch { setError(copy.invalidImage) }
   }
 
-  async function convert(job: MaterialJob, signal: AbortSignal, used: Set<string>) {
-    const art = character ? await compressReference(character, 500 * 1024) : undefined
-    const references = [job.file, ...(sample ? [sample.file] : []), ...(art ? [art] : [])]
-    const prompt = materialPrompt({ background: background!.toUpperCase(), hasSample: !!sample, hasCharacter: !!art, sampleHeight: sample?.height })
-    const png = await generateAgentImage(provider, prompt, connection.token.trim(), signal, references)
-    const canvas = await finishMaterial(png, scale, sample?.height)
-    return { blob: await canvasBlob(canvas), name: materialName(job.file, used), width: canvas.width, height: canvas.height }
-  }
-
-  async function run(only?: string) {
-    if (!ready) return
-    stop.current = false
-    setStopping(false)
-    setRunning(true)
-    setError('')
-    controller.current = new AbortController()
-    const used = new Set(jobsRef.current.flatMap(job => job.result ? [job.result.name] : []))
-    try {
-      for (const job of jobsRef.current) {
-        if (stop.current || controller.current.signal.aborted) break
-        if (only ? job.id !== only : job.status !== 'pending') continue
-        update(job.id, { status: 'running', detail: undefined })
-        try { update(job.id, { status: 'done', result: await convert(job, controller.current.signal, used) }) }
-        catch (cause) { update(job.id, { status: 'failed', detail: errorText(cause) }) }
-      }
-    } finally { setRunning(false); setStopping(false) }
-  }
-
+  const run = (only?: string) => { setError(''); void batch.run(only) }
   const pending = jobs.filter(job => job.status === 'pending').length
   const finished = jobs.filter(job => job.result)
-  const statusText = { pending: copy.pending, running: copy.running, done: copy.done, failed: copy.failedStatus }
   return <Flex vertical gap={10} style={{ marginTop: 12, maxWidth: 720 }}>
     <Typography.Text type="secondary">{copy.batchHint}</Typography.Text>
     <label>{copy.materials} <input type="file" multiple aria-label={copy.materials} accept={IMAGE_TYPES.join(',')} disabled={running}
@@ -122,17 +104,12 @@ export default function StarterBatchPanel({ copy, background }: StarterBatchPane
         options={[{ value: 'sample', label: copy.scaleSample, disabled: !sample }, { value: 'grid', label: copy.scaleGrid }]} /></Flex>
     {local ? <AgentBar disabled={running} /> : <Alert type="info" showIcon title={copy.notLocal} />}
     <Flex gap={8} wrap="wrap">
-      {running ? <Button disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{copy.stop}</Button>
-        : <Button type="primary" disabled={!ready || !pending} onClick={() => void run()}>{fill(copy.run, { count: pending })}</Button>}
+      {running ? <Button disabled={batch.stopping} onClick={batch.stop}>{copy.stop}</Button>
+        : <Button type="primary" disabled={!ready || !pending} onClick={() => run()}>{fill(copy.run, { count: pending })}</Button>}
       <Button disabled={!finished.length} onClick={() => void materialArchive(jobs).then(blob => downloadBlob(blob, 'starter-materials.zip')).catch(cause => setError(errorText(cause)))}>{copy.zip}</Button>
-      <Button disabled={running || !jobs.length} onClick={() => commit([])}>{copy.clear}</Button>
+      <Button disabled={running || !jobs.length} onClick={batch.clear}>{copy.clear}</Button>
     </Flex>
     {error && <Alert type="error" showIcon title={error} />}
-    <ol>{jobs.map(job => <li key={job.id}>
-      {job.file.name} · {statusText[job.status]}{job.result && ` · ${job.result.width}×${job.result.height}`}
-      {job.detail && <div>{job.detail}</div>}
-      {job.result && <Button type="link" onClick={() => downloadBlob(job.result!.blob, job.result!.name)}>{job.result.name}</Button>}
-      {job.status === 'failed' && !running && <Button size="small" disabled={!ready} onClick={() => void run(job.id)}>{copy.retry}</Button>}
-    </li>)}</ol>
+    <MaterialJobList copy={copy} jobs={jobs} canRetry={!running} retryDisabled={!ready} onRetry={run} />
   </Flex>
 }

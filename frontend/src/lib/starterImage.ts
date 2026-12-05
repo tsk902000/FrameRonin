@@ -155,8 +155,7 @@ export function processStarterImage(raw: HTMLCanvasElement, template: StarterTem
   }
   const cut = cutoutBackdrop(raw)
   if (template.kind === 'dual') {
-    const tall = scaleCanvas(cut, Math.max(1, Math.round(cut.width * HIGH_PIXEL_HEIGHT / cut.height)), HIGH_PIXEL_HEIGHT)
-    return [{ canvas: adaptivePixelGrid(cut), label: 'adaptive' }, { canvas: tall, label: 'tall' }]
+    return [{ canvas: adaptivePixelGrid(cut), label: 'adaptive' }, { canvas: trimToHeight(cut, HIGH_PIXEL_HEIGHT), label: 'tall' }]
   }
   if (template.id === 'custom-height') return [{ canvas: trimToHeight(cut, sampleHeight ?? height) }]
   const mode: FitMode = template.id === 'trimmed' ? 'trimmed' : template.id === 'classic' ? 'classic' : 'fixed-height'

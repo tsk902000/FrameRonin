@@ -26,6 +26,17 @@ function describeFailure(cause: unknown, copy: PerfectCopy, lang: Lang): string 
   return errorText(cause)
 }
 
+/**
+ * The dialog text for a multi-request run. The local agent sends each part on its own, but a copied prompt goes to
+ * the desktop app as one request, so every part has to be in it, in the order the images are imported.
+ */
+function combinedPassPrompt(prompts: readonly string[]): string {
+  return [
+    `Generate the following ${prompts.length} images in this order, one PNG file each.`,
+    ...prompts.map((prompt, index) => `Image ${index + 1} of ${prompts.length}:\n${prompt}`),
+  ].join('\n\n')
+}
+
 /** Opens the local agent dialog for a direction sheet and turns the returned image into a grid. */
 export function useDirectionGeneration({ title, lang, copy, onResult }: GenerationInput) {
   const { openGenerator } = useAgentImageGenerator()
@@ -56,7 +67,7 @@ export function useDirectionGeneration({ title, lang, copy, onResult }: Generati
     }
     const collected: File[] = []
     openGenerator({
-      title, initialPrompt: prompts[0], referenceImages,
+      title, initialPrompt: combinedPassPrompt(prompts), referenceImages,
       batch: {
         count: passes.length,
         promptForDraw: index => ({ prompt: prompts[index] ?? prompts[0] }),

@@ -160,8 +160,13 @@ test('high-pixel, source-height and sample-height templates produce their sizes'
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
   await runDialog(page)
   await expect(page.getByRole('button', { name: 'Adaptive pixel version · 4×10' })).toBeVisible()
-  await page.getByRole('button', { name: '384 px tall version · 256×384' }).click()
-  await expect(page.getByRole('img', { name: 'Starter Character' })).toHaveJSProperty('naturalHeight', 384)
+  // The 32×80 figure is cropped to its visible pixels, so the character itself is 384 px tall.
+  await page.getByRole('button', { name: '384 px tall version · 154×384' }).click()
+  const tall = page.getByRole('img', { name: 'Starter Character' })
+  await expect(tall).toHaveJSProperty('naturalHeight', 384)
+  expect(await imagePixels(tall, [[120, 0], [120, 383], [0, 383], [153, 0]])).toEqual({
+    width: 154, height: 384, values: [[...INK, 255], [...INK, 255], [...INK, 255], [...INK, 255]],
+  })
   await page.getByRole('button', { name: 'New candidate group' }).click()
 
   await chooseTemplate(page, 'Source height')
@@ -215,17 +220,26 @@ test('converts a batch of materials to the sample height and zips the results', 
   await expect(page.getByText('sample.png · Sample height: 32 px')).toBeVisible()
   await expect(page.getByLabel('Match sample height')).toBeChecked()
   let calls = 0
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     const body = route.request().postDataBuffer()!.toString('latin1')
     expect(body).toContain('filename="sample.png"')
     expect(body).toContain('Reference 2 is a size sample character (32 px tall)')
-    calls++
+    if (++calls === 1) await held
     await route.fulfill({ contentType: 'image/png', body: await png(page, 64, 64, [{ x: 16, y: 8, w: 16, h: 48, color: INK }], WHITE) })
   })
   await page.getByLabel('Local connection token').fill('starter-fixture-token-0123456789')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await page.getByRole('button', { name: 'Convert 3 materials' }).click()
+  // Leaving the template or the page mid-run would abort the batch and drop its results.
+  await expect(page.getByRole('button', { name: 'Stop after current material' })).toBeVisible()
+  await expect(page.getByLabel('Template', { exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Back to home' })).toBeDisabled()
+  release()
   await expect(page.getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(3)
+  await expect(page.getByLabel('Template', { exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Back to home' })).toBeEnabled()
   expect(calls).toBe(3)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ZIP' }).click()
