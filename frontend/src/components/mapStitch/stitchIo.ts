@@ -1,11 +1,12 @@
 import JSZip from 'jszip'
+import { MapArchiveReader } from '../../lib/mapRegionArchive'
 import { mapProjectZip, splitStitchedRegions, type RegionMap } from '../../lib/mapRegionLayers'
 import { unityRegionMap } from '../../lib/mapRegionUnity'
-import { CENTER_KEY, getBaseName, safeFilename, type LoadedImage, type TileKey } from '../../lib/mapStitchCore'
+import { CENTER_KEY, formatBytes, getBaseName, safeFilename, type LoadedImage, type TileKey } from '../../lib/mapStitchCore'
 import { completedTiles, createStitchedCanvas, exportBounds, godotTiles, type StitchModel } from '../../lib/mapStitchExport'
 import { buildGodotProject, type GodotCharacter, type GodotExportResult } from '../../lib/mapStitchGodot'
 import { jpegVersion } from '../../lib/mapStitchSettings'
-import { STATE_MANIFEST_NAME, archiveSnapshot, type StitchSnapshot } from '../../lib/mapStitchState'
+import { STATE_ARCHIVE_BUDGET, STATE_MANIFEST_NAME, archiveSnapshot, type StitchSnapshot } from '../../lib/mapStitchState'
 import { derivedLayers, opaqueLayers, type DerivedLayer, type StitchLayer } from '../../lib/mapTileLayers'
 import type { MapView } from '../../lib/mapView'
 
@@ -16,6 +17,8 @@ const LOCAL_CHARACTERS = [
 const CHARACTER_FRAMES = 6
 const MAX_LAYER_EDITOR_SIDE = 16384
 const MAX_LAYER_EDITOR_PIXELS = 32_000_000
+/** A state JSON (and an inline-image v1 state) must fit comfortably in one JavaScript string. */
+const STATE_JSON_LIMIT = 256 * 1024 * 1024
 
 async function fetchAsset(path: string): Promise<Blob> {
   const response = await fetch(`${import.meta.env.BASE_URL}${path}`)
@@ -42,10 +45,12 @@ export interface GodotPackageOptions {
   characters: 'all' | 'one'
   overlap: { horizontal: number; vertical: number }
   expandSplit: number
+  /** Recovery mode: no raw copies, only the object and mask layers. */
+  lean?: boolean
 }
 
 export async function exportGodotPackage(model: StitchModel, options: GodotPackageOptions): Promise<GodotExportResult & { filename: string }> {
-  const tiles = await godotTiles(model, options.scale)
+  const tiles = await godotTiles(model, options.scale, options.lean)
   const spawnTile = tiles.find(tile => tile.key === CENTER_KEY)?.pixel
   if (!spawnTile) throw new Error('没有可导出的图层')
   const { characters, license } = await fetchLocalCharacters(options.characters)
@@ -54,7 +59,7 @@ export async function exportGodotPackage(model: StitchModel, options: GodotPacka
     name, view: options.view, scale: options.scale, pixelCrisp: options.pixelCrisp,
     source: { file: model.source.file.name, width: model.source.width, height: model.source.height },
     overlap: { horizontal_percent: options.overlap.horizontal, vertical_percent: options.overlap.vertical },
-    expandSplit: options.expandSplit, spawnTile, tiles, characters, license,
+    expandSplit: options.expandSplit, spawnTile, tiles, characters, license, lean: options.lean,
   })
   return { ...result, filename: `${name}_godot_package.zip` }
 }
@@ -85,11 +90,15 @@ export async function saveStateArchive(snapshot: StitchSnapshot, extras: Record<
 
 export async function readStateFile(file: File): Promise<{ state: unknown; zip?: JSZip }> {
   if (file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
+    if (file.size > STATE_ARCHIVE_BUDGET) throw new Error(`拼接状态 ZIP 超过 ${formatBytes(STATE_ARCHIVE_BUDGET)} 上限`)
     const zip = await JSZip.loadAsync(file)
     const manifest = zip.file(STATE_MANIFEST_NAME)
     if (!manifest) throw new Error('拼接状态 ZIP 缺少 map_stitch_state.json')
-    return { state: JSON.parse(await manifest.async('text')) as unknown, zip }
+    const text = await (await new MapArchiveReader(STATE_JSON_LIMIT).read(manifest, STATE_JSON_LIMIT)).text()
+    return { state: JSON.parse(text) as unknown, zip }
   }
+  // Older states embed their images as data URLs, so the JSON itself carries the image bytes.
+  if (file.size > STATE_JSON_LIMIT) throw new Error(`拼接状态 JSON 超过 ${formatBytes(STATE_JSON_LIMIT)} 上限`)
   return { state: JSON.parse(await file.text()) as unknown }
 }
 

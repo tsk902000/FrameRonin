@@ -12,6 +12,7 @@ import {
   type StitchRegionKind,
   type StitchRegionTool,
 } from '../../lib/mapStitchRegions'
+import { keyBelongsElsewhere } from './keyTargets'
 
 interface MapRegionOverlayProps {
   width: number
@@ -64,6 +65,7 @@ export default function MapRegionOverlay(props: MapRegionOverlayProps) {
   useEffect(() => {
     if (!editable) return
     const onKey = (event: KeyboardEvent) => {
+      if (keyBelongsElsewhere(event)) return
       const current = draftRef.current
       const owner = propsRef.current
       if (event.key === 'Escape') {

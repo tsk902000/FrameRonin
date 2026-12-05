@@ -1,10 +1,11 @@
 import type JSZip from 'jszip'
+import { MapArchiveReader } from './mapRegionArchive'
 import {
   CENTER_KEY,
   CENTER_TILE,
   MAX_FEATHER,
   isRecord,
-  loadImageFile,
+  loadBoundedImageFile,
   numberOr,
   safeFilename,
   tileKey,
@@ -19,6 +20,11 @@ import { readMapView, type MapView } from './mapView'
 
 export const STATE_ARCHIVE_VERSION = 3
 export const STATE_MANIFEST_NAME = 'map_stitch_state.json'
+/** Expanded bytes read from one state archive, and from any single image in it. */
+export const STATE_ARCHIVE_BUDGET = 1024 * 1024 * 1024
+const STATE_ENTRY_LIMIT = 128 * 1024 * 1024
+/** Tiles (and so uploads or layer sets) accepted from one saved state. */
+export const MAX_STATE_TILES = 512
 
 export interface SavedImageState {
   fileName?: string
@@ -78,7 +84,10 @@ function uniqueArchiveImagePath(used: Set<string>, baseName: string, file: File)
   return path
 }
 
-async function savedImageStateToFile(image: unknown, fallbackName: string, zip?: JSZip): Promise<File> {
+interface ImageArchive { zip?: JSZip; reader: MapArchiveReader }
+
+async function savedImageStateToFile(image: unknown, fallbackName: string, archive: ImageArchive): Promise<File> {
+  const { zip } = archive
   if (!isRecord(image)) throw new Error('拼接状态缺少图片数据')
   const fileName = typeof image.fileName === 'string' ? image.fileName : fallbackName
   const type = typeof image.type === 'string' ? image.type : ''
@@ -86,7 +95,7 @@ async function savedImageStateToFile(image: unknown, fallbackName: string, zip?:
   if (typeof image.path !== 'string' || !zip) throw new Error('拼接状态中的图片引用无效')
   const entry = zip.file(image.path)
   if (!entry) throw new Error(`拼接状态缺少图片文件：${image.path}`)
-  const blob = await entry.async('blob')
+  const blob = await archive.reader.read(entry, STATE_ENTRY_LIMIT)
   return new File([blob], fileName || image.path.split('/').pop() || fallbackName, { type: type || blob.type || 'image/png' })
 }
 
@@ -143,26 +152,32 @@ export function revokeSnapshotImages(snapshot: Pick<StitchSnapshot, 'uploads' | 
   urls.forEach(url => URL.revokeObjectURL(url))
 }
 
-async function loadSavedImages(record: unknown, prefix: string, zip: JSZip | undefined, loaded: LoadedImage[]): Promise<Partial<Record<TileKey, LoadedImage>>> {
+function boundedEntries(record: Record<string, unknown>, what: string): Array<[string, unknown]> {
+  const entries = Object.entries(record)
+  if (entries.length > MAX_STATE_TILES + 1) throw new Error(`拼接状态中的${what}超过 ${MAX_STATE_TILES} 块上限`)
+  return entries
+}
+
+async function loadSavedImages(record: unknown, prefix: string, archive: ImageArchive, loaded: LoadedImage[]): Promise<Partial<Record<TileKey, LoadedImage>>> {
   if (!isRecord(record)) return {}
   const out: Partial<Record<TileKey, LoadedImage>> = {}
-  for (const [key, saved] of Object.entries(record)) {
-    const image = await loadImageFile(await savedImageStateToFile(saved, `${prefix}_${key.replace(',', '_')}.png`, zip))
+  for (const [key, saved] of boundedEntries(record, '图片')) {
+    const image = await loadBoundedImageFile(await savedImageStateToFile(saved, `${prefix}_${key.replace(',', '_')}.png`, archive))
     loaded.push(image)
     out[key] = image
   }
   return out
 }
 
-async function loadSavedLayers(record: unknown, zip: JSZip | undefined, loaded: LoadedImage[]): Promise<TileLayerImages> {
+async function loadSavedLayers(record: unknown, archive: ImageArchive, loaded: LoadedImage[]): Promise<TileLayerImages> {
   if (!isRecord(record)) return {}
   const out: TileLayerImages = {}
-  for (const [key, layers] of Object.entries(record)) {
+  for (const [key, layers] of boundedEntries(record, '图层')) {
     if (!isRecord(layers)) continue
     const tileLayers: Partial<Record<DerivedLayer, LoadedImage>> = {}
     for (const layer of derivedLayers) {
       if (layers[layer] === undefined) continue
-      const image = await loadImageFile(await savedImageStateToFile(layers[layer], `${layer}_${key.replace(',', '_')}.png`, zip))
+      const image = await loadBoundedImageFile(await savedImageStateToFile(layers[layer], `${layer}_${key.replace(',', '_')}.png`, archive))
       loaded.push(image)
       tileLayers[layer] = image
     }
@@ -171,18 +186,23 @@ async function loadSavedLayers(record: unknown, zip: JSZip | undefined, loaded: 
   return out
 }
 
-/** Validate a saved state and decode its images. Throws (after releasing any decoded image) when it is invalid. */
+/**
+ * Validate a saved state and decode its images. Images are read through a shared byte budget and checked against
+ * the pixel limit before decoding. Throws (after releasing any decoded image) when the state is invalid.
+ */
 export async function loadStitchSnapshot(state: unknown, zip?: JSZip): Promise<StitchSnapshot> {
   if (!isRecord(state) || ![1, 2, STATE_ARCHIVE_VERSION].includes(Number(state.version)) || !state.source) {
     throw new Error('不是有效的拼接状态文件')
   }
+  const archive: ImageArchive = { zip, reader: new MapArchiveReader(STATE_ARCHIVE_BUDGET) }
   const loaded: LoadedImage[] = []
   try {
-    const source = await loadImageFile(await savedImageStateToFile(state.source, 'map_tile.png', zip))
+    if (isRecord(state.tiles) && Object.keys(state.tiles).length > MAX_STATE_TILES) throw new Error(`拼接状态超过 ${MAX_STATE_TILES} 块上限`)
+    const source = await loadBoundedImageFile(await savedImageStateToFile(state.source, 'map_tile.png', archive))
     loaded.push(source)
     const tiles = normalizeTilesState(state.tiles)
-    const uploads = await loadSavedImages(state.tileUploads, 'tile', zip, loaded)
-    const layers = await loadSavedLayers(state.tileLayers, zip, loaded)
+    const uploads = await loadSavedImages(state.tileUploads, 'tile', archive, loaded)
+    const layers = await loadSavedLayers(state.tileLayers, archive, loaded)
     return {
       view: readMapView(state.view),
       source,

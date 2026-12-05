@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { MapArchiveReader } from './mapRegionArchive'
-import { CENTER_KEY, DEFAULT_FEATHER, isRecord, loadImageFile, numberOr, type ExpandSplit, type Feather, type LoadedImage, type Tile, type TileKey } from './mapStitchCore'
+import { CENTER_KEY, DEFAULT_FEATHER, isRecord, loadBoundedImageFile, numberOr, type ExpandSplit, type Feather, type LoadedImage, type Tile, type TileKey } from './mapStitchCore'
 import { GODOT_MANIFEST_FORMAT, GODOT_MANIFEST_NAME } from './mapStitchGodot'
 import { validateStitchRegion, type StitchRegion } from './mapStitchRegions'
 import { normalizeFeather, type StitchSnapshot } from './mapStitchState'
@@ -25,7 +25,7 @@ async function readImage(ctx: ArchiveContext, path: unknown): Promise<LoadedImag
   const entry = ctx.zip.file(ctx.prefix + path)
   if (!entry) throw new Error(`Godot manifest 引用的图片不存在：${path}`)
   const blob = await ctx.reader.read(entry, ENTRY_LIMIT)
-  const image = await loadImageFile(new File([blob], path.split('/').pop() ?? 'tile.png', { type: 'image/png' }))
+  const image = await loadBoundedImageFile(new File([blob], path.split('/').pop() ?? 'tile.png', { type: 'image/png' }))
   ctx.loaded.push(image)
   return image
 }
@@ -80,8 +80,8 @@ async function readTileEntry(raw: unknown, modern: boolean, ctx: ArchiveContext)
     tile: raw.key === CENTER_KEY ? { x: 0, y: 0, w: 1, h: 1 } : readTile(raw.tile),
     overall,
     layers,
-    // Earlier exports baked feathering into the image, so it must not be applied twice.
-    feather: modern ? normalizeFeather(raw.feather) : DEFAULT_FEATHER,
+    // Earlier and lean exports baked feathering into the image, so it must not be applied twice.
+    feather: modern && raw.baked !== true ? normalizeFeather(raw.feather) : DEFAULT_FEATHER,
     regions: modern ? readRegions(raw.regions, overall.width, overall.height) : [],
     order: typeof raw.order === 'number' && Number.isInteger(raw.order) ? Math.max(-999, Math.min(999, raw.order)) : 0,
   }

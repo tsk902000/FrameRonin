@@ -9,6 +9,8 @@ export interface GodotExportOptions {
   scale: number
   pixelCrisp: boolean
   characters: 'all' | 'one'
+  /** Recovery export: skips raw copies and the black, white and surface layers, releasing each tile's canvases as it goes. */
+  lean?: boolean
 }
 
 export interface GodotExportOutcome { spawnFound: boolean; bytes: number }
@@ -74,10 +76,10 @@ export default function MapGodotExportModal({ open, copy, initialFailure, onClos
           <section className="map-godot-recovery" aria-label={copy.recoveryTitle}>
             <Alert type="error" showIcon title={copy.recoveryTitle} description={fill(copy.recoveryText, { error: failure })} />
             <Flex vertical gap={8}>
-              <Button disabled={busy} onClick={() => void run({ scale: 1, pixelCrisp, characters: 'one' })}>{copy.forceOriginal}</Button>
+              <Button disabled={busy} onClick={() => void run({ scale: 1, pixelCrisp, characters: 'one', lean: true })}>{copy.forceOriginal}</Button>
               <Text type="secondary">{copy.forceHint}</Text>
               <Slider aria-label={fill(copy.reduceTo, { n: reducePercent })} min={10} max={90} step={5} value={reducePercent} disabled={busy} onChange={setReducePercent} />
-              <Button disabled={busy} onClick={() => void run({ scale: reducePercent / 100, pixelCrisp, characters: 'one' })}>{fill(copy.reduceTo, { n: reducePercent })}</Button>
+              <Button disabled={busy} onClick={() => void run({ scale: reducePercent / 100, pixelCrisp, characters: 'one', lean: true })}>{fill(copy.reduceTo, { n: reducePercent })}</Button>
               <Text type="secondary">{copy.reduceHint}</Text>
             </Flex>
           </section>

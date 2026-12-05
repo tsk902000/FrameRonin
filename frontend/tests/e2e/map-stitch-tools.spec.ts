@@ -75,7 +75,28 @@ test('beginner generator builds a camera-correct 4K prompt, locks dark fantasy t
   await wizard.getByRole('button', { name: 'Use this map' }).click()
   await expect(wizard).toBeHidden()
   await expect(page.getByLabel('Map view')).toHaveValue('angled45')
-  await expect(page.locator('[data-tile-key="0,0"] img')).toHaveAttribute('src', /^blob:/)
+  const centre = page.locator('[data-tile-key="0,0"] img')
+  await expect(centre).toHaveAttribute('src', /^blob:/)
+  const firstMap = (await centre.getAttribute('src'))!
+
+  // With a map loaded, "Use this map" only replaces the project after confirmation.
+  await page.getByRole('button', { name: 'Beginner map' }).first().click()
+  await wizard.getByText('Dungeon ruins', { exact: true }).click()
+  await wizard.getByText('Dark fantasy', { exact: true }).click()
+  await wizard.getByRole('button', { name: 'Generate map' }).click()
+  await expect(wizard.getByRole('img', { name: 'Generated map preview' })).toBeVisible()
+  const confirm = page.locator('.ant-modal-confirm')
+  await wizard.getByRole('button', { name: 'Use this map' }).click()
+  await expect(confirm).toContainText('Replace the current map?')
+  await confirm.getByRole('button', { name: 'Keep current map' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(wizard).toBeVisible()
+  await expect(centre).toHaveAttribute('src', firstMap)
+  await wizard.getByRole('button', { name: 'Use this map' }).click()
+  await confirm.getByRole('button', { name: 'Replace map' }).click()
+  await expect(wizard).toBeHidden()
+  await expect(centre).not.toHaveAttribute('src', firstMap)
+  expect(prompts).toHaveLength(2)
 })
 
 test('settings JSON, batch JPG, hidden cards, stacking order and append load at the selected tile', async ({ page }) => {
@@ -133,6 +154,18 @@ test('settings JSON, batch JPG, hidden cards, stacking order and append load at 
   await page.getByLabel('Append load').setInputFiles({ name: 'state.zip', mimeType: 'application/zip', buffer: state })
   await expect(page.getByText(/加载拼接状态失败.*0\.85,0/)).toBeVisible()
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(1)
+
+  // Esc and a click on empty canvas deselect the tile, which leaves append mode; loading a state is always offered.
+  const appendButton = page.getByRole('button', { name: 'Append load' })
+  await page.locator('[data-tile-key="0.85,0"]').click()
+  await page.keyboard.press('Escape')
+  await expect(appendButton).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Load stitch state' })).toBeVisible()
+  await page.locator('[data-tile-key="0.85,0"]').click()
+  await expect(appendButton).toBeVisible()
+  // The stage can overflow the workspace, so the click goes to the workspace itself rather than to a screen point.
+  await page.locator('.map-stitch-workspace').dispatchEvent('click')
+  await expect(appendButton).toHaveCount(0)
 })
 
 test('auto expansion runs non-overlapping tiles at once with a style sheet and an extra request', async ({ page }) => {
@@ -178,4 +211,73 @@ test('auto expansion runs non-overlapping tiles at once with a style sheet and a
     expect(body).toContain('Add a stone bridge')
   }
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(2)
+})
+
+test('auto expansion waits for the busy local bridge instead of failing, and Stop drops waiting tiles', async ({ page }) => {
+  const bridge = { generating: 0, peak: 0, started: 0, conflicts: 0, hold: true }
+  let release = () => {}
+  await page.goto('/')
+  const seed = await solidPng(page, 40, 20, '#2e8b57')
+  const tile = await solidPng(page, 40, 20, '#3cb371')
+  // Like the real bridge: one generation at a time, 409 while busy.
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    if (bridge.generating) {
+      bridge.conflicts++
+      return route.fulfill({ status: 409, json: { detail: 'An image is already being generated. Try again when it finishes.' } })
+    }
+    bridge.generating++
+    bridge.started++
+    bridge.peak = Math.max(bridge.peak, bridge.generating)
+    if (bridge.hold) await new Promise<void>(resolve => { release = () => resolve() })
+    else await new Promise(resolve => setTimeout(resolve, 150))
+    bridge.generating--
+    await route.fulfill({ contentType: 'image/png', body: tile })
+  })
+  await openMapStitch(page)
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: seed })
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  const queue = page.getByRole('dialog', { name: '自动扩图' })
+  await connect(page, () => queue.getByRole('button', { name: '连接本地生成代理' }).click())
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  await queue.getByLabel('安排图块').click()
+  await page.locator('.ant-select-item-option[title="按指定位置生成"]').click()
+  await queue.getByLabel('按生成顺序选择图块').click()
+  for (const title of ['上方 (0,-0.85)', '下方 (0,0.85)', '左侧 (-0.85,0)', '右侧 (0.85,0)']) await page.locator(`.ant-select-item-option[title="${title}"]`).click()
+  await queue.getByLabel('Tiles at once').click({ force: true })
+  await page.locator('.ant-select-item-option[title="3"]').click()
+  await queue.getByLabel('地图提示词').fill('Salt marsh')
+
+  // Top and bottom start together; the one that meets the busy bridge waits without resending.
+  await queue.getByRole('button', { name: '开始生成 4 块' }).click()
+  await expect.poll(() => bridge.conflicts).toBe(1)
+  expect(bridge.started).toBe(1)
+  await queue.getByRole('button', { name: '停止队列' }).click()
+  release()
+  await expect(queue.getByRole('status')).toHaveText('已停止，已完成 1 块。')
+  expect(bridge).toMatchObject({ started: 1, conflicts: 1 })
+
+  bridge.hold = false
+  await queue.getByRole('button', { name: '开始生成 3 块' }).click()
+  await expect(queue.getByRole('status')).toHaveText('已完成 3 块。')
+  expect(bridge).toMatchObject({ started: 4, peak: 1, conflicts: 2 })
+  await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(4)
+})
+
+test('a saved state whose image header declares huge dimensions is rejected before decoding', async ({ page }) => {
+  await page.goto('/')
+  await openMapStitch(page)
+  const header = Buffer.alloc(33)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0)
+  header.writeUInt32BE(13, 8)
+  header.write('IHDR', 12, 'latin1')
+  header.writeUInt32BE(100000, 16)
+  header.writeUInt32BE(100000, 20)
+  header.set([8, 6, 0, 0, 0], 24)
+  const zip = new JSZip()
+  zip.file('images/source.png', header)
+  zip.file('map_stitch_state.json', JSON.stringify({ version: 3, source: { fileName: 'source.png', type: 'image/png', path: 'images/source.png' }, tiles: {} }))
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' })
+  await page.locator('input[accept*="application/zip"]').setInputFiles({ name: 'huge.zip', mimeType: 'application/zip', buffer })
+  await expect(page.getByText(/加载拼接状态失败.*图片尺寸超出上限.*100000 × 100000/)).toBeVisible()
+  await expect(page.locator('.map-stitch-empty')).toBeVisible()
 })

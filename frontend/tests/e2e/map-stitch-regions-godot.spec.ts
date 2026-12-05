@@ -91,6 +91,16 @@ test('draws every region kind on the canvas, exports a playable Godot project wi
   const kinds = await overlay.locator('polygon[data-region-kind]').evaluateAll(list => list.map(el => el.getAttribute('data-region-kind')))
   expect(kinds).toEqual(['adjust', 'top', 'occlusion', 'collision'])
 
+  // Typing in a text field while drawing keeps C, Enter and Ctrl+Z out of the region editor.
+  await panel.getByText('Layer prompts').click()
+  const exclude = panel.getByLabel('Do not extract')
+  await exclude.fill('rocks')
+  await exclude.press('c')
+  await exclude.press('Enter')
+  await exclude.press('Control+z')
+  await expect(panel.getByText('4 regions')).toBeVisible()
+  await panel.getByText('Layer prompts').click()
+
   await page.route('**/characters/moon-owl-idle.png', route => route.fulfill({ status: 500, body: 'unavailable' }))
   await page.getByRole('button', { name: 'godot打包下载' }).click()
   const modal = page.getByRole('dialog', { name: 'Godot export' })
@@ -112,6 +122,7 @@ test('draws every region kind on the canvas, exports a playable Godot project wi
   expect(await zip.file('scripts/player.gd')!.async('text')).toContain('KEY_Q')
   const manifest = JSON.parse(await zip.file('map_stitch_godot.json')!.async('text'))
   expect(manifest.format).toBe('frameronin-map-stitch-godot')
+  expect(manifest.export_mode).toBe('lean')
   const spawn = manifest.spawn as { x: number; y: number }
   const centre = manifest.tiles.find((tile: { key: string }) => tile.key === '0,0')
   const [collision] = centre.regions.filter((region: { kind: string }) => region.kind === 'collision')
@@ -136,6 +147,7 @@ test('draws every region kind on the canvas, exports a playable Godot project wi
   const scaled = await JSZip.loadAsync(scaledZip)
   const scaledManifest = JSON.parse(await scaled.file('map_stitch_godot.json')!.async('text'))
   expect(scaledManifest.export_scale).toBe(0.5)
+  expect(scaledManifest.export_mode).toBe('full')
   expect(scaledManifest.tiles[0].pixel.width).toBe(100)
   expect(scaled.file('characters/moon-owl-idle.png')).not.toBeNull()
   await modal.getByRole('button', { name: 'Close', exact: true }).click()

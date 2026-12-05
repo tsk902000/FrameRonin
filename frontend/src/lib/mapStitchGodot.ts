@@ -23,6 +23,8 @@ export interface GodotTileInput {
   render: Blob
   /** Overall layer without feathering or cutouts, when it differs from render. */
   raw?: Blob
+  /** True when render differs from the overall layer but no raw copy was exported (lean export). */
+  baked?: boolean
   layers: Partial<Record<DerivedLayer, Blob>>
   /** Regions in tile-local export pixels. */
   regions: readonly StitchRegion[]
@@ -43,6 +45,8 @@ export interface GodotExportInput {
   tiles: readonly GodotTileInput[]
   characters: readonly GodotCharacter[]
   license?: string
+  /** Recovery export that leaves out raw copies and the layers the scene does not use. */
+  lean?: boolean
 }
 
 export interface GodotExportResult { blob: Blob; spawn: { x: number; y: number } | null }
@@ -309,10 +313,11 @@ function manifestJson(input: GodotExportInput, paths: ReadonlyMap<TileKey, TileP
     source: { file: input.source.file, width: input.spawnTile.width, height: input.spawnTile.height, original_width: input.source.width, original_height: input.source.height },
     overlap: input.overlap,
     expand_split: input.expandSplit,
+    export_mode: input.lean ? 'lean' : 'full',
     spawn,
     tiles: input.tiles.map(tile => ({
       key: tile.key, name: tile.name, order: tile.order, tile: tile.tile, feather: tile.feather, pixel: tile.pixel,
-      ...paths.get(tile.key)!, regions: tile.regions,
+      ...paths.get(tile.key)!, ...(tile.baked ? { baked: true } : {}), regions: tile.regions,
     })),
   }, null, 2)
 }

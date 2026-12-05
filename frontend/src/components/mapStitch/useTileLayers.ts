@@ -43,8 +43,24 @@ export interface TileLayerPipeline {
 
 const OBJECT_CHAIN: readonly DerivedLayer[] = ['black', 'white', 'object', 'mask']
 
-function revokeLayers(layers: Partial<Record<DerivedLayer, LoadedImage>> | undefined, keep: ReadonlySet<string> = new Set()): void {
+type TileLayerSet = Partial<Record<DerivedLayer, LoadedImage>>
+
+/** Where a build reads finished layers from and writes new ones to. */
+interface LayerSlot {
+  get: (layer: DerivedLayer) => LoadedImage | undefined
+  put: (layer: DerivedLayer, image: LoadedImage) => void
+}
+
+function revokeLayers(layers: TileLayerSet | undefined, keep: ReadonlySet<string> = new Set()): void {
   Object.values(layers ?? {}).forEach(image => image && !keep.has(image.url) && URL.revokeObjectURL(image.url))
+}
+
+/** Scratch slot for a rebuild: object-chain layers go to `scratch`, every other layer is read from the tile. */
+function scratchSlot(scratch: TileLayerSet, live: () => TileLayerSet | undefined): LayerSlot {
+  return {
+    get: layer => (OBJECT_CHAIN.includes(layer) ? scratch[layer] : live()?.[layer]),
+    put: (layer, image) => { scratch[layer] = image },
+  }
 }
 
 export function useTileLayers(source: TileLayerSource, settings: TileLayerSettings): TileLayerPipeline {
@@ -94,7 +110,12 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
     commit(next)
   }, [commit])
 
-  const agentLayer = useCallback(async (key: TileKey, layer: 'black' | 'white' | 'surface', reference: LoadedImage, overall: LoadedImage, signal: AbortSignal) => {
+  const liveSlot = useCallback((key: TileKey): LayerSlot => ({
+    get: layer => layersRef.current[key]?.[layer],
+    put: (layer, image) => store(key, layer, image),
+  }), [store])
+
+  const agentLayer = useCallback(async (key: TileKey, layer: 'black' | 'white' | 'surface', reference: LoadedImage, overall: LoadedImage, slot: LayerSlot, signal: AbortSignal) => {
     const { provider, token, prompts, view } = settingsRef.current
     const blob = await generateAgentImage(provider, agentLayerPrompt(layer, prompts, view), token.trim(), signal, [reference.file])
     signal.throwIfAborted()
@@ -105,38 +126,31 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
       URL.revokeObjectURL(image.url)
       signal.throwIfAborted()
     }
-    store(key, layer, image)
+    slot.put(layer, image)
     return image
-  }, [store])
+  }, [])
 
-  const ensureLayer = useCallback(async (key: TileKey, layer: DerivedLayer, signal: AbortSignal): Promise<LoadedImage> => {
-    const existing = layersRef.current[key]?.[layer]
+  const ensureLayer = useCallback(async (key: TileKey, layer: DerivedLayer, signal: AbortSignal, slot: LayerSlot = liveSlot(key)): Promise<LoadedImage> => {
+    const existing = slot.get(layer)
     if (existing) return existing
     const overall = sourceRef.current.overallFor(key)
     if (!overall) throw new Error(settingsRef.current.copy.missingOverall)
-    if (layer === 'black' || layer === 'surface') return agentLayer(key, layer, overall, overall, signal)
-    if (layer === 'white') return agentLayer(key, 'white', await ensureLayer(key, 'black', signal), overall, signal)
+    if (layer === 'black' || layer === 'surface') return agentLayer(key, layer, overall, overall, slot, signal)
+    if (layer === 'white') return agentLayer(key, 'white', await ensureLayer(key, 'black', signal, slot), overall, slot, signal)
     const name = `${layer}_${key.replace(',', '_')}.png`
     const file = layer === 'object'
-      ? await objectLayerFromPair((await ensureLayer(key, 'black', signal)).file, (await ensureLayer(key, 'white', signal)).file, name)
-      : await maskLayerFrom(overall.file, (await ensureLayer(key, 'object', signal)).file, name)
+      ? await objectLayerFromPair((await ensureLayer(key, 'black', signal, slot)).file, (await ensureLayer(key, 'white', signal, slot)).file, name)
+      : await maskLayerFrom(overall.file, (await ensureLayer(key, 'object', signal, slot)).file, name)
     signal.throwIfAborted()
     const image = await loadImageFile(file)
-    store(key, layer, image)
+    slot.put(layer, image)
     return image
-  }, [agentLayer, store])
+  }, [agentLayer, liveSlot])
 
-  const generate = useCallback(async (layer: DerivedLayer, keys?: readonly TileKey[]) => {
-    if (controllerRef.current) return
+  /** Run `work` for each tile in turn with shared status, stop and abort handling. Resolves to the tiles finished. */
+  const runBatch = useCallback(async (layer: DerivedLayer, targets: readonly TileKey[], work: (key: TileKey, signal: AbortSignal) => Promise<unknown>): Promise<number> => {
     const copy = settingsRef.current.copy
-    // A batch mask build is local only: it covers tiles whose object layer already exists.
-    const candidates = keys ?? sourceRef.current.filledKeys().filter(key => layer !== 'mask' || layersRef.current[key]?.object)
-    const targets = candidates.filter(key => sourceRef.current.overallFor(key) && !layersRef.current[key]?.[layer])
     const label = copy.layer[layer]
-    if (!targets.length) {
-      setStatus(copy.nothingToDo)
-      return
-    }
     const controller = new AbortController()
     controllerRef.current = controller
     stopRef.current = false
@@ -150,7 +164,7 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
         current = key
         setBusyKey(key)
         setStatus(fill(copy.layerStatus, { layer: label, n: done + 1, total: targets.length, key }))
-        await ensureLayer(key, layer, controller.signal)
+        await work(key, controller.signal)
         done++
       }
       setStatus(stopRef.current ? fill(copy.layerStopped, { n: done }) : fill(copy.layerDone, { layer: label, n: done }))
@@ -163,15 +177,47 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
       setRunning(false)
       setStopping(false)
     }
-  }, [ensureLayer])
+    return done
+  }, [])
 
+  const generate = useCallback(async (layer: DerivedLayer, keys?: readonly TileKey[]) => {
+    if (controllerRef.current) return
+    // A batch mask build is local only: it covers tiles whose object layer already exists.
+    const candidates = keys ?? sourceRef.current.filledKeys().filter(key => layer !== 'mask' || layersRef.current[key]?.object)
+    const targets = candidates.filter(key => sourceRef.current.overallFor(key) && !layersRef.current[key]?.[layer])
+    if (!targets.length) {
+      setStatus(settingsRef.current.copy.nothingToDo)
+      return
+    }
+    await runBatch(layer, targets, (key, signal) => ensureLayer(key, layer, signal))
+  }, [ensureLayer, runBatch])
+
+  /**
+   * Rebuild the black, white and object layers (and the mask, when the tile had one) into scratch images. They
+   * replace the old layers only once the whole chain succeeded. A failure keeps the old layers; when the overall
+   * image was replaced meanwhile, the rebuilt layers belong to the old image and are dropped.
+   */
   const regenerateObjects = useCallback(async (key: TileKey) => {
     if (controllerRef.current) return
-    const current = layersRef.current[key] ?? {}
-    const kept = Object.fromEntries(Object.entries(current).filter(([layer]) => !OBJECT_CHAIN.includes(layer as DerivedLayer)))
-    setTileLayers(key, kept)
-    await generate('object', [key])
-  }, [generate, setTileLayers])
+    const overall = sourceRef.current.overallFor(key)
+    if (!overall) {
+      setStatus(settingsRef.current.copy.missingOverall)
+      return
+    }
+    const hadMask = Boolean(layersRef.current[key]?.mask)
+    const scratch: TileLayerSet = {}
+    const slot = scratchSlot(scratch, () => layersRef.current[key])
+    const done = await runBatch('object', [key], async (target, signal) => {
+      await ensureLayer(target, 'object', signal, slot)
+      if (hadMask) await ensureLayer(target, 'mask', signal, slot)
+    })
+    if (done !== 1 || sourceRef.current.overallFor(key)?.url !== overall.url) {
+      revokeLayers(scratch)
+      return
+    }
+    const kept = Object.fromEntries(Object.entries(layersRef.current[key] ?? {}).filter(([layer]) => !OBJECT_CHAIN.includes(layer as DerivedLayer)))
+    setTileLayers(key, { ...kept, ...scratch })
+  }, [ensureLayer, runBatch, setTileLayers])
 
   const stop = useCallback(() => {
     stopRef.current = true

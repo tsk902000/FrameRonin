@@ -7,6 +7,7 @@ import {
   featheredImageCanvas,
   getBaseName,
   hasFeather,
+  releaseCanvas,
   tileKey,
   type Feather,
   type LoadedImage,
@@ -147,7 +148,9 @@ function renderTile(model: StitchModel, tile: Tile, width: number, height: numbe
   const image = overallFor(model, key)
   const { canvas, ctx } = makeCanvas(width, height)
   if (!image) return canvas
-  ctx.drawImage(drawableFor(model, key, image, width, height), 0, 0, width, height)
+  const drawable = drawableFor(model, key, image, width, height)
+  ctx.drawImage(drawable, 0, 0, width, height)
+  if (drawable instanceof HTMLCanvasElement) releaseCanvas(drawable)
   for (const r of splitCutouts(model, tile)) ctx.clearRect(r.x, r.y, r.w, r.h)
   return canvas
 }
@@ -191,13 +194,32 @@ export async function createTileTemplate(model: StitchModel, key: TileKey, maxPi
   return new File([await canvasToBlob(canvas)], `${getBaseName(source.file)}_${key.replace(',', '_')}_overlap_template.png`, { type: 'image/png' })
 }
 
+/** Draw into a scratch canvas, encode it as PNG and release the canvas straight away. */
 async function scaledBlob(drawable: CanvasImageSource, width: number, height: number): Promise<Blob> {
   const { canvas, ctx } = makeCanvas(width, height)
-  ctx.drawImage(drawable, 0, 0, width, height)
-  return canvasToBlob(canvas)
+  try {
+    ctx.drawImage(drawable, 0, 0, width, height)
+    return await canvasToBlob(canvas)
+  } finally {
+    releaseCanvas(canvas)
+  }
 }
 
-async function godotTile(model: StitchModel, tile: Tile, bounds: ExportBounds, scale: number): Promise<GodotTileInput> {
+/** Layers a lean export still needs: the Objects node and the region cutouts read only these. */
+const LEAN_LAYERS: readonly DerivedLayer[] = ['object', 'mask']
+
+async function renderBlob(model: StitchModel, tile: Tile, image: LoadedImage, size: { fullW: number; fullH: number; width: number; height: number }, reuse: boolean): Promise<Blob> {
+  // An untouched PNG at full size is exported as is, without another canvas and PNG encode.
+  if (reuse && image.file.type === 'image/png' && image.width === size.width && image.height === size.height) return image.file
+  const rendered = renderTile(model, tile, size.fullW, size.fullH)
+  try {
+    return await scaledBlob(rendered, size.width, size.height)
+  } finally {
+    releaseCanvas(rendered)
+  }
+}
+
+async function godotTile(model: StitchModel, tile: Tile, bounds: ExportBounds, scale: number, lean: boolean): Promise<GodotTileInput> {
   const key = tileKey(tile.x, tile.y)
   const image = overallFor(model, key)!
   await ensureImageReady(image.image)
@@ -205,26 +227,31 @@ async function godotTile(model: StitchModel, tile: Tile, bounds: ExportBounds, s
   const width = Math.max(1, Math.round(fullW * scale)), height = Math.max(1, Math.round(fullH * scale))
   const altered = (key !== CENTER_KEY && hasFeather(featherFor(model, key))) || splitCutouts(model, tile).length > 0
   const layers: Partial<Record<DerivedLayer, Blob>> = {}
-  for (const layer of derivedLayers) {
+  for (const layer of lean ? LEAN_LAYERS : derivedLayers) {
     const layerImage = model.layers[key]?.[layer]
     if (layerImage) layers[layer] = await scaledBlob(layerImage.image, width, height)
   }
   return {
     key, name: tileName(key), tile, feather: featherFor(model, key), order: model.order[key] ?? 0,
     pixel: { x: Math.round((tile.x - bounds.minX) * bounds.unitW * scale), y: Math.round((tile.y - bounds.minY) * bounds.unitH * scale), width, height },
-    render: await scaledBlob(renderTile(model, tile, fullW, fullH), width, height),
-    raw: altered ? await scaledBlob(image.image, width, height) : undefined,
+    render: await renderBlob(model, tile, image, { fullW, fullH, width, height }, lean && !altered && scale === 1),
+    // A lean export skips the unaltered copy; the manifest then marks the render as baked.
+    raw: altered && !lean ? await scaledBlob(image.image, width, height) : undefined,
+    baked: altered && lean ? true : undefined,
     layers,
     regions: scale === 1 ? model.regions[key] ?? [] : scaleRegions(model.regions[key] ?? [], scale, width, height),
   }
 }
 
-/** Per-tile Godot export input, in draw order, scaled by the given factor. */
-export async function godotTiles(model: StitchModel, scale: number): Promise<GodotTileInput[]> {
+/**
+ * Per-tile Godot export input, in draw order, scaled by the given factor. A lean export keeps only what the
+ * scene uses (render, object and mask layers), for recovering from a failed export.
+ */
+export async function godotTiles(model: StitchModel, scale: number, lean = false): Promise<GodotTileInput[]> {
   const items = completedTiles(model)
   const bounds = exportBounds(model.source, items)
   if (!bounds) return []
   const out: GodotTileInput[] = []
-  for (const tile of items) out.push(await godotTile(model, tile, bounds, scale))
+  for (const tile of items) out.push(await godotTile(model, tile, bounds, scale, lean))
   return out
 }

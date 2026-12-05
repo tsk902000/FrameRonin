@@ -48,6 +48,7 @@ async function centerPixels(page: Page, points: Array<[number, number]>) {
 test('decomposes a tile into black, white, object, surface and mask layers and keeps them in the saved state', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   const requests: string[] = []
+  let blackFails = false
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.goto('/')
   const png = await fixtures(page)
@@ -57,6 +58,7 @@ test('decomposes a tile into black, white, object, surface and mask layers and k
     expect(await route.request().headerValue('X-FrameRonin-Image-Agent-Token')).toBe('fixture-layer-token')
     const kind = body.includes('#000000') ? 'black' : body.includes('#FFFFFF') ? 'white' : body.includes('Remove these objects') ? 'surface' : null
     if (!kind) return route.fulfill({ status: 400, json: { detail: 'unexpected prompt' } })
+    if (kind === 'black' && blackFails) return route.fulfill({ status: 502, json: { detail: 'agent offline' } })
     await route.fulfill({ contentType: 'image/png', body: Buffer.from(png[kind], 'base64') })
   })
   await page.getByRole('button', { name: '继续使用' }).click()
@@ -97,10 +99,19 @@ test('decomposes a tile into black, white, object, surface and mask layers and k
   await panel.getByText('Surface', { exact: true }).click()
   expect((await centerPixels(page, [[10, 5]]))[0]).toEqual([0, 200, 0, 255])
 
+  // A failed rebuild keeps the existing object chain; a successful one swaps it in and rebuilds the mask.
   await page.locator('[data-tile-key="0,0"]').click()
+  blackFails = true
+  await panel.getByRole('button', { name: 'Regenerate objects' }).click()
+  await expect(panel.getByRole('status')).toHaveText('Objects failed at 0,0: agent offline')
+  blackFails = false
+  await panel.getByText('Objects', { exact: true }).click()
+  expect((await centerPixels(page, [[10, 5]]))[0]).toEqual([255, 0, 0, 255])
   await panel.getByRole('button', { name: 'Regenerate objects' }).click()
   await expect(panel.getByRole('status')).toHaveText('Objects: 1 tiles done.')
-  expect(requests).toHaveLength(5)
+  expect(requests).toHaveLength(6)
+  await panel.getByText('Mask', { exact: true }).click()
+  expect(await centerPixels(page, [[10, 5], [2, 2]])).toEqual([[255, 255, 255, 255], [0, 0, 0, 255]])
 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: '保存拼接状态' }).click()
@@ -108,11 +119,15 @@ test('decomposes a tile into black, white, object, surface and mask layers and k
   const zip = await JSZip.loadAsync(saved)
   const state = JSON.parse(await zip.file('map_stitch_state.json')!.async('text'))
   expect(state.version).toBe(3)
-  expect(Object.keys(state.tileLayers['0,0']).sort()).toEqual(['black', 'object', 'surface', 'white'])
+  expect(Object.keys(state.tileLayers['0,0']).sort()).toEqual(['black', 'mask', 'object', 'surface', 'white'])
   expect(state.layerPrompts.exclude).toBe('grass, roads')
   for (const layer of Object.values(state.tileLayers['0,0']) as Array<{ path: string }>) expect(zip.file(layer.path)).not.toBeNull()
 
-  await page.getByLabel('Load stitch state').setInputFiles({ name: 'state.zip', mimeType: 'application/zip', buffer: saved })
+  // With a tile selected, loading a whole state stays one click away next to "Append load".
+  await expect(page.getByRole('button', { name: 'Append load' })).toBeVisible()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Load stitch state' }).click()
+  await (await chooser).setFiles({ name: 'state.zip', mimeType: 'application/zip', buffer: saved })
   await expect(page.getByText('拼接状态已加载')).toBeVisible()
   await panel.getByText('Objects', { exact: true }).click()
   expect((await centerPixels(page, [[10, 5]]))[0]).toEqual([255, 0, 0, 255])

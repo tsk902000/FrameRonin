@@ -1,4 +1,5 @@
 /** Shared geometry, image and download helpers for Map Stitch (v1). */
+import { rasterDimensions } from './rasterDimensions'
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 export type TileKey = string
@@ -60,6 +61,50 @@ export function loadImageFile(file: File): Promise<LoadedImage> {
     }
     image.src = url
   })
+}
+
+/** Largest image (decoded pixels) accepted from a saved state or Godot ZIP: 512 MB of RGBA. */
+export const MAX_ARCHIVE_IMAGE_PIXELS = 128 * 1024 * 1024
+
+function sniffRasterType(bytes: Uint8Array): string {
+  const starts = (...signature: number[]) => signature.every((value, index) => bytes[index] === value)
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return 'image/png'
+  if (starts(0xff, 0xd8)) return 'image/jpeg'
+  if (starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp'
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif'
+  if (starts(0x42, 0x4d)) return 'image/bmp'
+  return ''
+}
+
+/** Encoded width and height read from the file header, without decoding the pixels. */
+function encodedSize(bytes: Uint8Array): { width: number; height: number } {
+  const type = sniffRasterType(bytes)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (type === 'image/gif' && bytes.byteLength >= 10) return { width: view.getUint16(6, true), height: view.getUint16(8, true) }
+  if (type === 'image/bmp' && bytes.byteLength >= 26) return { width: Math.abs(view.getInt32(18, true)), height: Math.abs(view.getInt32(22, true)) }
+  if (!type || type === 'image/gif' || type === 'image/bmp') throw new Error('不支持的图片格式（仅支持 PNG / JPG / WebP / GIF / BMP）')
+  return rasterDimensions(bytes, type)
+}
+
+/**
+ * Decode an image from an untrusted archive. The header is checked against the pixel budget first, so a small
+ * file that declares huge dimensions is rejected before the browser allocates its bitmap.
+ */
+export async function loadBoundedImageFile(file: File, maxPixels = MAX_ARCHIVE_IMAGE_PIXELS): Promise<LoadedImage> {
+  const { width, height } = encodedSize(new Uint8Array(await file.arrayBuffer()))
+  if (!width || !height || width * height > maxPixels) throw new Error(`图片尺寸超出上限：${file.name} ${width} × ${height}`)
+  const loaded = await loadImageFile(file)
+  if (loaded.width * loaded.height > maxPixels) {
+    URL.revokeObjectURL(loaded.url)
+    throw new Error(`图片尺寸超出上限：${file.name}`)
+  }
+  return loaded
+}
+
+/** Drop a scratch canvas's backing store now instead of waiting for garbage collection. */
+export function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
