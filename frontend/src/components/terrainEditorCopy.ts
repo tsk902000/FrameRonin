@@ -10,6 +10,8 @@ export interface TerrainCopy {
   slotName: (n: number) => string; slotColor: (n: number) => string; slotTile: (n: number) => string; slotTexture: (n: number) => string
   tiling: string; slotGroup: (n: number) => string; slotFile: (n: number) => string; loadTexture: string; noiseTexture: string; generateTexture: string; removeTexture: string
   tileable: string; texturePrompt: (name: string) => string; textureError: string; agentFor: (name: string) => string
+  /** Shown when more slots have textures than the Godot splat material can sample. */
+  textureLimit: (budget: number) => string
   regionsTitle: string; regionsHint: string; noRegions: string; regionName: (n: number) => string; deleteRegion: (n: number) => string
   defaultRegion: (n: number) => string
   exportGodot: string; heightmapSize: string; editorGrid: string; largeHeightmap: (mb: number) => string
@@ -31,6 +33,7 @@ const en: TerrainCopy = {
   tileable: 'Blend edges so imported textures tile',
   texturePrompt: name => `Seamless tileable ${name} ground texture for a game terrain, seen from directly above, soft even light, no shadows, no objects, no text, square.`,
   textureError: 'Use a PNG, JPEG or WebP image of at least 8 × 8 pixels and at most 20 MB.', agentFor: name => `Texture for ${name}`,
+  textureLimit: n => `Godot's Compatibility renderer (web and mobile) has room for ${n} slot texture(s) beside the control, tint and wetness maps. Later textured slots export with their colour.`,
   regionsTitle: 'Regions', regionsHint: 'Choose the Region brush and drag a rectangle on the map. Regions export as named Area3D boxes.',
   noRegions: 'No regions yet.', regionName: n => `Region ${n} name`, deleteRegion: n => `Delete region ${n}`, defaultRegion: n => `Region ${n}`,
   exportGodot: 'Export Godot 4 terrain', heightmapSize: '16-bit heightmap size', editorGrid: 'Editor grid',
@@ -53,6 +56,7 @@ const zh: TerrainCopy = {
   tileable: '融合边缘，使导入的贴图可无缝平铺',
   texturePrompt: name => `游戏地形用的无缝平铺${name}地面贴图，正上方俯视，柔和均匀光照，无阴影，无物体，无文字，正方形。`,
   textureError: '请使用至少 8 × 8 像素、不超过 20 MB 的 PNG、JPEG 或 WebP 图像。', agentFor: name => `${name} 的贴图`,
+  textureLimit: n => `Godot 兼容渲染器（网页和移动端）在控制图、调色图和湿度图之外只能容纳 ${n} 张材质槽贴图，之后带贴图的槽导出时改用其颜色。`,
   regionsTitle: '区域', regionsHint: '选择“区域”笔刷，在地图上拖出矩形。区域会导出为带名称的 Area3D 盒子。',
   noRegions: '还没有区域。', regionName: n => `区域 ${n} 名称`, deleteRegion: n => `删除区域 ${n}`, defaultRegion: n => `区域 ${n}`,
   exportGodot: '导出 Godot 4 地形', heightmapSize: '16 位高度图尺寸', editorGrid: '编辑器网格',
@@ -75,6 +79,7 @@ const ja: TerrainCopy = {
   tileable: '読み込んだテクスチャの端をなじませてタイル化',
   texturePrompt: name => `ゲーム地形用のシームレスにタイルできる${name}の地面テクスチャ。真上から見下ろし、柔らかく均一な光、影なし、物体なし、文字なし、正方形。`,
   textureError: '8 × 8 ピクセル以上、20 MB 以下の PNG・JPEG・WebP 画像を使ってください。', agentFor: name => `${name} のテクスチャ`,
+  textureLimit: n => `Godot の Compatibility レンダラー（Web・モバイル）では、コントロール・調整色・湿り気マップのほかにスロットテクスチャを ${n} 枚まで使えます。それ以降のテクスチャ付きスロットは色で出力されます。`,
   regionsTitle: 'リージョン', regionsHint: 'リージョンブラシを選び、マップ上で矩形をドラッグします。リージョンは名前付きの Area3D ボックスとして出力されます。',
   noRegions: 'リージョンはまだありません。', regionName: n => `リージョン ${n} の名前`, deleteRegion: n => `リージョン ${n} を削除`, defaultRegion: n => `リージョン ${n}`,
   exportGodot: 'Godot 4 地形を出力', heightmapSize: '16 ビット高さマップのサイズ', editorGrid: 'エディターのグリッド',

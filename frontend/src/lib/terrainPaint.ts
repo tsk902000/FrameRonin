@@ -30,7 +30,7 @@ export interface TerrainPaint {
   slots: MaterialSlot[]
   /** Slot index per sample. */
   material: Uint8Array
-  /** RGB tint and its blend amount (0-255) per sample. */
+  /** Straight (not premultiplied) RGB tint colour and its blend amount (0-255) per sample. */
   tint: Uint8Array
   /** 0 dry to 255 soaked per sample. */
   wetness: Uint8Array
@@ -98,6 +98,17 @@ function forEachInBrush(side: number, cx: number, cz: number, radius: number, vi
 const mixByte = (from: number, to: number, weight: number) => Math.round(from + (to - from) * Math.min(1, weight))
 
 /**
+ * Lays `color` over sample i's tint with coverage `weight` ("over" compositing). The stored RGB stays a straight
+ * colour, so base × (1 - amount) + rgb × amount (paintColors and the Godot shader) moves towards the tint.
+ */
+function tintOver(tint: Uint8Array, i: number, color: Rgb, weight: number): void {
+  const o = i * 4, w = Math.min(1, weight), a = tint[o + 3] / 255
+  const covered = a + (1 - a) * w
+  for (let c = 0; c < 3; c++) tint[o + c] = a === 0 ? color[c] : Math.round((tint[o + c] * a * (1 - w) + color[c] * w) / covered)
+  tint[o + 3] = Math.round(covered * 255)
+}
+
+/**
  * Applies one dab to a stroke copy (see forStroke). Material and hole brushes are hard-edged; tint and
  * wetness fade towards the rim and build up with strength.
  */
@@ -109,17 +120,15 @@ export function applyPaint(paint: TerrainPaint, side: number, cx: number, cz: nu
     if (brush === 'material') material[i] = slot
     else if (brush === 'hole') holes[i] = s.erase ? 0 : 1
     else if (brush === 'wetness') wetness[i] = mixByte(wetness[i], s.erase ? 0 : 255, weight)
-    else {
-      if (!s.erase) for (let c = 0; c < 3; c++) tint[i * 4 + c] = mixByte(tint[i * 4 + c], s.color[c], weight)
-      tint[i * 4 + 3] = mixByte(tint[i * 4 + 3], s.erase ? 0 : 255, weight)
-    }
+    else if (s.erase) tint[i * 4 + 3] = mixByte(tint[i * 4 + 3], 0, weight)
+    else tintOver(tint, i, s.color, weight)
   })
 }
 
 export const countHoles = (paint: TerrainPaint | undefined): number => paint ? paint.holes.reduce((n, h) => n + h, 0) : 0
 /** True when a tint or wetness layer holds any non-zero amount. */
-export const tintUsed = (paint: TerrainPaint): boolean => paint.tint.some((v, i) => i % 4 === 3 && v > 0)
-export const wetnessUsed = (paint: TerrainPaint): boolean => paint.wetness.some(v => v > 0)
+export const tintUsed = (paint: Pick<TerrainPaint, 'tint'>): boolean => paint.tint.some((v, i) => i % 4 === 3 && v > 0)
+export const wetnessUsed = (paint: Pick<TerrainPaint, 'wetness'>): boolean => paint.wetness.some(v => v > 0)
 
 /** sRGB colour (0-255, 3 per sample) of every sample: slot colour, then tint, then wetness. */
 export function paintColors(paint: TerrainPaint): Float32Array {

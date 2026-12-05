@@ -14,7 +14,9 @@ import {
   type PaintBrush, type PaintSettings, type TerrainPaint,
 } from '../../src/lib/terrainPaint'
 import { bytesToBase64, LEGACY_TERRAIN_FORMAT, PNG_DATA_URL, TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
-import { controlMapsFromMaterials, nameSeed, noiseTexture, splatShader } from '../../src/lib/terrainSplat'
+import {
+  bleedTint, controlMapsFromMaterials, fitTextureBudget, MAX_SPLAT_SAMPLERS, nameSeed, noiseTexture, splatShader, textureBudget, writeSplat, type SplatSlot,
+} from '../../src/lib/terrainSplat'
 import { blendTileEdges } from '../../src/lib/terrainTexture'
 import { heightmap16 } from '../../src/lib/worldRasters'
 import { readWorldOptions } from '../../src/lib/worldTypes'
@@ -123,7 +125,7 @@ test('paint brushes write their own layer and leave the undo snapshot untouched'
 
   const tinted = dab(base, 'tint', 16, 16, 4, {}, 0.5)
   const centre = 16 * 33 + 16
-  expect(Array.from(tinted.paint.tint.subarray(centre * 4, centre * 4 + 4))).toEqual([100, 20, 20, 128])
+  expect(Array.from(tinted.paint.tint.subarray(centre * 4, centre * 4 + 4))).toEqual([200, 40, 40, 128])
   expect(tinted.paint.tint[(16 * 33 + 19) * 4 + 3]).toBeLessThan(64)
   const untinted = dab(tinted, 'tint', 16, 16, 4, { erase: true })
   expect(untinted.paint.tint[centre * 4 + 3]).toBe(0)
@@ -137,7 +139,35 @@ test('paint brushes write their own layer and leave the undo snapshot untouched'
 
   const colours = paintColors(dab(tinted, 'wetness', 16, 16, 1).paint)
   const slotRed = base.paint.slots[base.paint.material[centre]].color[0]
-  expect(colours[centre * 3]).toBeCloseTo((slotRed + (100 - slotRed) * 128 / 255) * 0.55, 3)
+  expect(colours[centre * 3]).toBeCloseTo((slotRed + (200 - slotRed) * 128 / 255) * 0.55, 3)
+})
+
+test('a partial tint dab moves the colour towards the tint and later dabs composite over it', () => {
+  const base = withPaint(generateTerrain('Tint', 33))
+  const centre = 16 * 33 + 16, rim = 16 * 33 + 19
+  const upland: [number, number, number] = [121, 146, 92], tint: [number, number, number] = [0xb0, 0x50, 0x3c]
+  const slots = base.paint.slots.map(s => ({ ...s, color: upland }))
+  const once = dab({ ...base, paint: { ...base.paint, slots } }, 'tint', 16, 16, 4, { color: tint }, 0.2)
+  expect(Array.from(once.paint.tint.subarray(centre * 4, centre * 4 + 4))).toEqual([...tint, 51])
+  const colours = paintColors(once.paint)
+  const rgb = (i: number) => Array.from(colours.subarray(i * 3, i * 3 + 3))
+  expect(rgb(centre).map(Math.round)).toEqual([132, 133, 86])
+  for (const i of [centre, rim]) rgb(i).forEach((v, c) => {
+    expect(Math.abs(tint[c] - v)).toBeLessThan(Math.abs(tint[c] - upland[c]))
+    expect(Math.abs(tint[c] - v) + Math.abs(v - upland[c])).toBeCloseTo(Math.abs(tint[c] - upland[c]), 3)
+  })
+
+  const blue: [number, number, number] = [20, 40, 220]
+  const twice = paintColors(dab(once, 'tint', 16, 16, 4, { color: blue }, 0.5).paint)
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t
+  for (let c = 0; c < 3; c++) expect(twice[centre * 3 + c]).toBeCloseTo(mix(mix(upland[c], tint[c], 0.2), blue[c], 0.5), 0)
+
+  const map = new Uint8Array(5 * 5 * 4)
+  map.set([200, 40, 40, 128], (2 * 5 + 2) * 4)
+  const bled = bleedTint(map, 5)
+  expect(Array.from(bled.subarray((1 * 5 + 1) * 4, (1 * 5 + 1) * 4 + 4))).toEqual([200, 40, 40, 0])
+  expect(Array.from(bled.subarray((2 * 5 + 2) * 4, (2 * 5 + 2) * 4 + 4))).toEqual([200, 40, 40, 128])
+  expect(Array.from(bled.subarray(0, 4))).toEqual([0, 0, 0, 0])
 })
 
 test('slots and regions update immutably and regions are clamped to the grid', () => {
@@ -229,6 +259,29 @@ test('control maps blend slots into weights that sum to 255 and the shader sampl
   expect(shader.match(/uniform sampler2D/g)).toHaveLength(4)
 })
 
+test('slot textures stay within the Compatibility renderer sampler budget', async () => {
+  expect(textureBudget(8, false, false)).toBe(5)
+  expect(textureBudget(8, true, true)).toBe(3)
+  expect(textureBudget(16, true, true)).toBe(1)
+  const textured: SplatSlot[] = Array.from({ length: 8 }, (_, i) => ({ name: 'S' + i, color: [90, 90, 90], tile: 8, texture: new Uint8Array(1) }))
+  const fitted = fitTextureBudget(textured, true, true)
+  expect(fitted.map(s => !!s.texture)).toEqual([true, true, true, false, false, false, false, false])
+  const controls = controlMapsFromMaterials(new Uint8Array(33 * 33), 33, 8), layer = new Uint8Array(33 * 33)
+  const full = { slots: fitted, controls, tint: new Uint8Array(33 * 33 * 4), wetness: layer }
+  expect(splatShader(full).match(/uniform sampler2D/g)).toHaveLength(MAX_SPLAT_SAMPLERS)
+  expect(() => writeSplat(new JSZip(), { ...full, slots: textured, dir: 'terrain', side: 33, vertexColorMix: 0 })).toThrow(/at most 7/)
+
+  let t: Terrain = dab(dab(generateTerrain('Budget', 33), 'tint', 10, 10, 3), 'wetness', 20, 20, 3)
+  const painted = withPaint(t)
+  t = { ...painted, paint: { ...painted.paint, slots: painted.paint.slots.map(s => ({ ...s, texture: textureUrl(s.color, s.name) })) } }
+  const { blob, summary } = await terrainGodotProject(t, 0)
+  expect(summary).toMatchObject({ slots: 8, textures: 3, droppedTextures: 5 })
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  expect((await zip.file('terrain/terrain_splat.gdshader')!.async('string')).match(/uniform sampler2D/g)).toHaveLength(MAX_SPLAT_SAMPLERS)
+  expect(await zip.file('terrain/README.txt')!.async('string')).toContain('5 textured slot(s) over that budget use their colour')
+  expect(JSON.parse(await zip.file('terrain/materials/library.json')!.async('string')).slots[3].texture).toBeNull()
+})
+
 test('4096 heightmaps encode a matching R16 and a valid 16-bit PNG, and world recipes accept 4096', () => {
   const t = generateTerrain('Large', 65)
   const map = heightmap16(t.heights, 65, 4096)
@@ -252,7 +305,7 @@ test('a painted terrain export imports and runs in Godot with the splat material
   test.setTimeout(8 * 60_000)
   const t = paintedTerrain()
   const { blob, summary } = await terrainGodotProject(t, 512)
-  expect(summary).toEqual({ slots: 8, textures: 1, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512 })
+  expect(summary).toEqual({ slots: 8, textures: 1, droppedTextures: 0, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512 })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
   const text = (name: string) => zip.file(name)!.async('string')
   for (const name of ['project.godot', 'main.tscn', 'terrain/terrain.tscn', 'terrain/terrain.glb', 'terrain/control.png', 'terrain/control2.png', 'terrain/tint.png',
@@ -261,14 +314,17 @@ test('a painted terrain export imports and runs in Godot with the splat material
     expect(zip.file(name), name).not.toBeNull()
   }
   const scene = await text('terrain/terrain.tscn')
-  expect(scene).not.toContain('HeightMapShape3D')
+  expect(scene, 'Ground keeps a HeightMapShape3D until the mesh trimesh replaces it').toContain('HeightMapShape3D')
+  expect(scene).toContain('mesh_path = NodePath("../Mesh")')
   expect(scene).toContain('[node name="Camp _North_" type="Area3D" parent="Regions"]')
   const library = JSON.parse(await text('terrain/materials/library.json'))
   expect(library.slots[5]).toMatchObject({ name: 'Soil', control: 'control2.png', channel: 'g', texture: null })
   expect(readProject(await text('terrain/terrain.project.json'))).toEqual(t)
   const plainTerrain = generateTerrain('Plain', 33)
   const plainZip = await JSZip.loadAsync(await (await terrainGodotProject(plainTerrain, 0)).blob.arrayBuffer())
-  expect(await plainZip.file('terrain/terrain.tscn')!.async('string')).toContain('HeightMapShape3D')
+  const plainScene = await plainZip.file('terrain/terrain.tscn')!.async('string')
+  expect(plainScene).toContain('HeightMapShape3D')
+  expect(plainScene).not.toContain('mesh_path')
   expect(plainZip.file('terrain/tint.png')).toBeNull()
 
   test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
@@ -472,9 +528,27 @@ test('material slots take file, noise and local-agent textures and the Godot exp
 
   await page.getByLabel('Slot 1 name').fill('Meadow')
   await page.getByLabel('Slot 1 name').press('Enter')
-  await page.getByLabel('Slot 1 colour').fill('#336633')
+  const colour = page.getByLabel('Slot 1 colour')
+  const firstColour = await colour.inputValue()
+  for (const hex of ['#112233', '#224433', '#336633']) await colour.fill(hex)
+  await button(page, 'Undo').click()
+  await expect(colour, 'one colour edit is one undo step').toHaveValue(firstColour)
+  await button(page, 'Redo').click()
+  await expect(colour).toHaveValue('#336633')
+  const tiling = page.getByLabel('Slot 1 tiling (m)')
+  await tiling.selectText()
+  await tiling.pressSequentially('24')
+  await expect(tiling).toHaveValue('24')
+  await button(page, 'Undo').click()
+  await expect(tiling, 'typed digits are one undo step').toHaveValue('8')
+  await expect(colour).toHaveValue('#336633')
   await button(page, 'Add slot').click()
   await expect(page.getByLabel('Slot 9 name')).toHaveValue('Material 9')
+  for (const n of [4, 5]) await slot(n).getByRole('button', { name: 'Noise texture' }).click()
+  const limit = page.getByRole('alert').filter({ hasText: 'has room for 4 slot texture(s)' })
+  await expect(limit).toBeVisible()
+  for (const n of [4, 5]) await slot(n).getByRole('button', { name: 'Remove texture' }).click()
+  await expect(limit).toHaveCount(0)
   await chooseBrush(page, 'material', 4)
   await page.getByLabel('Material slot').selectOption('8')
   await clickSample(page, 40, 40)

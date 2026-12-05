@@ -36,6 +36,56 @@ export const MATERIAL_SCRIPT_FILE = 'terrain_material.gd'
 export const LIBRARY_FORMAT = 'frameronin-material-library-1'
 const CHANNELS = 'rgba'
 
+/**
+ * Most samplers the splat shader may declare. WebGL 2 and many mobile GPUs give a fragment shader 16 texture
+ * units, and Godot's Compatibility renderer binds its own textures to units max-2 down to max-9 (sky radiance,
+ * shadows, lightmaps, screen and depth copies, two reflection probes), which leaves units 0-6 for the material.
+ */
+export const MAX_SPLAT_SAMPLERS = 7
+
+/** How many slot textures fit beside the control maps (one per 4 slots) and the optional tint and wetness maps. */
+export function textureBudget(slotCount: number, tint: boolean, wetness: boolean): number {
+  return Math.max(0, MAX_SPLAT_SAMPLERS - Math.ceil(slotCount / 4) - (tint ? 1 : 0) - (wetness ? 1 : 0))
+}
+
+/** Keeps the first textures that fit the budget; later textured slots fall back to their colour. */
+export function fitTextureBudget(slots: readonly SplatSlot[], tint: boolean, wetness: boolean): SplatSlot[] {
+  const budget = textureBudget(slots.length, tint, wetness)
+  let kept = 0
+  return slots.map(slot => {
+    if (!slot.texture) return slot
+    if (kept < budget) { kept += 1; return slot }
+    return { name: slot.name, color: slot.color, tile: slot.tile }
+  })
+}
+
+const samplerCount = (input: Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness'>) =>
+  input.controls.length + (input.tint ? 1 : 0) + (input.wetness ? 1 : 0) + input.slots.filter(s => s.texture).length
+
+/**
+ * Copy of an RGBA tint map in which every untinted texel takes the RGB of its tinted neighbours (weighted by their
+ * amount). The tint keeps a straight colour, so without this, linear filtering between a tinted texel and an
+ * untinted (black) one would pull the tint towards black along every painted edge.
+ */
+export function bleedTint(tint: Uint8Array, side: number): Uint8Array {
+  const out = tint.slice()
+  for (let z = 0; z < side; z++) for (let x = 0; x < side; x++) {
+    const o = (z * side + x) * 4
+    if (tint[o + 3]) continue
+    const sum = [0, 0, 0]
+    let total = 0
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, nz = z + dz
+      if (nx < 0 || nz < 0 || nx >= side || nz >= side) continue
+      const j = (nz * side + nx) * 4, a = tint[j + 3]
+      for (let c = 0; c < 3; c++) sum[c] += tint[j + c] * a
+      total += a
+    }
+    if (total) for (let c = 0; c < 3; c++) out[o + c] = Math.round(sum[c] / total)
+  }
+  return out
+}
+
 export const controlFileName = (map: number): string => map ? `control${map + 1}.png` : 'control.png'
 
 /** materials/NN_slug.png; names without ASCII letters or digits become "slot". */
@@ -190,8 +240,9 @@ function dataMap(zip: JSZip, path: string, png: Uint8Array): void {
 export function writeSplat(zip: JSZip, input: SplatInput): void {
   const { dir, side, slots } = input
   if (!slots.length || input.controls.length !== Math.ceil(slots.length / 4)) throw new Error('Control maps do not match the material slots')
+  if (samplerCount(input) > MAX_SPLAT_SAMPLERS) throw new Error(`The splat material may use at most ${MAX_SPLAT_SAMPLERS} textures (see fitTextureBudget)`)
   input.controls.forEach((map, k) => dataMap(zip, `${dir}/${controlFileName(k)}`, encodePng(side, side, 6, 8, map)))
-  if (input.tint) dataMap(zip, `${dir}/tint.png`, encodePng(side, side, 6, 8, input.tint))
+  if (input.tint) dataMap(zip, `${dir}/tint.png`, encodePng(side, side, 6, 8, bleedTint(input.tint, side)))
   if (input.wetness) dataMap(zip, `${dir}/wetness.png`, encodePng(side, side, 0, 8, input.wetness))
   slots.forEach((slot, s) => { if (slot.texture) zip.file(`${dir}/materials/${slotFileName(s, slot.name)}`, slot.texture) })
   zip.file(`${dir}/materials/library.json`, libraryJson(input))

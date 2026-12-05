@@ -1,16 +1,19 @@
 // GDScript and README written next to a Terrain Editor export (original FrameRonin code).
+import { MAX_SPLAT_SAMPLERS } from './terrainSplat'
 
 /**
- * Extends the world terrain_data.gd lookups with the paint layers and, when the terrain has holes,
- * replaces the HeightMapShape3D collision with a trimesh built from the same triangles as terrain.glb.
+ * Extends the world terrain_data.gd lookups with the paint layers and, when the terrain has holes, replaces the
+ * HeightMapShape3D collision with a trimesh of the imported terrain.glb triangles (which already leave the holes open).
  */
 export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
 ## Paint layers of a FrameRonin terrain: material slots, wetness, holes and named regions.
-## HeightMapShape3D cannot have holes, so when the hole mask is not empty this node replaces the
-## shape at collision_path with a ConcavePolygonShape3D made of every grid triangle that does not
-## touch a hole sample (the same triangles terrain.glb keeps).
+## HeightMapShape3D cannot have holes. terrain.tscn keeps one on Ground so the terrain always has collision (also
+## in the editor, and when the terrain data cannot load); when mesh_path is set, _ready replaces the shape at
+## collision_path with a ConcavePolygonShape3D of the meshes under mesh_path, which terrain.glb cuts at every hole.
 
 @export var collision_path: NodePath
+## Node holding the imported terrain.glb; the exporter sets it only when the terrain has holes.
+@export var mesh_path: NodePath
 
 var slot_names := PackedStringArray()
 var materials := PackedByteArray()
@@ -21,12 +24,18 @@ var regions: Array[Dictionary] = []
 
 func _ready() -> void:
 \tsuper._ready()
-\tif hole_count == 0 or collision_path.is_empty():
+\tif mesh_path.is_empty() or collision_path.is_empty():
 \t\treturn
 \tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
-\tif shape_node:
-\t\tshape_node.scale = Vector3.ONE
-\t\tshape_node.shape = build_collision_shape()
+\tif shape_node == null:
+\t\tpush_warning("No CollisionShape3D at %s" % collision_path)
+\t\treturn
+\tvar shape := build_collision_shape(shape_node.get_parent() as Node3D)
+\tif shape == null:
+\t\tpush_warning("No terrain mesh at %s; Ground keeps its HeightMapShape3D, so holes stay solid" % mesh_path)
+\t\treturn
+\tshape_node.transform = Transform3D.IDENTITY
+\tshape_node.shape = shape
 
 func load_data() -> bool:
 \tif side > 1:
@@ -101,34 +110,29 @@ func get_region(world_position: Vector3) -> String:
 \t\t\tfound = str(region["name"])
 \treturn found
 
-## Trimesh of every grid triangle that does not touch a hole sample, in this node's parent space.
-func build_collision_shape() -> ConcavePolygonShape3D:
-\tvar verts := PackedVector3Array()
-\tverts.resize(side * side)
-\tfor z in side:
-\t\tfor x in side:
-\t\t\tvar i := z * side + x
-\t\t\tverts[i] = Vector3((float(x) / (side - 1) - 0.5) * span, heights[i] * relief, (float(z) / (side - 1) - 0.5) * span)
+## Trimesh of every triangle of the meshes under mesh_path, in the space of body (null when either is missing).
+func build_collision_shape(body: Node3D) -> ConcavePolygonShape3D:
+\tvar source := get_node_or_null(mesh_path)
+\tif body == null or source == null:
+\t\treturn null
+\tvar to_body := body.global_transform.affine_inverse()
 \tvar faces := PackedVector3Array()
-\tfor z in side - 1:
-\t\tfor x in side - 1:
-\t\t\tvar a := z * side + x
-\t\t\tvar b := a + side
-\t\t\tif holes[a] == 0 and holes[b] == 0 and holes[a + 1] == 0:
-\t\t\t\tfaces.append(verts[a])
-\t\t\t\tfaces.append(verts[b])
-\t\t\t\tfaces.append(verts[a + 1])
-\t\t\tif holes[a + 1] == 0 and holes[b] == 0 and holes[b + 1] == 0:
-\t\t\t\tfaces.append(verts[a + 1])
-\t\t\t\tfaces.append(verts[b])
-\t\t\t\tfaces.append(verts[b + 1])
+\tfor child in source.find_children("*", "MeshInstance3D", true, false):
+\t\tvar mesh_instance := child as MeshInstance3D
+\t\tif mesh_instance.mesh == null:
+\t\t\tcontinue
+\t\tvar mesh_to_body := to_body * mesh_instance.global_transform
+\t\tfor vertex in mesh_instance.mesh.get_faces():
+\t\t\tfaces.append(mesh_to_body * vertex)
+\tif faces.is_empty():
+\t\treturn null
 \tvar shape := ConcavePolygonShape3D.new()
 \tshape.backface_collision = true
 \tshape.set_faces(faces)
 \treturn shape
 `
 
-export interface TerrainReadmeInfo { side: number; heightmap: number; slots: number; textures: number; regions: number; holes: number }
+export interface TerrainReadmeInfo { side: number; heightmap: number; slots: number; textures: number; droppedTextures: number; regions: number; holes: number }
 
 export function terrainReadme(info: TerrainReadmeInfo): string {
   return [
@@ -147,8 +151,12 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes
-      ? 'Holes: ' + info.holes + ' sample(s) are cut. HeightMapShape3D cannot have holes, so terrain_layers.gd replaces the Ground shape with a ConcavePolygonShape3D built from the kept triangles when the scene loads.'
+      ? 'Holes: ' + info.holes + ' sample(s) are cut. Ground ships a HeightMapShape3D (no holes), so there is always collision, also in the editor;'
+        + ' when the scene runs, terrain_layers.gd replaces it with a ConcavePolygonShape3D of the terrain.glb triangles, which leave the holes open.'
       : 'Holes: none, so Ground uses a HeightMapShape3D.',
+    'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, tint.png, wetness.png, then slot textures).'
+      + ' WebGL 2 and many mobile GPUs give a shader 16 texture units, and the Compatibility renderer binds its own textures down to unit 7.'
+      + (info.droppedTextures ? ' ' + info.droppedTextures + ' textured slot(s) over that budget use their colour; their textures stay in terrain.project.json.' : ''),
     'Regions: ' + info.regions + ' named Area3D box(es) under Terrain/Regions (metadata/name, metadata/region_id); get_region(pos) returns the name.',
     'Add *.json to the export filter of your export preset so TerrainData can read its files in exported builds.',
     '',

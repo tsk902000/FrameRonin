@@ -43,8 +43,8 @@ export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => v
   function replace(t: Terrain) {
     history.commit(t); setSeed(t.seed); setSize(t.side); setModel(undefined)
   }
-  function updatePaint(update: (paint: TerrainPaint) => TerrainPaint) {
-    history.commit(t => { const painted = withPaint(t, c.slotNames); return {...painted, paint: update(painted.paint)} }); setModel(undefined)
+  function updatePaint(update: (paint: TerrainPaint) => TerrainPaint, series?: string) {
+    history.commit(t => { const painted = withPaint(t, c.slotNames); return {...painted, paint: update(painted.paint)} }, series); setModel(undefined)
   }
   function stepTo(target: Terrain | undefined) {
     if (target) { setSeed(target.seed); setSize(target.side); setModel(undefined) }

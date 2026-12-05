@@ -5,11 +5,12 @@ import type { Terrain } from '../lib/terrain'
 
 const HISTORY_LIMIT = 20
 
-interface HistoryState { past: Terrain[]; present: Terrain; future: Terrain[] }
+/** `series` is the key of the last commit while consecutive commits with that key share one step. */
+interface HistoryState { past: Terrain[]; present: Terrain; future: Terrain[]; series?: string }
 /** A new terrain, or a pure function of the current one (safe after an await). */
 export type TerrainUpdate = Terrain | ((current: Terrain) => Terrain)
 type HistoryAction =
-  | { type: 'commit'; next: TerrainUpdate }
+  | { type: 'commit'; next: TerrainUpdate; series?: string }
   | { type: 'checkpoint' }
   | { type: 'preview'; terrain: Terrain }
   | { type: 'undo' }
@@ -19,10 +20,12 @@ function reduce(state: HistoryState, action: HistoryAction): HistoryState {
   switch (action.type) {
     case 'commit': {
       const present = typeof action.next === 'function' ? action.next(state.present) : action.next
-      return present === state.present ? state : { past: [...state.past, state.present].slice(-HISTORY_LIMIT), present, future: [] }
+      if (present === state.present) return state
+      if (action.series !== undefined && action.series === state.series) return { ...state, present, future: [] }
+      return { past: [...state.past, state.present].slice(-HISTORY_LIMIT), present, future: [], series: action.series }
     }
     case 'checkpoint': return { past: [...state.past, state.present].slice(-HISTORY_LIMIT), present: state.present, future: [] }
-    case 'preview': return { ...state, present: action.terrain }
+    case 'preview': return { past: state.past, present: action.terrain, future: state.future }
     case 'undo': return state.past.length
       ? { past: state.past.slice(0, -1), present: state.past[state.past.length - 1], future: [state.present, ...state.future] }
       : state
@@ -36,8 +39,11 @@ export interface TerrainHistory {
   terrain: Terrain
   canUndo: boolean
   canRedo: boolean
-  /** Replaces the terrain as one undoable step (no step when the update returns the same terrain). */
-  commit: (next: TerrainUpdate) => void
+  /**
+   * Replaces the terrain as one undoable step (no step when the update returns the same terrain). Consecutive
+   * commits with the same `series` key (one colour drag, or typing a number) share a single step.
+   */
+  commit: (next: TerrainUpdate, series?: string) => void
   /** Remembers the current terrain before a brush stroke; the stroke then calls `preview`. */
   checkpoint: () => void
   /** Shows an in-progress stroke without adding history. */
@@ -53,7 +59,7 @@ export function useTerrainHistory(initial: () => Terrain): TerrainHistory {
     terrain: state.present,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
-    commit: next => dispatch({ type: 'commit', next }),
+    commit: (next, series) => dispatch({ type: 'commit', next, series }),
     checkpoint: () => dispatch({ type: 'checkpoint' }),
     preview: terrain => dispatch({ type: 'preview', terrain }),
     undo: () => {

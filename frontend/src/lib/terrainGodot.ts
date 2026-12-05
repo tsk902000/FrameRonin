@@ -4,7 +4,7 @@ import { terrainGLB, withPaint, type Terrain } from './terrain'
 import { TERRAIN_LAYERS_GD, terrainReadme } from './terrainGodotScripts'
 import { countHoles, tintUsed, wetnessUsed, type TerrainPaint, type TerrainRegion } from './terrainPaint'
 import { terrainProjectJson, textureBytes } from './terrainProject'
-import { controlMapsFromMaterials, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
+import { controlMapsFromMaterials, fitTextureBudget, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
 import { SceneText } from './worldGodotScene'
 import { TERRAIN_DATA_GD } from './worldGodotScripts'
 import { heightmap16 } from './worldRasters'
@@ -14,7 +14,8 @@ import { HEIGHTMAP_SIZES } from './worldTypes'
 export const TERRAIN_HEIGHTMAP_SIZES = HEIGHTMAP_SIZES
 export type TerrainHeightmapSize = typeof HEIGHTMAP_SIZES[number]
 
-export interface TerrainExportSummary { slots: number; textures: number; regions: number; holes: number; heightmap: number }
+/** `textures` counts the slot textures the material samples; `droppedTextures` those over the sampler budget, exported as colours. */
+export interface TerrainExportSummary { slots: number; textures: number; droppedTextures: number; regions: number; holes: number; heightmap: number }
 
 const num = (n: number): string => {
   const v = Math.round(n * 1000) / 1000
@@ -50,7 +51,11 @@ function addRegions(scene: SceneText, t: Terrain, paint: TerrainPaint): void {
   })
 }
 
-/** terrain/terrain.tscn: mesh with the splat material, ground collision, the data node and regions. */
+/**
+ * terrain/terrain.tscn: mesh with the splat material, ground collision, the data node and regions. Ground always
+ * ships a HeightMapShape3D, so the terrain has collision in the editor and when a script fails to load; with holes,
+ * TerrainData replaces it at run time with a trimesh of the imported terrain.glb triangles (mesh_path).
+ */
 export function terrainScene(t: Terrain, paint: TerrainPaint): string {
   const { side, span, heights, relief } = t, step = span / (side - 1)
   const holes = countHoles(paint) > 0
@@ -59,14 +64,14 @@ export function terrainScene(t: Terrain, paint: TerrainPaint): string {
   const materialScript = scene.ext('Script', 'res://terrain/' + MATERIAL_SCRIPT_FILE)
   const material = scene.ext('Material', 'res://terrain/' + SPLAT_MATERIAL_FILE)
   const layers = scene.ext('Script', 'res://terrain/terrain_layers.gd')
-  const ground = holes ? '' : scene.sub('HeightMapShape3D', 'GroundShape', ['map_width = ' + side, 'map_depth = ' + side,
+  const ground = scene.sub('HeightMapShape3D', 'GroundShape', ['map_width = ' + side, 'map_depth = ' + side,
     'map_data = PackedFloat32Array(' + Array.from(heights, h => (h * relief / step).toFixed(6)).join(',') + ')'])
   scene.node('Terrain', { type: 'Node3D' }, null)
   scene.node('Mesh', { instance: glb }, '.', ['script = ' + materialScript, 'material = ' + material])
   scene.node('Ground', { type: 'StaticBody3D' }, '.')
-  scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', holes ? [] : ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
+  scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
   scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + layers, 'data_path = "res://terrain/terrain.project.json"',
-    'world_data_path = ""', 'collision_path = NodePath("../Ground/Shape")'])
+    'world_data_path = ""', 'collision_path = NodePath("../Ground/Shape")', ...(holes ? ['mesh_path = NodePath("../Mesh")'] : [])])
   addRegions(scene, t, paint)
   return scene.toString()
 }
@@ -90,19 +95,25 @@ export function terrainMainScene(t: Terrain): string {
 export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[]): Promise<TerrainExportSummary> {
   const t = withPaint(source, slotNames), { paint, side } = t
   const heightmap = heightmap16(t.heights, side, heightmapSize)
-  const slots = paint.slots.map(s => ({ name: s.name, color: s.color, tile: s.tile, ...(s.texture ? { texture: textureBytes(s.texture) } : {}) }))
+  const tint = tintUsed(paint), wetness = wetnessUsed(paint)
+  const wanted = paint.slots.map(s => ({ name: s.name, color: s.color, tile: s.tile, ...(s.texture ? { texture: textureBytes(s.texture) } : {}) }))
+  const slots = fitTextureBudget(wanted, tint, wetness)
   zip.file('terrain/terrain.glb', await terrainGLB(t))
   zip.file('terrain/terrain.project.json', terrainProjectJson(t))
   zip.file('terrain/heightmap.r16', heightmap.r16)
   zip.file('terrain/heightmap16.png', heightmap.png)
   writeSplat(zip, {
     dir: 'terrain', side, slots, controls: controlMapsFromMaterials(paint.material, side, slots.length),
-    ...(tintUsed(paint) ? { tint: paint.tint } : {}), ...(wetnessUsed(paint) ? { wetness: paint.wetness } : {}), vertexColorMix: 0,
+    ...(tint ? { tint: paint.tint } : {}), ...(wetness ? { wetness: paint.wetness } : {}), vertexColorMix: 0,
   })
   zip.file('terrain/terrain_data.gd', TERRAIN_DATA_GD)
   zip.file('terrain/terrain_layers.gd', TERRAIN_LAYERS_GD)
   zip.file('terrain/terrain.tscn', terrainScene(t, paint))
-  const summary = { slots: slots.length, textures: slots.filter(s => s.texture).length, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size }
+  const textures = slots.filter(s => s.texture).length
+  const summary = {
+    slots: slots.length, textures, droppedTextures: wanted.filter(s => s.texture).length - textures,
+    regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size,
+  }
   zip.file('terrain/README.txt', terrainReadme({ ...summary, side }))
   return summary
 }
