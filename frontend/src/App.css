@@ -214,7 +214,18 @@
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
 }
 
+/* RoninTile: full-width workspace; an open stash panel keeps its own column so it never covers Back. */
+.app-content.tile-map-content {
+  max-width: none;
+}
+
 @media (min-width: 800px) {
+  .image-stash-panel[data-collapsed='false'] ~ .app-layout .tile-map-content {
+    width: calc(100% - 252px);
+    margin-left: 252px;
+    margin-right: 0;
+  }
+
   .image-stash-panel[data-collapsed='false'] ~ .app-layout .api-image-content {
     width: min(980px, calc(100% - 252px));
     margin-left: max(252px, calc((100% - 980px) / 2));

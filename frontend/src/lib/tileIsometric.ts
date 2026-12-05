@@ -3,7 +3,7 @@ import { projectTiles } from './isometricTiles'
 export type TileMapShape = 'orthogonal' | 'isometric'
 
 export const ISO_TILE_MIN = 8
-export const ISO_TILE_MAX = 128
+export const ISO_TILE_MAX = 256
 
 export type IsoTileError = 'isoTileMin' | 'isoTileMax' | 'isoTileEven' | 'isoTileWider' | 'isoTileMultiple'
 
@@ -21,7 +21,7 @@ export function isTileMapShape(value: unknown): value is TileMapShape {
   return value === 'orthogonal' || value === 'isometric'
 }
 
-/** Isometric tiles must be even, 8–128 px, at least as wide as tall and a whole multiple of their height. */
+/** Isometric tiles must be even, 8–256 px, at least as wide as tall and a whole multiple of their height. */
 export function isoTileError({ tileWidth: w, tileHeight: h }: TileSize): IsoTileError | null {
   if (w < ISO_TILE_MIN || h < ISO_TILE_MIN) return 'isoTileMin'
   if (w > ISO_TILE_MAX || h > ISO_TILE_MAX) return 'isoTileMax'

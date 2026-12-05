@@ -1,32 +1,40 @@
-import { isAutoRule, ruleLayout, retile, type AutoRule } from './autotiles'
-import { borderAnchors, borderRule, isBorderEdgeStyle, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderRelation } from './tileBorders'
+import { isAutoRule, ruleLayout, retile, type AutoRule, type TileAlias } from './autotiles'
 import { isoTileError, isTileMapShape, type TileMapShape } from './tileIsometric'
 import {
   newLayerId, TILE_LAYER_NAME_LENGTH, TILE_MAP_MAX_LAYERS, TILE_MAP_MAX_VARIANTS, type TileLayer, type TileVariations,
+  type TileVariationWeights,
 } from './tileLayers'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
-import { parseProps, type TileProp } from './tileProps'
+import { coveredCells, parsePlacements, parseProps, type PropPlacement, type TileProp } from './tileProps'
 import { bakeTileSet } from './tileBake'
-import { TILE_MAP_MAX_SOURCES, type TileSetModel } from './tileDefinitions'
+import { type TileSetModel } from './tileDefinitions'
 import { parseSyncRegions, type TileSyncRegion } from './tileImageImport'
 import { parseStoredSources, parseTileSetModel, storedTileSet, type StoredTileSet } from './tileSetFile'
+import { retileTerrain, type TerrainProxies, type TerrainRelation } from './tileTerrain'
+import {
+  migrateLegacyRelation, parseRelations, parseTerrainProxies, parseVariationWeights, storedTerrainProxies, storedVariationWeights,
+} from './tileTerrainFile'
 export { TILE_MAP_MAX_ATLAS_BYTES } from './tileMapLimits'
-export const TILE_MAP_MAX_SIDE = 64
-export const TILE_MAP_MAX_TILE_SIZE = 128
+export const TILE_MAP_MAX_SIDE = 256
+export const TILE_MAP_MAX_TILE_SIZE = 256
 export const TILE_MAP_MAX_PALETTE_TILES = 1024
 const MAX_IMAGE_SIDE = 4096
 /** Largest base64 string of an image the user picks (an atlas or a source sheet). */
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
+/** Large source sheets a project file has room for (generated border sets are far smaller). */
+const PROJECT_SHEET_BUDGET = 6
 /**
  * A project file holds every source sheet plus the atlas, with room for the JSON around them. The atlas of a
  * tile set is baked in the editor, so its encoded size has no cap of its own: it is bounded by the image side
  * and pixel limits and by this file limit, which saving checks so that every saved project opens again.
  */
-const MAX_PROJECT_BYTES = (TILE_MAP_MAX_SOURCES + 1) * MAX_BASE64_LENGTH + 1024 * 1024
-const MAX_TERRAIN_NAME = 40
+const MAX_PROJECT_BYTES = (PROJECT_SHEET_BUDGET + 1) * MAX_BASE64_LENGTH + 1024 * 1024
 export const EMPTY_TILE = -1
-/** Version 1: one atlas. Version 2 adds tile definitions with source sheets, decoration layers and sync regions. */
-export const TILE_MAP_PROJECT_VERSION = 2
+/**
+ * Version 1: one atlas. Version 2 adds tile definitions with source sheets, decoration layers and sync regions.
+ * Version 3 adds terrain relation sets, terrain proxies, variation weights, prop backgrounds and linked props.
+ */
+export const TILE_MAP_PROJECT_VERSION = 3
 
 export interface TileMapGrid {
   tileWidth: number
@@ -51,10 +59,13 @@ export interface TileMapDocument {
   shape: TileMapShape
   grid: TileMapGrid
   autoRule?: AutoRule
-  relation?: BorderRelation
+  /** Generated two-terrain sets inside the tile set (maps without a whole-atlas rule). */
+  relations: readonly TerrainRelation[]
+  terrainProxies: TerrainProxies
   layers: TileLayer[]
   activeLayer?: string
   variations: TileVariations
+  variationWeights: TileVariationWeights
   props: TileProp[]
   tileSet?: TileSetDocument
   syncRegions?: readonly TileSyncRegion[]
@@ -66,13 +77,15 @@ interface StoredLayer {
   visible?: unknown
   cells?: unknown
   raw?: unknown
+  placements?: unknown
 }
 
 interface TileMapProjectFile extends TileMapGrid {
-  version: 1 | 2
+  version: 1 | 2 | 3
   shape?: TileMapShape
   autoRule?: AutoRule
-  relation?: BorderRelation
+  /** Versions 1 and 2: the one generated relation, always at the start of a whole-atlas rule. */
+  relation?: unknown
   /** The baked atlas: every tile as exporters see it. */
   atlas: { name: string; png: string }
   /** Bottom layer, kept for readers of the single-layer format. */
@@ -83,6 +96,9 @@ interface TileMapProjectFile extends TileMapGrid {
   props?: TileProp[]
   tileSet?: StoredTileSet
   syncRegions?: TileSyncRegion[]
+  relations?: TerrainRelation[]
+  terrainProxies?: Record<string, number>
+  variationWeights?: Record<string, Record<string, number>>
 }
 
 const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
@@ -200,9 +216,23 @@ function variationsForFile(variations: TileVariations): Record<string, number[]>
   return Object.fromEntries(Object.entries(variations).map(([key, list]) => [key, [...list]]))
 }
 
+/** Whether the document uses anything only version 3 can hold. */
+function needsVersion3(doc: TileMapDocument): boolean {
+  return doc.relations.length > 0 || Object.keys(doc.terrainProxies).length > 0 || Object.keys(doc.variationWeights).length > 0
+    || doc.props.some(prop => prop.background !== undefined) || doc.layers.some(layer => layer.placements?.length)
+}
+
 /** The lowest format version that holds the document, so plain one-atlas projects stay readable as version 1. */
-export function tileProjectVersion(doc: TileMapDocument): 1 | 2 {
-  return doc.tileSet || doc.syncRegions?.length || doc.layers.some(layer => layer.raw) ? TILE_MAP_PROJECT_VERSION : 1
+export function tileProjectVersion(doc: TileMapDocument): 1 | 2 | 3 {
+  if (needsVersion3(doc)) return TILE_MAP_PROJECT_VERSION
+  return doc.tileSet || doc.syncRegions?.length || doc.layers.some(layer => layer.raw) ? 2 : 1
+}
+
+function storedLayer({ id, name, visible, cells, raw, placements }: TileLayer, version: number) {
+  return {
+    id, name, visible, cells, ...(raw ? { raw } : {}),
+    ...(version === 3 && placements?.length ? { placements: placements.map(placement => ({ ...placement })) } : {}),
+  }
 }
 
 async function storedTileSetFor(tileSet: TileSetDocument): Promise<StoredTileSet> {
@@ -222,16 +252,20 @@ export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Pro
     shape: doc.shape,
     ...doc.grid,
     autoRule: doc.autoRule,
-    relation: doc.relation,
     cells: doc.layers[0]?.cells ?? [],
-    layers: doc.layers.map(({ id, name, visible, cells, raw }) => (raw ? { id, name, visible, cells, raw } : { id, name, visible, cells })),
+    layers: doc.layers.map(layer => storedLayer(layer, version)),
     activeLayer: doc.activeLayer,
     variations: variationsForFile(doc.variations),
     props: doc.props,
     atlas: { name: atlas.name, png: await atlasBase64(atlas) },
-    ...(version === 2 ? {
+    ...(version >= 2 ? {
       tileSet: doc.tileSet && await storedTileSetFor(doc.tileSet),
       syncRegions: doc.syncRegions?.map(region => ({ ...region })) ?? [],
+    } : {}),
+    ...(version === 3 ? {
+      relations: doc.relations.map(relation => ({ ...relation })),
+      terrainProxies: storedTerrainProxies(doc.terrainProxies),
+      variationWeights: storedVariationWeights(doc.variationWeights),
     } : {}),
   }
   const blob = new Blob([JSON.stringify(project)], { type: 'application/json' })
@@ -249,16 +283,20 @@ function validCells(value: unknown, length: number, tileCount: number): value is
     && value.every(cell => Number.isInteger(cell) && cell >= EMPTY_TILE && cell < tileCount)
 }
 
-function parseLayers(value: Partial<TileMapProjectFile>, length: number, tileCount: number): TileLayer[] {
+function parseLayers(value: Partial<TileMapProjectFile>, grid: TileMapGrid, tileCount: number, props: readonly TileProp[]): TileLayer[] {
   const stored: StoredLayer[] = value.layers ?? [{ cells: value.cells }]
   if (!Array.isArray(stored) || stored.length < 1 || stored.length > TILE_MAP_MAX_LAYERS) invalid()
   const seen = new Set<string>()
   return stored.map((layer, index) => {
-    if (!layer || typeof layer !== 'object' || !validCells(layer.cells, length, tileCount)) invalid()
+    if (!layer || typeof layer !== 'object' || !validCells(layer.cells, grid.columns * grid.rows, tileCount)) invalid()
     const id = typeof layer.id === 'string' && /^[\w-]{1,64}$/.test(layer.id) && !seen.has(layer.id) ? layer.id : newLayerId()
     seen.add(id)
     const name = typeof layer.name === 'string' && layer.name.trim() ? layer.name.slice(0, TILE_LAYER_NAME_LENGTH) : `Layer ${index + 1}`
-    return { id, name, visible: layer.visible !== false, cells: [...layer.cells], ...(layer.raw === true ? { raw: true } : {}) }
+    const placements: PropPlacement[] | undefined = value.version === 3 ? parsePlacements(layer.placements, props, grid) : undefined
+    return {
+      id, name, visible: layer.visible !== false, cells: [...layer.cells], ...(layer.raw === true ? { raw: true } : {}),
+      ...(placements?.length ? { placements } : {}),
+    }
   })
 }
 
@@ -276,25 +314,8 @@ function parseVariations(value: unknown, tileCount: number): TileVariations {
   return result
 }
 
-function parseRelation(value: unknown, rule: AutoRule | undefined): BorderRelation | undefined {
-  if (value === undefined) return undefined
-  if (!value || typeof value !== 'object') invalid()
-  const relation = value as Partial<BorderRelation>
-  const kind = relation.kind
-  if ((kind !== 'blob' && kind !== 'wang') || rule !== borderRule(kind)) invalid()
-  const anchors = borderAnchors(kind)
-  const name = (n: unknown): n is string => typeof n === 'string' && n.length > 0 && n.length <= MAX_TERRAIN_NAME
-  if (!name(relation.base) || !name(relation.border) || relation.fill !== anchors.fill || relation.full !== anchors.full
-    || typeof relation.edge !== 'number' || relation.edge < BORDER_EDGE_MIN || relation.edge > BORDER_EDGE_MAX
-    || !isBorderEdgeStyle(relation.style) || typeof relation.outline !== 'boolean') invalid()
-  return {
-    kind, base: relation.base, border: relation.border, fill: anchors.fill, full: anchors.full,
-    edge: relation.edge, style: relation.style, outline: relation.outline,
-  }
-}
-
 function parseHeader(value: Partial<TileMapProjectFile> | null) {
-  if (!value || (value.version !== 1 && value.version !== 2) || !value.atlas || typeof value.atlas.name !== 'string'
+  if (!value || (value.version !== 1 && value.version !== 2 && value.version !== 3) || !value.atlas || typeof value.atlas.name !== 'string'
     || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_PROJECT_BYTES
     || value.atlas.png.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.atlas.png)) invalid()
   const grid = { columns: value.columns, rows: value.rows, tileWidth: value.tileWidth, tileHeight: value.tileHeight } as TileMapGrid
@@ -305,10 +326,11 @@ function parseHeader(value: Partial<TileMapProjectFile> | null) {
   return { grid, shape, autoRule, png: value.atlas.png, name: value.atlas.name }
 }
 
-function checkRuleAtlas(bitmap: ImageBitmap, grid: TileMapGrid, rule: AutoRule, layers: TileLayer[], fill?: number) {
+function checkRuleAtlas(bitmap: ImageBitmap, grid: TileMapGrid, rule: AutoRule, layers: TileLayer[], alias: TileAlias, fill?: number) {
   const layout = ruleLayout(rule)
   if (bitmap.width !== layout.columns * grid.tileWidth || bitmap.height < layout.rows * grid.tileHeight) invalid()
-  if (layers.some(layer => !layer.raw && layer.cells.some(cell => cell >= layout.masks.length && cell !== fill))) invalid()
+  const target = (cell: number) => alias[cell] ?? cell
+  if (layers.some(layer => !layer.raw && layer.cells.some(cell => target(cell) >= layout.masks.length && cell !== fill))) invalid()
 }
 
 export interface LoadedTileSource {
@@ -368,34 +390,66 @@ async function loadTileSet(value: unknown, grid: TileMapGrid, name: string): Pro
   }
 }
 
+interface ParsedTerrain {
+  rule?: AutoRule
+  relations: TerrainRelation[]
+  proxies: TerrainProxies
+}
+
+/**
+ * Relations of a version 3 file, or the single relation of a version 1/2 file migrated into a relation at the
+ * start of the tile set (its whole-atlas rule is dropped: the same cells are then painted by tile).
+ */
+function parseTerrain(project: Partial<TileMapProjectFile>, rule: AutoRule | undefined, tileCount: number): ParsedTerrain {
+  if (project.version !== 3) {
+    const legacy = migrateLegacyRelation(project.relation, rule)
+    return legacy ? { relations: [legacy], proxies: {} } : { rule, relations: [], proxies: {} }
+  }
+  const relations = parseRelations(project.relations, tileCount)
+  if (rule && relations.length) invalid()
+  return { rule, relations, proxies: parseTerrainProxies(project.terrainProxies, tileCount, relations, rule) }
+}
+
+/** Recompute autotiled layers so a file always opens consistent (a no-op for maps saved by the editor). */
+function settledLayers(layers: TileLayer[], grid: TileMapGrid, terrain: ParsedTerrain, props: readonly TileProp[]): TileLayer[] {
+  const { rule, relations, proxies } = terrain
+  return layers.map(layer => {
+    if (layer.raw) return layer
+    if (rule) return { ...layer, cells: retile(layer.cells, grid.columns, rule, undefined, proxies) }
+    if (!relations.length) return layer
+    const covered = coveredCells(layer.placements, props, grid)
+    return { ...layer, cells: retileTerrain(layer.cells, grid.columns, { relations, proxies, covered }) }
+  })
+}
+
 function parseDocument(project: Partial<TileMapProjectFile>, header: ReturnType<typeof parseHeader>, loaded: LoadedAtlas): TileMapDocument {
   const layout = getAtlasGrid(loaded.bitmap, header.grid)
   if (!layout) invalid()
   const tileCount = layout.columns * layout.rows
-  const layers = parseLayers(project, header.grid.columns * header.grid.rows, tileCount)
-  const relation = parseRelation(project.relation, header.autoRule)
-  const variations = parseVariations(project.variations, tileCount)
   const props = parseProps(project.props, tileCount)
-  const rule = header.autoRule
-  if (rule) checkRuleAtlas(loaded.bitmap, header.grid, rule, layers, relation?.fill)
-  const ruled = rule
-    ? layers.map(layer => layer.raw ? layer : { ...layer, cells: retile(layer.cells, header.grid.columns, rule, relation?.fill) }) : layers
-  const activeLayer = ruled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : ruled[0].id
-  const syncRegions = parseSyncRegions(project.version === 2 ? project.syncRegions : undefined, new Set(ruled.map(layer => layer.id)),
+  const layers = parseLayers(project, header.grid, tileCount, props)
+  const variations = parseVariations(project.variations, tileCount)
+  const variationWeights = project.version === 3 ? parseVariationWeights(project.variationWeights, variations, tileCount) : {}
+  const terrain = parseTerrain(project, header.autoRule, tileCount)
+  const legacyFill = project.version !== 3 && terrain.relations[0] ? terrain.relations[0].fill : undefined
+  if (header.autoRule) checkRuleAtlas(loaded.bitmap, header.grid, header.autoRule, layers, terrain.proxies, legacyFill)
+  const settled = settledLayers(layers, header.grid, terrain, props)
+  const activeLayer = settled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : settled[0].id
+  const syncRegions = parseSyncRegions(project.version !== 1 ? project.syncRegions : undefined, new Set(settled.map(layer => layer.id)),
     new Set(loaded.tileSet?.model.sources.map(source => source.id) ?? []), header.grid)
   return {
-    shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations, props,
-    tileSet: loaded.tileSet, syncRegions,
+    shape: header.shape, grid: header.grid, autoRule: terrain.rule, relations: terrain.relations, terrainProxies: terrain.proxies,
+    layers: settled, activeLayer, variations, variationWeights, props, tileSet: loaded.tileSet, syncRegions,
   }
 }
 
-/** Open a version 1 (one atlas) or version 2 (tile definitions) project; version 1 files migrate on load. */
+/** Open a version 1 (one atlas), 2 (tile definitions) or 3 (terrain relations) project; older files migrate on load. */
 export async function loadTileMapProject(file: Blob): Promise<LoadedTileMapProject> {
   if (file.size > MAX_PROJECT_BYTES) invalid()
   const value = JSON.parse(await file.text()) as Partial<TileMapProjectFile> | null
   const header = parseHeader(value)
   const project = value as Partial<TileMapProjectFile>
-  const loaded: LoadedAtlas = project.version === 2 && project.tileSet !== undefined
+  const loaded: LoadedAtlas = project.version !== 1 && project.tileSet !== undefined
     ? await loadTileSet(project.tileSet, header.grid, header.name)
     : await (async () => {
       const atlas = base64File(header.png, header.name)

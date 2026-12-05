@@ -1,8 +1,8 @@
 import { ruleLayout, type AutoRule } from '../autotiles'
-import type { BorderRelation } from '../tileBorders'
 import type { TileMapShape } from '../tileIsometric'
-import { resolvedCells, type TileLayer, type TileVariations } from '../tileLayers'
+import { resolvedCells, type TileLayer, type TileVariations, type TileVariationWeights } from '../tileLayers'
 import type { TileMapGrid } from '../tileMapProject'
+import { terrainIndex, type TerrainProxies, type TerrainRelation } from '../tileTerrain'
 
 /** Everything an engine exporter needs. `atlas` is the PNG tileset, row-major with `layout.columns` tiles per row. */
 export interface TileExportInput {
@@ -12,8 +12,13 @@ export interface TileExportInput {
   shape: TileMapShape
   layers: readonly TileLayer[]
   variations: TileVariations
+  variationWeights?: TileVariationWeights
+  /** Whole-atlas rule (one terrain); maps with relation sets have none. */
   rule?: AutoRule
-  relation?: BorderRelation
+  /** Generated two-terrain sets inside the tile set. */
+  relations?: readonly TerrainRelation[]
+  /** Proxy tiles: exported with the terrain of the tile they stand for. */
+  proxies?: TerrainProxies
 }
 
 export interface ExportLayer {
@@ -27,25 +32,38 @@ export function exportLayers(input: TileExportInput): ExportLayer[] {
   return input.layers.map(layer => ({
     name: layer.name,
     visible: layer.visible,
-    cells: resolvedCells(layer, input.grid.columns, input.variations),
+    cells: resolvedCells(layer, input.grid.columns, input.variations, input.variationWeights),
   }))
 }
 
 /** Terrain meaning of an atlas tile: a rule mask, the pure border tile ('fill') or none. */
 export type TerrainKey = number | 'fill'
 
+export interface TileTerrain {
+  key: TerrainKey
+  /** The relation set the tile belongs to; none for a whole-atlas rule. */
+  relation?: TerrainRelation
+}
+
 /**
- * Terrain key for every tile that takes part in autotiling: rule tiles, the fill tile of a
- * two-terrain relation and any variation of those (variations share their base tile's terrain).
+ * Terrain for every tile that takes part in autotiling: rule tiles, relation tiles (with the fill tile of
+ * each set), proxies (as the tile they stand for) and variations of those (they share their base's terrain).
  */
-export function terrainKeys(input: TileExportInput): Map<number, TerrainKey> {
-  const keys = new Map<number, TerrainKey>()
-  if (!input.rule) return keys
-  ruleLayout(input.rule).masks.forEach((mask, index) => keys.set(index, mask))
-  if (input.relation) keys.set(input.relation.fill, 'fill')
+export function terrainKeys(input: TileExportInput): Map<number, TileTerrain> {
+  const keys = new Map<number, TileTerrain>()
+  if (input.rule) ruleLayout(input.rule).masks.forEach((mask, index) => keys.set(index, { key: mask }))
+  else {
+    for (const [tile, member] of terrainIndex(input.relations ?? [])) {
+      keys.set(tile, { key: member.fill ? 'fill' : member.mask, relation: member.relation })
+    }
+  }
+  for (const [proxy, target] of Object.entries(input.proxies ?? {})) {
+    const terrain = keys.get(target)
+    if (terrain && !keys.has(Number(proxy))) keys.set(Number(proxy), terrain)
+  }
   for (const [base, list] of Object.entries(input.variations)) {
-    const key = keys.get(Number(base))
-    if (key !== undefined) for (const tile of list) if (!keys.has(tile)) keys.set(tile, key)
+    const terrain = keys.get(Number(base))
+    if (terrain) for (const tile of list) if (!keys.has(tile)) keys.set(tile, terrain)
   }
   return keys
 }

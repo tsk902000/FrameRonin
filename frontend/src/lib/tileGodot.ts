@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import { cornerBits, directionBits } from './autotiles'
 import { mapPixelSize, type TileMapShape } from './tileIsometric'
-import { declaredTiles, exportLayers, safeNames, terrainKeys, type TerrainKey, type TileExportInput } from './tileExport/shared'
+import { declaredTiles, exportLayers, safeNames, terrainKeys, type TileExportInput, type TileTerrain } from './tileExport/shared'
 
 type Direction = keyof typeof directionBits
 
@@ -20,18 +20,52 @@ const ISO_PEERING: Record<Direction, string> = {
 function peeringNames(shape: TileMapShape): Record<Direction, string> {
   return shape === 'isometric' ? ISO_PEERING : SQUARE_PEERING
 }
-const TERRAIN_COLORS = ['Color(0.35, 0.8, 0.45, 1)', 'Color(0.72, 0.55, 0.35, 1)']
+const TERRAIN_COLORS = ['Color(0.35, 0.8, 0.45, 1)', 'Color(0.72, 0.55, 0.35, 1)', 'Color(0.3, 0.55, 0.9, 1)',
+  'Color(0.85, 0.8, 0.45, 1)', 'Color(0.6, 0.6, 0.62, 1)', 'Color(0.75, 0.4, 0.6, 1)']
 
 // Godot 4 TileSet enums: TILE_SHAPE_ISOMETRIC = 1, TILE_LAYOUT_DIAMOND_DOWN = 5.
 // Terrain set modes: 0 match corners and sides, 1 match corners, 2 match sides.
-function terrainMode(input: TileExportInput) {
-  if (input.rule === 'terrain47') return 0
-  return input.rule === 'wang16' ? 1 : 2
+const MODE_CORNERS_AND_SIDES = 0
+const MODE_CORNERS = 1
+const MODE_SIDES = 2
+
+/** One Godot terrain set: blob relations share one (corners and sides), Wang relations another (corners). */
+interface TerrainSetPlan {
+  mode: number
+  wang: boolean
+  /** Two-terrain sets give every peering bit a terrain; a one-terrain rule leaves unconnected bits empty. */
+  twoTerrain: boolean
+  names: string[]
 }
 
-function terrainNames(input: TileExportInput): string[] {
-  if (input.relation) return [input.relation.base, input.relation.border]
-  return [input.rule === 'wall16' ? 'Wall' : 'Terrain']
+interface TerrainPlan {
+  sets: TerrainSetPlan[]
+  /** Terrain set of a tile's terrain info. */
+  setOf: (terrain: TileTerrain) => number
+}
+
+function ruleMode(rule: TileExportInput['rule']) {
+  if (rule === 'terrain47') return MODE_CORNERS_AND_SIDES
+  return rule === 'wang16' ? MODE_CORNERS : MODE_SIDES
+}
+
+function terrainPlan(input: TileExportInput): TerrainPlan {
+  if (input.rule) {
+    const set = { mode: ruleMode(input.rule), wang: input.rule === 'wang16', twoTerrain: false, names: [input.rule === 'wall16' ? 'Wall' : 'Terrain'] }
+    return { sets: [set], setOf: () => 0 }
+  }
+  const sets: TerrainSetPlan[] = []
+  const byKind = new Map<string, number>()
+  for (const relation of input.relations ?? []) {
+    let index = byKind.get(relation.kind)
+    if (index === undefined) {
+      index = sets.length
+      byKind.set(relation.kind, index)
+      sets.push({ mode: relation.kind === 'blob' ? MODE_CORNERS_AND_SIDES : MODE_CORNERS, wang: relation.kind === 'wang', twoTerrain: true, names: [] })
+    }
+    for (const name of [relation.base, relation.border]) if (!sets[index].names.includes(name)) sets[index].names.push(name)
+  }
+  return { sets, setOf: terrain => byKind.get(terrain.relation?.kind ?? '') ?? 0 }
 }
 
 /** Quote a user-provided name for a Godot text resource; quotes, backslashes and control characters become "_". */
@@ -40,28 +74,42 @@ function quoted(text: string) {
   return '"' + text.replace(/[\\"\u0000-\u001f\u007f]/g, '_') + '"'
 }
 
-function terrainLines(tile: string, key: TerrainKey, input: TileExportInput): string[] {
-  const twoTerrain = !!input.relation
-  const wang = input.rule === 'wang16'
-  const bits: Record<string, number> = wang ? cornerBits : directionBits
+function terrainLines(tile: string, terrain: TileTerrain, plan: TerrainPlan, shape: TileMapShape): string[] {
+  const setIndex = plan.setOf(terrain)
+  const set = plan.sets[setIndex]
+  const bits: Record<string, number> = set.wang ? cornerBits : directionBits
+  const { key, relation } = terrain
   const mask = key === 'fill' ? 0 : key
-  if (!twoTerrain && mask === 0 && wang) return []
+  if (!set.twoTerrain && mask === 0 && set.wang) return []
+  const base = relation ? set.names.indexOf(relation.base) : 0
+  const border = relation ? set.names.indexOf(relation.border) : 1
   const count = Object.values(cornerBits).filter(bit => mask & bit).length
-  const center = key === 'fill' || (twoTerrain && wang && count < 2) ? 1 : 0
-  const lines = [`${tile}/terrain_set = 0`, `${tile}/terrain = ${center}`]
-  const names = peeringNames(input.shape)
+  const center = key === 'fill' || (set.twoTerrain && set.wang && count < 2) ? border : base
+  const lines = [`${tile}/terrain_set = ${setIndex}`, `${tile}/terrain = ${center}`]
+  const names = peeringNames(shape)
   for (const [name, bit] of Object.entries(bits)) {
     const peering = `${tile}/terrains_peering_bit/${names[name as Direction]}`
-    if (mask & bit) lines.push(`${peering} = 0`)
-    else if (twoTerrain) lines.push(`${peering} = 1`)
+    if (mask & bit) lines.push(`${peering} = ${base}`)
+    else if (set.twoTerrain) lines.push(`${peering} = ${border}`)
   }
   return lines
+}
+
+function terrainSetLines(plan: TerrainPlan): string[] {
+  return plan.sets.flatMap((set, setIndex) => [
+    `terrain_set_${setIndex}/mode = ${set.mode}`,
+    ...set.names.flatMap((name, index) => [
+      `terrain_set_${setIndex}/terrain_${index}/name = ${quoted(name)}`,
+      `terrain_set_${setIndex}/terrain_${index}/color = ${TERRAIN_COLORS[index % TERRAIN_COLORS.length]}`,
+    ]),
+  ])
 }
 
 function tilesetText(input: TileExportInput): string {
   const { grid, layout } = input
   const size = `Vector2i(${grid.tileWidth}, ${grid.tileHeight})`
   const keys = terrainKeys(input)
+  const plan = terrainPlan(input)
   const source = [
     '[gd_resource type="TileSet" load_steps=3 format=3]', '',
     '[ext_resource type="Texture2D" path="res://tiles/atlas.png" id="1"]', '',
@@ -71,17 +119,12 @@ function tilesetText(input: TileExportInput): string {
   for (const index of declaredTiles(input)) {
     const tile = `${index % layout.columns}:${Math.floor(index / layout.columns)}/0`
     source.push(`${tile} = 0`)
-    const key = keys.get(index)
-    if (key !== undefined) source.push(...terrainLines(tile, key, input))
+    const terrain = keys.get(index)
+    if (terrain !== undefined) source.push(...terrainLines(tile, terrain, plan, input.shape))
   }
   source.push('', '[resource]')
   if (input.shape === 'isometric') source.push('tile_shape = 1', 'tile_layout = 5')
-  source.push(`tile_size = ${size}`)
-  if (input.rule) {
-    source.push(`terrain_set_0/mode = ${terrainMode(input)}`)
-    terrainNames(input).forEach((name, index) => source.push(
-      `terrain_set_0/terrain_${index}/name = ${quoted(name)}`, `terrain_set_0/terrain_${index}/color = ${TERRAIN_COLORS[index]}`))
-  }
+  source.push(`tile_size = ${size}`, ...terrainSetLines(plan))
   source.push('sources/0 = SubResource("Atlas")', '')
   return source.join('\n')
 }

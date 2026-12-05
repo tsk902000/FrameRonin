@@ -1,4 +1,6 @@
-import { retile, wangCells, wangVertices, type AutoRule } from './autotiles'
+import { retile, wangCells, wangVertices, type AutoRule, type TileAlias } from './autotiles'
+import { paintTerrain, terrainPaintFor, type TerrainContext, type TerrainPaint, type TerrainRelation } from './tileTerrain'
+import type { PropPlacement } from './tileProps'
 
 export const EMPTY_CELL = -1
 export const TILE_MAP_MAX_LAYERS = 16
@@ -13,22 +15,37 @@ export interface TileLayer {
   cells: number[]
   /** Decoration layer: holds raw tiles and is never autotiled, even when the map has a rule. */
   raw?: boolean
+  /** Props stamped on this layer, kept linked so painting over one cell removes the whole prop. */
+  placements?: readonly PropPlacement[]
 }
 
 /** Base tile index → alternative tile indices picked per cell when the map is drawn or exported. */
 export type TileVariations = Readonly<Record<number, readonly number[]>>
 
+/**
+ * Base tile index → integer pick weight per tile of its group (the base included). A missing entry weighs
+ * 1, so groups without weights pick every tile equally often.
+ */
+export type TileVariationWeights = Readonly<Record<number, Readonly<Record<number, number>>>>
+
+export const TILE_VARIATION_MAX_WEIGHT = 1000
+export const DEFAULT_VARIATION_WEIGHT = 1
+
 export type PaintAction =
   | { kind: 'tile'; tile: number }
   | { kind: 'erase' }
   | { kind: 'base' }
-  | { kind: 'border' }
+  | { kind: 'border'; relation?: TerrainRelation }
 
 export interface PaintRule {
   columns: number
   rule?: AutoRule
   /** Pure border-terrain tile of a two-terrain relation. */
   fill?: number
+  /** Proxy tiles: placed as themselves and kept while the tile they stand for still fits. */
+  alias?: TileAlias
+  /** Terrain relation sets of a map without a whole-atlas rule: painting a set's tile autotiles that set. */
+  terrain?: TerrainContext
 }
 
 let layerCounter = 0
@@ -57,8 +74,10 @@ function sameCells(a: readonly number[], b: readonly number[]) {
  * relation (`fill`), neighbours left without base corners become border tiles and only the
  * erased cells become empty.
  */
-function paintWang(cells: readonly number[], positions: readonly number[], action: PaintAction, columns: number, fill?: number) {
-  const vertices = wangVertices(cells, columns)
+function paintWang(cells: readonly number[], positions: readonly number[], action: PaintAction, rule: PaintRule) {
+  const { columns, fill, alias } = rule
+  const resolved = alias ? cells.map(cell => alias[cell] ?? cell) : cells
+  const vertices = wangVertices(resolved, columns)
   const stride = columns + 1
   const value = action.kind === 'base' || action.kind === 'tile' ? 1 : 0
   const override = new Map<number, number>()
@@ -68,28 +87,49 @@ function paintWang(cells: readonly number[], positions: readonly number[], actio
     if (action.kind === 'border') override.set(position, 0)
     if (action.kind === 'erase') override.set(position, EMPTY_CELL)
   }
-  return wangCells(cells, vertices, columns, override, fill)
+  const next = wangCells(resolved, vertices, columns, override, fill)
+  return alias ? next.map((tile, index) => alias[cells[index]] === tile ? cells[index] : tile) : next
 }
 
 function paintBlob(cells: readonly number[], positions: readonly number[], action: PaintAction, rule: PaintRule & { rule: AutoRule }) {
   const next = [...cells]
+  const target = (cell: number) => rule.alias?.[cell] ?? cell
   for (const position of positions) {
     const current = next[position]
     if (action.kind === 'erase') next[position] = EMPTY_CELL
     else if (action.kind === 'border') {
       if (rule.fill !== undefined) next[position] = rule.fill
-    } else if (current < 0 || current === rule.fill) next[position] = 0
+    } else if (current < 0 || target(current) === rule.fill) next[position] = 0
   }
-  return retile(next, rule.columns, rule.rule, rule.fill)
+  return retile(next, rule.columns, rule.rule, rule.fill, rule.alias)
+}
+
+function paintRule(cells: number[], positions: readonly number[], action: PaintAction, rule: PaintRule & { rule: AutoRule }) {
+  if (action.kind === 'tile') {
+    // A proxy tile is placed as itself; the rule keeps it while the tile it stands for still fits.
+    const next = [...cells]
+    for (const position of positions) next[position] = action.tile
+    return retile(next, rule.columns, rule.rule, rule.fill, rule.alias)
+  }
+  return rule.rule === 'wang16' ? paintWang(cells, positions, action, rule) : paintBlob(cells, positions, action, rule)
+}
+
+function terrainAction(action: PaintAction, terrain: TerrainContext): TerrainPaint | null {
+  if (action.kind === 'erase') return { kind: 'erase' }
+  if (action.kind === 'tile') return terrainPaintFor(action.tile, terrain)
+  return action.kind === 'border' && action.relation ? { kind: 'border', relation: action.relation } : null
 }
 
 /** Apply one paint action to the given cell positions and return new cells (or the same array if nothing changed). */
 export function applyPaint(cells: number[], positions: readonly number[], action: PaintAction, rule: PaintRule): number[] {
   if (!positions.length) return cells
   let next: number[]
-  if (rule.rule === 'wang16') next = paintWang(cells, positions, action, rule.columns, rule.fill)
-  else if (rule.rule) next = paintBlob(cells, positions, action, { ...rule, rule: rule.rule })
-  else {
+  if (rule.rule) next = paintRule(cells, positions, action, { ...rule, rule: rule.rule })
+  else if (rule.terrain?.relations.length) {
+    const paint = terrainAction(action, rule.terrain)
+    if (!paint) return cells
+    next = paintTerrain(cells, positions, paint, rule.columns, rule.terrain)
+  } else {
     if (action.kind === 'border' || action.kind === 'base') return cells
     const value = action.kind === 'tile' ? action.tile : EMPTY_CELL
     next = [...cells]
@@ -159,18 +199,62 @@ export function layerSalt(id: string): number {
   return h >>> 0
 }
 
-/** Pick the base tile or one of its variations, stable for a cell position and layer. */
-export function variantTile(tile: number, x: number, y: number, salt: number, variations: TileVariations): number {
+/** Weight of one tile of a base tile's group (1 when unset). */
+export function variationWeight(weights: TileVariationWeights | undefined, base: number, tile: number): number {
+  return weights?.[base]?.[tile] ?? DEFAULT_VARIATION_WEIGHT
+}
+
+/** Pick the base tile or one of its variations by weight, stable for a cell position and layer. */
+export function variantTile(tile: number, x: number, y: number, salt: number, variations: TileVariations,
+  weights?: TileVariationWeights): number {
   const options = tile >= 0 ? variations[tile] : undefined
   if (!options?.length) return tile
-  const pick = hashCell(x, y, salt) % (options.length + 1)
-  return pick === 0 ? tile : options[pick - 1]
+  const group = [tile, ...options]
+  const total = group.reduce((sum, option) => sum + variationWeight(weights, tile, option), 0)
+  if (total <= 0) return tile
+  let pick = hashCell(x, y, salt) % total
+  for (const option of group) {
+    const weight = variationWeight(weights, tile, option)
+    if (pick < weight) return option
+    pick -= weight
+  }
+  return tile
 }
 
 /** Layer cells with variations resolved, as drawn on screen and written to exports. */
-export function resolvedCells(layer: TileLayer, columns: number, variations: TileVariations): number[] {
+export function resolvedCells(layer: TileLayer, columns: number, variations: TileVariations, weights?: TileVariationWeights): number[] {
   const salt = layerSalt(layer.id)
-  return layer.cells.map((tile, index) => variantTile(tile, index % columns, Math.floor(index / columns), salt, variations))
+  return layer.cells.map((tile, index) => variantTile(tile, index % columns, Math.floor(index / columns), salt, variations, weights))
+}
+
+/**
+ * Set one tile's weight in a group (`tile === base` for the base). Refused (null) when it would leave
+ * every tile of the group at weight 0, so painted cells always have something to show.
+ */
+export function setVariationWeight(variations: TileVariations, weights: TileVariationWeights, base: number, tile: number,
+  weight: number): TileVariationWeights | null {
+  const group = [base, ...(variations[base] ?? [])]
+  if (!group.includes(tile) || !Number.isInteger(weight) || weight < 0 || weight > TILE_VARIATION_MAX_WEIGHT) return null
+  const next = { ...(weights[base] ?? {}), [tile]: weight }
+  if (group.every(option => (next[option] ?? DEFAULT_VARIATION_WEIGHT) === 0)) return null
+  const cleaned = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== DEFAULT_VARIATION_WEIGHT))
+  const result: Record<number, Readonly<Record<number, number>>> = { ...weights }
+  if (Object.keys(cleaned).length) result[base] = cleaned
+  else delete result[base]
+  return result
+}
+
+/** Weights restricted to tiles still in their groups (after a variation was removed). */
+export function prunedWeights(variations: TileVariations, weights: TileVariationWeights): TileVariationWeights {
+  const result: Record<number, Readonly<Record<number, number>>> = {}
+  for (const [key, entries] of Object.entries(weights)) {
+    const base = Number(key)
+    const group = new Set([base, ...(variations[base] ?? [])])
+    if (!variations[base]?.length) continue
+    const kept = Object.fromEntries(Object.entries(entries).filter(([tile]) => group.has(Number(tile))))
+    if (Object.keys(kept).length) result[base] = kept
+  }
+  return result
 }
 
 export function addVariation(variations: TileVariations, base: number, tile: number): TileVariations {

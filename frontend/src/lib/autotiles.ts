@@ -74,28 +74,38 @@ export function wangCells(previous: readonly number[], vertices: readonly number
   })
 }
 
+/** Proxy tile → the rule tile it stands for (it keeps its own pixels but autotiles as the target). */
+export type TileAlias = Readonly<Record<number, number>>
+
 /**
  * Recompute autotile indices from occupancy. `fill` marks an explicit second-terrain tile
  * (for example the pure border tile of a generated blob set); it counts as empty for neighbours.
+ * A proxy cell (`alias`) counts as its target and stays in place while the target still fits.
  */
-export function retile(cells: number[], columns: number, rule: AutoRule, fill?: number): number[] {
-  if (rule === 'wang16') return wangCells(cells, wangVertices(cells, columns), columns, undefined, fill)
+export function retile(cells: number[], columns: number, rule: AutoRule, fill?: number, alias?: TileAlias): number[] {
+  const target = (cell: number) => alias?.[cell] ?? cell
+  const keep = (cell: number, tile: number) => alias?.[cell] === tile ? cell : tile
+  if (rule === 'wang16') {
+    const resolved = alias ? cells.map(target) : cells
+    const next = wangCells(resolved, wangVertices(resolved, columns), columns, undefined, fill)
+    return alias ? next.map((tile, index) => keep(cells[index], tile)) : next
+  }
   const has = (x: number, y: number) => {
     if (x < 0 || x >= columns || y < 0) return false
     const cell = cells[y * columns + x]
-    return cell >= 0 && cell !== fill
+    return cell >= 0 && target(cell) !== fill
   }
   const { masks } = ruleLayout(rule)
   return cells.map((cell, index) => {
     if (cell < 0) return -1
-    if (fill !== undefined && cell === fill) return fill
+    if (fill !== undefined && target(cell) === fill) return cell
     const x = index % columns, y = Math.floor(index / columns)
     let mask = +has(x,y-1) | (+has(x+1,y) << 1) | (+has(x,y+1) << 2) | (+has(x-1,y) << 3)
     if (rule === 'terrain47') {
       mask |= (+has(x+1,y-1) << 4) | (+has(x+1,y+1) << 5) | (+has(x-1,y+1) << 6) | (+has(x-1,y-1) << 7)
       mask = gated(mask)
     }
-    return masks.indexOf(mask)
+    return keep(cell, masks.indexOf(mask))
   })
 }
 

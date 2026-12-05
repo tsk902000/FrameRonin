@@ -5,7 +5,8 @@ import { TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
  * each with its own rotation, flips and per-edge cutoff. The atlas that the canvas, palette and every
  * exporter use is baked from these definitions (see tileBake.ts), so engines never see raw source sheets.
  */
-export const TILE_MAP_MAX_SOURCES = 6
+/** Source sheets per tile set: imported sheets plus one per generated border set. */
+export const TILE_MAP_MAX_SOURCES = 12
 export const TILE_MAX_COMPOSITE_LAYERS = 4
 export const TILE_SOURCE_NAME_LENGTH = 80
 const MAX_TILES = 1024

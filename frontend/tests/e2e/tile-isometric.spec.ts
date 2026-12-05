@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import JSZip from 'jszip'
 import { tileGodotProject } from '../../src/lib/tileGodot'
 import { cellAt, cellOrigin, isoTileError, mapPixelSize } from '../../src/lib/tileIsometric'
+import { placeRelation } from '../../src/lib/tileTerrain'
 import type { TileExportInput } from '../../src/lib/tileExport/shared'
 
 test('isometric grid maps every diamond centre back to its cell and validates tile sizes', () => {
@@ -16,14 +17,17 @@ test('isometric grid maps every diamond centre back to its cell and validates ti
   }
   expect(cellAt(1, 1, grid, 'isometric')).toBeNull()
   expect([{ tileWidth: 32, tileHeight: 16 }, { tileWidth: 30, tileHeight: 16 }, { tileWidth: 6, tileHeight: 6 },
-    { tileWidth: 32, tileHeight: 15 }, { tileWidth: 16, tileHeight: 32 }, { tileWidth: 256, tileHeight: 128 }].map(isoTileError))
+    { tileWidth: 32, tileHeight: 15 }, { tileWidth: 16, tileHeight: 32 }, { tileWidth: 512, tileHeight: 256 }].map(isoTileError))
     .toEqual([null, 'isoTileMultiple', 'isoTileMin', 'isoTileEven', 'isoTileWider', 'isoTileMax'])
+  // Tiles up to 256 px wide are accepted (the hosted limit).
+  expect([{ tileWidth: 256, tileHeight: 128 }, { tileWidth: 256, tileHeight: 64 }, { tileWidth: 256, tileHeight: 256 }].map(isoTileError))
+    .toEqual([null, null, null])
 })
 
 const ISO_SIDES = ['top_right_side', 'bottom_right_side', 'bottom_left_side', 'top_left_side']
 const ISO_CORNERS = ['right_corner', 'bottom_corner', 'left_corner', 'top_corner']
 
-async function isoTileset(input: Pick<TileExportInput, 'layout' | 'rule' | 'relation'>) {
+async function isoTileset(input: Pick<TileExportInput, 'layout' | 'rule' | 'relations'>) {
   const blob = await tileGodotProject({
     ...input, atlas: new Blob([new Uint8Array(8)]), grid: { tileWidth: 32, tileHeight: 16, columns: 2, rows: 2 },
     shape: 'isometric', layers: [], variations: {},
@@ -41,9 +45,10 @@ test('isometric Godot terrain exports use diamond peering bits for blob and Wang
   expect(blob).toContain('6:5/0/terrains_peering_bit/top_corner = 0')
   expect(blob).toContain('6:5/0/terrains_peering_bit/top_right_side = 0')
 
+  // A Wang relation set inside the tile set (the old single relation on a whole-atlas rule migrates to this).
   const wang = await isoTileset({
-    layout: { columns: 4, rows: 4 }, rule: 'wang16',
-    relation: { kind: 'wang', base: 'Grass', border: 'Dirt', fill: 0, full: 15, edge: 25, style: 'straight', outline: false },
+    layout: { columns: 4, rows: 4 },
+    relations: [placeRelation({ kind: 'wang', base: 'Grass', border: 'Dirt', fill: 0, full: 15, edge: 25, style: 'straight', outline: false }, 0)],
   })
   expect(wang).toContain('terrain_set_0/mode = 1')
   expect([...peeringBits(wang)].sort()).toEqual([...ISO_CORNERS].sort())

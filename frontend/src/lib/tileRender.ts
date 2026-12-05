@@ -1,5 +1,5 @@
 import { cellOrigin, mapPixelSize, type TileMapShape } from './tileIsometric'
-import { resolvedCells, type TileLayer, type TileVariations } from './tileLayers'
+import { resolvedCells, type TileLayer, type TileVariations, type TileVariationWeights } from './tileLayers'
 
 interface RenderGrid {
   tileWidth: number
@@ -14,11 +14,12 @@ export interface TileRenderInput {
   shape: TileMapShape
   layers: readonly TileLayer[]
   variations: TileVariations
+  variationWeights?: TileVariationWeights
 }
 
 /** Draw every visible layer bottom-up. Isometric cells are drawn back to front (by x + y). */
 export function drawTileLayers(ctx: CanvasRenderingContext2D, input: TileRenderInput): void {
-  const { atlas, grid, shape, layers, variations } = input
+  const { atlas, grid, shape, layers, variations, variationWeights } = input
   const size = mapPixelSize(grid, shape)
   ctx.clearRect(0, 0, size.width, size.height)
   if (!atlas) return
@@ -29,7 +30,7 @@ export function drawTileLayers(ctx: CanvasRenderingContext2D, input: TileRenderI
   const order = drawOrder(grid, shape)
   for (const layer of layers) {
     if (!layer.visible) continue
-    const cells = resolvedCells(layer, grid.columns, variations)
+    const cells = resolvedCells(layer, grid.columns, variations, variationWeights)
     for (const index of order) {
       const tile = cells[index]
       if (tile < 0 || tile >= atlasTiles) continue
