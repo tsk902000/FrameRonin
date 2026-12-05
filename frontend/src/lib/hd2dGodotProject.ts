@@ -65,7 +65,8 @@ export async function buildHd2dGodotProject(file: File, columns: number, rows: r
   return packMotionProject(texture, data, manifest, { columns, rows: rows.length })
 }
 
-export async function packMotionProject(texture: ArrayBuffer, data: MotionData, metadata?: File, grid?: { columns: number; rows: number }) {
+/** A SpriteFrames .tres whose AtlasTexture regions point into one texture. */
+export function spriteFramesResource(data: MotionData, texturePath: string, grid?: { columns: number; rows: number }): { text: string; maxWidth: number; maxHeight: number } {
   const subresources: string[] = []
   const regionIds = new Map<string, number>()
   let maxWidth = 1
@@ -88,6 +89,17 @@ filter_clip = true`)
     })
     return `{"name": &${JSON.stringify(clip.name)}, "speed": ${Number.isInteger(clip.fps) ? clip.fps.toFixed(1) : clip.fps}, "loop": ${clip.loop}, "frames": [${frames.join(', ')}]}`
   })
+  const text = [
+    `[gd_resource type="SpriteFrames" load_steps=${subresources.length + 2} format=3]`,
+    `[ext_resource type="Texture2D" path=${JSON.stringify(texturePath)} id="1"]`,
+    ...subresources,
+    `[resource]\nanimations = [${animations.join(',\n')}]\n`,
+  ].join('\n\n')
+  return { text, maxWidth, maxHeight }
+}
+
+export async function packMotionProject(texture: ArrayBuffer, data: MotionData, metadata?: File, grid?: { columns: number; rows: number }) {
+  const { text: frames, maxWidth, maxHeight } = spriteFramesResource(data, 'res://character.png', grid)
   const scale = Math.min(300 / maxWidth, 220 / maxHeight)
   const zoom = scale >= 1 ? Math.min(8, Math.floor(scale)) : scale
   // Frame the full animation while keeping the imported pivot in sprite coordinates.
@@ -96,12 +108,7 @@ filter_clip = true`)
   const zip = new JSZip()
   zip.file('character.png', texture)
   if (metadata) zip.file('animation-data.json', await metadata.arrayBuffer())
-  zip.file('character.tres', [
-    `[gd_resource type="SpriteFrames" load_steps=${subresources.length + 2} format=3]`,
-    '[ext_resource type="Texture2D" path="res://character.png" id="1"]',
-    ...subresources,
-    `[resource]\nanimations = [${animations.join(',\n')}]\n`,
-  ].join('\n\n'))
+  zip.file('character.tres', frames)
   zip.file('project.godot', `config_version=5
 [application]
 config/name="FrameRonin Character"
