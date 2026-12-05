@@ -48,7 +48,11 @@ function mix(a: PoseKey, b: PoseKey, t: number): Pose {
 
 /** Samples a motion at a frame index so that loops wrap and one-shots end on the last key. */
 export function samplePose(kind: MotionKind, frame: number, count: number, loop: boolean): Pose {
-  const keys: readonly PoseKey[] = MOTIONS[kind]
+  return sampleKeys(MOTIONS[kind], frame, count, loop)
+}
+
+/** Same as samplePose for any list of key poses (used by the original reskin preset sheets). */
+export function sampleKeys(keys: readonly PoseKey[], frame: number, count: number, loop: boolean): Pose {
   if (keys.length === 1 || count <= 1) return toPose(filled(keys[0]))
   const span = loop ? keys.length : keys.length - 1
   const position = loop ? frame / count * span : frame / (count - 1) * span
