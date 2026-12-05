@@ -1,0 +1,56 @@
+{
+  "version": 13,
+  "presetName": "原图与减色版上下对比",
+  "nodes": [
+    {
+      "id": "split",
+      "type": "copyBranch",
+      "params": {
+        "copyOutCount": 2
+      },
+      "x": 80,
+      "y": 160
+    },
+    {
+      "id": "reduce",
+      "type": "colorQuantize",
+      "params": {
+        "qColors": 8,
+        "qDelta": 4
+      },
+      "x": 400,
+      "y": 280
+    },
+    {
+      "id": "compare",
+      "type": "simpleStitchVertical",
+      "params": {
+        "stitchMode": 0,
+        "stitchSlotCount": 2
+      },
+      "x": 740,
+      "y": 120
+    }
+  ],
+  "edges": [
+    {
+      "id": "split-compare-out1-in1",
+      "source": "split",
+      "target": "compare",
+      "sourcePort": "out1",
+      "targetPort": "in1"
+    },
+    {
+      "id": "split-reduce-out2",
+      "source": "split",
+      "target": "reduce",
+      "sourcePort": "out2"
+    },
+    {
+      "id": "reduce-compare-in2",
+      "source": "reduce",
+      "target": "compare",
+      "targetPort": "in2"
+    }
+  ]
+}

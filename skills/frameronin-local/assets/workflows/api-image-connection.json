@@ -1,0 +1,68 @@
+{
+  "version": 13,
+  "presetName": "连线参考图生成图标",
+  "nodes": [
+    {
+      "id": "sketch",
+      "type": "workflowInputImage",
+      "params": {
+        "imageIndex": 1
+      },
+      "x": 80,
+      "y": 160
+    },
+    {
+      "id": "prepare",
+      "type": "resize",
+      "params": {
+        "w": 512,
+        "h": 512,
+        "keepAspect": 1,
+        "pixelated": 0
+      },
+      "x": 360,
+      "y": 160
+    },
+    {
+      "id": "generate",
+      "type": "agentImageGenerate",
+      "params": {},
+      "x": 700,
+      "y": 160,
+      "agentImage": {
+        "provider": "codex",
+        "prompt": "Turn the connected sketch into a clean pixel-art item icon with a dark one-pixel outline on a plain flat background",
+        "useReference": true
+      }
+    },
+    {
+      "id": "icon",
+      "type": "resize",
+      "params": {
+        "w": 64,
+        "h": 64,
+        "keepAspect": 1,
+        "pixelated": 1
+      },
+      "x": 1060,
+      "y": 160
+    }
+  ],
+  "edges": [
+    {
+      "id": "sketch-prepare",
+      "source": "sketch",
+      "target": "prepare"
+    },
+    {
+      "id": "prepare-generate",
+      "source": "prepare",
+      "target": "generate"
+    },
+    {
+      "id": "generate-icon",
+      "source": "generate",
+      "target": "icon"
+    }
+  ]
+}

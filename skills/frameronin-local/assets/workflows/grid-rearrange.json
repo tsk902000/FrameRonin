@@ -1,0 +1,29 @@
+{
+  "version": 13,
+  "presetName": "横条转 2×2 并镜像第二行",
+  "nodes": [
+    {
+      "id": "grid",
+      "type": "customGridRearrange",
+      "params": {
+        "splitCols": 4,
+        "splitRows": 1,
+        "outRows": 2,
+        "outCols": 2
+      },
+      "x": 120,
+      "y": 160,
+      "rearrangeGrid": [
+        [
+          1,
+          2
+        ],
+        [
+          -3,
+          -4
+        ]
+      ]
+    }
+  ],
+  "edges": []
+}

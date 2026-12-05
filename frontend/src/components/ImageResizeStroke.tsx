@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Col, ColorPicker, Divider, InputNumber, message, Row, Slider, Space, Typography } from 'antd'
+import { Button, Col, ColorPicker, Divider, InputNumber, message, Row, Slider, Space, Tooltip, Typography } from 'antd'
 import { DownloadOutlined, EditOutlined, InboxOutlined } from '@ant-design/icons'
 import { Checkbox } from 'antd'
 import { Upload } from 'antd'
@@ -19,6 +19,7 @@ import {
   resizeImageToBlob,
 } from './ParamsStep/utils'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
+import { oneImageAllActionsAdvanced } from '../lib/oneImageAdvanced'
 import ImageCropEditor from './ImageResizeStroke/ImageCropEditor'
 
 const { Dragger } = Upload
@@ -26,6 +27,11 @@ const { Text } = Typography
 
 const IMAGE_ALLOWED = ['.png', '.jpg', '.jpeg', '.webp']
 const IMAGE_MAX_MB = 20
+const ADVANCED_COPY = {
+  zh: { label: '一图全动作处理（高级）', done: '高级全动作处理完成', hint: '去水印（不预先缩放）→ 左上连通域抠图（容差 150）→ 像素引擎默认管线 → 每格 1 像素 → 右侧与底部各裁 4 像素' },
+  en: { label: 'One image all actions (advanced)', done: 'Advanced all-actions processing finished', hint: 'Watermark removal (no prior scaling) → contiguous top-left matte (tolerance 150) → Pixel Engine defaults → one pixel per cell → trim 4 px from the right and bottom' },
+  ja: { label: '一枚全アクション処理（高度）', done: '高度な全アクション処理が完了しました', hint: '透かし除去（事前縮小なし）→ 左上から連続する背景除去（許容値 150）→ ピクセルエンジン既定 → 1 セル 1 ピクセル → 右と下を 4 px 切り取り' },
+} as const
 
 export interface ImageResizeStrokeProps {
   /** 将当前生成预览（Blob）转入精细处理子模块 */
@@ -33,7 +39,7 @@ export interface ImageResizeStrokeProps {
 }
 
 export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeStrokeProps = {}) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [file, setFile] = useState<File | null>(null)
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
   const [originalSize, setOriginalSize] = useState<{ w: number; h: number } | null>(null)
@@ -58,11 +64,13 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
   const [oneClickLoading, setOneClickLoading] = useState(false)
   const [oneClickAllActionsLoading, setOneClickAllActionsLoading] = useState(false)
   const [ancientCostumeLoading, setAncientCostumeLoading] = useState(false)
+  const [advancedLoading, setAdvancedLoading] = useState(false)
 
   const oneClickBusy =
     oneClickLoading ||
     oneClickAllActionsLoading ||
-    ancientCostumeLoading
+    ancientCostumeLoading ||
+    advancedLoading
 
   const croppedW = originalSize ? Math.max(1, originalSize.w - cropRegion.left - cropRegion.right) : 0
   const croppedH = originalSize ? Math.max(1, originalSize.h - cropRegion.top - cropRegion.bottom) : 0
@@ -297,6 +305,23 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
     }
   }
 
+  const handleOneClickAdvancedProcess = async () => {
+    if (!file) return
+    setAdvancedLoading(true)
+    setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return null })
+    setPreviewBlob(null)
+    try {
+      const blob = await oneImageAllActionsAdvanced(file)
+      setPreviewBlob(blob)
+      setPreviewUrl(URL.createObjectURL(blob))
+      message.success(ADVANCED_COPY[lang].done)
+    } catch (e) {
+      message.error(t('exportFailed') + ': ' + formatError(e, t))
+    } finally {
+      setAdvancedLoading(false)
+    }
+  }
+
   const handleAncientCostumeProcess = async () => {
     if (!file) return
     setAncientCostumeLoading(true)
@@ -391,6 +416,20 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
               >
                 {t('imgOneClickAllActionsProcess')}
               </Button>
+            </div>
+            <div>
+              <Tooltip title={ADVANCED_COPY[lang].hint}>
+                <Button
+                  type="primary"
+                  size="large"
+                  loading={advancedLoading}
+                  onClick={handleOneClickAdvancedProcess}
+                  disabled={oneClickBusy && !advancedLoading}
+                  style={{ minWidth: 140 }}
+                >
+                  {ADVANCED_COPY[lang].label}
+                </Button>
+              </Tooltip>
             </div>
             <div>
               <Button

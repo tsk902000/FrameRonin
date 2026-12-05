@@ -27,6 +27,12 @@ import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
 import CropPreview from './CropPreview'
+import SheetProGridDetect from './sheetPro/SheetProGridDetect'
+import SheetProFrameCleanup from './sheetPro/SheetProFrameCleanup'
+import SheetProRecombinedOutput from './sheetPro/SheetProRecombinedOutput'
+import { sheetProCopy } from './sheetPro/sheetProCopy'
+import { withoutIndices } from '../lib/sheetProFrameCleanup'
+import { scaleNearestByFactor } from '../lib/pixellise/imageDataOps'
 
 const { Dragger } = Upload
 const { Text } = Typography
@@ -296,6 +302,9 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
   const [currentIdx, setCurrentIdx] = useState(0)
   const [speedScale, setSpeedScale] = useState(1)
   const [previewZoom, setPreviewZoom] = useState(4)
+  const [hdMode, setHdMode] = useState(false)
+  const [gifScale, setGifScale] = useState(1)
+  const sheetCopy = sheetProCopy[lang]
   const [onionSkin, setOnionSkin] = useState(false)
   const [onionOpacity, setOnionOpacity] = useState(45)
   const [magnified, setMagnified] = useState(false)
@@ -1054,8 +1063,12 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
       }
 
       const gif = GIFEncoder()
+      const scale = Math.max(1, Math.min(8, Math.round(gifScale)))
+      const outW = maxW * scale
+      const outH = maxH * scale
       for (let i = 0; i < frameImgs.length; i++) {
-        const { data } = normalizeToMax(frameImgs[i]!)
+        const normalized = normalizeToMax(frameImgs[i]!)
+        const { data } = scale > 1 ? scaleNearestByFactor(normalized, scale) : normalized
         const palette = quantize(data, 255, {
           format: 'rgba4444',
           oneBitAlpha: 128,
@@ -1083,7 +1096,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
           }
           transparentIndex = 0
         }
-        gif.writeFrame(finalIndex, maxW, maxH, {
+        gif.writeFrame(finalIndex, outW, outH, {
           palette: finalPalette,
           delay: delayMs,
           transparent: true,
@@ -1116,8 +1129,22 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
     layoutReady,
     cellW,
     cellH,
+    gifScale,
     t,
   ])
+
+  /** Wheel over the animation preview zooms 1–8× (non-passive so the page does not scroll). */
+  const hasAnimPreview = frameUrls.length > 0 && selectedIndices.length > 0
+  useEffect(() => {
+    const el = previewContainerRef.current
+    if (!el || !hasAnimPreview) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      setPreviewZoom((z) => Math.max(1, Math.min(8, z + (e.deltaY < 0 ? 1 : -1))))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [hasAnimPreview])
 
   /** 避免勾选变化后 displayIdx 未变导致键盘回调闭包过期 */
   const selMin = selectedIndices.length > 0 ? Math.min(...selectedIndices) : 0
@@ -1363,6 +1390,23 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
       setSelected((prev) => prev.filter((_, j) => j !== i))
       setFramePressCounts((prev) => prev.filter((_, j) => j !== i))
       setNaturalSizes((prev) => prev.filter((_, j) => j !== i))
+    },
+    [integratedSplit],
+  )
+
+  /** Bulk removal for the cleanup toolbar: every per-frame array drops the same indices. */
+  const deleteIntegratedFrames = useCallback(
+    (indices: number[]) => {
+      if (!integratedSplit || indices.length === 0) return
+      const remove = new Set(indices)
+      setIntegratedPreviewDragIdx(null)
+      setFrameUrls((prev) => withoutIndices(prev, remove))
+      setFrameOffsets((prev) => withoutIndices(prev, remove))
+      setFrameCrops((prev) => withoutIndices(prev, remove))
+      setSelected((prev) => withoutIndices(prev, remove))
+      setFramePressCounts((prev) => withoutIndices(prev, remove))
+      setNaturalSizes((prev) => withoutIndices(prev, remove))
+      setCurrentIdx(0)
     },
     [integratedSplit],
   )
@@ -1662,6 +1706,9 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                 />
               </Space>
               {integratedSplit && (
+                <SheetProGridDetect sourceUrl={splitSourceUrl} onApply={(c, r) => { setSplitCols(c); setSplitRows(r) }} />
+              )}
+              {integratedSplit && (
                 <Text type="secondary" style={{ fontSize: 12, maxWidth: 720, lineHeight: 1.55 }}>
                   {t('sheetProSplitVsLayoutHint')}
                 </Text>
@@ -1697,6 +1744,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                     </Button>
                     <Text type="secondary">{t('sheetProRowsAuto', { rows: layoutRows, n: frameUrls.length })}</Text>
                   </Space>
+                  <SheetProFrameCleanup frameUrls={frameUrls} selected={selected} onSelect={setSelected} onDelete={deleteIntegratedFrames} />
                   <Text type="secondary" style={{ fontSize: 12 }}>{t('sheetProSplitPreviewManageHint')}</Text>
                 </Space>
               )}
@@ -2152,7 +2200,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                       >
                         <MinusOutlined />
                       </button>
-                      <Text type="secondary" style={{ fontSize: 12, minWidth: 32, textAlign: 'center' }}>{displayZoom}×</Text>
+                      <Text type="secondary" data-testid="sheet-preview-zoom" style={{ fontSize: 12, minWidth: 32, textAlign: 'center' }}>{displayZoom}×</Text>
                       <button
                         type="button"
                         onClick={() => setPreviewZoom((z) => Math.min(8, z + 1))}
@@ -2170,6 +2218,13 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                         <PlusOutlined />
                       </button>
                     </span>
+                    <Tooltip title={sheetCopy.hdModeHint}>
+                      <span style={{ marginLeft: 16, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Switch size="small" checked={hdMode} aria-label={sheetCopy.hdMode}
+                          onChange={(on) => { setHdMode(on); setPreviewZoom(on ? 1 : 4) }} />
+                        <Text type="secondary" style={{ fontSize: 12 }}>{sheetCopy.hdMode}</Text>
+                      </span>
+                    </Tooltip>
                     <span style={{ marginLeft: 16, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                       <Text type="secondary" style={{ fontSize: 12 }}>{t('spriteAdjustPreviewBg')}:</Text>
                       <Segmented
@@ -2198,6 +2253,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                     <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
                     <div
                       ref={previewContainerRef}
+                      title={sheetCopy.wheelHint}
                       className="sprite-adjust-anim-display"
                       style={{
                         padding: 16,
@@ -2398,6 +2454,9 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                     </div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 140 }}>
+                      <InputNumber aria-label={sheetCopy.gifScale} min={1} max={8} precision={0} value={gifScale}
+                        addonBefore={sheetCopy.gifScale} addonAfter="x" style={{ width: 170 }}
+                        onChange={(v) => setGifScale(Math.max(1, Math.min(8, Math.round(v ?? 1))))} />
                       <Button
                         type="primary"
                         loading={gifExporting}
@@ -2536,37 +2595,15 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                     >
                       {recombining ? t('spriteAdjustRecombining') : t('spriteAdjustRecombineBtn')}
                     </button>
-                    {recombinedUrl && (
-                      <a
-                        href={recombinedUrl}
-                        download={
-                          recombinedParams
-                            ? `recombined_${gridCols}x${gridRows}_${recombinedParams.cellW}x${recombinedParams.cellH}_${gridCols * recombinedParams.cellW}x${gridRows * recombinedParams.cellH}.png`
-                            : 'recombined-sprite.png'
-                        }
-                        style={{
-                          padding: '8px 20px',
-                          border: '1px solid #9a8b78',
-                          borderRadius: 4,
-                          background: '#e4dbcf',
-                          color: '#3d3428',
-                          textDecoration: 'none',
-                          fontSize: 14,
-                          fontWeight: 500,
-                        }}
-                      >
-                        {t('spriteAdjustDownloadRecombined')}
-                      </a>
-                    )}
                   </Space>
                   {recombinedUrl && (
-                    <div style={{ marginTop: 12, maxWidth: 480 }}>
-                      <img
-                        src={recombinedUrl}
-                        alt=""
-                        style={{ maxWidth: '100%', display: 'block', borderRadius: 6, border: '1px solid #9a8b78', imageRendering: 'pixelated' }}
-                      />
-                    </div>
+                    <SheetProRecombinedOutput
+                      url={recombinedUrl}
+                      downloadLabel={t('spriteAdjustDownloadRecombined')}
+                      downloadName={(w, h) => recombinedParams
+                        ? `recombined_${gridCols}x${gridRows}_${recombinedParams.cellW}x${recombinedParams.cellH}_${w}x${h}.png`
+                        : 'recombined-sprite.png'}
+                    />
                   )}
                 </div>
               )}

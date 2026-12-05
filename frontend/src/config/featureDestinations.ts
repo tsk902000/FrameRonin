@@ -26,7 +26,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   64: { mode: 'roninPro', feature: 'duplicateFrames' }, 65: { mode: 'roninPro', feature: 'audioCompress' },
   66: { mode: 'roninPro', feature: 'customWorkflow' }, 67: { mode: 'roninPro', feature: 'rseprite' },
   68: { mode: 'roninPro', feature: 'scatterSlice' }, 69: { mode: 'roninPro', feature: 'customSlice' },
-  70: { mode: 'roninPro', feature: 'largeMapSplit' }, 71: { mode: 'image', feature: 'normal' },
+  70: { mode: 'roninPro', feature: 'largeMapSplit' }, 71: { mode: 'roninPro', feature: 'simpleCrop' },
   72: { mode: 'roninPro', feature: 'customScale' }, 73: { mode: 'expandshrink' }, 74: { mode: 'roninPro', feature: 'unifySize' },
   75: { mode: 'roninPro', feature: 'isometric' }, 76: { mode: 'geminiwatermark' }, 77: { mode: 'roninPro', feature: 'advancedPixel' },
   78: { mode: 'roninPro', feature: 'pixelEngine' }, 79: { mode: 'roninPro', feature: 'nftClaim' },
@@ -37,5 +37,5 @@ export const homeKeys: Record<string, Destination> = {
   KeyP: { mode: 'photoEditor' }, KeyH: { mode: 'reskin' }, KeyW: { mode: 'roninPro', feature: 'pixelAlignment' },
   KeyK: { mode: 'matte' }, KeyN: { mode: 'roninPro', feature: 'sheetPro' }, KeyT: { mode: 'roninPro', feature: 'customWorkflow' },
   KeyC: { mode: 'gif' }, KeyS: { mode: 'spriteadjust' }, KeyR: { mode: 'roninPro', feature: 'customScale' },
-  KeyG: { mode: 'geminiwatermark' }, KeyV: { mode: 'image' },
+  KeyG: { mode: 'gifLayers' }, KeyF: { mode: 'roninPro', feature: 'simpleCrop' }, KeyV: { mode: 'image' },
 }

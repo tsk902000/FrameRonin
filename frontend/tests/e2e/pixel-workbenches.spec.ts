@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-for (const tool of ['Pixel Alignment', 'Pixel Engine']) {
+// Pixel Engine is now the live optimizer covered by roninpro-pixel-engine.spec.ts.
+for (const tool of ['Pixel Alignment']) {
   test(tool + ' exports the selected grid through RoninPro', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
@@ -23,10 +24,6 @@ for (const tool of ['Pixel Alignment', 'Pixel Engine']) {
     await page.getByLabel(/Manual grid columns/).check()
     await page.getByRole('spinbutton', {name:'Columns', exact:true}).fill('8')
     await page.getByRole('spinbutton', {name:'Rows', exact:true}).fill('8')
-    if (tool === 'Pixel Engine') {
-      await page.getByLabel('Color quantize').check()
-      await page.getByLabel('Target colors').fill('2')
-    }
     await page.getByRole('button', {name:'Run Perfect Pixel'}).click()
     const preview = page.getByRole('img', {name:'Preview', exact:true})
     await expect(preview).toBeVisible()
@@ -40,7 +37,7 @@ for (const tool of ['Pixel Alignment', 'Pixel Engine']) {
       for (let i=0; i<data.length; i+=4) if (data[i+3]) colors.add(data.slice(i,i+3).join(','))
       return [blob.type,bitmap.width,bitmap.height,colors.size,data[3]]
     })
-    expect(pixels).toEqual(['image/png',8,8,tool === 'Pixel Engine' ? 2 : 3,0])
+    expect(pixels).toEqual(['image/png',8,8,3,0])
     const download = page.waitForEvent('download')
     await page.getByRole('button', {name:/Download/i}).click()
     expect((await download).suggestedFilename()).toBe('grid.png')
@@ -63,10 +60,6 @@ for (const tool of ['Pixel Alignment', 'Pixel Engine']) {
       await expect(page.getByRole('button', {name:'Run Perfect Pixel'})).toBeEnabled()
       await expect(preview).toHaveCount(0)
       await expect(page.getByRole('button', {name:'Open in fine editor'})).toHaveCount(0)
-    }
-    if (tool === 'Pixel Engine') {
-      await page.getByRole('button', {name:'Open in fine editor'}).click()
-      await expect(page.getByText('grid.png', {exact:true}).first()).toBeVisible()
     }
   })
 }

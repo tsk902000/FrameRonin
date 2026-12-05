@@ -6,6 +6,8 @@ import gifenc from 'gifenc'
 test('browse the publisher catalog and customize an exact public sample with a selected agent', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
+  // Card thumbnails stay offline; the sample routes registered later take precedence.
+  await page.route('https://frameronin.com/effects/*.gif', route => route.abort())
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Effects', exact: true }).click()

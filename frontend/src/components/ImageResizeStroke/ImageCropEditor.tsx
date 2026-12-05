@@ -11,6 +11,10 @@ interface Props {
   onChange: (r: { left: number; top: number; right: number; bottom: number }) => void
   onPickColor?: (r: number, g: number, b: number) => void
   pickingColor?: boolean
+  /** Optional overrides for a larger fitted preview (defaults keep the 400px scroll box). */
+  containerStyle?: React.CSSProperties
+  canvasStyle?: React.CSSProperties
+  canvasLabel?: string
 }
 
 export default function ImageCropEditor({
@@ -20,6 +24,9 @@ export default function ImageCropEditor({
   onChange,
   onPickColor,
   pickingColor,
+  containerStyle,
+  canvasStyle,
+  canvasLabel,
 }: Props) {
   const { t } = useLanguage()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -198,17 +205,19 @@ export default function ImageCropEditor({
         border: '1px solid #9a8b78',
         borderRadius: 8,
         background: 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px',
+        ...containerStyle,
       }}
     >
       <canvas
         ref={canvasRef}
+        aria-label={canvasLabel}
         width={imageSize.w}
         height={imageSize.h}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        style={{ maxWidth: '100%', cursor: getCursor(), display: 'block', imageRendering: 'pixelated' }}
+        style={{ maxWidth: '100%', cursor: getCursor(), display: 'block', imageRendering: 'pixelated', ...canvasStyle }}
       />
     </div>
   )

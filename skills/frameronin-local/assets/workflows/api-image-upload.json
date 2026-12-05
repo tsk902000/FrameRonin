@@ -1,0 +1,36 @@
+{
+  "version": 13,
+  "presetName": "上传参考图重绘像素精灵",
+  "nodes": [
+    {
+      "id": "generate",
+      "type": "agentImageGenerate",
+      "params": {},
+      "x": 120,
+      "y": 160,
+      "agentImage": {
+        "provider": "codex",
+        "prompt": "Redraw the uploaded character as a 64 by 64 pixel-art sprite with the same outfit and colours, plain flat background",
+        "useReference": false,
+        "uploadReference": true
+      }
+    },
+    {
+      "id": "palette",
+      "type": "colorQuantize",
+      "params": {
+        "qColors": 32,
+        "qDelta": 2
+      },
+      "x": 480,
+      "y": 160
+    }
+  ],
+  "edges": [
+    {
+      "id": "generate-palette",
+      "source": "generate",
+      "target": "palette"
+    }
+  ]
+}

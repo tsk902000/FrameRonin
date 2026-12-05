@@ -1,0 +1,64 @@
+{
+  "version": 13,
+  "presetName": "批量去背修边缩放量化",
+  "nodes": [
+    {
+      "id": "matte",
+      "type": "matteContiguous",
+      "params": {
+        "tolerance": 30,
+        "feather": 0
+      },
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "edge",
+      "type": "alphaFrontierErode",
+      "params": {
+        "erosion": 15
+      },
+      "x": 300,
+      "y": 0
+    },
+    {
+      "id": "resize",
+      "type": "resize",
+      "params": {
+        "w": 96,
+        "h": 96,
+        "keepAspect": 1,
+        "pixelated": 1
+      },
+      "x": 600,
+      "y": 0
+    },
+    {
+      "id": "palette",
+      "type": "colorQuantize",
+      "params": {
+        "qColors": 24,
+        "qDelta": 3
+      },
+      "x": 900,
+      "y": 0
+    }
+  ],
+  "edges": [
+    {
+      "id": "matte-edge",
+      "source": "matte",
+      "target": "edge"
+    },
+    {
+      "id": "edge-resize",
+      "source": "edge",
+      "target": "resize"
+    },
+    {
+      "id": "resize-palette",
+      "source": "resize",
+      "target": "palette"
+    }
+  ]
+}
