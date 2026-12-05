@@ -1,14 +1,37 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DownloadOutlined } from '@ant-design/icons'
 import { Button, Flex, Input, InputNumber, message } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { buildHd2dGodotProject, defaultClipRanges } from '../lib/hd2dGodotProject'
+import { buildHd2dGodotProject, defaultClipRanges, parseClipRanges } from '../lib/hd2dGodotProject'
 
-export default function Hd2dGodotExport({ file, columns, rows }: { file: File; columns: number; rows: readonly string[] }) {
+export default function Hd2dGodotExport({ file, columns, rows, preview }: { file: File; columns: number; rows: readonly string[]; preview?: { url: string; width: number; height: number } }) {
   const { t } = useLanguage()
   const [fps, setFps] = useState(8)
   const [busy, setBusy] = useState(false)
   const [ranges, setRanges] = useState(() => defaultClipRanges(columns, rows))
+
+  const [clip, setClip] = useState('')
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  let animations = new Map<string, number[]>()
+  let rangeError = ''
+  if (preview) {
+    try { animations = parseClipRanges(ranges, columns * rows.length) }
+    catch (error) { rangeError = String(error) }
+  }
+  const frames = animations.get(clip) ?? animations.values().next().value ?? []
+  const cell = frames[frame % frames.length] ?? 0
+  const col = cell % columns
+  const row = Math.floor(cell / columns)
+  const x = Math.floor(col * (preview?.width ?? 0) / columns)
+  const y = Math.floor(row * (preview?.height ?? 0) / rows.length)
+  const w = Math.floor((col + 1) * (preview?.width ?? 0) / columns) - x
+  const h = Math.floor((row + 1) * (preview?.height ?? 0) / rows.length) - y
+  useEffect(() => {
+    if (!playing || !frames.length) return
+    const timer = window.setInterval(() => setFrame(value => (value + 1) % frames.length), 1000 / fps)
+    return () => window.clearInterval(timer)
+  }, [playing, frames.length, fps])
 
   async function download() {
     setBusy(true)
@@ -28,6 +51,16 @@ export default function Hd2dGodotExport({ file, columns, rows }: { file: File; c
   }
 
   return <div style={{ marginBlock: 12 }}>
+    {preview && <Flex align="center" wrap="wrap" gap={8}>
+      <label>{t('hd2dGodotRanges')} <select value={animations.has(clip) ? clip : [...animations.keys()][0] ?? ''} onChange={e => { setClip(e.target.value); setFrame(0) }}>
+        {[...animations.keys()].map(name => <option key={name}>{name}</option>)}
+      </select></label>
+      <Button disabled={!frames.length} onClick={() => setPlaying(!playing)}>{playing ? t('pause') : t('play')}</Button>
+      {frames.length > 0 && <svg width={128 * w / Math.max(w, h)} height={128 * h / Math.max(w, h)} viewBox={`${x} ${y} ${w} ${h}`} style={{ imageRendering: 'pixelated' }}>
+        <image href={preview.url} width={preview.width} height={preview.height} />
+      </svg>}
+      {rangeError && <span role="alert">{rangeError}</span>}
+    </Flex>}
     <details style={{ marginBottom: 8 }}>
       <summary>{t('hd2dGodotRanges')}</summary>
       <label>{t('hd2dGodotRangeHelp')}
@@ -37,7 +70,7 @@ export default function Hd2dGodotExport({ file, columns, rows }: { file: File; c
     <Flex align="center" wrap="wrap" gap={8}>
       <label>FPS <InputNumber aria-label="Godot FPS" min={1} max={60} precision={0} value={fps}
         onChange={value => { if (value !== null) setFps(value) }} /></label>
-      <Button icon={<DownloadOutlined />} loading={busy} onClick={download}>{t('hd2dGodotExport')}</Button>
+      <Button icon={<DownloadOutlined />} loading={busy} disabled={!!rangeError} onClick={download}>{t('hd2dGodotExport')}</Button>
     </Flex>
   </div>
 }

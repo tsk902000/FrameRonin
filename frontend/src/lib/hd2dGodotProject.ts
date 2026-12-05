@@ -5,7 +5,7 @@ export function defaultClipRanges(columns: number, rows: readonly string[]) {
   return rows.map((name, row) => `${name} ${row * columns + 1}-${(row + 1) * columns}`).join('\n')
 }
 
-function parseClipRanges(text: string, total: number) {
+export function parseClipRanges(text: string, total: number) {
   const clips = new Map<string, number[]>()
   let count = 0
   for (const line of text.trim().split(/\r?\n/)) {

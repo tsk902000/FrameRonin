@@ -26,9 +26,17 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
     const sound = await timeline.loadSound(new File([tone],'tone.wav',{type:'audio/wav'}))
     sound.offset=0.55; sound.volume=0.5
     const canvas = document.createElement('canvas')
-    canvas.width=640;canvas.height=360
+    const path='/src/lib/videoProject.ts'
+    const projects:typeof import('../../src/lib/videoProject')=await import(path)
+    blue.transition=true
+    const titles=[{id:'test',text:'Title',start:0.4,end:0.8}]
+    const restored=await projects.openTimeline(new File([projects.saveTimeline([red,blue],sound,titles,1920)],'test.ronincut'))
+    canvas.width=restored.width;canvas.height=restored.width*9/16
     const mime=timeline.recordingType()!
-    const blob = (await timeline.playTimeline(canvas,[red,blue],sound,0,new AbortController().signal,()=>{},mime))!
+    await timeline.still(canvas,restored.clips,0.5,()=>true,restored.titles)
+    const titlePixels=canvas.getContext('2d')!.getImageData(0,canvas.height*0.38,canvas.width,canvas.height*0.15).data
+    const whiteTitle=titlePixels.some((v,i)=>i%4===1 && v>240)
+    const blob = (await timeline.playTimeline(canvas,restored.clips,restored.sound,0,new AbortController().signal,()=>{},mime,restored.titles))!
     const video=document.createElement('video')
     const loaded=new Promise<void>((resolve,reject)=>{video.onloadeddata=()=>resolve();video.onerror=()=>reject(Error('Output video could not be decoded'))})
     video.src=URL.createObjectURL(blob)
@@ -40,7 +48,7 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
       ctx.drawImage(video,0,0)
       return Array.from(ctx.getImageData(320,180,1,1).data)
     }
-    const first=await pixel(0.24),second=await pixel(0.98)
+    const first=await pixel(0.24),second=await pixel(1.15),cut=await pixel(0.65)
     const context=new AudioContext()
     const samples=await context.decodeAudioData(await blob.arrayBuffer())
     const channel=samples.getChannelData(0)
@@ -48,15 +56,18 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
     const quiet=rms(0.18), loud=rms(0.9)
     // Import an exported video and trim it across the cut to verify video-source rendering.
     const reloaded=await timeline.loadClip(new File([blob],'cut.mp4',{type:blob.type.split(';')[0]}))
-    reloaded.start=0.85
+    reloaded.start=1.13
     await timeline.still(canvas,[reloaded],0,()=>true)
     const trimmed=Array.from(canvas.getContext('2d')!.getImageData(320,180,1,1).data)
     for(const clip of [red,blue,reloaded]) timeline.release(clip.source)
     timeline.release(sound.source)
     URL.revokeObjectURL(video.src)
     await context.close()
-    return {mime,duration:video.duration,first,second,trimmed,quiet,loud}
+    return {mime,cut,whiteTitle,width:video.videoWidth,height:video.videoHeight,duration:video.duration,first,second,trimmed,quiet,loud}
   })
+  expect(result.whiteTitle).toBe(true)
+  expect([result.width,result.height]).toEqual([1920,1080])
+  expect(Math.max(...result.cut.slice(0,3))).toBeLessThan(135)
   expect(result.mime).toContain('video/mp4')
   expect(result.duration).toBeGreaterThan(1.1)
   expect(result.duration).toBeLessThan(1.65)
@@ -94,6 +105,19 @@ test('edits clip order, trims, effect and captions and preserves the timeline on
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByLabel('Caption')).toHaveValue('Opening shot')
   await expect(page.getByRole('button',{name:'2. A.png',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Add title'}).click()
+  await page.getByLabel('Overlay text').fill('Restored opening')
+  await page.getByLabel('Fade through black').check()
+  await page.getByLabel('Resolution').selectOption('1280')
+  const save=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Save project'}).click()
+  const projectPath=(await (await save).path())!
+  await page.getByRole('button',{name:'Remove title'}).click()
+  await page.getByLabel('Open project').setInputFiles(projectPath)
+  await expect(page.getByLabel('Overlay text')).toHaveValue('Restored opening')
+  await page.getByRole('button',{name:'2. A.png',exact:true}).click()
+  await expect(page.getByLabel('Fade through black')).toBeChecked()
+  await expect(page.getByLabel('Resolution')).toHaveValue('1280')
   const download=page.waitForEvent('download')
   await page.getByRole('button',{name:/Export (MP4|WebM)/}).click()
   expect((await download).suggestedFilename()).toMatch(/^ronincut\.(mp4|webm)$/)

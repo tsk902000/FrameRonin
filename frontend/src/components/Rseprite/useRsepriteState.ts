@@ -6,6 +6,7 @@ import {
   pushPaintCommand,
   type PaintCmd,
 } from './commands/paintCmd'
+import { withinProjectCapacity } from './projectCapacity'
 import { createCelForLayer, createInitialDocument, duplicateFrameDeep } from './documentFactory'
 import { dedupePixels, paintPixelsOnDocument, type Rgba } from './paintDocument'
 import type { Document, Layer, PixelPoint } from './types'
@@ -22,6 +23,7 @@ export interface RsepriteRootState {
 
 /** 第 1 步 RESET；第 3 步 PAINT_PIXELS；第 5 步 UNDO/REDO；第 6 步图层；第 7 步多帧 */
 export type RsepriteAction =
+  | { type: 'OPEN_DOCUMENT'; document: Document }
   | { type: 'RESET'; width: number; height: number }
   | { type: 'ADD_IMAGE_LAYER'; frameId: string; layer: Layer; imageData: ImageData }
   | {
@@ -80,12 +82,15 @@ function rsepriteReducer(
   action: RsepriteAction,
 ): RsepriteRootState {
   switch (action.type) {
+    case 'OPEN_DOCUMENT':
+      return { document: action.document, activeFrameIndex: 0, activeLayerIndex: 0, undoStack: [], redoStack: [] }
     case 'RESET': {
       const next = createInitialState(action.width, action.height)
       return next
     }
     case 'ADD_IMAGE_LAYER': {
       const doc = state.document
+      if (!withinProjectCapacity(doc.width, doc.height, doc.layers.length + 1, doc.frames.length)) return state
       const { frameId, layer, imageData } = action
       const frameIndex = doc.frames.findIndex((frame) => frame.id === frameId)
       if (frameIndex < 0 || imageData.width !== doc.width || imageData.height !== doc.height) {
@@ -119,6 +124,7 @@ function rsepriteReducer(
     }
     case 'ADD_FRAME': {
       const doc = state.document
+      if (!withinProjectCapacity(doc.width, doc.height, doc.layers.length, doc.frames.length + 1)) return state
       const copyIdx = clampFrameIndex(doc, state.activeFrameIndex)
       const newFrame = duplicateFrameDeep(doc, copyIdx)
       if (!newFrame) return state

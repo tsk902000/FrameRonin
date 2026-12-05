@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeftOutlined, DownloadOutlined, PlusOutlined } from '@ant-design/icons'
-import { Button, Card, Flex, Select, Typography } from 'antd'
+import { Button, Card, Checkbox, Flex, Select, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
@@ -54,21 +54,26 @@ async function fitCharacter(file: File, height: number): Promise<Blob> {
 }
 
 interface StarterCharacterProps {
+  onUseCandidate?: (file: File, mode: 'freeSequence' | 'turnaround') => void
   onBack: () => void
 }
 
-export default function StarterCharacter({ onBack }: StarterCharacterProps) {
-  const { t } = useLanguage()
+export default function StarterCharacter({ onBack, onUseCandidate }: StarterCharacterProps) {
+  const { t, lang } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
   const { addImage } = useImageStash()
   const heightId = useId()
   const [height, setHeight] = useState(128)
-  const [result, setResult] = useState<{ blob: Blob; url: string; height: number } | null>(null)
-
-  useEffect(() => () => {
-    if (result) URL.revokeObjectURL(result.url)
-  }, [result])
-
+  const [nonHumanoid, setNonHumanoid] = useState(false)
+  const [candidates, setCandidates] = useState<{ blob: Blob; url: string; raw: string; name: string; height: number }[]>([])
+  const [index, setIndex] = useState(0)
+  const urls = useRef<string[]>([])
+  useEffect(() => {
+    const owned = urls.current
+    return () => owned.forEach(url => URL.revokeObjectURL(url))
+  }, [])
+  const result = candidates[index]
+  const words = lang === 'zh' ? ['非人形角色或怪物', '候选角色', '下载原图'] : lang === 'ja' ? ['人型以外のキャラクター・モンスター', '候補', '元画像を保存'] : ['Non-humanoid creature', 'Candidate', 'Download original']
   const filename = result && `starter-character-${result.height}px.png`
 
   return (
@@ -89,12 +94,17 @@ export default function StarterCharacter({ onBack }: StarterCharacterProps) {
             style={{ width: 120 }}
           />
         </Flex>
+        <Checkbox checked={nonHumanoid} onChange={e => setNonHumanoid(e.target.checked)}>{words[0]}</Checkbox>
         <Button type="primary" onClick={() => openGenerator({
           title: t('starterCharacterTitle'),
-          initialPrompt: 'Create one original full-body HD-2D pixel-art game character, a traveling botanist with a green coat, a brown satchel, and a copper lantern. Show the whole figure in a neutral three-quarter standing pose. Use a clear readable silhouette and hard pixel edges. Keep the background transparent with no floor, shadows, captions, grid, border, or additional characters.',
+          initialPrompt: nonHumanoid ? 'Create one original full-body non-humanoid HD-2D pixel-art creature. Use anatomy, stance and limb structure appropriate to the species. Keep all limbs, wings and tail in frame, with transparent background and a readable silhouette.' : 'Create one original full-body HD-2D pixel-art game character, a traveling botanist with a green coat, a brown satchel, and a copper lantern. Show the whole figure in a neutral three-quarter standing pose. Use a clear readable silhouette and hard pixel edges. Keep the background transparent with no floor, shadows, captions, grid, border, or additional characters.',
           onUseImage: async (file) => {
             const blob = await fitCharacter(file, height)
-            setResult({ blob, url: URL.createObjectURL(blob), height })
+            const url = URL.createObjectURL(blob)
+            const raw = URL.createObjectURL(file)
+            urls.current.push(url, raw)
+            setCandidates(previous => [...previous, { blob, url, raw, name: file.name, height }])
+            setIndex(candidates.length)
           },
         })}>
           {t('agentImageGenerate')}
@@ -102,6 +112,10 @@ export default function StarterCharacter({ onBack }: StarterCharacterProps) {
       </Flex>
       {result && filename && (
         <Flex vertical align="start" gap={8} style={{ marginTop: 20 }}>
+          {candidates.length > 1 && <Flex wrap="wrap" gap={6}>{candidates.map((item, i) =>
+            <button key={item.url} aria-label={`${words[1]} ${i + 1}`} aria-pressed={i === index} onClick={() => setIndex(i)}>
+              <img src={item.url} alt="" width={48} height={48} style={{ objectFit: 'contain', imageRendering: 'pixelated' }} /> {i + 1}
+            </button>)}</Flex>}
           <img
             src={result.url}
             alt={t('starterCharacterTitle')}
@@ -111,6 +125,11 @@ export default function StarterCharacter({ onBack }: StarterCharacterProps) {
             <Button icon={<DownloadOutlined />} href={result.url} download={filename}>
               {t('agentImageDownload')}
             </Button>
+            {onUseCandidate && (['freeSequence', 'turnaround'] as const).map(mode =>
+              <Button key={mode} onClick={() => onUseCandidate(new File([result.blob], filename, { type: 'image/png' }), mode)}>
+                {t(mode === 'turnaround' ? 'sequenceTurnaroundTitle' : 'sequenceFreeSequenceTitle')}
+              </Button>)}
+            <Button href={result.raw} download={result.name}>{words[2]}</Button>
             <Button icon={<PlusOutlined />} onClick={() => addImage(URL.createObjectURL(result.blob), filename)}>
               {t('agentImageStash')}
             </Button>

@@ -1,7 +1,8 @@
 export const batchCopy = {
   en: {
+    overrides: 'Character settings', inherit: 'Batch default', ownRefs: 'Use separate reference views', front: 'Front', side: 'Side', back: 'Back',
     save: 'Retry saving progress', discard: 'Discard unsaved progress', discardConfirm: 'Discard unsaved progress and reload the last saved batch? Download your completed sheets first.',
-    title: 'Max batch generation', characters: 'Named characters', hint: 'One character per line: name | description. All jobs use the selected reference views.',
+    title: 'Max batch generation', characters: 'Named characters', hint: 'One character per line: name | description. Use a description or reference image for each character.',
     versions: 'Batch versions', jobs: 'Jobs', run: 'Run batch', resume: 'Run pending jobs', stop: 'Stop after current job',
     retry: 'Retry this job', newBatch: 'Start a new batch', confirm: 'Replace the saved batch? Download any sheets you want to keep first.',
     uncertain: 'Outcome unknown. A retry may generate this image again.', running: 'In progress', done: 'Completed', failed: 'Failed', pending: 'Pending',
@@ -10,8 +11,9 @@ export const batchCopy = {
     waiting: 'Stopping after the current job', other: 'The saved batch changed in another tab. Review it before continuing.',
   },
   zh: {
+    overrides: '角色设置', inherit: '跟随批次', ownRefs: '使用独立参考图', front: '正面', side: '侧面', back: '背面',
     save: '重试保存进度', discard: '放弃未保存的进度', discardConfirm: '放弃未保存的进度并载入上次保存的批次？请先下载已完成的图集。',
-    title: 'Max 批量生成', characters: '角色清单', hint: '每行一个角色：名称 | 描述。所有任务共用所选参考图。',
+    title: 'Max 批量生成', characters: '角色清单', hint: '每行一个角色：名称 | 描述。每个角色至少提供描述或参考图。',
     versions: '批次版本', jobs: '任务数', run: '执行批次', resume: '执行待处理任务', stop: '当前任务完成后停止',
     retry: '重新执行此任务', newBatch: '开始新批次', confirm: '替换已保存的批次？请先下载需要保留的图集。',
     uncertain: '结果未知，重试可能重复生成。', running: '执行中', done: '已完成', failed: '失败', pending: '待处理',
@@ -20,8 +22,9 @@ export const batchCopy = {
     waiting: '将在当前任务结束后停止', other: '其他标签页已更改批次，请确认后继续。',
   },
   ja: {
+    overrides: 'キャラクター設定', inherit: 'バッチの設定', ownRefs: '個別の参照画像を使う', front: '正面', side: '側面', back: '背面',
     save: '進行状況を再保存', discard: '未保存の進行状況を破棄', discardConfirm: '未保存の進行状況を破棄し、保存済みのバッチを読み込みますか？完了した画像を先に保存してください。',
-    title: 'Max 一括生成', characters: 'キャラクター一覧', hint: '1行につき 名前 | 説明 を入力します。すべてのジョブで選択済みの参照画像を使います。',
+    title: 'Max 一括生成', characters: 'キャラクター一覧', hint: '1行につき 名前 | 説明 を入力します。キャラクターごとに説明または参照画像を指定してください。',
     versions: '生成バージョン', jobs: 'ジョブ数', run: '一括生成を開始', resume: '未実行ジョブを開始', stop: '現在のジョブの後で停止',
     retry: 'このジョブを再試行', newBatch: '新しいバッチを開始', confirm: '保存済みのバッチを置き換えますか？必要な画像を先に保存してください。',
     uncertain: '結果は不明です。再試行すると重複して生成される可能性があります。', running: '実行中', done: '完了', failed: '失敗', pending: '未実行',

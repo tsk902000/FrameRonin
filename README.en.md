@@ -119,6 +119,10 @@ The frontend uses chroma key for "Video to Frames" and does not require the mode
 
 ## Local image generation
 
+The home **Feature index** searches the 79 entries in the hosted catalogue and identifies tools that open on the official site. Open **HD-2D Max+1 / Max+2** on the homepage, or choose **HD2D Character Max Edition** in the index, to start in Max+1. The comparison records verified workflows, alternate providers and remaining differences. [Hosted feature comparison](docs/hosted-feature-parity.md)
+
+For conversational generation, copy the `skills/frameronin-local` folder into your Codex skills directory or your Antigravity skills directory. On Windows the default destinations are `%USERPROFILE%/.codex/skills/frameronin-local` and `%USERPROFILE%/.gemini/config/skills/frameronin-local`. The local skill can run signed-in renderers directly. FrameRonin hosted API credentials and Alibaba Model Studio credentials belong to their respective services. [Local skill](skills/frameronin-local/SKILL.md)
+
 Install current versions of the CLIs you want to use and sign in on the machine running FrameRonin.
 
 | Agent | Image generator |
@@ -145,7 +149,7 @@ If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` 
 
 The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
 
-In the local app, the browser sends the bridge token, prompt and selected images to its own `/api/image-agents` route. The development server proxies it to loopback. The bridge removes its token from the environment before launching the selected CLI. Prompts and references can then reach the provider configured for that CLI or custom MCP tool. The installed FrameRonin skill's hosted commands have a separate destination, `api.geminironin.com` by default. The optional Ronin NFT ownership check sends a public wallet address and contract address to `api.roninchain.com/rpc`.
+In the local app, the browser sends the bridge token, prompt and selected images to its own `/api/image-agents` route. The development server proxies it to loopback. The bridge removes both its token and `FRAMERONIN_API_KEY` from the child environment before launching the selected CLI. Prompts and references can then reach the provider configured for that CLI or custom MCP tool. The original FrameRonin skill's hosted commands use `api.geminironin.com` by default. Model Chat and Wan Video accept a separate Alibaba Model Studio key and send it to the selected regional Alibaba endpoint. Model Chat also supports local Ollama. The optional Ronin NFT ownership check sends a public wallet address and contract address to `api.roninchain.com/rpc`.
 
 Use **Open image generator** from any page. At an image input, **Generate image** and **Use in this tool** pass the result into that tool. Existing character, scene, and animal presets open editable prompts in the same generator.
 

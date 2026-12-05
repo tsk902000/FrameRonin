@@ -59,6 +59,7 @@ export interface RsepriteTimelineProps {
   activeFrameIndex: number
   onSelectFrame: (index: number) => void
   /** 深拷贝当前帧并插在其后（第 8 步） */
+  canDuplicate: boolean
   onDuplicateFrame: () => void
   onDeleteFrame: (frameIndex: number) => void
   onFrameDurationChange: (frameIndex: number, durationMs: number) => void
@@ -72,6 +73,7 @@ export default function RsepriteTimeline({
   activeFrameIndex,
   onSelectFrame,
   onDuplicateFrame,
+  canDuplicate,
   onDeleteFrame,
   onFrameDurationChange,
 }: RsepriteTimelineProps) {
@@ -157,7 +159,7 @@ export default function RsepriteTimeline({
           )
         })}
         <Space direction="vertical" size={4} style={{ marginLeft: 4 }}>
-          <Button type="dashed" size="small" icon={<CopyOutlined />} onClick={onDuplicateFrame}>
+          <Button type="dashed" size="small" icon={<CopyOutlined />} disabled={!canDuplicate} onClick={onDuplicateFrame}>
             {t('roninProRsepriteTimelineDuplicate')}
           </Button>
           <Button

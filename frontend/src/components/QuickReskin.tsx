@@ -5,7 +5,7 @@ import { AgentImageImportError, useAgentImageGenerator } from '../agentImage/con
 import { useLanguage } from '../i18n/context'
 import { packReskinSources, prepareReskinSource, unpackReskin, type ReskinSource } from '../lib/reskin'
 import { rasterDimensions } from '../lib/rasterDimensions'
-import { posePair } from '../lib/sequenceFrames'
+import { posePair, readSequenceSheet, sequenceAtlas } from '../lib/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 
 const labels = {
@@ -13,6 +13,13 @@ const labels = {
   zh: {help: '请先设置每张图集的行列再添加。GIF 自动读取逻辑画布和时长。静态图集默认每帧 100 毫秒。每帧宽高必须为整数且不超过 64 × 64 像素。请修改网格或提供符合尺寸要求的原图。', front: '正面', back: '背面', side: '侧面', frames: '帧', preview: '原图预览', resize: '已用最近邻采样还原生成图集尺寸'},
   ja: {help: '各シートを追加する前に列数と行数を設定してください。GIF は論理画面と表示時間を使用します。静止画の初期表示時間は各コマ 100 ms です。各コマの幅と高さは整数で最大 64 × 64 px です。正確なグリッド、または上限内の原画を指定してください。', front: '正面', back: '背面', side: '側面', frames: 'コマ', preview: '元画像プレビュー', resize: '生成シートを最近傍法で元のサイズに調整しました'},
 }
+const workflowLabels = {
+  en: ['Split at transparent gutters','Minimum gutter (px)','Local motion preset','Add preset','Jump','Attack','Bird','Raw generated atlas','Download original result','First preset frame','Last preset frame'],
+  zh: ['按透明间隔自动切分','最小间隔（像素）','本地固定动作预设','添加预设','跳跃','攻击','鸟类','原始生成图集','下载原始结果','预设首帧','预设末帧'],
+  ja: ['透明な間隔で自動分割','最小間隔（px）','ローカル動作プリセット','追加','ジャンプ','攻撃','鳥','生成元のアトラス','元の結果を保存','プリセット開始コマ','プリセット終了コマ'],
+}
+const presetPaths = ['jump.gif','attack.gif','animals/bird1.gif'] as const
+
 type Role = 'front' | 'back' | 'side'
 const roles: Role[] = ['front', 'back', 'side']
 const types = 'image/png,image/jpeg,image/webp'
@@ -32,6 +39,14 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
   const copy = labels[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [sources, setSources] = useState<ReskinSource[]>([])
+  const words = workflowLabels[lang]
+  const [autoSplit, setAutoSplit] = useState(false)
+  const [gap, setGap] = useState(1)
+  const [preset, setPreset] = useState(0)
+  const [presetStart, setPresetStart] = useState(1)
+  const [presetEnd, setPresetEnd] = useState(8)
+  const presetCounts = [8, 8, 8]
+  const [raw, setRaw] = useState<File | null>(null)
   const [columns, setColumns] = useState(4)
   const [rows, setRows] = useState(2)
   const [refs, setRefs] = useState<Partial<Record<Role, File>>>({})
@@ -43,7 +58,7 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
   const [version, setVersion] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
-  async function add(files: File[]) {
+  async function add(files: File[], range?: { start: number; end: number }) {
     if (!files.length) return
     setBusy(true)
     try {
@@ -51,7 +66,15 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
       const prepared = []
       let remaining = 1000 - sources.reduce((sum, s) => sum + s.delays.length, 0)
       for (const file of files) {
-        const source = await prepareReskinSource(file, columns, rows, remaining)
+        let source = await prepareReskinSource(file, columns, rows, range ? 1000 : remaining, autoSplit ? gap : undefined)
+        if (range) {
+          if (range.start < 1 || range.end > source.delays.length || range.start > range.end) throw new Error('Invalid preset frame range')
+          const frames = (await readSequenceSheet(source.sheet, source.columns, source.rows)).slice(range.start - 1, range.end)
+          if (frames.length > remaining) throw new Error('Frame limit: ' + remaining)
+          const cols = Math.ceil(Math.sqrt(frames.length))
+          const sheet = new File([await sequenceAtlas(frames, cols)], file.name + '-preset.png', { type: 'image/png' })
+          source = { ...source, columns: cols, rows: Math.ceil(frames.length / cols), sheet, delays: source.delays.slice(range.start - 1, range.end) }
+        }
         prepared.push(source)
         remaining -= source.delays.length
       }
@@ -82,6 +105,7 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
           ...attachments.map((a, i) => `Reference ${i + 1} is the ${a.role}.`), ...layout,
           'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors. Preserve equipment intent. Return transparent PNG at exactly ' + packed.width + ' × ' + packed.height + ' pixels.'].join('\n'),
         onUseImage: async file => {
+          setRaw(file)
           try {
             const {results, generatedSize} = await unpackReskin(file, sources, packed.width, packed.height)
             setResults(results)
@@ -102,8 +126,28 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
     <Flex vertical gap={12} style={{maxWidth: 700}}>
       <label>{t('sequenceAppearance')}<Input.TextArea value={appearance} maxLength={1200} onChange={e => setAppearance(e.target.value)} /></label>
       <Typography.Text>{copy.help}</Typography.Text>
+      <Flex gap={12} align="center" wrap>
+        <label>{words[2]} <select value={preset} onChange={e => {
+          const index = Number(e.target.value)
+          setPreset(index); setPresetStart(1); setPresetEnd(presetCounts[index])
+        }}>
+          {presetPaths.map((path, i) => <option key={path} value={i}>{words[4+i]}</option>)}</select></label>
+        <label>{words[9]} <InputNumber min={1} max={presetEnd} precision={0} value={presetStart} onChange={v => setPresetStart(v ?? 1)} /></label>
+        <label>{words[10]} <InputNumber min={presetStart} max={presetCounts[preset]} precision={0} value={presetEnd} onChange={v => setPresetEnd(v ?? presetCounts[preset])} /></label>
+        <Button disabled={busy} onClick={async () => {
+          setBusy(true)
+          try {
+            const path = presetPaths[preset]
+            const response = await fetch(import.meta.env.BASE_URL + path)
+            if (!response.ok) throw new Error(response.statusText)
+            await add([new File([await response.blob()], path.split('/').pop()!, { type: 'image/gif' })], { start: presetStart, end: presetEnd })
+          } catch(cause) { setError(String(cause)) } finally { setBusy(false) }
+        }}>{words[3]}</Button>
+      </Flex>
+      <label><input type="checkbox" checked={autoSplit} onChange={e => setAutoSplit(e.target.checked)} /> {words[0]}</label>
+      {autoSplit && <label>{words[1]} <InputNumber min={1} max={64} precision={0} value={gap} onChange={v => setGap(v ?? 1)} /></label>}
       <Flex gap={12}>{([{label: 'spriteColumns', value: columns, set: setColumns}, {label: 'spriteRows', value: rows, set: setRows}]).map(field =>
-        <label key={field.label}>{t(field.label)} <InputNumber aria-label={t(field.label)} min={1} max={16} precision={0} value={field.value}
+        <label key={field.label}>{t(field.label)} <InputNumber disabled={autoSplit} aria-label={t(field.label)} min={1} max={16} precision={0} value={field.value}
           onChange={n => n && field.set(Math.min(16, Math.max(1, n)))} /></label>)}</Flex>
       <div><Button disabled={busy} onClick={() => input.current?.click()}>{t('hd2dChooseReference')}</Button>
       <input ref={input} type="file" accept={types + ',image/gif'} multiple hidden onChange={e => {
@@ -132,6 +176,14 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
       }}/>{refs[role] && <>{refs[role].name}<Button disabled={busy} onClick={() => setRefs({...refs, [role]: undefined})}>{t('hd2dRemoveReference')}</Button></>}</label>)}
       {error && <Alert type="error" title={error}/>}
       <div><Button type="primary" disabled={busy || !sources.length || !appearance.trim()} onClick={generate}>{t('hd2dGenerateSheet')}</Button></div>
+      {raw && <Flex gap={8} align="center"><span>{words[7]} · {raw.name}</span><Button onClick={() => {
+        const url = URL.createObjectURL(raw)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = raw.name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }}>{words[8]}</Button></Flex>}
       {resizeNotice && <Alert type="info" title={resizeNotice}/>}
       {results.map((r, i) => <section key={version + '-' + i}><h3>{r.source.file.name}</h3>
         <SequenceFrameEditor name={r.file.name} frames={r.frames} initialColumns={r.source.columns}

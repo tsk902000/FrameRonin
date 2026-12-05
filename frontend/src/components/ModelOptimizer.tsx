@@ -49,6 +49,8 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [retain, setRetain] = useState(75)
   const [edge, setEdge] = useState(1024)
   const [pixelated, setPixelated] = useState(false)
+  const [compress, setCompress] = useState(false)
+  const [planarUV, setPlanarUV] = useState(false)
   const [bakeTint, setBakeTint] = useState(false)
   const [textureIndex, setTextureIndex] = useState(0)
   const [replacements, setReplacements] = useState(new Map<number, File>())
@@ -72,7 +74,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     if (!source) return
     setBusy(true); setError('')
     try {
-      const output = await optimizeLocalModel(source.bytes, { retain, textureLimit: edge, pixelated, bakeTint, replacements })
+      const output = await optimizeLocalModel(source.bytes, { retain, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV, replacements })
       setResult(output); setView('optimized'); setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
@@ -122,12 +124,14 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             onChange={v => setView(v as typeof view)} />}
           <span aria-live="polite">{active.stats.triangles} {c.tris} · {active.stats.textures} {c.tex} · {active.stats.animations} {c.anim} · {c.packed} {(active.bytes.byteLength / 1024).toFixed(1)} KiB</span>
         </Flex>
-        <ModelPreview key={revision + view + lang} bytes={active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable} />
+        <ModelPreview key={revision + view + lang} bytes={view === 'optimized' && result?.previewBytes ? result.previewBytes : active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable} />
         <Flex align="end" gap={24} wrap>
           <div style={{ width: 225 }}>{c.retain} · {retain}%<Slider aria-label={c.retain} min={5} max={100} step={5} value={retain} onChange={setRetain} disabled={busy} /></div>
           <label>{c.edge} <Select aria-label={c.edge} value={edge} disabled={busy} onChange={setEdge}
             options={[0, 64, 128, 256, 512, 1024, 2048, 4096].map(n => ({ value: n, label: n ? n + ' px' : c.keep }))} /></label>
           <Checkbox checked={pixelated} disabled={busy} onChange={e => setPixelated(e.target.checked)}>{c.pixel}</Checkbox>
+          <Checkbox checked={compress} disabled={busy} onChange={e=>setCompress(e.target.checked)}>Draco · KHR_draco_mesh_compression</Checkbox>
+          <Checkbox checked={planarUV} disabled={busy} onChange={e=>setPlanarUV(e.target.checked)}>{lang==='en'?'Generate missing planar UV coordinates':lang==='zh'?'为缺少 UV 的表面生成平面 UV':'不足する平面 UV 座標を生成'}</Checkbox>
           <Checkbox checked={bakeTint} disabled={busy} onChange={e => setBakeTint(e.target.checked)}>{c.tint}</Checkbox>
         </Flex>
         {!!(source.textures.length + source.materials.length) && <Flex align="center" gap={8} wrap>

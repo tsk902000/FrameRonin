@@ -6,7 +6,7 @@ import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { batchCopy } from '../i18n/hd2dBatch'
 import { batchCheckpoint, batchFilename, batchPrompt, type BatchJob, type MaxBatch, type MaxReferences } from '../lib/hd2dMaxBatch'
-import { maxCopy, normalizeMaxSheet, validMaxReference } from './hd2dMax'
+import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -21,10 +21,11 @@ interface Props {
   references: MaxReferences
   checking: boolean
   noWeapons: boolean
+  background?: string
   palette: boolean
 }
 
-export default function Hd2dMaxBatch({ references, checking, noWeapons, palette }: Props) {
+export default function Hd2dMaxBatch({ references, checking, noWeapons, palette, background }: Props) {
   const { lang, t } = useLanguage()
   const c = batchCopy[lang]
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
@@ -32,6 +33,11 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
   const [unsaved, setUnsaved] = useState<{ base: string | undefined }>()
   const [ready, setReady] = useState(false)
   const [characters, setCharacters] = useState('')
+  type Overrides = Pick<BatchJob, 'references' | 'source' | 'noWeapons' | 'palette'> & { target?: '1' | '2' | 'both' }
+  const [overrides, setOverrides] = useState<Record<string, Overrides>>({})
+  const change = (key: string, update: Partial<Overrides>) => setOverrides(previous => ({
+    ...previous, [key]: { ...previous[key], ...update },
+  }))
   const [versions, setVersions] = useState<number[]>([1])
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -52,8 +58,21 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
     const split = line.indexOf('|')
     return { name: split < 0 ? '' : line.slice(0, split).trim(), description: line.slice(split + 1).trim() }
   })
-  const invalid = rows.some(row => !row.name || !row.description)
-  const jobs: BatchJob[] = rows.flatMap(row => ([1, 2] as const).filter(v => versions.includes(v)).map(version => ({ ...row, version, status: 'pending' })))
+  const occurrences = new Map<string, number>()
+  const items = rows.map(row => {
+    const occurrence = occurrences.get(row.name) ?? 0
+    occurrences.set(row.name, occurrence + 1)
+    const key = JSON.stringify([row.name, occurrence])
+    return { ...row, key, options: overrides[key] ?? {} }
+  })
+  const invalid = items.some(({ name, description, options }) => !name ||
+    (!description && !options.source && !Object.values(options.references ?? references).some(Boolean)))
+  const jobs: BatchJob[] = items.flatMap(({ name, description, options }) => {
+    const targets = options.source ? [2] : options.target === 'both' ? [1, 2] : options.target ? [Number(options.target)] : versions
+    return ([1, 2] as const).filter(v => targets.includes(v)).map(version => ({
+      name, description, ...options, version, status: 'pending',
+    }))
+  })
   const completed = plan?.jobs.flatMap(j => j.file ? [j.file] : []) ?? []
   const canRun = ready && local && !!connection.token.trim() && !busy && !unsaved
 
@@ -90,9 +109,12 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
           return
         }
         if (!canRun || (!saved && (invalid || !jobs.length || checking))) return
-        const batch: MaxBatch = saved ?? { id: crypto.randomUUID(), provider, references, noWeapons, palette, jobs }
-        const refs = (['front', 'side', 'back'] as const).flatMap(view => batch.references[view] ?? [])
-        if (!(await Promise.all(refs.map(validMaxReference))).every(Boolean)) throw new Error(maxCopy[lang].referenceLimit)
+        const batch: MaxBatch = saved ?? { id: crypto.randomUUID(), provider, references, noWeapons, palette, background, jobs }
+        const allReferences = new Set(batch.jobs.flatMap(job => job.source ? [] : Object.values(job.references ?? batch.references)))
+        for (const file of allReferences) if (!await validMaxReference(file)) throw new Error(maxCopy[lang].referenceLimit)
+        for (const source of new Set(batch.jobs.flatMap(job => job.source ?? []))) {
+          if (!await validMaxSource(source)) throw new Error(maxCopy[lang].error)
+        }
         let lastSaved = base
         async function checkpoint() {
           batch.revision = crypto.randomUUID()
@@ -119,9 +141,11 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
             throw e
           }
           try {
-            const png = await generateAgentImage(batch.provider, batchPrompt(batch, job), connection.token.trim(), undefined, refs, async raw => {
-              const cols = job.version === 1 ? 6 : 10
-              return normalizeMaxSheet(new File([raw], 'raw.png', { type: 'image/png' }), cols, job.version === 1 ? 13 : 14, batch.palette)
+            const refs = job.source ? [job.source] : (['front', 'side', 'back'] as const).flatMap(view => (job.references ?? batch.references)[view] ?? [])
+            const normalize = (raw: File) => normalizeMaxSheet(raw, job.version === 1 ? 6 : 10, job.version === 1 ? 13 : 14, job.palette ?? batch.palette)
+            const png = job.raw ? await normalize(job.raw) : await generateAgentImage(batch.provider, batchPrompt(batch, job), connection.token.trim(), undefined, refs, async raw => {
+              job.raw = new File([raw], batchFilename(job, i).replace(/\.png$/, '-raw.png'), { type: 'image/png' })
+              return normalize(job.raw)
             })
             job.file = new File([png], batchFilename(job, i), { type: 'image/png' })
             job.status = 'done'
@@ -151,6 +175,21 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
       {!plan && <>
         <label>{c.characters}<Input.TextArea rows={3} value={characters} onChange={e => setCharacters(e.target.value)} disabled={busy} /></label>
         <Typography.Text type="secondary">{c.hint}</Typography.Text>
+        {items.filter(item => item.name).map(({ key, name, options }) => <details key={key}>
+          <summary>{name} · {c.overrides}</summary>
+          <Flex vertical gap={6} align="start">
+            <label>{c.versions} <select aria-label={`${name} · ${c.versions}`} disabled={busy || !!options.source} value={options.source ? '2' : options.target ?? ''}
+              onChange={e => change(key, { target: (e.target.value || undefined) as Overrides['target'] })}>
+              <option value="">{c.inherit}</option><option value="1">Max+1</option><option value="2">Max+2</option><option value="both">Max+1 + Max+2</option>
+            </select></label>
+            <Checkbox disabled={busy} checked={options.noWeapons ?? noWeapons} onChange={e => change(key, { noWeapons: e.target.checked })}>{maxCopy[lang].noWeapons}</Checkbox>
+            <Checkbox disabled={busy} checked={options.palette ?? palette} onChange={e => change(key, { palette: e.target.checked })}>{maxCopy[lang].palette}</Checkbox>
+            <label>{maxCopy[lang].import} <input type="file" disabled={busy} accept="image/png" onChange={e => change(key, { source: e.target.files?.[0] })} /></label>
+            <Checkbox disabled={busy || !!options.source} checked={!!options.references} onChange={e => change(key, { references: e.target.checked ? {} : undefined })}>{c.ownRefs}</Checkbox>
+            {!!options.references && !options.source && (['front', 'side', 'back'] as const).map(view => <label key={view}>{c[view]} <input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp"
+              onChange={e => { const next = { ...options.references }; if (e.target.files?.[0]) next[view] = e.target.files[0]; else delete next[view]; change(key, { references: next }) }} /></label>)}
+          </Flex>
+        </details>)}
         {invalid && <Alert type="warning" title={c.invalid} />}
         <Checkbox.Group aria-label={c.versions} options={[{ label: 'Max+1', value: 1 }, { label: 'Max+2', value: 2 }]} value={versions} onChange={setVersions} disabled={busy} />
       </>}
@@ -163,6 +202,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette 
       {plan && <ol>{plan.jobs.map((job, i) => <li key={i}>
         {job.name} · Max+{job.version} · {c[job.status === 'running' && !busy ? 'uncertain' : job.status]}
         {job.detail && <div>{job.detail}</div>}
+        {job.raw && <Button type="link" onClick={() => download(job.raw!, job.raw!.name)}>{job.raw.name}</Button>}
         {job.file && <Button type="link" onClick={() => download(job.file!, job.file!.name)}>{job.file.name}</Button>}
         {['running', 'uncertain', 'failed'].includes(job.status) && !busy && <Button disabled={!canRun} onClick={() => void execute('run', i)}>{c.retry}</Button>}
       </li>)}</ol>}

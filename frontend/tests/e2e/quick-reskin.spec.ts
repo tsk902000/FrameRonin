@@ -64,4 +64,7 @@ test('preflights every source, packs three appearance views, and restores indivi
   await expect(dialog.getByText(/Aspect ratio: 12 × 12/)).toBeVisible()
   await dialog.getByRole('button',{name:'Close',exact:true}).click()
   await expect(result.getByRole('button',{name:'Download frames and timing (ZIP)'})).toBeVisible()
+  const rawDownload = page.waitForEvent('download')
+  await page.getByRole('button', {name:'Download original result'}).click()
+  expect(await readFile((await (await rawDownload).path())!)).toEqual(output)
 })

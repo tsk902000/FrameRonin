@@ -216,3 +216,36 @@ test('keeps reference pixels, caps requested atlas sizes and cleans only the ori
   expect(result.cells).toEqual(Array(8).fill({side:384,nontransparent:1}))
   expect(result.edge).toEqual([255,128,255])
 })
+
+test('selects four visually distinct spin frames and records the chosen frame numbers', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button',{name:/eight.direction action pack/i}).click()
+  await page.getByText('Select directions from a spin',{exact:true}).click()
+  const png = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width=40; c.height=8
+    const ctx=c.getContext('2d')!
+    for(let i=0;i<5;i++) {ctx.fillStyle=['red','green','blue','orange','red'][i]; ctx.fillRect(i*8+1,1,5,5)}
+    return c.toDataURL().split(',')[1]
+  }), 'base64')
+  await page.getByLabel('Sheet columns').fill('5')
+  await page.getByLabel('Spin GIF or sheet').setInputFiles({name:'spin.png',mimeType:'image/png',buffer:png})
+  await page.getByLabel('Direction count').selectOption('4')
+  for (const [direction,frame] of [['front',1],['back',4],['left',3],['right',5]] as const) {
+    await page.getByLabel('Facing').selectOption(direction)
+    await page.getByRole('button',{name:'#'+frame,exact:true}).click()
+  }
+  await page.getByRole('button',{name:'Use selected directions'}).click()
+  await expect(page.getByRole('alert')).toContainText('distinct pose')
+  await page.getByRole('button',{name:'#2',exact:true}).click()
+  await page.getByRole('button',{name:'Use selected directions'}).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button',{name:'Download directions and frame metadata'}).click()
+  const archive = await JSZip.loadAsync(await readFile((await (await download).path())!))
+  const meta = JSON.parse(await archive.file('directions.json')!.async('string'))
+  expect(meta).toMatchObject({source:'spin.png', grid:{columns:5,rows:1},frames:{front:{frame:1},right:{frame:2},left:{frame:3},back:{frame:4}}})
+  await page.getByRole('button',{name:'Prepare jobs (16)'}).click()
+  await expect(page.getByRole('listitem')).toHaveCount(16)
+})

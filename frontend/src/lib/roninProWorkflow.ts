@@ -1,6 +1,8 @@
 /**
  * RoninPro 自定义流程：预设节点顺序执行（多图共用同一 JSON 流程）
  */
+import { pixelGridDefaults, pixelGridResize } from './workflowPixelGrid'
+import { parseAdvancedFields, runAdvancedImageNode, type AdvancedFields } from './roninProWorkflowAdvanced'
 import type { ImageAgent } from '../api'
 import {
   applyChromaKey,
@@ -36,6 +38,11 @@ import { stitchImageBlobs } from './simpleStitchVertical'
 export const RONIN_PRO_WORKFLOW_VERSION = 1
 
 export type WorkflowNodeType =
+  | 'perfectMatte'
+  | 'conditionalSuperEraser'
+  | 'complexRegionCopy'
+  | 'copyBranch'
+  | 'timeGate'
   | 'workflowInputImage'
   | 'agentImageGenerate'
   | 'geminiWatermarkRemove'
@@ -90,7 +97,7 @@ export const DEFAULT_WORKFLOW_AGENT_IMAGE: WorkflowAgentImageSettings = {
   useReference: false,
 }
 
-export interface WorkflowNode {
+export interface WorkflowNode extends AdvancedFields {
   id: string
   type: WorkflowNodeType
   /** 数值参数（布尔用 0/1 存 JSON） */
@@ -112,17 +119,22 @@ export interface WorkflowEdge {
   source: string
   target: string
   /** 双背景 inA/inB；简易拼接 in1、in2…（按序号拼） */
+  sourcePort?: string
   targetPort?: string
 }
 
 /** 画布上的节点（含坐标） */
 export type GraphNode = WorkflowNode & { x: number; y: number }
 
-export const RONIN_PRO_WORKFLOW_GRAPH_VERSION = 7
+export const RONIN_PRO_WORKFLOW_GRAPH_VERSION = 13
 
 /** 简易拼接左侧入口编号 in1… */
 export function isStitchSlotPort(p: string | undefined | null): p is string {
   return typeof p === 'string' && /^in\d+$/.test(p)
+}
+
+export function getCopyOutputCount(n: WorkflowNode): number {
+  return n.type === 'copyBranch' ? Math.max(2, Math.min(16, Math.round(n.params.copyOutCount ?? 2))) : 1
 }
 
 export function getStitchInputSlotCount(n: GraphNode | WorkflowNode): number {
@@ -133,7 +145,10 @@ export function getStitchInputSlotCount(n: GraphNode | WorkflowNode): number {
 /** 从批量列表拖入蓝图时的 dataTransfer type，值为 1-based 序号字符串 */
 export const WORKFLOW_DRAG_INPUT_IMAGE_INDEX = 'application/x-frameronin-workflow-input-image-index'
 
+export type WorkflowGroup = { id: string; name: string; nodeIds: string[] }
+
 export interface WorkflowDocument {
+  groups?: WorkflowGroup[]
   version: number
   nodes: WorkflowNode[]
   edges?: WorkflowEdge[]
@@ -142,6 +157,11 @@ export interface WorkflowDocument {
 }
 
 export const WORKFLOW_PALETTE: { type: WorkflowNodeType; defaultParams: Record<string, number> }[] = [
+  { type: 'perfectMatte', defaultParams: { resize256: 1, preCutOnly: 1, edgeProtectionEnabled: 1, restoreOldImage: 1, yituProPostprocess: 1, restoreOldImage2: 1, additionalEdgeCleanup: 1, normalizeFrames64: 1, connectivity: 8, autoTone: 1, tolerance: 23, adaptation: 32, edgeStrength: 3, edgeDepth: 1, edgeColorDistance: 128, edgeProtection: 1, interiorSize: 6, speckSize: 4, cleanup: 0 } },
+  { type: 'conditionalSuperEraser', defaultParams: { seedX: 0, seedY: 0, targetR: 255, targetG: 255, targetB: 255, tolerance: 30 } },
+  { type: 'complexRegionCopy', defaultParams: { regionOffsetX: 32, regionOffsetY: 0, clearTargetFirst: 0 } },
+  { type: 'copyBranch', defaultParams: { copyOutCount: 2 } },
+  { type: 'timeGate', defaultParams: { expiresAtMs: 0 } },
   { type: 'agentImageGenerate', defaultParams: {} },
   { type: 'geminiWatermarkRemove', defaultParams: {} },
   { type: 'regionCopy', defaultParams: { srcX1: 0, srcY1: 0, srcX2: 31, srcY2: 31, regionOffsetX: 32, regionOffsetY: 0, clearTargetFirst: 0 } },
@@ -151,7 +171,7 @@ export const WORKFLOW_PALETTE: { type: WorkflowNodeType; defaultParams: Record<s
   { type: 'colorQuantize', defaultParams: { qColors: 16, qDelta: 2 } },
   { type: 'pngToJpg', defaultParams: { jpgQuality: 80 } },
   { type: 'resize', defaultParams: { w: 256, h: 256, keepAspect: 1, pixelated: 1 } },
-  { type: 'resizeHard', defaultParams: { w: 256, h: 256, keepAspect: 0 } },
+  { type: 'resizeHard', defaultParams: pixelGridDefaults },
   { type: 'crop', defaultParams: { left: 0, top: 0, right: 0, bottom: 0 } },
   { type: 'matteContiguous', defaultParams: { tolerance: 80, feather: 5 } },
   { type: 'matteGlobal', defaultParams: { tolerance: 80, feather: 5 } },
@@ -366,12 +386,13 @@ function orderIncomingEdgesForVerticalStitch(
 /** Canvas positions affect execution only for unlinked chains and unslotted stitch inputs. */
 export function batchConfigurationKey(nodes: GraphNode[], edges: WorkflowEdge[]): string {
   const ordered = edges.length ? nodes : [...nodes].sort((a, b) => a.x - b.x || a.y - b.y)
-  return JSON.stringify(ordered.map(({ id, type, params, agentImage, rearrangeGrid }) => ({
-    id, type, params, agentImage, rearrangeGrid,
-    stitchInputs: type === 'simpleStitchVertical'
-      ? orderIncomingEdgesForVerticalStitch(id, edges, nodes).map(edge => edge.source)
+  const heads=[...nodes].filter(n=>n.type==='workflowInputImage').sort((a,b)=>a.x-b.x || a.y-b.y).map(n=>n.id)
+  return JSON.stringify([heads,ordered.map(node => ({
+    ...node, x: undefined, y: undefined,
+    stitchInputs: node.type === 'simpleStitchVertical'
+      ? orderIncomingEdgesForVerticalStitch(node.id, edges, nodes).map(edge => edge.source)
       : undefined,
-  })))
+  }))])
 }
 
 function isPromptOnlyAgent(node: WorkflowNode | undefined): boolean {
@@ -503,6 +524,12 @@ async function runPixelNode(blob: Blob, type: PixelNodeType, params: Record<stri
   }
 }
 
+export function checkWorkflowTimeLimit(nodes: WorkflowNode[]) {
+  if (nodes.some(node => node.type === 'timeGate' && node.params.expiresAtMs > 0 && Date.now() > node.params.expiresAtMs)) {
+    throw new Error('Workflow time limit expired')
+  }
+}
+
 async function runOneStep(
   blob: Blob | undefined,
   node: WorkflowNode,
@@ -518,6 +545,15 @@ async function runOneStep(
   if (!blob) throw new Error('WORKFLOW_IMAGE_INPUT_REQUIRED')
   const p = node.params
   switch (node.type) {
+    case 'timeGate':
+      checkWorkflowTimeLimit([node])
+      return blob
+    case 'copyBranch':
+      return blob
+    case 'conditionalSuperEraser':
+    case 'complexRegionCopy':
+    case 'perfectMatte':
+      return runAdvancedImageNode(blob, node)
     case 'regionCopy':
     case 'regionDelete':
     case 'movePixels':
@@ -526,7 +562,7 @@ async function runOneStep(
     case 'pngToJpg':
       return runPixelNode(blob, node.type, p)
     case 'geminiWatermarkRemove':
-      return removeGeminiWatermarkFromBlob(blob)
+      return p.legacyWatermark === 1 ? removeGeminiWatermarkFromBlob(blob) : blob
     case 'resize': {
       const w = Math.max(1, Math.round(p.w ?? 256))
       const h = Math.max(1, Math.round(p.h ?? 256))
@@ -535,6 +571,7 @@ async function runOneStep(
       return resizeImageToBlob(blob, w, h, keepAspect, pixelated)
     }
     case 'resizeHard': {
+      if ('px_gMode' in p || !('w' in p || 'h' in p)) return pixelGridResize(blob, p, quantizeColors)
       const w = Math.max(1, Math.round(p.w ?? 256))
       const h = Math.max(1, Math.round(p.h ?? 256))
       const keepAspect = (p.keepAspect ?? 0) !== 0
@@ -667,7 +704,7 @@ async function runOneStep(
   }
 }
 
-async function executeDagNode(
+export async function executeDagNode(
   n: WorkflowNode,
   edges: WorkflowEdge[],
   blobMap: Map<string, Blob>,
@@ -731,6 +768,7 @@ export async function runDagExecution(
   getHeadBlob: (head: WorkflowNode) => Blob | Promise<Blob>,
   generateImage?: WorkflowImageGenerator
 ): Promise<Blob> {
+  checkWorkflowTimeLimit(topo)
   const heads = topo.filter((n) => !edges.some((e) => e.target === n.id))
   const blobMap = new Map<string, Blob>()
   for (const h of heads) {
@@ -751,6 +789,7 @@ export async function runWorkflowOnBlob(
   nodes: WorkflowNode[],
   generateImage?: WorkflowImageGenerator
 ): Promise<Blob> {
+  checkWorkflowTimeLimit(nodes)
   let b = blob
   for (const node of nodes) {
     b = await runOneStep(b, node, generateImage)
@@ -767,12 +806,17 @@ export function serializeWorkflow(nodes: WorkflowNode[]): string {
 export function serializeWorkflowGraph(
   nodes: GraphNode[],
   edges: WorkflowEdge[],
-  options?: { presetName?: string }
+  options?: { presetName?: string; groups?: WorkflowGroup[] }
 ): string {
   const doc: WorkflowDocument = {
     version: RONIN_PRO_WORKFLOW_GRAPH_VERSION,
     nodes,
     edges,
+  }
+  if (options?.groups?.length) {
+    const ids = new Set(nodes.map(node => node.id))
+    doc.groups = options.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => ids.has(id)) }))
+      .filter(group => group.nodeIds.length)
   }
   const name = options?.presetName?.trim()
   if (name) doc.presetName = name.slice(0, 120)
@@ -822,11 +866,20 @@ export function validateDagWorkflow(
   const idSet = new Set(nodes.map((n) => n.id))
   const filtered = edges.filter((e) => idSet.has(e.source) && idSet.has(e.target))
 
-  const outgoing = new Map<string, string>()
-  for (const e of filtered) {
-    if (outgoing.has(e.source)) return { ok: false, reason: 'MULTIPLE_OUTPUT' }
-    outgoing.set(e.source, e.target)
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const outgoing = new Map<string, WorkflowEdge[]>()
+  for (const edge of filtered) {
+    const source = byId.get(edge.source)!
+    const wires = outgoing.get(edge.source) ?? []
+    if (source.type === 'copyBranch') {
+      if (!/^out[1-9]\d*$/.test(edge.sourcePort ?? '') ||
+          Number(edge.sourcePort!.slice(3)) > getCopyOutputCount(source) ||
+          wires.some(wire => wire.sourcePort === edge.sourcePort)) return { ok: false, reason: 'MULTIPLE_OUTPUT' }
+    } else if (edge.sourcePort || wires.length) return { ok: false, reason: 'MULTIPLE_OUTPUT' }
+    wires.push(edge)
+    outgoing.set(edge.source, wires)
   }
+  if (nodes.some(n => n.type === 'copyBranch' && !outgoing.has(n.id))) return { ok: false, reason: 'NO_SINK' }
 
   const incoming = new Map<string, WorkflowEdge[]>()
   for (const e of filtered) {
@@ -834,8 +887,6 @@ export function validateDagWorkflow(
     arr.push(e)
     incoming.set(e.target, arr)
   }
-
-  const byId = new Map(nodes.map((n) => [n.id, n]))
 
   for (const n of nodes) {
     const ins = incoming.get(n.id) ?? []
@@ -891,8 +942,7 @@ export function validateDagWorkflow(
     const id = stack.pop()!
     if (reached.has(id)) continue
     reached.add(id)
-    const t = outgoing.get(id)
-    if (t) stack.push(t)
+    for (const edge of outgoing.get(id) ?? []) stack.push(edge.target)
   }
   if (reached.size !== nodes.length) return { ok: false, reason: 'DISCONNECTED_DAG' }
 
@@ -910,8 +960,7 @@ export function validateDagWorkflow(
   while (q.length) {
     const id = q.shift()!
     topoIds.push(id)
-    const t = outgoing.get(id)
-    if (t) {
+    for (const { target: t } of outgoing.get(id) ?? []) {
       const next = (indeg.get(t) ?? 0) - 1
       indeg.set(t, next)
       if (next === 0) q.push(t)
@@ -924,8 +973,8 @@ export function validateDagWorkflow(
 }
 
 export function graphNeedsDagExecution(nodes: GraphNode[], edges: WorkflowEdge[]): boolean {
-  if (nodes.some((n) => n.type === 'matteDoubleBackground' || n.type === 'simpleStitchVertical')) return true
-  return edges.some((e) => e.targetPort != null)
+  if (nodes.some((n) => n.type === 'copyBranch' || n.type === 'matteDoubleBackground' || n.type === 'simpleStitchVertical')) return true
+  return edges.some((e) => e.targetPort != null || e.sourcePort != null)
 }
 
 /** 无连线时按从左到右执行；有连线时必须为单链（每节点最多一进一出） */
@@ -1084,11 +1133,7 @@ export function computeWorkflowRunStrategy(
     }
     const rawIdx = Math.round(head.params.imageIndex ?? 1)
     const imageIndex1 = Math.min(Math.max(1, rawIdx), Math.max(1, fileCount))
-    const steps: WorkflowNode[] = processors.map(({ id, type, params, agentImage, rearrangeGrid }) => ({
-      id, type, params,
-      ...(agentImage ? { agentImage } : {}),
-      ...(rearrangeGrid ? { rearrangeGrid } : {}),
-    }))
+    const steps: WorkflowNode[] = processors
     plans.push({ fileIndex0: imageIndex1 - 1, steps })
   }
 
@@ -1098,39 +1143,7 @@ export function computeWorkflowRunStrategy(
   return { ok: true, strategy: { kind: 'targeted', plans } }
 }
 
-const VALID_TYPES = new Set<WorkflowNodeType>([
-  'workflowInputImage',
-  'agentImageGenerate',
-  'geminiWatermarkRemove',
-  'regionCopy',
-  'regionDelete',
-  'movePixels',
-  'perfectPixel',
-  'colorQuantize',
-  'pngToJpg',
-  'resize',
-  'resizeHard',
-  'crop',
-  'matteContiguous',
-  'matteGlobal',
-  'matteDoubleBackground',
-  'mattePostRepair',
-  'alphaFrontierErode',
-  'padExpand',
-  'evenSplitStrip',
-  'evenSplitPerCellEdge',
-  'mergeStrip',
-  'simpleStitchVertical',
-  'gridDeleteRow',
-  'gridDeleteCol',
-  'gridExpandRow',
-  'gridExpandCol',
-  'gridFlipRow',
-  'gridFlipCol',
-  'gridCopyRow',
-  'gridCopyCol',
-  'customGridRearrange',
-])
+const VALID_TYPES = new Set<WorkflowNodeType>(['workflowInputImage', ...WORKFLOW_PALETTE.map(entry => entry.type)])
 
 const GRID_ONE_BASED_INDEX_TYPES = new Set<WorkflowNodeType>([
   'gridDeleteRow',
@@ -1199,12 +1212,15 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
   const raw =
     typeof rec.params === 'object' && rec.params ? (rec.params as Record<string, number>) : {}
   const rawKeys = new Set(Object.keys(raw))
-  const params: Record<string, number> = { ...defaults }
+  const legacyResize = type === 'resizeHard' && !Object.keys(raw).some(key => key.startsWith('px_')) &&
+    (docVersion < 13 || 'w' in raw || 'h' in raw)
+  const params: Record<string, number> = legacyResize ? { w: 256, h: 256, keepAspect: 0 } : { ...defaults }
+  if (type === 'geminiWatermarkRemove' && docVersion < 13) params.legacyWatermark = 1
   for (const k of Object.keys(raw)) {
     const v = raw[k]
     if (typeof v === 'number' && Number.isFinite(v)) params[k] = v
   }
-  if (docVersion < RONIN_PRO_WORKFLOW_GRAPH_VERSION) {
+  if (docVersion < 7) {
     migrateGridIndicesV2ToV3(type, params, rawKeys)
   }
   if (type === 'mergeStrip' && rawKeys.has('frameW') && !rawKeys.has('frameCount')) {
@@ -1239,7 +1255,7 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
     return { id, type, params: pixelParams(type as PixelNodeType, params), x, y }
   }
   if (type !== 'customGridRearrange') {
-    return { id, type, params, x, y }
+    return { id, type, params, x, y, ...parseAdvancedFields(type, rec, params) }
   }
   const or = Math.max(1, Math.round(params.outRows ?? 2))
   const oc = Math.max(1, Math.round(params.outCols ?? 2))
@@ -1269,6 +1285,7 @@ export function validHostedConnections(nodes: GraphNode[], edges: WorkflowEdge[]
 }
 
 export function parseWorkflowGraph(text: string): {
+  groups?: WorkflowGroup[]
   nodes: GraphNode[]
   edges: WorkflowEdge[]
   presetName?: string
@@ -1281,6 +1298,7 @@ export function parseWorkflowGraph(text: string): {
     typeof data.presetName === 'string' && data.presetName.trim()
       ? data.presetName.trim().slice(0, 120)
       : undefined
+  if (data.version > RONIN_PRO_WORKFLOW_GRAPH_VERSION) throw new Error('WORKFLOW_VERSION_UNSUPPORTED')
   const docVersion = data.version
   const nodes: GraphNode[] = []
   let i = 0
@@ -1300,7 +1318,7 @@ export function parseWorkflowGraph(text: string): {
       const edge = raw as unknown as Record<string, unknown> | null
       const target = typeof edge?.target === 'string' ? byId.get(edge.target) : undefined
       if (!edge || typeof edge.source !== 'string' || !byId.has(edge.source) || !target ||
-          edge.sourcePort !== undefined || edge.source === edge.target) throw new Error('HOSTED_CONNECTION_INVALID')
+          (edge.sourcePort !== undefined && byId.get(edge.source)?.type !== 'copyBranch') || edge.source === edge.target) throw new Error('HOSTED_CONNECTION_INVALID')
       const port = edge.targetPort
       if (port === undefined) continue
       if (target.type === 'matteDoubleBackground' && (port === 'inA' || port === 'inB')) continue
@@ -1326,6 +1344,7 @@ export function parseWorkflowGraph(text: string): {
             ? ex.id
             : `e-${ex.source}-${ex.target}-${Math.random().toString(36).slice(2, 9)}`,
         source: ex.source,
+        ...(typeof ex.sourcePort === 'string' ? { sourcePort: ex.sourcePort } : {}),
         target: ex.target,
         ...(targetPort ? { targetPort } : {}),
       })
@@ -1336,7 +1355,12 @@ export function parseWorkflowGraph(text: string): {
     const plan = computeWorkflowRunStrategy(nodes, edges, 1)
     if (!plan.ok) throw new Error(plan.reason === 'HOSTED_CARDINALITY' ? plan.reason : 'HOSTED_CONNECTION_INVALID')
   }
-  return { nodes, edges, presetName }
+  const groups = Array.isArray(data.groups) ? data.groups.map(group => {
+    if (!group || typeof group.id !== 'string' || typeof group.name !== 'string' ||
+        !Array.isArray(group.nodeIds) || group.nodeIds.some(id => typeof id !== 'string')) throw new Error('INVALID_WORKFLOW_JSON')
+    return { id: group.id, name: group.name, nodeIds: group.nodeIds }
+  }) : undefined
+  return { nodes, edges, presetName, ...(groups ? { groups } : {}) }
 }
 
 export function parseWorkflowJson(text: string): WorkflowNode[] {

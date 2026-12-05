@@ -1,17 +1,20 @@
 export const npc2000Copy = {
   en: {
+    columns: 'Atlas columns', rows: 'Atlas rows',
     name: 'Full Action 2000 (local)', limit: 'Choose at least one reference. Each PNG, JPEG or WebP can be up to 4 MiB and 16 million pixels.',
     brief: 'Character and actions', initial: 'Idle, walk, run and attack in front, side and back views.',
     color: 'Background color', empty: 'Empty hands', generate: 'Generate Full Action 2000 sheet',
     png: 'Download result PNG', info: 'The local agent arranges your requested actions. Inspect the sheet to identify frame ranges.',
   },
   zh: {
+    columns: '图集列数', rows: '图集行数',
     name: '预设全动作 2000（本地）', limit: '至少选择一张参考图。每张 PNG、JPEG 或 WebP 最大 4 MiB、1600 万像素。',
     brief: '角色和动作描述', initial: '正面、侧面和背面的待机、行走、奔跑和攻击。',
     color: '背景颜色', empty: '不持道具', generate: '生成全动作 2000 图集',
     png: '下载结果 PNG', info: '本地代理将按描述排列动作。请根据实际图集确认各动作的帧范围。',
   },
   ja: {
+    columns: 'アトラス列数', rows: 'アトラス行数',
     name: '全アクション 2000（ローカル）', limit: '参照画像を1枚以上選んでください。各 PNG、JPEG、WebP は4 MiB、1600万画素までです。',
     brief: 'キャラクターと動作', initial: '正面・側面・背面の待機、歩行、走行、攻撃。',
     color: '背景色', empty: '持ち物なし', generate: '全アクション 2000 シートを生成',

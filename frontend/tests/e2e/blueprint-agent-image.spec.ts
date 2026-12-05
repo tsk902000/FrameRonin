@@ -189,7 +189,7 @@ test('rejects ambiguous hosted job counts with multiple queued files before gene
     submissions++
     return route.fulfill({ contentType: 'image/png', body: png })
   })
-  await page.locator('input[type="file"][multiple]').setInputFiles(
+  await page.locator('input[type="file"][name="file"][multiple]').setInputFiles(
     ['first.png', 'second.png'].map((name) => ({ name, mimeType: 'image/png', buffer: png })),
   )
   const resize = { id: 'resize', type: 'resize', x: 100 }
@@ -335,4 +335,21 @@ test('keeps retries after a canvas drag and replaces the previous batch on a fre
   for (const url of oldURLs) {
     expect(await page.evaluate(async value => fetch(value).then(() => true, () => false), url)).toBe(false)
   }
+})
+
+test('preflights and runs two connected multi-prompt generation stages', async ({page}) => {
+  const first={id:'first',type:'apiImageGenerate',apiImage:{prompt:'A1\nA2',imageToImage:false,onePromptPerLine:true}}
+  const second={id:'second',type:'apiImageGenerate',apiImage:{prompt:'B1\nB2\nB3',imageToImage:true,referenceMode:'connection',onePromptPerLine:true}}
+  await importBlueprint(page,[first,second],[{source:'first',target:'second'}])
+  await expect(page.getByText('Generation requests: 8')).toBeVisible()
+  await connect(page)
+  let heads=0,branches=0
+  await page.route('**/api/image-agents/generate', route=>{heads++;return route.fulfill({contentType:'image/png',body:png})})
+  await page.route('**/api/image-agents/generate-with-reference',route=>{
+    expect(route.request().postDataBuffer()?.includes(png)).toBe(true)
+    branches++;return route.fulfill({contentType:'image/png',body:png})
+  })
+  await page.getByRole('button',{name:'Run workflow',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Download PNG'})).toHaveCount(6)
+  expect([heads,branches]).toEqual([2,6])
 })

@@ -18,7 +18,12 @@ export interface PackJob {
   frameSide?: number
   rejectedSheet?: File
 }
+export interface SpinSelection {
+  refs: Partial<Record<Direction, File>>
+  metadata: { source: string; grid?: { columns: number; rows: number }; frames: Partial<Record<Direction, { frame: number; durationMs: number; width: number; height: number }>> }
+}
 export interface Pack {
+  spin?: SpinSelection['metadata']
   id: string
   revision: string
   provider: ImageAgent
@@ -110,7 +115,7 @@ export async function readJob(sheet: File, action: Action) {
 }
 
 export function outputDirections(pack: Pack, source: Direction) {
-  return directions.filter(direction => direction === source || (!pack.refs[direction] && mirrors[direction] === source))
+  return directions.filter(direction => direction === source || (!pack.spin && !pack.refs[direction] && mirrors[direction] === source))
 }
 
 export async function packArchive(pack: Pack, onlyDirection?: Direction) {
@@ -155,7 +160,7 @@ export async function packArchive(pack: Pack, onlyDirection?: Direction) {
       animations.push(path + '/animation.json')
     }
   }
-  archive.file('manifest.json', JSON.stringify({id: pack.id, animations, jobs: pack.jobs.map(({action, direction, status, detail}) => ({action, direction, status, detail}))}, null, 2))
+  archive.file('manifest.json', JSON.stringify({id: pack.id, spin: pack.spin, animations, jobs: pack.jobs.map(({action, direction, status, detail}) => ({action, direction, status, detail}))}, null, 2))
   return archive.generateAsync({type: 'blob'})
 }
 

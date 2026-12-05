@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {BLUEPRINT_NODE_WIDTH, BLUEPRINT_INPUT_IMAGE_NODE_WIDTH, getBlueprintNodeWidth} from '../lib/workflowNodeLayout'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
-import type { GraphNode, WorkflowEdge, WorkflowNodeType } from '../lib/roninProWorkflow'
-import { getStitchInputSlotCount, WORKFLOW_DRAG_INPUT_IMAGE_INDEX } from '../lib/roninProWorkflow'
+import type { GraphNode, WorkflowEdge, WorkflowNodeType, WorkflowGroup } from '../lib/roninProWorkflow'
+import { getCopyOutputCount, getStitchInputSlotCount, WORKFLOW_DRAG_INPUT_IMAGE_INDEX } from '../lib/roninProWorkflow'
 
 export const BLUEPRINT_WORLD_W = 8192
 export const BLUEPRINT_WORLD_H = 6144
 const WORLD_W = BLUEPRINT_WORLD_W
 const WORLD_H = BLUEPRINT_WORLD_H
-export const BLUEPRINT_NODE_WIDTH = 252
-/** 「输入图」节点收窄，宽度与缩略图列大致一致 */
-export const BLUEPRINT_INPUT_IMAGE_NODE_WIDTH = 136
 const HEADER_H = 40
 export const BLUEPRINT_PIN_Y = HEADER_H / 2
 const PIN_HIT = 28
@@ -37,35 +35,7 @@ function inputPinWorld(n: GraphNode, port?: string): { x: number; y: number } {
   return { x: n.x, y: n.y + BLUEPRINT_PIN_Y }
 }
 
-/** 自定义均分重组：按列数与切块编号位数估算节点宽度，避免表格局部横向滚动条 */
-function customRearrangeMetrics(n: GraphNode) {
-  const oc = Math.max(1, Math.round(n.params.outCols ?? 2))
-  const sc = Math.max(1, Math.round(n.params.splitCols ?? 2))
-  const sr = Math.max(1, Math.round(n.params.splitRows ?? 2))
-  const maxIdx = Math.max(1, sc * sr)
-  const maxStrLen = String(maxIdx).length + 1
-  const inputW = Math.min(76, Math.max(38, 18 + maxStrLen * 10))
-  return { oc, inputW, maxIdx }
-}
-
-export function getBlueprintNodeWidth(n: GraphNode): number {
-  if (n.type === 'workflowInputImage') return BLUEPRINT_INPUT_IMAGE_NODE_WIDTH
-  if (n.type === 'matteDoubleBackground') return Math.max(BLUEPRINT_NODE_WIDTH, 268)
-  if (n.type !== 'customGridRearrange') return BLUEPRINT_NODE_WIDTH
-  const { oc, inputW } = customRearrangeMetrics(n)
-  const perCell = inputW + 10
-  const inner = oc * perCell
-  const w = 24 + inner + 12
-  return Math.min(980, Math.max(BLUEPRINT_NODE_WIDTH, Math.ceil(w)))
-}
-
-/** 格子内 InputNumber 宽度（与 getBlueprintNodeWidth 一致） */
-export function getCustomRearrangeInputWidth(n: GraphNode): number {
-  if (n.type !== 'customGridRearrange') return 48
-  return customRearrangeMetrics(n).inputW
-}
-
-type ConnectingState = { sourceId: string } | null
+type ConnectingState = { sourceId: string; sourcePort?: string } | null
 
 function stitchNodeMinHeight(n: GraphNode): number | undefined {
   if (n.type !== 'simpleStitchVertical') return undefined
@@ -75,7 +45,7 @@ function stitchNodeMinHeight(n: GraphNode): number | undefined {
 
 export type BlueprintToolPlaceAction =
   | { type: 'inputImage'; imageIndex1: number }
-  | { type: 'resize' }
+  | { type: 'resize' | 'perfectMatte' }
 
 function digitFromKeyCode(code: string): number | null {
   const dm = /^Digit(\d)$/.exec(code)
@@ -93,6 +63,7 @@ function digitFromKeyCode(code: string): number | null {
 
 export interface WorkflowBlueprintCanvasProps {
   nodes: GraphNode[]
+  groups?: WorkflowGroup[]
   edges: WorkflowEdge[]
   setNodes: React.Dispatch<React.SetStateAction<GraphNode[]>>
   setEdges: React.Dispatch<React.SetStateAction<WorkflowEdge[]>>
@@ -113,6 +84,7 @@ function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
 
 export default function WorkflowBlueprintCanvas({
   nodes,
+  groups = [],
   edges,
   setNodes,
   setEdges,
@@ -126,15 +98,35 @@ export default function WorkflowBlueprintCanvas({
   const viewportRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
   /** 按住数字 1–9：对应序号输入图；按住 S：缩放节点 */
-  const heldPlaceRef = useRef({ heldDigit: 0 as number, keyS: false })
+  const heldPlaceRef = useRef({ heldDigit: 0 as number, keyS: false, keyM: false })
   const [pan, setPan] = useState({ x: 40, y: 40 })
   const [scale, setScale] = useState(0.85)
   const [connecting, setConnecting] = useState<ConnectingState>(null)
   const [wireEnd, setWireEnd] = useState<{ x: number; y: number } | null>(null)
   const connectRef = useRef<ConnectingState>(null)
   const wireEndRef = useRef<{ x: number; y: number } | null>(null)
+  const [nodeHeights,setNodeHeights]=useState<Record<string,number>>({})
+  useEffect(()=>{
+    if (!groups.length || !worldRef.current) return
+    const observer=new ResizeObserver(entries=>{
+      setNodeHeights(previous=>{
+        let next=previous
+        for(const {target} of entries){
+          const el=target as HTMLElement
+          const id=el.dataset.workflowNode
+          if(id && previous[id]!==el.offsetHeight){
+            if(next===previous)next={...previous}
+            next[id]=el.offsetHeight
+          }
+        }
+        return next
+      })
+    })
+    worldRef.current.querySelectorAll('[data-workflow-node]').forEach(el=>observer.observe(el))
+    return ()=>observer.disconnect()
+  },[nodes,groups])
   const nodesRef = useRef(nodes)
-  nodesRef.current = nodes
+  useLayoutEffect(() => { nodesRef.current = nodes }, [nodes])
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
@@ -162,8 +154,9 @@ export default function WorkflowBlueprintCanvas({
     return { x, y }
   }, [])
 
-  const outputPin = useCallback((n: GraphNode) => {
-    return { x: n.x + getBlueprintNodeWidth(n), y: n.y + BLUEPRINT_PIN_Y }
+  const outputPin = useCallback((n: GraphNode, port?: string) => {
+    const offset = port ? (Number(port.slice(3)) - 1) * STITCH_PIN_STEP : 0
+    return { x: n.x + getBlueprintNodeWidth(n), y: n.y + BLUEPRINT_PIN_Y + offset }
   }, [])
 
   useEffect(() => {
@@ -254,18 +247,18 @@ export default function WorkflowBlueprintCanvas({
                 ? best.port
                 : undefined
           setEdges((prev) => {
-            let next = prev.filter((ed) => ed.source !== sid)
+            let next = prev.filter((ed) => ed.source !== sid || ed.sourcePort !== c.sourcePort)
             if (tPort === 'inA' || tPort === 'inB') {
               next = next.filter((ed) => !(ed.target === tid && ed.targetPort === tPort))
             } else if (best.n.type === 'simpleStitchVertical' && tPort && /^in\d+$/.test(tPort)) {
               next = next.filter((ed) => !(ed.target === tid && ed.targetPort === tPort))
-              next = next.filter((ed) => !(ed.source === sid && ed.target === tid))
             } else {
               next = next.filter((ed) => ed.target !== tid)
             }
             next.push({
               id: `e-${sid}-${tid}-${tPort ?? 'in'}-${Date.now()}`,
               source: sid,
+              ...(c.sourcePort ? { sourcePort: c.sourcePort } : {}),
               target: tid,
               ...(tPort ? { targetPort: tPort } : {}),
             })
@@ -301,6 +294,7 @@ export default function WorkflowBlueprintCanvas({
         heldPlaceRef.current.heldDigit = d
         return
       }
+      if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) heldPlaceRef.current.keyM = true
       if (e.code === 'KeyS' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         heldPlaceRef.current.keyS = true
       }
@@ -310,10 +304,11 @@ export default function WorkflowBlueprintCanvas({
       if (d !== null && heldPlaceRef.current.heldDigit === d) {
         heldPlaceRef.current.heldDigit = 0
       }
+      if (e.code === 'KeyM') heldPlaceRef.current.keyM = false
       if (e.code === 'KeyS') heldPlaceRef.current.keyS = false
     }
     const onBlur = () => {
-      heldPlaceRef.current = { heldDigit: 0, keyS: false }
+      heldPlaceRef.current = { heldDigit: 0, keyS: false, keyM: false }
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
@@ -377,12 +372,12 @@ export default function WorkflowBlueprintCanvas({
         onToolPlaceAt({ type: 'inputImage', imageIndex1: h.heldDigit }, x, y)
         return
       }
-      if (h.keyS) {
+      if (h.keyS || h.keyM) {
         e.stopPropagation()
         e.preventDefault()
         const w = clientToWorld(e.clientX, e.clientY)
         const { x, y } = snapNodeTopLeft(w, BLUEPRINT_NODE_WIDTH)
-        onToolPlaceAt({ type: 'resize' }, x, y)
+        onToolPlaceAt({ type: h.keyM ? 'perfectMatte' : 'resize' }, x, y)
         return
       }
     }
@@ -392,16 +387,16 @@ export default function WorkflowBlueprintCanvas({
     }
   }
 
-  const onOutputMouseDown = (e: React.MouseEvent, nodeId: string) => {
+  const onOutputMouseDown = (e: React.MouseEvent, nodeId: string, sourcePort?: string) => {
     e.stopPropagation()
     e.preventDefault()
     if (e.button !== 0) return
-    const state: ConnectingState = { sourceId: nodeId }
+    const state: ConnectingState = { sourceId: nodeId, sourcePort }
     connectRef.current = state
     setConnecting(state)
     const n = nodesRef.current.find((x) => x.id === nodeId)
     if (n) {
-      const p = outputPin(n)
+      const p = outputPin(n, sourcePort)
       wireEndRef.current = p
       setWireEnd(p)
     }
@@ -448,6 +443,7 @@ export default function WorkflowBlueprintCanvas({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div
+        data-testid="workflow-blueprint-viewport"
         ref={viewportRef}
         onWheel={onViewportWheel}
         onContextMenu={(e) => e.preventDefault()}
@@ -517,6 +513,14 @@ export default function WorkflowBlueprintCanvas({
             }}
           />
 
+          {groups.map(group=>{
+            const members=nodes.filter(node=>group.nodeIds.includes(node.id))
+            if(!members.length)return null
+            const left=Math.min(...members.map(n=>n.x))-16, top=Math.min(...members.map(n=>n.y))-30
+            const right=Math.max(...members.map(n=>n.x+getBlueprintNodeWidth(n)))+16
+            const bottom=Math.max(...members.map(n=>n.y+(nodeHeights[n.id] ?? 72)))+16
+            return <div key={group.id} data-workflow-group={group.id} style={{position:'absolute',pointerEvents:'none',left,top,width:right-left,height:bottom-top,boxSizing:'border-box',border:'1px dashed #7793b4',borderRadius:8,background:'#58729320',color:'#bfcee4',padding:'3px 8px'}}>{group.name}</div>
+          })}
           <svg
             width={WORLD_W}
             height={WORLD_H}
@@ -533,7 +537,7 @@ export default function WorkflowBlueprintCanvas({
               const sn = nodes.find((n) => n.id === ed.source)
               const tn = nodes.find((n) => n.id === ed.target)
               if (!sn || !tn) return null
-              const p0 = outputPin(sn)
+              const p0 = outputPin(sn, ed.sourcePort)
               const p1 = inputPinWorld(tn, ed.targetPort)
               const d = bezierPath(p0.x, p0.y, p1.x, p1.y)
               return (
@@ -556,7 +560,7 @@ export default function WorkflowBlueprintCanvas({
               const sn = nodes.find((n) => n.id === ed.source)
               const tn = nodes.find((n) => n.id === ed.target)
               if (!sn || !tn) return null
-              const p0 = outputPin(sn)
+              const p0 = outputPin(sn, ed.sourcePort)
               const p1 = inputPinWorld(tn, ed.targetPort)
               const d = bezierPath(p0.x, p0.y, p1.x, p1.y)
               const sel = selectedEdgeId === ed.id
@@ -574,7 +578,7 @@ export default function WorkflowBlueprintCanvas({
             {connecting && wireEnd && (() => {
               const sn = nodes.find((n) => n.id === connecting.sourceId)
               if (!sn) return null
-              const p0 = outputPin(sn)
+              const p0 = outputPin(sn, connecting.sourcePort)
               return (
                 <path
                   d={bezierPath(p0.x, p0.y, wireEnd.x, wireEnd.y)}
@@ -595,12 +599,13 @@ export default function WorkflowBlueprintCanvas({
             return (
               <div
                 key={n.id}
+                data-workflow-node={n.id}
                 style={{
                   position: 'absolute',
                   left: n.x,
                   top: n.y,
                   width: nodeW,
-                  minHeight: stitchMinH ?? 72,
+                  minHeight: stitchMinH ?? Math.max(72, getCopyOutputCount(n) * STITCH_PIN_STEP + 10),
                   borderRadius: 6,
                   border: sel ? '2px solid #4fc3f7' : '1px solid #3d4555',
                   background: 'linear-gradient(180deg, #252830 0%, #1e2128 100%)',
@@ -682,13 +687,15 @@ export default function WorkflowBlueprintCanvas({
                     }}
                   />
                 )}
+                {Array.from({ length: getCopyOutputCount(n) }, (_, slot) => (
                 <div
-                  title={tHint('roninProWorkflowPinOut')}
-                  onMouseDown={(e) => onOutputMouseDown(e, n.id)}
+                  key={slot}
+                  title={n.type === 'copyBranch' ? `out${slot + 1}` : tHint('roninProWorkflowPinOut')}
+                  onMouseDown={(e) => onOutputMouseDown(e, n.id, n.type === 'copyBranch' ? `out${slot + 1}` : undefined)}
                   style={{
                     position: 'absolute',
                     right: -10,
-                    top: BLUEPRINT_PIN_Y - 8,
+                    top: BLUEPRINT_PIN_Y + slot * STITCH_PIN_STEP - 8,
                     width: 16,
                     height: 16,
                     borderRadius: '50%',
@@ -699,6 +706,7 @@ export default function WorkflowBlueprintCanvas({
                     zIndex: 5,
                   }}
                 />
+                ))}
                 <div
                   onMouseDown={(e) => onHeaderMouseDown(e, n)}
                   style={{

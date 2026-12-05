@@ -6,6 +6,11 @@ export interface BatchJob {
   description: string
   version: 1 | 2
   status: BatchStatus
+  references?: MaxReferences
+  source?: File
+  noWeapons?: boolean
+  palette?: boolean
+  raw?: File
   file?: File
   detail?: string
 }
@@ -17,6 +22,7 @@ export interface MaxBatch {
   references: MaxReferences
   noWeapons: boolean
   palette: boolean
+  background?: string
   jobs: BatchJob[]
 }
 
@@ -27,13 +33,14 @@ export function batchFilename(job: BatchJob, index: number) {
 
 export function batchPrompt(batch: MaxBatch, job: BatchJob) {
   const grid = job.version === 1 ? '6 columns and 13 rows (384×832)' : '10 columns and 14 rows (640×896)'
-  const views = (['front', 'side', 'back'] as const).filter(view => batch.references[view])
+  const views = (['front', 'side', 'back'] as const).filter(view => (job.references ?? batch.references)[view])
   return [
-    `Create one transparent HD-2D pixel-art Max+${job.version} character atlas with exactly ${grid}, using 64×64 square cells.`,
+    `Create one ${batch.background ? '' : 'transparent '}HD-2D pixel-art Max+${job.version} character atlas with exactly ${grid}, using 64×64 square cells.`,
     `Character: ${job.name}. ${job.description}`,
-    views.map((view, i) => `Reference ${i + 1}: ${view} view.`).join(' '),
-    batch.noWeapons ? 'No weapons.' : 'Preserve requested weapons or held props.',
-    'Group frames by action and direction in rows. Animate left to right. Keep consistent costume, scale and footing, with clear space around each sprite. Leave unused cells transparent. No labels, grid or backdrop.',
+    job.source ? 'Convert the attached complete Max+1 atlas to Max+2. Preserve the source character and pixel-art style.' : views.map((view, i) => `Reference ${i + 1}: ${view} view.`).join(' '),
+    (job.noWeapons ?? batch.noWeapons) ? 'No weapons.' : 'Preserve requested weapons or held props.',
+    `Group frames by action and direction in rows. Animate left to right. Keep consistent costume, scale and footing, with clear space around each sprite. Leave unused cells ${batch.background ?? 'transparent'}. No labels, grid or scenery.`,
+    batch.background ? `Use a flat uniform ${batch.background} background in all empty areas.` : '',
   ].filter(Boolean).join('\n')
 }
 

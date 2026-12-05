@@ -66,6 +66,15 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'skeletalAnimator', title: 'skeletalAnimatorTitle', description: 'skeletalAnimatorIntro', Icon: BlockOutlined },
   { mode: 'terrainEditor', title: 'terrainEditorTitle', description: 'terrainEditorIntro', Icon: EnvironmentOutlined },
   { mode: 'scenePlayground', title: 'scenePlaygroundTitle', description: 'scenePlaygroundIntro', Icon: EnvironmentOutlined },
+  { mode: 'sceneDraw', title: 'sceneDrawTitle', description: 'sceneDrawIntro', Icon: PictureOutlined },
+  { mode: 'cameraView', title: 'cameraViewTitle', description: 'cameraViewIntro', Icon: VideoCameraOutlined },
+  { mode: 'photoEditor', title: 'photoEditorTitle', description: 'photoEditorIntro', Icon: PictureOutlined },
+  { mode: 'wawaji', title: 'wawajiTitle', description: 'wawajiIntro', Icon: ScissorOutlined },
+  { mode: 'modelChat', title: 'modelChatTitle', description: 'modelChatIntro', Icon: PictureOutlined },
+  { mode: 'wanVideo', title: 'wanVideoTitle', description: 'wanVideoIntro', Icon: VideoCameraOutlined },
+  { mode: 'mapLayers', title: 'mapLayersTitle', description: 'mapLayersIntro', Icon: EnvironmentOutlined },
+  { mode: 'gifLayers', title: 'gifLayersTitle', description: 'gifLayersIntro', Icon: BlockOutlined },
+  { mode: 'tileAdjust', title: 'tileAdjustTitle', description: 'tileAdjustIntro', Icon: BorderOuterOutlined },
   { mode: 'videoTimeline', title: 'videoTimelineTitle', description: 'videoTimelineIntro', Icon: VideoCameraOutlined },
   { mode: 'freeSequence', title: 'sequenceFreeSequenceTitle', description: 'sequenceFreeSequenceIntro', Icon: RocketOutlined },
   { mode: 'reskin', title: 'sequenceReskinTitle', description: 'sequenceReskinIntro', Icon: PictureOutlined },
@@ -101,7 +110,7 @@ export type AppMode =
   | null
 
 interface Props {
-  onSelect: (mode: AppMode) => void
+  onSelect: (mode: AppMode, layout?: 'max1') => void
 }
 
 export default function ModeSelector({ onSelect }: Props) {
@@ -791,7 +800,7 @@ export default function ModeSelector({ onSelect }: Props) {
             </Text>
           </Card>
         </Col>
-        <Col xs={24} md={8} style={{ display: 'flex' }}>
+        <Col xs={24} md={8} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Card
             hoverable
             role="button"
@@ -822,6 +831,7 @@ export default function ModeSelector({ onSelect }: Props) {
               {t('hd2dIntro')}
             </Text>
           </Card>
+          <Button onClick={() => onSelect('hd2d', 'max1')}>HD-2D Max+1 / Max+2</Button>
         </Col>
       </Row>
       <Row gutter={[24, 16]} style={{ marginTop: 8, marginBottom: 24 }}>

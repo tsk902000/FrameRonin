@@ -6,7 +6,8 @@ export interface RigPart extends RigPose {
   id: string; name: string; image: string; width: number; height: number
   parentId: string | null; pivotX: number; pivotY: number; keys: RigKey[]
 }
-export interface RigProject { version: 1; width: number; height: number; duration: number; parts: RigPart[] }
+export interface RigClip { name: string; duration: number; tracks: Record<string, RigKey[]> }
+export interface RigProject { activeClip?: string; clips?: RigClip[]; version: 1; width: number; height: number; duration: number; parts: RigPart[] }
 export const emptyRig = (): RigProject => ({ version: 1, width: 512, height: 512, duration: 2, parts: [] })
 export const rigImageBytes = 32 * 1024 * 1024
 // Space for 32 parts with 2,000 transform keys each, in addition to embedded PNGs.
@@ -86,8 +87,30 @@ export function readRig(source: string): RigProject {
     }
   }
   if (p.parts.some(part => !canParent(p.parts, part.id, part.parentId))) throw invalid()
+  const cleanKeys = (keys: RigKey[], duration: number) => {
+    if (!Array.isArray(keys) || keys.length > 2000) throw invalid()
+    let last = -1
+    return keys.map(key => {
+      if (!validPose(key) || !range(key.time, 0, duration) || key.time <= last) throw invalid()
+      last = key.time
+      return { time:key.time, x:key.x, y:key.y, rotation:key.rotation }
+    })
+  }
+  const activeClip = p.activeClip ?? 'motion'
+  const validName = (name: unknown) => typeof name === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.test(name)
+  if (!validName(activeClip) || (p.clips !== undefined && (!Array.isArray(p.clips) || p.clips.length > 31))) throw invalid()
+  const names = new Set([activeClip])
+  const clips = (p.clips ?? []).map(clip => {
+    if (!clip || !validName(clip.name) || names.has(clip.name) || !range(clip.duration,0.1,60) ||
+        !clip.tracks || typeof clip.tracks !== 'object' || Array.isArray(clip.tracks)) throw invalid()
+    names.add(clip.name)
+    return {name:clip.name,duration:clip.duration,tracks:Object.fromEntries(Object.entries(clip.tracks).map(([id,keys]) => {
+      if (!ids.has(id)) throw invalid()
+      return [id,cleanKeys(keys,clip.duration)]
+    }))}
+  })
   // Keep the on-disk budget independent of unused metadata in third-party JSON.
-  return { version: 1, width: p.width, height: p.height, duration: p.duration,
+  return { version: 1, ...(p.activeClip || clips.length ? {activeClip,clips} : {}), width: p.width, height: p.height, duration: p.duration,
     parts: p.parts.map(({id,name,image,width,height,x,y,rotation,parentId,pivotX,pivotY,keys}) => ({
       id,name,image,width,height,x,y,rotation,parentId,pivotX,pivotY,
       keys: keys.map(({time,x,y,rotation}) => ({time,x,y,rotation})),

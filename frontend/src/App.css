@@ -2,6 +2,16 @@
   min-height: 100vh;
   background: linear-gradient(180deg, #c9bfb0 0%, #b8ab9a 100%);
 }
+.app-layout[data-theme="ocean"] { background: linear-gradient(#dce8ee, #acc5d5); }
+.app-layout[data-theme="forest"] { background: linear-gradient(#e0eae1, #adc3af); }
+.app-layout[data-theme="ocean"] .app-header-bg { background: linear-gradient(120deg, #132b38, #325669); }
+.app-layout[data-theme="forest"] .app-header-bg { background: linear-gradient(120deg, #152b21, #355647); }
+.feature-index-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; max-height: 58vh; overflow: auto; }
+.feature-index-list li { display: flex; align-items: center; justify-content: space-between; gap: 5px; border: 1px solid #acac9e; padding: 7px; border-radius: 4px; }
+.feature-index-list li > div:first-child { display: grid; justify-items: start; }
+.feature-index-list button { border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.feature-index-list button:disabled { color: #777; cursor: default; }
+.feature-index-list small { font-size: .78em; }
 
 .app-header.ant-layout-header {
   position: relative;

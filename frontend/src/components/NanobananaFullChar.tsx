@@ -1,6 +1,7 @@
 import { Button, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useGemImagePreset } from '../lib/gemImagePrompts'
+import CharacterActionTemplates from './CharacterActionTemplates'
 import {
   GEM_8DIR_TOPDOWN_URL,
   GEM_HORIZONTAL_CHAR_URL,
@@ -35,6 +36,7 @@ export default function NanobananaFullChar() {
       <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
         {t('nanobananaFullCharHint')}
       </Text>
+      <CharacterActionTemplates />
       <div>
         <Button
           type="primary"

@@ -1,22 +1,33 @@
 import { useRef, useState } from 'react'
-import { Button, Card, Flex, Input, Modal, Typography } from 'antd'
+import { App, Button, Card, Flex, Input, Modal, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { useImageStash, type StashItem } from '../stash/context'
+import { useLocalWorkspace } from '../localWorkspace/context'
 import { canvasText } from '../i18n/freeImageCanvas'
 import { useAgentImageGenerator } from '../agentImage/context'
-import { asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
+import { edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
 
 export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
   const { lang, t } = useLanguage()
   const tr = (key: Parameters<typeof canvasText>[1]) => canvasText(lang, key)
+  const { message } = App.useApp()
+  const { items, addImage } = useImageStash()
+  const { localFolderItems } = useLocalWorkspace()
   const { openGenerator } = useAgentImageGenerator()
   const [project, setProject] = useState(emptyProject)
   const [source, setSource] = useState<ImageCard | null>(null)
   const [nodes, setNodes] = useState<NodeKind[]>([])
   const [margin, setMargin] = useState(0)
+  const [crop, setCrop] = useState(zeroEdges)
+  const [region, setRegion] = useState({ x: 0, y: 0, w: 1, h: 1 })
+  const [padding, setPadding] = useState(zeroEdges)
+  const [extra, setExtra] = useState({ splitCols: 4, splitRows: 4, mergeCols: 4, frameCount: 16, quality: 85 })
   const [width, setWidth] = useState(128)
   const [height, setHeight] = useState(128)
   const [colors, setColors] = useState(16)
-  const [tolerance, setTolerance] = useState(24)
+  const [matte, setMatte] = useState({
+    matteContiguous: { tolerance: 24, feather: 0 }, matteGlobal: { tolerance: 24, feather: 0 }, matteRegion: { tolerance: 24, feather: 0 },
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -38,6 +49,16 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
     const next = [...project.cards, ...cards]
     checkCapacity(next)
     setProject(p => ({ ...p, cards: next }))
+  }
+  function importStashed(item: StashItem) {
+    return run(async () => {
+      checkCapacity(project.cards, 1)
+      const response = await fetch(item.url)
+      if (!response.ok) throw new Error(tr('stashReadError'))
+      const blob = await response.blob()
+      const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]
+      append([await importCard(new File([blob], item.name || `stash.${extension}`, { type: blob.type }))])
+    })
   }
   function generate() {
     const refs: File[] = []
@@ -85,6 +106,34 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
           <Button disabled={busy} onClick={save}>{tr('save')}</Button>
           <Button disabled={busy} onClick={() => projectInput.current?.click()}>{tr('load')}</Button>
         </Flex>
+        <div role="region" aria-label={tr('stashDrop')} style={{ border: '1px dashed currentColor', borderRadius: 6, padding: 10 }}
+          onDragOver={event => {
+            if (event.dataTransfer.types.includes('application/x-frameronin-stash-url')) {
+              event.preventDefault()
+              event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
+            }
+          }}
+          onDrop={event => {
+            const url = event.dataTransfer.getData('application/x-frameronin-stash-url')
+            if (!url) return
+            event.preventDefault()
+            const name = event.dataTransfer.getData('application/x-frameronin-stash-name')
+            const matching = [...items, ...localFolderItems].filter(item => item.url === url)
+            const item = matching.find(item => item.name === name) ?? matching[0]
+            if (item) void importStashed(item)
+            else setError(tr('stashReadError'))
+          }}>
+          <Flex align="center" gap={8} wrap>
+            {tr('stashDrop')}
+            {items.length > 0 && <select aria-label={tr('stashPick')} disabled={busy} value="" onChange={event => {
+              const item = items.find(item => item.id === event.target.value)
+              if (item) void importStashed(item)
+            }}>
+              <option value="">{tr('stashPick')}</option>
+              {items.map((item, index) => <option key={item.id} value={item.id}>{item.name || tr('card') + ' ' + (index + 1)}</option>)}
+            </select>}
+          </Flex>
+        </div>
         <input hidden ref={importInput} type="file" multiple accept={imageTypes.join(',')} onChange={e => {
           const files = Array.from(e.target.files ?? [])
           e.target.value = ''
@@ -111,10 +160,14 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
               <img src={c.data} alt={c.name} style={{ width: '100%', height: 146, objectFit: 'contain', imageRendering: 'pixelated' }} />
               <p>{c.width} × {c.height}{c.parent && ' · ' + tr('from') + ' ' + project.cards.find(p => p.id === c.parent)?.name}</p>
               <Flex gap={5} wrap="wrap">
-                <Button size="small" disabled={busy} onClick={() => { setSource(c); setNodes([]); setError(''); setMargin(0); setWidth(c.width); setHeight(c.height) }}>{tr('process')}</Button>
+                <Button size="small" disabled={busy} onClick={() => { setSource(c); setNodes([]); setError(''); setMargin(0); setRegion({ x: 0, y: 0, w: c.width, h: c.height }); setCrop(zeroEdges); setPadding(zeroEdges); setWidth(c.width); setHeight(c.height) }}>{tr('process')}</Button>
                 {(['content', 'style'] as const).map(role => <Button key={role} size="small" disabled={busy}
                   type={project[role] === c.id ? 'primary' : 'default'} aria-pressed={project[role] === c.id}
                   onClick={() => setProject(p => ({ ...p, [role]: p[role] === c.id ? null : c.id }))}>{tr(role)}</Button>)}
+                <Button size="small" disabled={busy} onClick={() => {
+                  addImage(c.data, c.name)
+                  void message.success(t('agentImageStashed'))
+                }}>{t('agentImageStash')}</Button>
                 <Button size="small" href={c.data} download={c.name}>{t('agentImageDownload')}</Button>
               </Flex>
             </Card>
@@ -125,18 +178,34 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
     <Modal open={!!source} title={tr('dialog')} okText={tr('run')} cancelText={tr('cancel')}
       okButtonProps={{ disabled: !nodes.length }} confirmLoading={busy} onCancel={() => { if (!busy) setSource(null) }}
       onOk={() => source && void run(async () => {
-        append([await processCard(source, nodes, { margin, width, height, colors, tolerance })])
+        append([await processCard(source, nodes, { margin, crop, padding, region, ...extra, width, height, colors, matte, tolerance: 24 })])
         setSource(null)
       })}>
       {source && <Flex vertical gap={10}>
         <img src={source.data} alt={source.name} style={{ height: 100, objectFit: 'contain' }} />
         <strong>{source.name}</strong>
-        <Flex gap={8}>{(['crop', 'resize', 'perfectPixel', 'colorQuantize', 'matteContiguous'] as const).map(n => <Button key={n} aria-pressed={nodes.includes(n)}
+        <Flex gap={8} wrap>{(['crop', 'padExpand', 'resize', 'perfectPixel', 'colorQuantize', 'matteContiguous', 'matteGlobal', 'matteRegion', 'evenSplitStrip', 'mergeStrip', 'pngToJpg', 'toPng'] as const).map(n => <Button key={n} aria-pressed={nodes.includes(n)}
           onClick={() => setNodes(old => old.includes(n) ? old.filter(v => v !== n) : [...old,n])}>{tr(n)}</Button>)}</Flex>
         <div>{nodes.map(tr).join(' → ')}</div>
         {nodes.includes('colorQuantize') && <label>{tr('colors')} <input type="number" min={2} max={256} value={Number.isNaN(colors) ? '' : colors} onChange={e => setColors(e.target.valueAsNumber)} /></label>}
-        {nodes.includes('matteContiguous') && <label>{tr('tolerance')} <input type="number" min={0} max={255} value={Number.isNaN(tolerance) ? '' : tolerance} onChange={e => setTolerance(e.target.valueAsNumber)} /></label>}
-        {nodes.includes('crop') && <label>{tr('margin')} <input type="number" min={0} value={Number.isNaN(margin) ? '' : margin} onChange={e => setMargin(e.target.valueAsNumber)} /></label>}
+        {(['matteContiguous', 'matteGlobal', 'matteRegion'] as const).filter(n => nodes.includes(n)).map(n =>
+          <Flex gap={8} key={n} wrap>{(['tolerance','feather'] as const).map(key => <label key={key}>{tr(n)} · {tr(key)} <input type="number"
+            min={0} max={key === 'tolerance' ? 255 : 100} value={matte[n][key]}
+            onChange={e => { const value = Number(e.target.value); setMatte(old => ({ ...old, [n]: { ...old[n], [key]: value } })) }} /></label>)}</Flex>)}
+        {nodes.includes('matteRegion') && <Flex gap={8} wrap>{(['x','y','w','h'] as const).map(key =>
+          <label key={key}>{tr('matteRegion')} · {key.toUpperCase()} <input type="number" min={key === 'w' || key === 'h' ? 1 : 0} value={region[key]}
+            onChange={e => setRegion(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}</Flex>}
+        {nodes.includes('crop') && <label>{tr('margin')} <input type="number" min={0} value={Number.isNaN(margin) ? '' : margin} onChange={e => { const v = e.target.valueAsNumber; setMargin(v); setCrop({ left:v,right:v,top:v,bottom:v }) }} /></label>}
+        {(['crop', 'padExpand'] as const).filter(n => nodes.includes(n)).map(n => <Flex key={n} gap={8} wrap>
+          {edgeNames.map(edge => <label key={edge}>{tr(n)} · {tr(edge)} <input type="number" min={0}
+            value={(n === 'crop' ? crop : padding)[edge]} onChange={e => {
+              const v = Number(e.target.value)
+              const update = n === 'crop' ? setCrop : setPadding
+              update(old => ({ ...old, [edge]: v }))
+            }} /></label>)}</Flex>)}
+        {(Object.keys(extra) as (keyof typeof extra)[]).filter(key => key === 'quality' ? nodes.includes('pngToJpg') : key.startsWith('split') ? nodes.includes('evenSplitStrip') : nodes.includes('mergeStrip'))
+          .map(key => <label key={key}>{tr(key)} <input type="number" value={extra[key]} min={1}
+            onChange={e => setExtra(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}
         {nodes.includes('resize') && <><label>{tr('width')} <input type="number" min={1} value={Number.isNaN(width) ? '' : width} onChange={e => setWidth(e.target.valueAsNumber)} /></label>
           <label>{tr('height')} <input type="number" min={1} value={Number.isNaN(height) ? '' : height} onChange={e => setHeight(e.target.valueAsNumber)} /></label></>}
         {error && <div role="alert">{tr('failed')} · {error}</div>}

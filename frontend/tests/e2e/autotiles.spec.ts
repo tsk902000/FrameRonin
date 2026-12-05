@@ -57,7 +57,9 @@ test('builds a wall atlas, retiles neighbors after erase and restores rule on lo
     canvas.getContext('2d')!.fillRect(0, 0, 16, 16)
     return canvas.toDataURL().split(',')[1]
   })
-  await page.locator('input[accept="image/png,image/jpeg,image/webp"]').setInputFiles({
+  const choose = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Build from texture', exact: true }).click()
+  await (await choose).setFiles({
     name:'texture.png', mimeType:'image/png', buffer: Buffer.from(texture, 'base64'),
   })
   await expect(page.getByRole('button', { name:'Atlas PNG', exact:true })).toBeEnabled()

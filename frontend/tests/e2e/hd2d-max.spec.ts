@@ -104,3 +104,26 @@ test('converts an intact Max+1 source with the selected CLI and exports exact Ma
   }, png.toString('base64'))
   expect(pixels).toEqual([[0, 0, 0, 0], [20, 118, 206, 255], [20, 118, 206, 255], [0, 0, 0, 0], [0, 0, 0, 0]])
 })
+
+test('local Max cutout detects border colors, protects eye whites and drops isolated noise',async({page})=>{
+  await page.goto('/')
+  const result=await page.evaluate(async()=>{
+    const path='/src/lib/hd2dCutout.ts'
+    const {applyHd2dCutout}=await import(path)
+    const make=()=>{
+      const image=new ImageData(10,10)
+      for(let i=0;i<100;i++)image.data.set([0,255,0,255],i*4)
+      for(let y=3;y<7;y++)for(let x=3;x<7;x++)image.data.set([100,100,100,255],4*(10*y+x))
+      image.data.set([0,255,0,255],4*44)
+      image.data.set([255,0,0,255],4*11)
+      image.data.set([255,255,0,255],4*18)
+      return image
+    }
+    const settings={background:'#ffffff',autoColor:true,tolerance:8,connected:false,protectColor:'#ffff00',protectEyes:true,speckArea:1}
+    const a=make(),b=make()
+    const color=applyHd2dCutout(a,settings)
+    applyHd2dCutout(b,{...settings,protectEyes:false})
+    return {color,edge:a.data[3],eye:a.data[44*4+3],noise:a.data[11*4+3],kept:a.data[18*4+3],removed:b.data[44*4+3]}
+  })
+  expect(result).toEqual({color:'#00ff00',edge:0,eye:255,noise:0,kept:255,removed:0})
+})

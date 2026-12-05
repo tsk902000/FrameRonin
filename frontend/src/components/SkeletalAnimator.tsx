@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, InputNumber } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
-import { canParent, emptyRig, imagePart, poseAt, localPose, rebind, readRig, rigFileBytes, rigImageBytes, rigPartLimit, worldPoses, type RigPart, type RigPose } from '../lib/rig'
+import { canParent, emptyRig, imagePart, poseAt, localPose, readRig, rigFileBytes, rigImageBytes, rigPartLimit, worldPoses, type RigPart, type RigPose } from '../lib/rig'
+import { bindAnatomy, bindRigPart, createPreset, presets, projectClips, selectRigClip, type MotionPreset } from '../lib/rigMotions'
 import { exportRigGodot, exportRigSpine } from '../lib/skeletalExport'
 
 function download(blob: Blob, name: string) {
@@ -23,6 +24,9 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
   const [time, setTime] = useState(0)
   const [animate, setAnimate] = useState(false)
   const [playing, play] = useState(false)
+  const [speed,setSpeed]=useState(1)
+  const [preset,setPreset]=useState<MotionPreset>('idle')
+  const [bones,setBones]=useState(false)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [error, setError] = useState('')
@@ -36,15 +40,15 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
   const startTime = useRef(0)
   useEffect(() => {
     if (!playing) return
-    const start = performance.now() - startTime.current * 1000
+    const start = performance.now() - startTime.current * 1000 / speed
     let frame = 0
     const tick = (now: number) => {
-      setTime(((now - start) / 1000) % project.duration)
+      setTime(((now - start) * speed / 1000) % project.duration)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, project.duration])
+  }, [playing, project.duration, speed])
 
   async function run(fn: () => Promise<void>) {
     if (lock.current) return false
@@ -110,6 +114,10 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
     <Flex gap={8} wrap>
       <Button onClick={() => partInput.current?.click()}>{l('Import parts', '导入部件', 'パーツを読み込む')}</Button>
       <Button onClick={() => openGenerator({ initialPrompt: 'One isolated character body part on a transparent background.', onUseImage: f => addFiles([f]) })}>{l('Generate part', '生成部件', 'パーツ生成')}</Button>
+      <Button disabled={!project.parts.length || playing} onClick={() => {
+        try { setProject(bindAnatomy(project)); setBones(true) } catch(e) { setError(String(e)) }
+      }}>{l('Bind parts by filename','按文件名绑定部件','ファイル名からボーンを割り当て')}</Button>
+      <label><input type="checkbox" checked={bones} onChange={e=>setBones(e.target.checked)}/>{l('Show bones','显示骨骼','ボーンを表示')}</label>
       <Button onClick={() => projectInput.current?.click()}>{l('Open project', '打开工程', 'プロジェクトを開く')}</Button>
       <Button onClick={() => download(new Blob([JSON.stringify(project)], { type: 'application/json' }), 'animation.rig.json')}>{l('Save project', '保存工程', 'プロジェクトを保存')}</Button>
       {([['Godot', exportRigGodot], ['Spine 4.2', exportRigSpine]] as const).map(([label, fn]) => <Button key={label} disabled={!part && !project.parts.length} onClick={() => void run(async () => download(await fn(project), 'animation-' + label.split(' ')[0].toLowerCase() + '.zip'))}>{label} ZIP</Button>)}
@@ -144,6 +152,11 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
         }}>
           <image href={p.image} x={-p.pivotX} y={-p.pivotY} width={p.width} height={p.height} style={{ imageRendering: 'pixelated' }} />
         </g> })}
+        {bones && project.parts.map(p => {
+          const w=world.get(p.id)!, parent=p.parentId?world.get(p.parentId):undefined
+          return <g key={p.id} pointerEvents="none">{parent&&<line x1={parent.x} y1={parent.y} x2={w.x} y2={w.y} stroke="#69cbff" strokeWidth={2}/>}
+            <circle cx={w.x} cy={w.y} r={3} fill="#69cbff"/></g>
+        })}
         {part && !playing && <circle cx={world.get(part.id)!.x} cy={world.get(part.id)!.y} r={3} fill="#ffbf38" stroke="#171717" pointerEvents="none" />}
       </svg>
       <section style={{ flex: '1 1 280px' }}>
@@ -160,10 +173,10 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
           <Button disabled={project.parts.at(-1) === part} onClick={() => order(1)}>{l('Bring forward','前移一层','前面へ')}</Button>
           <Button disabled={project.parts.some(p => p.parentId === part.id)} title={l('Detach child parts first','请先解除子部件绑定','先に子パーツを切り離します')} onClick={() => {
             const parts = project.parts.filter(p => p.id !== part.id)
-            setProject({...project,parts}); select(parts.at(-1)?.id ?? '')
+            setProject({...project,parts,clips:project.clips?.map(clip=>({...clip,tracks:Object.fromEntries(Object.entries(clip.tracks).filter(([id])=>id!==part.id))}))}); select(parts.at(-1)?.id ?? '')
           }}>{l('Remove part','移除部件','パーツ削除')}</Button>
         </Flex>
-        <label>{l('Parent', '父关节', '親関節')} <select value={part.parentId ?? ''} disabled={animate} onChange={e => { try { patch(rebind(project.parts, part, e.target.value || null)) } catch (e) { setError(String(e)) } }}>
+        <label>{l('Parent', '父关节', '親関節')} <select aria-label={l('Parent','父关节','親関節')} value={part.parentId ?? ''} disabled={animate} onChange={e => { try { setProject(bindRigPart(project,part.id,e.target.value || null)) } catch (e) { setError(String(e)) } }}>
           <option value="">{l('Scene root', '场景根节点', 'ルート')}</option>
           {project.parts.filter(p => canParent(project.parts, part.id, p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
@@ -177,6 +190,14 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
     </Flex>
     <h2>{l('Timeline', '时间线', 'タイムライン')}</h2>
     <Flex gap={8} wrap align="center">
+      <label>{l('Motion preset','预设动作','モーションプリセット')} <select aria-label={l('Motion preset','预设动作','モーションプリセット')} value={preset} onChange={e=>setPreset(e.target.value as MotionPreset)}>
+        {presets.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+      <Button disabled={!part||playing} onClick={()=>{try {setProject(createPreset(project,preset));setTime(0);setAnimate(true)}catch(e){setError(String(e))}}}>{l('Add preset animation','添加预设动画','プリセットアニメを追加')}</Button>
+      <label>{l('Current animation','当前动画','現在のアニメーション')} <select aria-label={l('Current animation','当前动画','現在のアニメーション')} value={project.activeClip??'motion'} onChange={e=>{
+        const clip=projectClips(project).find(c=>c.name===e.target.value)!
+        play(false);setTime(0);setAnimate(true);setProject(selectRigClip(project,clip))
+      }}>{projectClips(project).map(clip=><option key={clip.name}>{clip.name}</option>)}</select></label>
+      {number(l('Preview speed','预览倍速','再生速度'),speed,0.1,4,n=>{startTime.current=time;setSpeed(n)})}
       <Button type={!animate ? 'primary' : 'default'} onClick={() => { play(false); setAnimate(false) }}>{restLabel}</Button>
       <Button type={animate ? 'primary' : 'default'} onClick={() => setAnimate(true)}>{keyLabel}</Button>
       <Button disabled={!project.parts.length} onClick={() => { startTime.current = time; setAnimate(true); play(!playing) }}>{playing ? l('Pause', '暂停', '一時停止') : l('Play', '播放', '再生')}</Button>

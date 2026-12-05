@@ -3,7 +3,7 @@ import { Button, Card, Flex, InputNumber, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import AgentImageGenerator from './AgentImageGenerator'
 import ModelPreview from './ModelPreview'
-import { applyBrush, generateTerrain, importHeightmap, readProject, renderTerrain, sides, terrainGLB, type Terrain, type Brush } from '../lib/terrain'
+import { blendLayer, erode, type Surface, applyBrush, generateTerrain, importHeightmap, readProject, renderTerrain, sides, terrainGLB, type Terrain, type Brush } from '../lib/terrain'
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), a = document.createElement('a')
@@ -17,6 +17,7 @@ export default function TerrainEditor({onBack}: {onBack: () => void}) {
   const [terrain,setTerrain] = useState(() => generateTerrain('Highlands',65))
   const [seed,setSeed] = useState(terrain.seed), [size,setSize] = useState(terrain.side)
   const [brush,setBrush] = useState<Brush>('raise'), [radius,setRadius] = useState(5), [strength,setStrength] = useState(20)
+  const [layerWeight,setLayerWeight] = useState(35)
   const [target,setTarget] = useState(50)
   const [busy,setBusy] = useState(false), [error,setError] = useState(''), [showAI,setShowAI] = useState(false)
   const [model,setModel] = useState<Uint8Array<ArrayBuffer>>()
@@ -66,7 +67,9 @@ export default function TerrainEditor({onBack}: {onBack: () => void}) {
       <Card size="small"><Flex gap={12} wrap align="center">
         <label>{l('Seed','种子','シード')} <input value={seed} maxLength={128} onChange={e=>setSeed(e.target.value)}/></label>
         <label>{l('Grid size','网格尺寸','グリッドサイズ')} <select value={size} onChange={e=>setSize(+e.target.value)}>{sides.map(n=><option key={n} value={n}>{n} × {n}</option>)}</select></label>
-        <Button onClick={()=>replace({...generateTerrain(seed,size), span:terrain.span, relief:terrain.relief})}>{l('Generate terrain','生成地形','地形を生成')}</Button>
+        <Button onClick={()=>replace({...generateTerrain(seed,size), span:terrain.span, relief:terrain.relief, surface:terrain.surface})}>{l('Generate terrain','生成地形','地形を生成')}</Button>
+        <label>{l('Noise layer strength','噪声层强度','ノイズレイヤーの強度')} <input type="range" min={1} max={100} value={layerWeight} onChange={e=>setLayerWeight(+e.target.value)}/> {layerWeight}%</label>
+        <Button onClick={()=>replace(blendLayer(terrain,seed,layerWeight/100))}>{l('Bake noise layer','烘焙噪声层','ノイズレイヤーを適用')}</Button>
         <Button onClick={()=>setShowAI(!showAI)}>{l('CLI heightmap','CLI 高度图','CLI 高さマップ')}</Button>
         <label>{importLabel} <input aria-label={importLabel} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0]; e.target.value=''; if(f) void loadHeightmap(f)}}/></label>
       </Flex></Card>
@@ -74,6 +77,10 @@ export default function TerrainEditor({onBack}: {onBack: () => void}) {
       <Flex gap={16} wrap align="start">
         <canvas ref={canvas} aria-label={l('Terrain relief','地形晕渲','地形陰影図')} style={{width:'min(100%, 480px)',aspectRatio:'1',touchAction:'none',cursor:'crosshair',borderRadius:6}} onPointerDown={e=>paint(e,true)} onPointerMove={e=>paint(e)} onLostPointerCapture={()=>{stroke.current=null}}/>
         <Card size="small"><Flex vertical gap={12}>
+          <label>{l('Surface palette','地表配色','地表カラー')} <select value={terrain.surface??'highlands'} onChange={e=>replace({...terrain,surface:e.target.value as Surface})}>
+            <option value="highlands">{l('Highlands','高地','高地')}</option><option value="desert">{l('Desert','沙漠','砂漠')}</option><option value="alpine">{l('Alpine','高山','高山')}</option>
+          </select></label>
+          <Button onClick={()=>replace(erode(terrain))}>{l('Apply thermal erosion','应用热侵蚀','熱侵食を適用')}</Button>
           <label>{l('Brush','笔刷','ブラシ')} <select value={brush} onChange={e=>setBrush(e.target.value as Brush)}>{(Object.keys(toolNames) as Brush[]).map(b=><option key={b} value={b}>{toolNames[b]}</option>)}</select></label>
           <label>{l('Radius (cells)','半径（格）','半径（セル）')} <input type="range" min={1} max={32} value={radius} onChange={e=>setRadius(+e.target.value)}/> {radius}</label>
           <label>{l('Strength','强度','強さ')} <input type="range" min={1} max={100} value={strength} onChange={e=>setStrength(+e.target.value)}/> {strength}%</label>

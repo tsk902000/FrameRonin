@@ -7,6 +7,7 @@ import { parseGIF, decompressFrames } from 'gifuct-js'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import JSZip from 'jszip'
 import { useLanguage } from '../i18n/context'
+import GifFrameConverterLayers from './GifFrameConverterLayers'
 import CropPreview from './CropPreview'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
@@ -82,9 +83,9 @@ function createTransparentPngBlob(width: number, height: number): Promise<Blob> 
   })
 }
 
-export default function GifFrameConverter() {
-  const { t } = useLanguage()
-  const [activeTab, setActiveTab] = useState<'gif2frames' | 'frames2gif' | 'images2single' | 'simpleStitch'>('images2single')
+export default function GifFrameConverter({ initialMode }: { initialMode?: 'layered' } = {}) {
+  const { t, lang } = useLanguage()
+  const [activeTab, setActiveTab] = useState<'gif2frames' | 'frames2gif' | 'images2single' | 'simpleStitch' | 'layered'>(initialMode ?? 'images2single')
   const [gifFile, setGifFile] = useState<File | null>(null)
   const [gifPreviewUrl, setGifPreviewUrl] = useState<string | null>(null)
   const [frameFiles, setFrameFiles] = useState<File[]>([])
@@ -636,8 +637,9 @@ export default function GifFrameConverter() {
     <Space direction="vertical" size="large" style={{ width: '100%', paddingTop: 8 }}>
       <Tabs
         activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as 'gif2frames' | 'frames2gif' | 'images2single' | 'simpleStitch')}
+        onChange={(k) => setActiveTab(k as 'gif2frames' | 'frames2gif' | 'images2single' | 'simpleStitch' | 'layered')}
         items={[
+          {key: 'layered', label: { en: 'Layered GIF', zh: 'GIF 合成器', ja: 'GIF 合成' }[lang], children: <GifFrameConverterLayers />},
           {
             key: 'gif2frames',
             label: (

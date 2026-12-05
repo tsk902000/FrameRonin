@@ -47,7 +47,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || target.closest('input,textarea,select,[contenteditable=true],[role=dialog]')) return
+      if (!e.shiftKey && ['KeyH', 'KeyC'].includes(e.code) && document.querySelector('[data-feature-home]')) return
       if (e.key === 'j' || e.key === 'J') {
         e.preventDefault()
         setLangRef.current('ja')

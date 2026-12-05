@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react'
+import { Button, Card, Flex, Typography } from 'antd'
+import { generateAgentImage, type ImageAgent } from '../api'
+import { useAgentImageSession } from '../agentImage/context'
+import { useLanguage } from '../i18n/context'
+import { drawCharacterBrief, listTavern, saveTavern, type TavernRecord } from '../lib/sceneCharacterDraw'
+import { decodeBoundedRaster } from '../lib/rasterDimensions'
+
+function TavernPortrait({ row, children }: { row: TavernRecord; children: React.ReactNode }) {
+  const { t } = useLanguage()
+  const image = useRef<HTMLImageElement>(null)
+  const download = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    const objectURL = URL.createObjectURL(row.image)
+    if (image.current) image.current.src = objectURL
+    if (download.current) download.current.href = objectURL
+    return () => URL.revokeObjectURL(objectURL)
+  }, [row.image])
+  return <Card size="small" style={{ width: 230 }}>
+    <img ref={image} loading="lazy" alt={row.description} style={{ width: '100%', height: 145, objectFit: 'contain', imageRendering: 'pixelated' }} />
+    <p>{row.description}</p><Flex gap={6} align="center" wrap="wrap">
+      <a ref={download} download={'npc-' + row.id + '.png'}>{t('agentImageDownload')}</a>{children}
+    </Flex></Card>
+}
+
+export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => void; onScene: (file: File) => void }) {
+  const { t, lang } = useLanguage()
+  const l = (en: string, zh: string, ja: string) => lang === 'en' ? en : lang === 'zh' ? zh : ja
+  const { provider, setProvider, connection, setConnection } = useAgentImageSession()
+  const [rows, setRows] = useState<TavernRecord[]>([])
+  const [count, setCount] = useState(10)
+  const [brief, setBrief] = useState('')
+  const [random, setRandom] = useState(true)
+  const [uniform, setUniform] = useState(false)
+  const [style, setStyle] = useState('sprite')
+  const [refImage, setRefImage] = useState<File>()
+  const [pending, setPending] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  useEffect(() => {
+    let mounted = true
+    listTavern().then(items => { if (mounted) { setRows(items); setReady(true) } })
+      .catch(e => { if (mounted) setError(String(e)) })
+    return () => { mounted = false; active.current?.abort() }
+  }, [])
+  async function draw() {
+    if (active.current || !ready || !local || !connection.token.trim() || !Number.isInteger(count) || count < 1 || count > 10 || (!random && !brief.trim())) return
+    const controller = new AbortController()
+    active.current = controller
+    setPending(count)
+    setError('')
+    try {
+      if (refImage) (await decodeBoundedRaster(refImage, 8 * 1024 * 1024, 16 * 1024 * 1024)).close()
+      for (let i = 0; i < count && !controller.signal.aborted; i++) {
+        const description = [brief.trim(), random && drawCharacterBrief(uniform)].filter(Boolean).join(' ')
+        const appearance = style === 'portrait' ? 'a waist-up game dialogue portrait' : 'a full-body pixel-art game sprite'
+        const image = await generateAgentImage(provider, `Create ${appearance} of one NPC on a transparent background. ${description}`, connection.token, controller.signal, refImage)
+        const record: TavernRecord = { id: crypto.randomUUID(), createdAt: Date.now(), description, provider, style, image }
+        setRows(current => [record, ...current])
+        await saveTavern(record)
+        setPending(count - i - 1)
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
+    } finally { active.current = null; setPending(0) }
+  }
+  return <Card><Button type="text" onClick={onBack}>{t('backToHome')}</Button>
+    <Typography.Title level={3}>{t('sceneDrawTitle')}</Typography.Title>
+    <Flex vertical gap={10}>
+      <fieldset disabled={pending > 0}><Flex vertical gap={10}>
+        <label>{l('Generation mode','生成模式','生成モード')} <select value={style} onChange={e => setStyle(e.target.value)}>
+          <option value="sprite">{l('Full-body sprite','全身像素角色','全身スプライト')}</option><option value="portrait">{l('Dialogue portrait','对话立绘','会話用立ち絵')}</option></select></label>
+        <label>{l('Character description','角色描述','キャラクター設定')} <textarea maxLength={1600} rows={2} value={brief} onChange={e => setBrief(e.target.value)} /></label>
+        <Flex gap={12} wrap="wrap"><Button onClick={() => setBrief(drawCharacterBrief(uniform))}>{l('Random description','随机角色设定','ランダム設定')}</Button>
+          <label><input type="checkbox" checked={random} onChange={e => setRandom(e.target.checked)} /> {l('Randomize each character','每位角色随机设定','キャラごとにランダム設定')}</label>
+          <label><input type="checkbox" checked={uniform} onChange={e => setUniform(e.target.checked)} /> {l('Include uniforms','随机制服','制服を含む')}</label></Flex>
+        <label>{l('Character reference','角色参考图','参考画像')} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => setRefImage(e.target.files?.[0])} /></label>
+        <Flex gap={12} wrap="wrap"><label>{l('Characters per batch','每批数量','バッチ人数')} <input type="number" min={1} max={10} value={count || ''} onChange={e => setCount(e.currentTarget.valueAsNumber || 0)} /></label>
+          <label>{l('Image agent','图像代理','画像エージェント')} <select aria-label={l('Image agent','图像代理','画像エージェント')} value={provider} onChange={e => setProvider(e.target.value as ImageAgent)}>
+            <option value="codex">Codex</option><option value="antigravity">Antigravity</option><option value="claude">Claude</option></select></label>
+          <label>{t('agentImageToken')} <input type="password" autoComplete="off" value={connection.token}
+            onChange={e => setConnection({ token: e.target.value, agents: null })} /></label></Flex>
+        <Button type="primary" disabled={!ready || !local || !connection.token.trim() || (!random && !brief.trim()) || !Number.isInteger(count) || count < 1 || count > 10} onClick={() => void draw()}>
+          {l('Generate characters','生成角色','キャラクター生成')} ({count || 0})</Button>
+      </Flex></fieldset>
+      {pending > 0 && <Flex gap={8} align="center"><span role="status">{l('Remaining','剩余','残り')} {pending}</span>
+        <Button onClick={() => active.current?.abort()}>{l('Stop batch','停止批次','停止')}</Button></Flex>}
+      {error && <p role="alert">{error}</p>}
+      <Typography.Title level={4}>{l('Tavern records','酒馆记录','酒場の記録')} ({rows.length})</Typography.Title>
+      <Flex gap={8} wrap="wrap">{rows.map(row => <TavernPortrait key={row.id} row={row}>
+        <Button size="small" onClick={() => onScene(new File([row.image], 'npc.png', { type: 'image/png' }))}>{l('Use in scene','放入场景','シーンに配置')}</Button>
+        <Button size="small" onClick={async () => {
+          try { await saveTavern(row.id); setRows(items => items.filter(r => r.id !== row.id)) }
+          catch (e) { setError(String(e)) }
+        }}>{l('Remove','移除','削除')}</Button></TavernPortrait>)}</Flex>
+    </Flex></Card>
+}

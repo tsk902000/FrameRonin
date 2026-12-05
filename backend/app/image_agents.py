@@ -24,6 +24,7 @@ from .image_agent_runner import (
     MAX_IMAGE_PIXELS,
     REFERENCE_FILENAMES,
     ImageAgentError,
+    ImageAgentQuotaError,
     available_providers,
     generate_image,
 )
@@ -219,6 +220,8 @@ def _generate_agent_response(
             else:
                 generate_image(provider, prompt, directory, TIMEOUT_SECONDS)
             png = read_png(directory)
+    except ImageAgentQuotaError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except ImageAgentError as exc:
         raise HTTPException(502, str(exc)) from exc
     finally:

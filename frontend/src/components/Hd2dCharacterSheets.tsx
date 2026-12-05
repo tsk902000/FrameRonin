@@ -5,6 +5,7 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import SpriteSheetTool from './SpriteSheetTool'
 
+import Hd2dCutout from './Hd2dCutout'
 import Hd2dMaxBatch from './Hd2dMaxBatch'
 import Npc2000 from './Npc2000'
 import { npc2000Copy } from '../i18n/npc2000'
@@ -62,6 +63,7 @@ const REFERENCE_LIMIT_MB = 20
 
 interface Hd2dCharacterSheetsProps {
   onBack: () => void
+  initialLayout?: SheetLayout
 }
 
 interface AcceptedSheet {
@@ -74,13 +76,13 @@ interface AcceptedSheet {
   version: number
 }
 
-export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps) {
+export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirections' }: Hd2dCharacterSheetsProps) {
   const { t, lang } = useLanguage()
   const copy = maxCopy[lang]
   const { token } = theme.useToken()
   const { openGenerator } = useAgentImageGenerator()
   const id = useId()
-  const [layout, setLayout] = useState<SheetLayout>('fourDirections')
+  const [layout, setLayout] = useState<SheetLayout>(initialLayout)
   const [animation, setAnimation] = useState(0)
   const [facing, setFacing] = useState(0)
   const [columns, setColumns] = useState(4)
@@ -96,6 +98,8 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
   const [maxSource, setMaxSource] = useState<File | null>(null)
   const [character, setCharacter] = useState('')
   const [noWeapons, setNoWeapons] = useState(true)
+  const [background, setBackground] = useState('#ffffff')
+  const [solidBackground, setSolidBackground] = useState(false)
   const [limitPalette, setLimitPalette] = useState(false)
   const [sourceError, setSourceError] = useState(false)
   const sourceInput = useRef<HTMLInputElement>(null)
@@ -177,7 +181,7 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
       referenceImages: [maxSource],
       initialPrompt: [
         'Convert the attached complete 384×832 Max+1 source atlas into a 640×896 Max+2 character atlas. Use exactly 10 columns and 14 rows of 64×64 cells. Preserve the original character, palette and pixel-art style. Build on the actions and facing directions visible in the source sheet, with consistent footing and transparent space around each sprite. Do not add text or grid lines.',
-        character.trim(), noWeapons ? 'No weapons.' : 'Preserve weapons or held props.',
+        solidBackground ? `Use a flat uniform ${background} background in all empty areas.` : '', character.trim(), noWeapons ? 'No weapons.' : 'Preserve weapons or held props.',
       ].filter(Boolean).join('\n'),
       onUseImage: async file => acceptSheet(await normalizeMaxSheet(file, 10, 14, limitPalette), 10, maxRows(14), file),
     })
@@ -195,21 +199,21 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
     }
     const views = selected.map(({ view }, i) => `Reference ${i + 1}: ${view} view.`).join(' ')
     const initialPrompt = [
-      'Create one transparent PNG sprite sheet of an original HD-2D game character.',
+      `Create one ${max && solidBackground ? '' : 'transparent '}PNG sprite sheet of an original HD-2D game character.`,
       max && character.trim() ? `Character: ${character.trim()}. ${views}` : selected.length
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
       'Use detailed hand-painted pixel art, hard edges, warm lighting, and the same proportions, costume, and palette in every frame.',
       max && noWeapons ? 'No weapons.' : '',
       `The sheet must have exactly ${gridColumns} columns and ${rows} rows of equal-sized square cells, with a sheet aspect ratio of ${gridColumns}:${rows}.`,
-      max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} transparent canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells transparent.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
+      max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} ${solidBackground ? background : 'transparent'} canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells ${solidBackground ? background : 'transparent'}.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
       max ? '' : atlas
         ? 'Follow the action and facing direction listed for each row. Keep the pose sequence and position consistent from frame to frame.'
         : layout === 'actions'
           ? `Keep every frame facing ${DIRECTIONS[facing].prompt}. Use the action listed for each row.`
           : `Use the same animation on every row: ${ACTIONS[animation].prompt}. Use the facing direction listed for each row.`,
       max ? '' : rowInstructions,
-      'Center each sprite in its cell with consistent footing and clear transparent space between frames. No backdrop, cast shadows, labels, dividers, grid lines, margins outside the grid, or checkerboard.',
+      `Center each sprite in its cell with consistent footing and clear ${max && solidBackground ? background : 'transparent'} space between frames. No scenery, cast shadows, labels, dividers, grid lines, margins outside the grid, or checkerboard.`,
     ].join('\n')
 
     openGenerator({
@@ -298,6 +302,8 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
         <label htmlFor={`${id}-character`}>{copy.description}</label>
         <Input.TextArea id={`${id}-character`} value={character} onChange={event => setCharacter(event.target.value)} />
         <Checkbox checked={noWeapons} onChange={event => setNoWeapons(event.target.checked)}>{copy.noWeapons}</Checkbox>
+        <Checkbox checked={solidBackground} onChange={e => setSolidBackground(e.target.checked)}>{npc2000Copy[lang].color}</Checkbox>
+        {solidBackground && <input aria-label={npc2000Copy[lang].color} type="color" value={background} onChange={e => setBackground(e.target.value)} />}
         <Checkbox checked={limitPalette} onChange={event => setLimitPalette(event.target.checked)}>{copy.palette}</Checkbox>
         <Flex gap={8} wrap="wrap">
           <Button onClick={() => sourceInput.current?.click()}>{copy.import}</Button>
@@ -351,7 +357,7 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
         {referenceError && <Alert type="error" title={referenceError} />}
       </Flex>
 
-      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} />}
+      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} background={solidBackground ? background : undefined} />}
       <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} /></div>
       <div hidden={npc}>
       <table aria-label={t('hd2dLayoutPreview')} style={{ borderSpacing: 4, width: '100%', maxWidth: 420, marginBottom: 12 }}>
@@ -376,7 +382,7 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
         </tbody>
       </table>
 
-      <Button type="primary" disabled={Object.values(checking).some(Boolean)} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
+      <Button type="primary" disabled={Object.values(checking).some(Boolean) || (max && !character.trim() && !Object.values(references).some(Boolean))} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
 
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
@@ -389,6 +395,7 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
               setAlignment({ file, url: URL.createObjectURL(file) })
               if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
             }} />}
+          {sheet.rowNames[0] === 'row_01' && <Hd2dCutout key={alignment?.url ?? sheet.url} url={alignment?.url ?? sheet.url} background={background} />}
           <Hd2dGodotExport key={`godot-${alignment?.url ?? sheet.version}`} file={alignment?.file ?? sheet.file} columns={sheet.columns} rows={sheet.rowNames} />
           <SpriteSheetTool key={`split-${alignment?.url ?? sheet.version}`} initialSheet={{ ...sheet, file: alignment?.file ?? sheet.file }} />
         </section>

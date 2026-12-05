@@ -3,6 +3,46 @@ import { sequenceAtlas, type SequenceFrame } from './sequenceFrames'
 
 export type LibraryEffect = 'nova' | 'comet' | 'frost'
 
+export interface EffectTemplateHandoff {
+  name: string
+  reference: File
+  columns: number
+  rows: number
+  width: number
+  height: number
+  delays: number[]
+  variation: boolean
+}
+
+export function effectBackdrop(frames: SequenceFrame[], background: 'black' | 'key', color = '#000000', tolerance = 0, softness = 255): SequenceFrame[] {
+  const key = [1,3,5].map(start => parseInt(color.slice(start, start + 2), 16))
+  return frames.map(({ canvas: source, delay }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = source.width
+    canvas.height = source.height
+    const ctx = canvas.getContext('2d')!
+    if (background === 'black') {
+      ctx.fillStyle = 'black'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    ctx.drawImage(source, 0, 0)
+    if (background === 'key') {
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const d = image.data
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue
+        // Smallest foreground coverage that can explain this RGB sample over the selected key.
+        const coverage = Math.max(...key.map((v, c) => (d[i+c] >= v ? (d[i+c]-v) / Math.max(1,255-v) : (v-d[i+c]) / Math.max(1,v))))
+        const alpha = Math.min(1, Math.max(0, (coverage * 255 - tolerance) / Math.max(1, softness)))
+        for (let c = 0; c < 3; c++) d[i+c] = alpha ? (d[i+c] - key[c] * (1-alpha)) / alpha : 0
+        d[i+3] *= alpha
+      }
+      ctx.putImageData(image, 0, 0)
+    }
+    return { canvas, delay }
+  })
+}
+
 export function renderLibraryEffect(effect: LibraryEffect): SequenceFrame[] {
   return Array.from({ length: 12 }, (_, i) => {
     const canvas = document.createElement('canvas')
@@ -50,7 +90,7 @@ export function renderLibraryEffect(effect: LibraryEffect): SequenceFrame[] {
   })
 }
 
-export async function godotEffect(frames: SequenceFrame[], loop: boolean) {
+export async function godotEffect(frames: SequenceFrame[], loop: boolean, additive = false) {
   if (!frames.length || frames.some(f => !Number.isFinite(f.delay) || f.delay <= 0)) throw new Error('Invalid frame timing')
   const columns = Math.ceil(Math.sqrt(frames.length))
   const { width, height } = frames[0].canvas
@@ -63,11 +103,12 @@ export async function godotEffect(frames: SequenceFrame[], loop: boolean) {
   ].join('\n'))
   const animation = frames.map((frame, i) => '{"duration": ' + frame.delay / 100 + ', "texture": SubResource("Frame_' + i + '")}').join(', ')
   zip.file('effect.tscn', [
-    '[gd_scene load_steps=' + (frames.length + 3) + ' format=3]',
+    '[gd_scene load_steps=' + (frames.length + (additive ? 4 : 3)) + ' format=3]',
     '[ext_resource type="Texture2D" path="effect.png" id="Atlas"]',
+    ...(additive ? ['[sub_resource type="CanvasItemMaterial" id="Additive"]\nblend_mode = 1'] : []),
     ...textures,
     '[sub_resource type="SpriteFrames" id="Animation"]\nanimations = [{"frames": [' + animation + '], "loop": ' + loop + ', "name": &"effect", "speed": 10.0}]',
-    '[node name="Effect" type="AnimatedSprite2D"]\ntexture_filter = 1\nsprite_frames = SubResource("Animation")\nanimation = &"effect"\nautoplay = "effect"',
+    '[node name="Effect" type="AnimatedSprite2D"]' + (additive ? '\nmaterial = SubResource("Additive")' : '') + '\ntexture_filter = 1\nsprite_frames = SubResource("Animation")\nanimation = &"effect"\nautoplay = "effect"',
   ].join('\n\n'))
   return zip.generateAsync({ type: 'blob' })
 }

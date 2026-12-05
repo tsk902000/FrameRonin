@@ -79,3 +79,27 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
     await expect(page.getByText('hero-equipped-1.png',{exact:true})).toHaveCount(0)
   })
 }
+
+test('pose-only editing sends the character and pose guide without an item',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
+  const png=Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]),'base64')
+  await page.getByLabel('Character frame').setInputFiles({name:'hero.png',mimeType:'image/png',buffer:png})
+  await page.getByLabel('Equipment mode').selectOption('pose')
+  await page.getByLabel('Pose reference (optional)').setInputFiles({name:'pose.png',mimeType:'image/png',buffer:png})
+  await page.getByLabel('Pose instructions').fill('Lift the left mitten')
+  await page.route('**/api/image-agents',route=>route.fulfill({json:{codex:true}}))
+  await page.route('**/api/image-agents/generate-with-reference',route=>{
+    const data=route.request().postDataBuffer()!.toString('latin1')
+    expect(data).toContain('filename="pose.png"')
+    expect(data).toContain('Reference 2 is only the target pose')
+    expect(data).toContain('Lift the left mitten')
+    return route.fulfill({contentType:'image/png',body:png})
+  })
+  await page.getByLabel('Local connection token').fill('fixture')
+  await page.getByRole('button',{name:'Connect',exact:true}).click()
+  await page.getByRole('button',{name:'Generate variations'}).click()
+  await expect(page.getByRole('button',{name:'Download PNG'})).toBeVisible()
+})

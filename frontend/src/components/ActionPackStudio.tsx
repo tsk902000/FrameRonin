@@ -3,7 +3,8 @@ import { Alert, Button, Card, Flex, Input, InputNumber, Select } from 'antd'
 import { generateAgentImage, type ImageAgent } from '../api'
 import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
-import { actions, directions, outputDirections, packArchive, packCheckpoint, readJob, requestedCellSide, splitTurnaround, type Action, type Direction, type Pack } from '../lib/actionPack'
+import SpinDirectionPicker from './SpinDirectionPicker'
+import { actions, directions, outputDirections, packArchive, packCheckpoint, readJob, requestedCellSide, splitTurnaround, type Action, type Direction, type Pack, type SpinSelection } from '../lib/actionPack'
 
 function downloadFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -29,6 +30,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
   const {provider, setProvider, connection, setConnection} = useAgentImageSession()
   const {openGenerator} = useAgentImageGenerator()
+  const [spin, setSpin] = useState<SpinSelection>()
   const [sheet, setSheet] = useState<File>()
   const [independent, setIndependent] = useState(false)
   const [selected, setSelected] = useState<Action[]>([...actions])
@@ -85,10 +87,10 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
   }
 
   async function prepare() {
-    if (!sheet || !selected.length) return
-    const refs = await splitTurnaround(sheet, independent)
+    if ((!sheet && !spin) || !selected.length) return
+    const refs = spin?.refs ?? await splitTurnaround(sheet!, independent)
     const jobs: Pack['jobs'] = selected.flatMap(action => directions.filter(d => refs[d]).map(direction => ({action,direction,status:'pending'})))
-    await save({id:crypto.randomUUID(), revision:'', provider, delay, refs, jobs})
+    await save({id:crypto.randomUUID(), revision:'', provider, delay, refs, jobs, spin:spin?.metadata})
   }
 
   async function run(index?: number) {
@@ -137,17 +139,18 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     <h2>{l('Eight-direction action pack','八方向角色动作包','8方向アクションパック')}</h2>
     {!pack && <>
       <p>{l('Import a 3×3 compass sheet. North faces away, south faces forward. The center cell is ignored.','导入 3×3 方位图。上排朝后，下排朝前，中心格忽略。','3×3の方位シートを読み込みます。上は背面、下は正面、中央は未使用です。')}</p>
-      <label>{l('Turnaround PNG','方向图 PNG','方位シート PNG')} <input type="file" accept="image/png" disabled={busy} onChange={e => setSheet(e.target.files?.[0])}/></label>
-      <Button disabled={busy} onClick={() => openGenerator({initialPrompt:'Create a transparent 3 by 3 pixel art character turnaround compass grid: backLeft, back, backRight / left, empty, right / frontLeft, front, frontRight. Equal square cells; no labels. Character: ',onUseImage:file => {setSheet(file);return true}})}>{l('Generate turnaround','生成方向图','方位シートを生成')}</Button>
+      <label>{l('Turnaround PNG','方向图 PNG','方位シート PNG')} <input type="file" accept="image/png" disabled={busy} onChange={e => { setSheet(e.target.files?.[0]); setSpin(undefined) }}/></label>
+      <Button disabled={busy} onClick={() => openGenerator({initialPrompt:'Create a transparent 3 by 3 pixel art character turnaround compass grid: backLeft, back, backRight / left, empty, right / frontLeft, front, frontRight. Equal square cells; no labels. Character: ',onUseImage:file => {setSheet(file);setSpin(undefined);return true}})}>{l('Generate turnaround','生成方向图','方位シートを生成')}</Button>
+      <SpinDirectionPicker disabled={busy} directionName={directionName} onSelect={selection => { setSpin(selection); if (selection) setSheet(undefined) }} />
       {sheet && <Preview file={sheet}/>}
       <Flex gap={12} wrap>{actions.map(a => <label key={a}><input type="checkbox" checked={selected.includes(a)} disabled={busy}
         onChange={e => setSelected(e.target.checked ? [...selected,a] : selected.filter(v => v !== a))}/>{actionNames[a]}</label>)}</Flex>
-      <label><input type="checkbox" checked={independent} disabled={busy} onChange={e => setIndependent(e.target.checked)}/>{l('Generate all eight directions independently (default mirrors the three right views)','八向独立生成（默认逐帧镜像补齐右侧三向）','8方向を個別生成（既定では右側3方向を反転）')}</label>
+      <label><input type="checkbox" checked={spin ? true : independent} disabled={busy || !!spin} onChange={e => setIndependent(e.target.checked)}/>{l('Generate all eight directions independently (default mirrors the three right views)','八向独立生成（默认逐帧镜像补齐右侧三向）','8方向を個別生成（既定では右側3方向を反転）')}</label>
       <label>{l('Frame duration (ms)','帧时长（毫秒）','フレーム時間（ms）')} <InputNumber min={10} max={2000} step={10} value={delay} onChange={v => setDelay(Math.max(10,Math.min(2000,Math.round((v ?? 100)/10)*10)))}/></label>
     </>}
     <label>{t('agentImageProvider')} <Select<ImageAgent> aria-label={t('agentImageProvider')} disabled={!!pack || busy} value={pack?.provider ?? provider} onChange={setProvider}
       options={['codex','claude','antigravity'].map(value => ({value,label:value}))}/></label>
-    {!pack && <Button type="primary" disabled={!ready || busy || !sheet || !selected.length} onClick={() => void work(prepare)}>{l('Prepare jobs','准备任务','ジョブを準備')} ({selected.length*(independent?8:5)})</Button>}
+    {!pack && <Button type="primary" disabled={!ready || busy || (!sheet && !spin) || !selected.length} onClick={() => void work(prepare)}>{l('Prepare jobs','准备任务','ジョブを準備')} ({selected.length*(spin ? Object.keys(spin.refs).length : independent?8:5)})</Button>}
     {pack && <>
       <Flex wrap gap={8}>{directions.map(d => pack.refs[d] && <figure key={d} style={{margin:0}}><Preview file={pack.refs[d]!}/><figcaption>{directionName(d)}</figcaption></figure>)}</Flex>
       <label>{t('agentImageToken')}<Input.Password autoComplete="off" disabled={busy} value={connection.token} onChange={e => setConnection({token:e.target.value,agents:null})}/></label>

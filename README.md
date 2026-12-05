@@ -40,6 +40,10 @@
 
 ### AI 图片生成
 
+首页「功能周期表」可搜索官网目录中的 79 项入口，外部产品会标为「官网」。本地实现、已验证的导出和仍存在的差异见[功能对照](docs/hosted-feature-parity.md)。
+
+需要通过对话使用本地 CLI 时，可将 `skills/frameronin-local` 复制到 Codex 或 Antigravity 的技能目录。该技能复用本地登录的图像代理。具体调用方式见[本地技能说明](skills/frameronin-local/SKILL.md)。
+
 - 支持通过本地后端调用 Codex CLI、Antigravity CLI 和 Claude Code 生成 PNG，可下载或加入图片暂存区。也可复制提示词并导入在独立会话中生成的图片。请参阅[本地配置](README.en.md#local-image-generation)。
 
 ### nanobanana 系列（需 Ronin 登录）

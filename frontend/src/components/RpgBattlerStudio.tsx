@@ -17,6 +17,16 @@ export default function RpgBattlerStudio() {
   const l = labels[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [variant, setVariant] = useState('')
+  const [motion,setMotion]=useState(0)
+  const [frame,setFrame]=useState(0)
+  const [playing,setPlaying]=useState(false)
+  const [fps,setFps]=useState(6)
+  const row=Math.floor(motion/3), col=(motion%3)*3+frame
+  useEffect(()=>{
+    if(!playing||!variant)return
+    const timer=window.setInterval(()=>setFrame(v=>(v+1)%3),1000/fps)
+    return ()=>window.clearInterval(timer)
+  },[fps,playing,variant])
   const [description, setDescription] = useState('')
   const [reference, setReference] = useState<File>()
   const [clearBackground, setClearBackground] = useState(true)
@@ -88,6 +98,15 @@ export default function RpgBattlerStudio() {
           </Button>
         </Flex>}
         {result && atlas && <>
+          <Flex gap={8} align="center" wrap="wrap">
+            <label>{lang==='en'?'Motion preview':lang==='zh'?'动作预览':'モーション確認'} <select aria-label={lang==='en'?'Motion preview':lang==='zh'?'动作预览':'モーション確認'} value={motion} onChange={e=>{setMotion(Number(e.target.value));setFrame(0)}}>
+              {battlerRows.flat().map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>
+            <label>FPS <input type="number" min={1} max={30} value={fps} onChange={e=>setFps(Math.max(1,Math.min(30,Math.round(Number(e.target.value)))))}/></label>
+            <Button onClick={()=>setPlaying(!playing)}>{playing?{en:'Pause',zh:'暂停',ja:'一時停止'}[lang]:{en:'Play motion',zh:'播放动作',ja:'モーション再生'}[lang]}</Button>
+            <svg aria-label={battlerRows.flat()[motion]} width={96} height={96} viewBox={`${col*64} ${row*64} 64 64`} style={{imageRendering:'pixelated'}}>
+              <image href={atlas} width={576} height={384}/>
+            </svg>
+          </Flex>
           <p>{result.width} × {result.height} → 576 × 384 px. {l[7]}</p>
           <div style={{ position: 'relative', maxWidth: 576, background: '#dcd6cd' }}>
             <img src={atlas} alt={l[0]} style={{ width: '100%', display: 'block', imageRendering: 'pixelated' }} />

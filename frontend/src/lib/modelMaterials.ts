@@ -14,7 +14,7 @@ export function untexturedMaterials(doc: Document) {
   return targets
 }
 
-function addPlanarUVs(doc: Document, primitive: Primitive) {
+export function addPlanarUVs(doc: Document, primitive: Primitive) {
   if (primitive.getAttribute('TEXCOORD_0')) return
   const position = primitive.getAttribute('POSITION')
   if (!position) throw new Error('Surface has no vertex positions.')

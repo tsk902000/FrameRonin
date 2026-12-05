@@ -2,7 +2,9 @@ import { Document, WebIO } from '@gltf-transform/core'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { rasterDimensions } from './rasterDimensions'
 
-export interface Terrain { side: number; seed: string; span: number; relief: number; heights: Float32Array }
+export const palettes = {highlands:[[65,100,74],[121,146,92],[215,210,189]],desert:[[141,79,46],[208,152,90],[247,213,162]],alpine:[[49,89,72],[108,106,102],[244,246,250]]} as const
+export type Surface = keyof typeof palettes
+export interface Terrain { surface?: Surface;  side: number; seed: string; span: number; relief: number; heights: Float32Array }
 export type Brush = 'raise' | 'lower' | 'smooth' | 'flatten'
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 export const sides = [33, 65, 129, 257]
@@ -26,8 +28,13 @@ export function generateTerrain(seed: string, side: number): Terrain {
     }
     heights[z * side + x] = h / 1.9375
   }
-  return { seed, side, heights, span: 64, relief: 16 }
+  return { surface:'highlands', seed, side, heights, span: 64, relief: 16 }
 }
+export function blendLayer(t: Terrain, seed:string, weight:number): Terrain {
+  const layer=generateTerrain(seed,t.side)
+  return {...t,heights:t.heights.map((h,i)=>clamp(h+(layer.heights[i]-0.5)*weight))}
+}
+
 export function readProject(text: string): Terrain {
   if (text.length > 2_000_000) throw new Error('Project too large')
   const p = JSON.parse(text)
@@ -35,7 +42,9 @@ export function readProject(text: string): Terrain {
     p.seed.length > 128 || !Number.isFinite(p.span) || p.span < 1 || p.span > 4096 ||
     !Number.isFinite(p.relief) || p.relief < 0 || p.relief > 1024 || !Array.isArray(p.heights) ||
     p.heights.length !== p.side ** 2 || !p.heights.every((h: unknown) => typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 1)) throw new Error('Invalid terrain project')
-  return { side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
+  const surface = p.surface ?? 'highlands'
+  if (typeof surface!=='string' || !Object.hasOwn(palettes,surface)) throw new Error('Invalid surface')
+  return { surface:surface as Surface, side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
 }
 export function applyBrush(t: Terrain, cx: number, cz: number, brush: Brush, radius: number, strength: number, target: number) {
   const {side, heights} = t
@@ -70,6 +79,29 @@ export async function importHeightmap(file: File, side: number) {
     return Float32Array.from({length: side*side}, (_,i) => (data[i*4]*0.2126+data[i*4+1]*0.7152+data[i*4+2]*0.0722)*data[i*4+3]/65025)
   } finally { bmp.close() }
 }
+// Transfer loose material across each edge above the talus slope.
+export function erode(t: Terrain): Terrain {
+  const heights=t.heights.slice(), delta=new Float32Array(heights.length)
+  const threshold=t.relief ? t.span/(t.side-1)/t.relief*0.35 : 1
+  for(let pass=0;pass<12;pass++) {
+    delta.fill(0)
+    const transfer=(i:number,j:number)=>{
+      const diff=heights[i]-heights[j]
+      const amount=Math.sign(diff)*Math.max(0,Math.abs(diff)-threshold)*0.125
+      delta[i]-=amount; delta[j]+=amount
+    }
+    for(let i=0;i<heights.length;i++) {
+      if(i%t.side<t.side-1) transfer(i,i+1)
+      if(i+t.side<heights.length) transfer(i,i+t.side)
+    }
+    for(let i=0;i<heights.length;i++) heights[i]+=delta[i]
+  }
+  return {...t,heights}
+}
+function biome(h:number,surface:Surface='highlands') {
+  const stops=palettes[surface], k=h<0.5 ? 0 : 1, f=2*h-k
+  return stops[k].map((v,c)=>v+(stops[k+1][c]-v)*f)
+}
 export function renderTerrain(canvas: HTMLCanvasElement,t: Terrain, grayscale = false) {
   const {side, heights, span, relief} = t
   canvas.width = canvas.height = side
@@ -80,19 +112,22 @@ export function renderTerrain(canvas: HTMLCanvasElement,t: Terrain, grayscale = 
     const dx=(heights[z*side+Math.min(side-1,x+1)]-heights[z*side+Math.max(0,x-1)])*gradient
     const dz=(heights[Math.min(side-1,z+1)*side+x]-heights[Math.max(0,z-1)*side+x])*gradient
     const light = 0.48+0.65*Math.max(0,(0.65+0.55*dx+0.52*dz)/Math.hypot(1,dx,dz))
-    const color = grayscale ? [255*h,255*h,255*h] : [(65+150*h)*light,(100+110*h)*light,(74+115*h)*light]
+    const color = grayscale ? [255*h,255*h,255*h] : biome(h,t.surface).map(c=>c*light)
     image.data.set([...color,255],i*4)
   }
   ctx.putImageData(image,0,0)
 }
-export async function terrainGLB({side, heights, span, relief}: Terrain) {
+export async function terrainGLB({side, heights, span, relief, surface}: Terrain) {
   const positions = new Float32Array(side*side*3), uv = new Float32Array(side*side*2)
+  const colors = new Float32Array(side*side*3)
+  const linear = (byte:number) => { const s=byte/255; return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4 }
   const indices = new Uint32Array((side-1)**2*6)
   let offset = 0
   for (let z=0;z<side;z++) for(let x=0;x<side;x++) {
     const i=z*side+x, u=x/(side-1), v=z/(side-1)
     positions.set([(u-0.5)*span,heights[i]*relief,(v-0.5)*span],i*3)
     uv.set([u,v],i*2)
+    colors.set(biome(heights[i],surface).map(linear),i*3)
     if (x+1<side && z+1<side) {
       indices.set([i,i+side,i+1,i+1,i+side,i+side+1],offset); offset+=6
     }
@@ -102,10 +137,10 @@ export async function terrainGLB({side, heights, span, relief}: Terrain) {
   const doc = new Document(), buffer = doc.createBuffer()
   const prim = doc.createPrimitive()
   for (const [key, type, data] of [
-    ['POSITION','VEC3',positions],['NORMAL','VEC3',new Float32Array(geometry.getAttribute('normal').array)],['TEXCOORD_0','VEC2',uv]
+    ['COLOR_0','VEC3',colors],['POSITION','VEC3',positions],['NORMAL','VEC3',new Float32Array(geometry.getAttribute('normal').array)],['TEXCOORD_0','VEC2',uv]
   ] as const) prim.setAttribute(key,doc.createAccessor().setType(type).setArray(data).setBuffer(buffer))
   prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(indices).setBuffer(buffer))
-  prim.setMaterial(doc.createMaterial('Terrain').setBaseColorFactor([0.38,0.53,0.35,1]).setMetallicFactor(0).setRoughnessFactor(1))
+  prim.setMaterial(doc.createMaterial('Terrain').setBaseColorFactor([1,1,1,1]).setMetallicFactor(0).setRoughnessFactor(1))
   doc.createScene('Terrain').addChild(doc.createNode('Terrain').setMesh(doc.createMesh('Heightfield').addPrimitive(prim)))
   return new Uint8Array(await new WebIO().writeBinary(doc))
 }

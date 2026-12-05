@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowLeftOutlined, HistoryOutlined, PictureOutlined } from '@ant-design/icons'
 import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, Spin, Steps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
@@ -13,6 +13,9 @@ import { ImageStashProvider } from './stash/context'
 import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
+import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
+import { homeKeys } from './config/featureDestinations'
+import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import RoninLoginButton from './components/RoninLoginButton'
@@ -47,6 +50,12 @@ const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
 const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
 const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
 const ScenePlayground = lazy(() => import('./components/ScenePlayground'))
+const SceneCharacterDraw = lazy(() => import('./components/SceneCharacterDraw'))
+const CameraViewStudio = lazy(() => import('./components/CameraViewStudio'))
+const MapStitchLayers = lazy(() => import('./components/MapStitchLayers'))
+const WawajiWorkshop = lazy(() => import('./components/WawajiWorkshop'))
+const ModelChatStudio = lazy(() => import('./components/ModelChatStudio'))
+const WanVideoStudio = lazy(() => import('./components/WanVideoStudio'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
@@ -72,9 +81,9 @@ const STEP_KEYS: Step[] = ['upload', 'params']
 function ignoreEditorShortcut(event: KeyboardEvent) {
   const el = document.activeElement
   return event.ctrlKey || event.metaKey || event.altKey
-    || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA'
+    || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT'
     || (el instanceof HTMLElement && el.isContentEditable)
-    || document.querySelector('[data-agent-image-dialog]') !== null
+    || [...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.closest('.migration-notice-modal') && dialog.getClientRects().length > 0)
 }
 
 function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
@@ -119,7 +128,24 @@ function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
   const [mode, setMode] = useState<AppMode>(null)
+  const [theme, setTheme] = useState<HomeTheme>(() => {
+    try { const v = localStorage.getItem('frameronin-theme'); if (v === 'forest' || v === 'ocean') return v } catch { /* use default theme */ }
+    return 'wasteland'
+  })
+  const stashPanel = useRef<{ open: () => void }>(null)
   const [sequenceReference, setSequenceReference] = useState<File>()
+  const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
+  const [tavernNpc, setTavernNpc] = useState<File>()
+  const [wallTiles, setWallTiles] = useState(false)
+  const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
+  const goHome = useCallback(() => {
+    setWallTiles(false)
+    setHd2dLayout(undefined)
+    setTavernNpc(undefined)
+    setEffectTemplate(undefined)
+    setSequenceReference(undefined)
+    setMode(null)
+  }, [])
   const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
   const [roninProDeepLink, setRoninProDeepLink] = useState<string | null>(null)
@@ -164,106 +190,25 @@ function App() {
       }
       setRoninProDeepLink(null)
       setSequenceReference(undefined)
-      setMode(null)
+      goHome()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
+  }, [mode, goHome])
 
-  /** 首页按 C 进入 gif、帧排序、合并模块 */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyC' && e.code !== 'KeyZ') return
-      if (ignoreEditorShortcut(e)) return
+      if (mode !== null || e.shiftKey || ignoreEditorShortcut(e) || showMigrationNotice) return
+      const target = homeKeys[e.code]
+      if (!target || !('mode' in target)) return
       e.preventDefault()
-      setMode(e.code === 'KeyZ' ? 'freeImage' : 'gif')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 R 进入 RoninPro → 自定义缩放 */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyR') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
-      setRoninProDeepLink('customScale')
-      setMode('roninPro')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 T 进入 RoninPro → 自定义流程蓝图 */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyT') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
-      setRoninProDeepLink('customWorkflow')
-      setMode('roninPro')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 N 进入 RoninPro → 单图调整 Pro */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyN') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
-      setRoninProDeepLink('sheetPro')
-      setMode('roninPro')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 G 进入 Gemini 水印去除 */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyG') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
-      setMode('geminiwatermark')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 V 进入一键/精细像素图处理 */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyV') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
+      setRoninProDeepLink(target.mode === 'roninPro' ? target.feature ?? null : null)
       setImageSubMode('select')
-      setMode('image')
+      setMode(target.mode)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
-
-  /** 首页按 S 进入 Sprite Sheet 调整 */
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null) return
-      if (e.code !== 'KeyS') return
-      if (ignoreEditorShortcut(e)) return
-      e.preventDefault()
-      setMode('spriteadjust')
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
+  }, [mode, showMigrationNotice])
 
   const wastelandTheme: ThemeConfig = {
     token: {
@@ -289,15 +234,19 @@ function App() {
     },
   }
 
+  const accent = theme === 'ocean' ? '#24608b' : '#326e51'
+  const selectedTheme = theme === 'wasteland' ? wastelandTheme : { ...wastelandTheme, token: { ...wastelandTheme.token,
+    colorPrimary: accent, colorPrimaryHover: accent, colorPrimaryActive: accent,
+    colorBgContainer: theme === 'ocean' ? '#f0f6fa' : '#edf5ee', colorBgLayout: theme === 'ocean' ? '#c4d7e4' : '#c8d9c9' } }
   return (
-    <ConfigProvider locale={antdLocales[lang]} theme={wastelandTheme}>
+    <ConfigProvider locale={antdLocales[lang]} theme={selectedTheme}>
       <AuthProvider>
       <LocalWorkspaceProvider>
       <ImageStashProvider>
       <AntdApp>
       <AgentImageProvider>
-      <ImageStashPanel />
-      <Layout className="app-layout">
+      <ImageStashPanel ref={stashPanel} />
+      <Layout className="app-layout" data-theme={theme}>
         <Modal
           className="migration-notice-modal"
           centered
@@ -386,8 +335,20 @@ function App() {
         >
           {mode === null ? (
             <Card>
+              <FeatureIndex onSelect={(m, feature) => {
+                setHd2dLayout(m === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
+                setWallTiles(m === 'tileMap' && feature === 'wall16')
+                setRoninProDeepLink(m === 'roninPro' ? feature ?? null : null)
+                setImageSubMode(m === 'image' && feature === 'normal' ? 'normal' : 'select')
+                setSequenceReference(undefined)
+                setMode(m)
+              }} onStash={() => stashPanel.current?.open()} theme={theme} onTheme={value => {
+                setTheme(value)
+                try { localStorage.setItem('frameronin-theme', value) } catch { /* current session remains usable */ }
+              }} />
               <ModeSelector
-                onSelect={(m) => {
+                onSelect={(m, layout) => {
+                  setHd2dLayout(layout)
                   setSequenceReference(undefined)
                   setMode(m)
                   if (m === 'image') {
@@ -404,7 +365,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => imageSubMode === 'select' ? setMode(null) : setImageSubMode('select')}
+                  onClick={() => imageSubMode === 'select' ? goHome() : setImageSubMode('select')}
                 >
                   {imageSubMode === 'select' ? t('backToHome') : t('back')}
                 </Button>
@@ -428,18 +389,18 @@ function App() {
                 />
               )}
             </Card>
-          ) : mode === 'gif' ? (
+          ) : mode === 'gif' || mode === 'gifLayers' ? (
             <Card>
               <div style={{ marginBottom: 16 }}>
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
               </div>
-              <GifFrameConverter />
+              <GifFrameConverter initialMode={mode === 'gifLayers' ? 'layered' : undefined} />
             </Card>
           ) : mode === 'spritesheet' ? (
             <Card>
@@ -447,7 +408,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -460,7 +421,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -473,7 +434,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -486,7 +447,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -501,7 +462,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -514,7 +475,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -527,7 +488,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -540,7 +501,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -553,7 +514,7 @@ function App() {
                 <Button
                   type="text"
                   icon={<ArrowLeftOutlined />}
-                  onClick={() => setMode(null)}
+                  onClick={() => goHome()}
                 >
                   {t('backToHome')}
                 </Button>
@@ -561,13 +522,13 @@ function App() {
               <AssetsAndSourceShare />
             </Card>
           ) : mode === 'controlTest' ? (
-            <ControlTest onBack={() => setMode(null)} variant="topdown" />
+            <ControlTest onBack={() => goHome()} variant="topdown" />
           ) : mode === 'controlTestArcade' ? (
-            <ControlTest onBack={() => setMode(null)} variant="arcade" />
+            <ControlTest onBack={() => goHome()} variant="arcade" />
           ) : mode === 'roninPro' ? (
             <Card>
               <RoninPro
-                onBack={() => { setRoninProDeepLink(null); setMode(null) }}
+                onBack={() => { setRoninProDeepLink(null); goHome() }}
                 initialFeature={roninProDeepLink}
                 onSendToFineProcess={(blob, suggestedFilename) => {
                   const name = /\.(png|jpe?g|webp)$/i.test(suggestedFilename)
@@ -580,47 +541,74 @@ function App() {
               />
             </Card>
           ) : mode === 'mapStitch' ? (
-            <MapStitch onBack={() => setMode(null)} />
+            <MapStitch onBack={() => goHome()} />
+          ) : mode === 'mapLayers' ? (
+            <Suspense fallback={<Spin />}><MapStitchLayers onBack={() => goHome()} /></Suspense>
           ) : mode === 'infiniteMap' ? (
-            <InfiniteMapPlaceholder onBack={() => setMode(null)} />
+            <InfiniteMapPlaceholder onBack={() => goHome()} />
           ) : mode === 'aiPixelAnimals' ? (
-            <AiPixelAnimalsHub onBack={() => setMode(null)} />
+            <AiPixelAnimalsHub onBack={() => goHome()} />
           ) : mode === 'gemPixelPotpourri' ? (
-            <GemPixelPotpourriHub onBack={() => setMode(null)} />
+            <GemPixelPotpourriHub onBack={() => goHome()} />
           ) : mode === 'scenePlayground' ? (
-            <Suspense fallback={<Spin />}><ScenePlayground onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><ScenePlayground initialNpc={tavernNpc} onBack={() => goHome()} /></Suspense>
+          ) : mode === 'sceneDraw' ? (
+            <Suspense fallback={<Spin />}><SceneCharacterDraw onBack={() => goHome()}
+              onScene={file => { setTavernNpc(file); setMode('scenePlayground') }} /></Suspense>
+          ) : mode === 'cameraView' ? (
+            <Suspense fallback={<Spin />}><CameraViewStudio onBack={() => goHome()} /></Suspense>
+          ) : mode === 'photoEditor' ? (
+            <Card><Button type="text" onClick={() => goHome()}>{t('backToHome')}</Button>
+              <h2>{t('photoEditorTitle')}</h2>
+              <iframe title={t('photoEditorTitle')} sandbox="allow-scripts allow-downloads" allow="fullscreen" referrerPolicy="no-referrer"
+                src={import.meta.env.BASE_URL + 'photocraft-0.10.0/index.html'}
+                style={{ display: 'block', width: '100%', height: '75vh', border: 'none' }} />
+            </Card>
+          ) : mode === 'wawaji' ? (
+            <Suspense fallback={<Spin />}><WawajiWorkshop onBack={() => goHome()} onNavigate={(next, feature) => {
+              setRoninProDeepLink(next === 'roninPro' ? feature ?? null : null)
+              setImageSubMode(next === 'image' && (feature === 'normal' || feature === 'fine') ? feature : 'select')
+              setMode(next)
+            }} /></Suspense>
+          ) : mode === 'modelChat' ? (
+            <Suspense fallback={<Spin />}><ModelChatStudio onBack={() => goHome()} /></Suspense>
+          ) : mode === 'wanVideo' ? (
+            <Suspense fallback={<Spin />}><WanVideoStudio onBack={() => goHome()} onUseVideo={video => {
+              setFile(video); setStep('params'); setMode('video')
+            }} /></Suspense>
           ) : mode === 'spriteEquipment' ? (
             <Suspense fallback={<Spin />}>
-              <SpriteEquipment onBack={() => setMode(null)} onContinue={(next, reference) => {
+              <SpriteEquipment onBack={() => goHome()} onContinue={(next, reference) => {
                 setSequenceReference(reference)
                 setMode(next)
               }} />
             </Suspense>
           ) : mode === 'videoTimeline' ? (
-            <Suspense fallback={<Spin />}><VideoTimeline onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><VideoTimeline onBack={() => goHome()} /></Suspense>
           ) : mode === 'terrainEditor' ? (
-            <Suspense fallback={<Spin />}><TerrainEditor onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><TerrainEditor onBack={() => goHome()} /></Suspense>
           ) : mode === 'skeletalAnimator' ? (
-            <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => goHome()} /></Suspense>
           ) : mode === 'actionPack' ? (
-            <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'hd2d' ? (
-            <Hd2dCharacterSheets onBack={() => setMode(null)} />
+            <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
-            <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} onBack={() => {
+            <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate}
+              onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)
-              setMode(null)
+              goHome()
             }} />
           ) : mode === 'freeImage' ? (
-            <FreeImageCanvas onBack={() => setMode(null)} />
+            <FreeImageCanvas onBack={() => goHome()} />
           ) : mode === 'starterCharacter' ? (
-            <StarterCharacter onBack={() => setMode(null)} />
+            <StarterCharacter onBack={() => goHome()} onUseCandidate={(file, next) => { setSequenceReference(file); setMode(next) }} />
           ) : mode === 'layerComposer' ? (
-            <LayerComposer onBack={() => setMode(null)} />
-          ) : mode === 'tileMap' ? (
-            <TileMapEditor onBack={() => setMode(null)} />
+            <LayerComposer onBack={() => goHome()} />
+          ) : mode === 'tileMap' || mode === 'tileAdjust' ? (
+            <TileMapEditor onBack={goHome} initialRule={wallTiles ? 'wall16' : 'terrain16'} initialMode={mode === 'tileAdjust' ? 'adjust' : undefined} />
           ) : mode === 'modelOptimizer' ? (
-            <Suspense fallback={<Spin />}><ModelOptimizer onBack={() => setMode(null)} /></Suspense>
+            <Suspense fallback={<Spin />}><ModelOptimizer onBack={() => goHome()} /></Suspense>
           ) : (
             <>
               <Steps
@@ -637,7 +625,7 @@ function App() {
                   <Button
                     type="text"
                     icon={<ArrowLeftOutlined />}
-                    onClick={() => { setMode(null); setStep('upload'); setFile(null) }}
+                    onClick={() => { goHome(); setStep('upload'); setFile(null) }}
                   >
                     {t('backToHome')}
                   </Button>

@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { clipPart, projectClips } from './rigMotions'
 import type { RigPart, RigProject } from './rig'
 
 function layout(project: RigProject) {
@@ -56,11 +57,13 @@ export async function exportRigGodot(project: RigProject): Promise<Blob> {
   for (const { name } of parts) {
     lines.push(`[ext_resource type="Texture2D" path="res://images/${name}.png" id="${name}"]`)
   }
-  lines.push('', '[sub_resource type="Animation" id="Motion"]', 'resource_name = "motion"',
-    `length = ${project.duration}`, 'loop_mode = 1')
+  const clips = projectClips(project)
+  for (const [i,clip] of clips.entries()) {
+  lines.push('', `[sub_resource type="Animation" id="Motion${i}"]`, `resource_name = "${clip.name}"`,
+    `length = ${clip.duration}`, 'loop_mode = 1')
   let track = 0
   for (const { part, path } of parts) {
-    const keys = timeline(part, project.duration)
+    const keys = timeline(clipPart(clip, part), clip.duration)
     for (const property of ['position', 'rotation'] as const) {
       const values = keys.map(key => property === 'position' ? `Vector2(${key.x}, ${key.y})` : (key.rotation * Math.PI / 180).toFixed(12))
       const prefix = `tracks/${track++}`
@@ -69,7 +72,9 @@ export async function exportRigGodot(project: RigProject): Promise<Blob> {
         `${prefix}/keys = {"times": PackedFloat32Array(${keys.map(key => key.time).join(', ')}), "transitions": PackedFloat32Array(${keys.map(() => 1).join(', ')}), "update": 0, "values": [${values.join(', ')}]}`)
     }
   }
-  lines.push('', '[sub_resource type="AnimationLibrary" id="Library"]', '_data = {&"motion": SubResource("Motion")}',
+  }
+  const resources = clips.map((clip,i) => `&"${clip.name}": SubResource("Motion${i}")`).join(', ')
+  lines.push('', '[sub_resource type="AnimationLibrary" id="Library"]', `_data = {${resources}}`,
     '', '[node name="Rig" type="Node2D"]', 'texture_filter = 1', '', '[node name="Skeleton" type="Skeleton2D" parent="."]')
   for (const { part, index, name, parent, path } of ordered) {
     const radians = part.rotation * Math.PI / 180
@@ -81,7 +86,7 @@ export async function exportRigGodot(project: RigProject): Promise<Blob> {
       'centered = false', `offset = Vector2(${-part.pivotX}, ${-part.pivotY})`, 'z_as_relative = false', `z_index = ${index}`)
   }
   lines.push('', '[node name="AnimationPlayer" type="AnimationPlayer" parent="."]',
-    'libraries = {&"": SubResource("Library")}', 'autoplay = "motion"', '')
+    'libraries = {&"": SubResource("Library")}', `autoplay = "${project.activeClip??'motion'}"`, '')
   zip.file('Rig.tscn', lines.join('\n'))
   return zip.generateAsync({ type: 'blob' })
 }
@@ -98,17 +103,20 @@ export async function exportRigSpine(project: RigProject): Promise<Blob> {
     type: 'region', width: part.width, height: part.height,
     x: part.width / 2 - part.pivotX, y: part.pivotY - part.height / 2,
   } }]))
-  const animatedBones = Object.fromEntries(parts.map(({ name, part }) => {
-    const keys = timeline(part, project.duration)
+  const animations = Object.fromEntries(projectClips(project).map(clip => {
+    const animatedBones = Object.fromEntries(parts.map(({ name, part }) => {
+    const keys = timeline(clipPart(clip, part),clip.duration)
     return [name, {
       translate: keys.map(key => ({ time: key.time, x: key.x - part.x, y: part.y - key.y })),
       rotate: keys.map(key => ({ time: key.time, value: part.rotation - key.rotation })),
     }]
   }))
+    return [clip.name,{bones:animatedBones}]
+  }))
   zip.file('rig.json', JSON.stringify({
     skeleton: { spine: '4.2.00', images: './images/' }, bones: [{ name: 'root' }, ...bones],
     slots: parts.map(({ name }) => ({ name, bone: name, attachment: name })),
-    skins: [{ name: 'default', attachments }], animations: { motion: { bones: animatedBones } },
+    skins: [{ name: 'default', attachments }], animations,
   }, null, 2))
   const pages = parts.map(({ name, part }) => [
     `images/${name}.png`, `size: ${part.width}, ${part.height}`, 'filter: Nearest, Nearest',

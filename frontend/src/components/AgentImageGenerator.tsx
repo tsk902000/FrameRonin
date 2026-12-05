@@ -69,10 +69,18 @@ export default function AgentImageGenerator({
   const [importError, setImportError] = useState('')
   const [showManualPrompt, setShowManualPrompt] = useState(false)
   const [preview, setPreview] = useState<ImagePreview | null>(null)
+  const [manualReferences, setManualReferences] = useState<File[]>([])
+  const [invalidReferences, setInvalidReferences] = useState(false)
 
   const name = AGENT_NAMES[provider]
   const description = prompt.trim()
-  const references = referenceImages ?? (referenceImage ? [referenceImage] : [])
+  const canAttachReferences = !referenceImages && !referenceImage && !onUseImage
+  const references = referenceImages ?? (referenceImage ? [referenceImage] : manualReferences)
+  const referenceHint = {
+    en: 'Appearance references (up to 3 images, 20 MiB total)',
+    zh: '外观参考（最多 3 张，共 20 MiB）',
+    ja: '参考画像（3 枚まで、合計 20 MiB）',
+  }[lang]
   const desktopPrompt = [
     t(DESKTOP_PROMPT_KEYS[provider]),
     references.length ? t('agentImageAttachReference') : '',
@@ -200,6 +208,22 @@ export default function AgentImageGenerator({
             onChange={(event) => setPrompt(event.target.value)}
           />
         </Flex>
+        {canAttachReferences && !repaint && <Flex vertical align="start" gap={4}>
+          <label>{referenceHint} <input type="file" accept={IMPORT_MIMES.join(',')} multiple disabled={busy !== null || using}
+            onChange={event => {
+              const files = Array.from(event.currentTarget.files ?? [])
+              event.currentTarget.value = ''
+              const invalid = files.length > 3 || files.some(f => !IMPORT_MIMES.includes(f.type) || !f.size)
+                || files.reduce((bytes, f) => bytes + f.size, 0) > 20 * 1024 * 1024
+              setManualReferences(invalid ? [] : files)
+              setInvalidReferences(invalid)
+            }} /></label>
+          {invalidReferences && <span role="alert">{t('agentImageImportInvalid')} {referenceHint}</span>}
+          {(manualReferences.length > 0 || invalidReferences) && <Button size="small" disabled={busy !== null || using} onClick={() => {
+            setManualReferences([])
+            setInvalidReferences(false)
+          }}>{{ en: 'Clear references', zh: '清除参考图', ja: '参考画像をクリア' }[lang]}</Button>}
+        </Flex>}
         {references.map((file, index) => (
           <Text key={index} type="secondary">{t('agentImageReferenceSelected', { name: file.name })}</Text>
         ))}
@@ -251,7 +275,7 @@ export default function AgentImageGenerator({
                   <Button
                     type="primary"
                     loading={busy === 'generate'}
-                    disabled={!agents?.[provider] || !description || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
+                    disabled={!agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
                     onClick={() => void runLocalAction('generate')}
                   >
                     {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}

@@ -40,6 +40,10 @@ test('Full Action 2000 validates references and exports the selected agent outpu
   await dialog.getByRole('button', { name: 'Generate image', exact: true }).click()
   await dialog.getByRole('button', { name: /Use in this tool/ }).click()
   await expect(page.getByText('97 × 53 px')).toBeVisible()
+  await page.getByLabel('Atlas columns').fill('3')
+  await page.getByLabel('Atlas rows').fill('2')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   const downloading = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Download result PNG' }).click()
   const file = await downloading

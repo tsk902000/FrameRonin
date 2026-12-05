@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useImperativeHandle, type Ref } from 'react'
 import { CloseOutlined, DownloadOutlined, FolderAddOutlined, FolderOpenOutlined, InboxOutlined, LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
 import { message, Spin } from 'antd'
 import { canUseLocalWorkspace, useLocalWorkspace } from '../localWorkspace/context'
@@ -15,7 +15,7 @@ function downloadImage(url: string, name?: string) {
   a.click()
 }
 
-export default function ImageStashPanel() {
+export default function ImageStashPanel({ ref }: { ref?: Ref<{ open: () => void }> }) {
   const { t } = useLanguage()
   const { items, addImage, removeImage, clearAll } = useImageStash()
   const {
@@ -40,6 +40,7 @@ export default function ImageStashPanel() {
       return false
     }
   })
+  useImperativeHandle(ref, () => ({ open: () => setCollapsed(false) }), [])
 
   useEffect(() => {
     try {

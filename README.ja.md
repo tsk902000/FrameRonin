@@ -42,6 +42,10 @@ AIピクセルショップK プレビュー
 
 ### AI 画像生成
 
+ホームの「機能一覧」では公式サイトの79項目を検索でき、外部サイトを開く項目も確認できます。各ツールの検証結果と相違点は[機能対照表](docs/hosted-feature-parity.md)に記載しています。
+
+会話からローカル CLI を利用するには `skills/frameronin-local` を Codex または Antigravity のスキルディレクトリにコピーします。実行例は[ローカルスキル](skills/frameronin-local/SKILL.md)にあります。
+
 - ローカルバックエンドから Codex CLI、Antigravity CLI、Claude Code を使って PNG を生成し、ダウンロードまたは画像ストックに保存できます。別のエージェントセッションで生成した画像の取り込みにも対応しています。[ローカル設定](README.en.md#local-image-generation)
 
 ### nanobanana シリーズ（Roninログイン要）

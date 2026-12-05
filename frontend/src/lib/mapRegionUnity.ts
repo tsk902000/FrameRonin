@@ -1,0 +1,120 @@
+import { canvasPng, renderRegion, type RegionMap } from './mapRegionLayers'
+
+const utf8 = new TextEncoder()
+const guid = () => crypto.randomUUID().replaceAll('-', '')
+
+function tarMember(name: string, data: Uint8Array<ArrayBuffer>) {
+  const header = new Uint8Array(512)
+  const write = (value: string, offset: number) => header.set(utf8.encode(value), offset)
+  const octal = (num: number, len: number) => num.toString(8).padStart(len - 1, '0') + '\0'
+  write(name, 0)
+  write(octal(420, 8), 100)
+  write(octal(0, 8), 108)
+  write(octal(0, 8), 116)
+  write(octal(data.length, 12), 124)
+  write(octal(0, 12), 136)
+  write('        ', 148)
+  write('0', 156)
+  write('ustar\0', 257)
+  write('00', 263)
+  write(
+    header
+      .reduce((a, b) => a + b, 0)
+      .toString(8)
+      .padStart(6, '0') + '\0 ',
+    148,
+  )
+  return [header, data, new Uint8Array((512 - (data.length % 512)) % 512)]
+}
+
+// A .unitypackage is a gzipped tar. Each asset directory is named by its Unity GUID.
+export async function unityRegionMap(map: RegionMap) {
+  const chunks: BlobPart[] = []
+  const root = 'Assets/FrameRoninMaps/' + guid().slice(0, 12)
+  function asset(id: string, path: string, data: Uint8Array<ArrayBuffer>, meta: string) {
+    for (const [member, bytes] of [
+      ['pathname', utf8.encode(path)],
+      ['asset', data],
+      ['asset.meta', utf8.encode('fileFormatVersion: 2\nguid: ' + id + '\n' + meta)],
+    ] as const)
+      chunks.push(...tarMember(id + '/' + member, bytes))
+  }
+  const transforms: number[] = []
+  const children: string[] = []
+  let counter = 100
+  function gameObject(id: number, name: string, components: number[], active: boolean) {
+    return (
+      '--- !u!1 &' +
+      id +
+      '\nGameObject:\n  m_ObjectHideFlags: 0\n  serializedVersion: 6\n  m_Component:\n' +
+      components.map((n) => '  - component: {fileID: ' + n + '}').join('\n') +
+      '\n  m_Layer: 0\n  m_Name: ' +
+      name +
+      '\n  m_TagString: Untagged\n  m_IsActive: ' +
+      Number(active) +
+      '\n'
+    )
+  }
+  function transform(go: number, id: number, parent: number, x: number, y: number, childIds: number[]) {
+    return (
+      '--- !u!4 &' +
+      id +
+      '\nTransform:\n  m_ObjectHideFlags: 0\n  m_GameObject: {fileID: ' +
+      go +
+      '}\n  serializedVersion: 2\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n  m_LocalPosition: {x: ' +
+      x +
+      ', y: ' +
+      y +
+      ', z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: ' +
+      (childIds.length ? '\n' + childIds.map((n) => '  - {fileID: ' + n + '}').join('\n') : '[]') +
+      '\n  m_Father: {fileID: ' +
+      parent +
+      '}\n'
+    )
+  }
+  for (const [i, region] of map.regions.entries()) {
+    for (const [z, layer] of (['ground', 'foreground'] as const).entries()) {
+      if (!region.files[layer]) continue
+      const id = guid(),
+        name = 'Region_' + i + '_' + layer
+      const blob = await canvasPng(await renderRegion(map, region, layer))
+      asset(
+        id,
+        root + '/' + name + '.png',
+        new Uint8Array(await blob.arrayBuffer()),
+        'TextureImporter:\n  serializedVersion: 12\n  mipmaps:\n    enableMipMap: 0\n  textureSettings:\n    serializedVersion: 2\n    filterMode: 0\n    wrapU: 1\n    wrapV: 1\n  spriteMode: 1\n  spriteAlignment: 0\n  spritePivot: {x: 0.5, y: 0.5}\n  spritePixelsToUnits: 100\n  alphaIsTransparency: 1\n  textureType: 8\n  textureShape: 1\n  nPOTScale: 0\n  maxTextureSize: 16384\n',
+      )
+      const go = counter++,
+        tr = counter++,
+        renderer = counter++
+      transforms.push(tr)
+      children.push(
+        gameObject(go, name, [tr, renderer], !region.hidden),
+        transform(go, tr, 2, ((region.x + 0.5) * map.width) / 100, (-(region.y + 0.5) * map.height) / 100, []),
+        '--- !u!212 &' +
+          renderer +
+          '\nSpriteRenderer:\n  m_ObjectHideFlags: 0\n  m_GameObject: {fileID: ' +
+          go +
+          '}\n  m_Enabled: 1\n  m_Materials:\n  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}\n  m_SortingLayerID: 0\n  m_SortingOrder: ' +
+          z +
+          '\n  m_Sprite: {fileID: 21300000, guid: ' +
+          id +
+          ', type: 3}\n  m_Color: {r: 1, g: 1, b: 1, a: 1}\n  m_FlipX: 0\n  m_FlipY: 0\n  m_DrawMode: 0\n  m_MaskInteraction: 0\n',
+      )
+    }
+  }
+  const prefab = [
+    '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n',
+    gameObject(1, 'Map', [2], true),
+    transform(1, 2, 0, 0, 0, transforms),
+    ...children,
+  ].join('')
+  asset(
+    guid(),
+    root + '/Map.prefab',
+    utf8.encode(prefab),
+    'PrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n',
+  )
+  chunks.push(new Uint8Array(1024))
+  return new Response(new Blob(chunks).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+}

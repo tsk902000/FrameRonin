@@ -14,6 +14,9 @@ import type { Rgba, RsepriteTool } from './Rseprite'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 
+import { withinProjectCapacity, projectCapacityText } from './Rseprite/projectCapacity'
+import RsepriteFiles from './Rseprite/RsepriteFiles'
+
 const DEFAULT_W = 64
 const DEFAULT_H = 64
 
@@ -44,7 +47,7 @@ async function fitImageToLayer(file: File, width: number, height: number): Promi
  * 第 1 步：文档；第 2～5 步：画布与历史；第 6 步：图层；第 7～9 步：多帧、复制帧、延时、洋葱皮
  */
 export default function RoninProRseprite() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
   const {
     doc,
@@ -156,6 +159,9 @@ export default function RoninProRseprite() {
     t('roninProRsepriteRoadmapM3'),
   ]
 
+  const canDuplicate = withinProjectCapacity(doc.width, doc.height, doc.layers.length, doc.frames.length + 1)
+  const canAddLayer = withinProjectCapacity(doc.width, doc.height, doc.layers.length + 1, doc.frames.length)
+
   function generateLayer() {
     const frame = doc.frames[activeFrameIndex]
     if (!frame) return
@@ -175,6 +181,8 @@ export default function RoninProRseprite() {
 
   return (
     <div style={{ width: '100%', maxWidth: 'min(calc(100vw - 48px), 1920px)' }}>
+      {(!canDuplicate || !canAddLayer) && <p role="status">{projectCapacityText[lang]}</p>}
+      <RsepriteFiles doc={doc} activeFrame={activeFrameIndex} onOpen={document => dispatch({ type: 'OPEN_DOCUMENT', document })} />
       <Typography.Paragraph style={{ marginBottom: 16, fontSize: 15 }}>
         {t('roninProRsepriteLead')}
       </Typography.Paragraph>
@@ -238,7 +246,7 @@ export default function RoninProRseprite() {
         />
         <div style={{ padding: '8px 12px', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
           <Space wrap align="center">
-            <Button size="small" onClick={generateLayer}>
+            <Button size="small" disabled={!canAddLayer} onClick={generateLayer}>
               {t('roninProRsepriteGenerateLayer')}
             </Button>
             <Button size="small" disabled={!canUndo} onClick={undo}>
@@ -274,6 +282,7 @@ export default function RoninProRseprite() {
           doc={doc}
           activeFrameIndex={activeFrameIndex}
           onSelectFrame={setActiveFrame}
+          canDuplicate={canDuplicate}
           onDuplicateFrame={addFrame}
           onDeleteFrame={deleteFrame}
           onFrameDurationChange={setFrameDuration}

@@ -35,6 +35,11 @@ test('paints, restores a project, imports heightmap and exports a Godot mesh', a
     await button(name).click()
     return readFile((await (await pending).path())!)
   }
+  await page.getByLabel('Surface palette').selectOption('desert')
+  const beforeErosion=JSON.parse((await getFile('Save project')).toString()).heights
+  await button('Apply thermal erosion').click()
+  expect(JSON.parse((await getFile('Save project')).toString()).heights).not.toEqual(beforeErosion)
+  await button('Bake noise layer').click()
   const original=await getFile('Save project')
   const relief=page.getByLabel('Terrain relief')
   await relief.click()
@@ -49,6 +54,8 @@ test('paints, restores a project, imports heightmap and exports a Godot mesh', a
   const doc=await new NodeIO().readBinary(await getFile('Export mesh GLB'))
   const p=doc.getRoot().listMeshes()[0].listPrimitives()[0]
   const positions=p.getAttribute('POSITION')!, normals=p.getAttribute('NORMAL')!, uv=p.getAttribute('TEXCOORD_0')!
+  expect(p.getAttribute('COLOR_0')!.getCount()).toBe(65*65)
+  expect(p.getAttribute('COLOR_0')!.getElement(0,[])[0]).toBeGreaterThan(p.getAttribute('COLOR_0')!.getElement(0,[])[2])
   expect(positions.getCount()).toBe(65*65)
   expect(positions.getMax([])[0]-positions.getMin([])[0]).toBe(64)
   expect(uv.getElement(65*65-1,[])).toEqual([1,1])

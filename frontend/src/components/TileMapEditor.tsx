@@ -19,6 +19,7 @@ import {
 import { useAgentImageGenerator } from '../agentImage/context'
 import { atlasMapping, ruleLayout, retile, textureAtlas, type AutoRule } from '../lib/autotiles'
 import { tileGodotProject } from '../lib/tileGodot'
+import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
 
 const DEFAULT_GRID: TileMapGrid = { tileWidth: 16, tileHeight: 16, columns: 16, rows: 12 }
@@ -45,8 +46,9 @@ function download(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-export default function TileMapEditor({ onBack }: { onBack: () => void }) {
+export default function TileMapEditor({ onBack, initialMode, initialRule = 'terrain16' }: { onBack: () => void; initialMode?: 'adjust'; initialRule?: AutoRule }) {
   const { t, lang } = useLanguage()
+  const [adjust, setAdjust] = useState(initialMode === 'adjust')
   const { openGenerator } = useAgentImageGenerator()
   const labels = {
     en: ['Autotiles', 'Manual', 'Terrain 16', 'Terrain 47', 'Wall 16', 'Apply rule to current atlas', 'Build from texture', 'Generate texture', 'Atlas PNG', 'Mask mapping JSON', 'Legend', 'Use a row-major atlas. Applying a rule connects all painted cells.'],
@@ -54,7 +56,7 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
     ja: ['オートタイル', '手動', '地形 16', '地形 47', '壁 16', '現在のアトラスに適用', 'テクスチャから作成', 'テクスチャを生成', 'アトラス PNG', 'マスク対応表 JSON', '凡例', 'アトラスは行順です。適用すると描画済みセルが接続されます。'],
   }[lang]
   const [autoRule, setAutoRule] = useState<AutoRule>()
-  const [choice, setChoice] = useState<AutoRule>('terrain16')
+  const [choice, setChoice] = useState<AutoRule>(initialRule)
   const shape = ruleLayout(choice)
   const ruleNames = { terrain16: labels[2], terrain47: labels[3], wall16: labels[4] }
   const { message } = App.useApp()
@@ -108,7 +110,7 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
     setCursor(({ x, y }) => ({ x: Math.min(x, next.columns - 1), y: Math.min(y, next.rows - 1) }))
   }
 
-  async function importAtlas(file: File, rule?: AutoRule) {
+  async function importAtlas(file: File, rule?: AutoRule, tileSize?: { tileWidth: number; tileHeight: number }) {
     const request = ++requestId.current
     setLoading(true)
     try {
@@ -119,8 +121,8 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
       }
       const desired = rule && ruleLayout(rule)
       const canFitInitialAtlas = !atlas && grid.tileWidth === DEFAULT_GRID.tileWidth && grid.tileHeight === DEFAULT_GRID.tileHeight
-      let next = desired ? { ...grid, tileWidth: bitmap.width / desired.columns, tileHeight: bitmap.height / desired.rows } : grid
-      if (!desired && canFitInitialAtlas && !getAtlasGrid(bitmap, grid)) {
+      let next = desired ? { ...grid, tileWidth: bitmap.width / desired.columns, tileHeight: bitmap.height / desired.rows } : { ...grid, ...tileSize }
+      if (!tileSize && !desired && canFitInitialAtlas && !getAtlasGrid(bitmap, grid)) {
         next = [16, 32, 64, 128].map((size) => ({
           ...grid, tileWidth: Math.min(size, bitmap.width), tileHeight: Math.min(size, bitmap.height),
         })).find((candidate) => validTileMapGrid(candidate) && getAtlasGrid(bitmap, candidate)) ?? grid
@@ -283,6 +285,14 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
         {t('backToHome')}
       </Button>
       <Typography.Title level={4} style={{ marginTop: 0 }}>{t('tileMapTitle')}</Typography.Title>
+      <Flex wrap="wrap" gap={8} style={{ marginBottom: 12 }}>
+        <Button type={adjust ? 'default' : 'primary'} onClick={() => setAdjust(false)}>{t('tileMapTitle')}</Button>
+        <Button type={adjust ? 'primary' : 'default'} onClick={() => setAdjust(true)}>{{en:'Tile Adjustment Pro',zh:'瓦片调整 Pro',ja:'タイル調整 Pro'}[lang]}</Button>
+      </Flex>
+      <div hidden={!adjust}><TileMapEditorAdjust onPaint={async (file, tileWidth, tileHeight) => {
+        if (await importAtlas(file, undefined, { tileWidth, tileHeight })) setAdjust(false)
+      }} /></div>
+      <div hidden={adjust}>
       <Typography.Paragraph type="secondary">{t('tileMapIntro')}</Typography.Paragraph>
       <Flex wrap="wrap" gap={12} style={{ marginBottom: 16 }}>
         <Button disabled={loading} onClick={() => projectInput.current?.click()}>{t('tileMapLoad')}</Button>
@@ -459,6 +469,7 @@ export default function TileMapEditor({ onBack }: { onBack: () => void }) {
           <Typography.Text type="secondary" id={`${id}-controls`}>{t('tileMapKeyboardHint')}</Typography.Text>
         </Flex>
       </Flex>
+      </div>
     </Card>
   )
 }

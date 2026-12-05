@@ -1,0 +1,494 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+
+from PIL import Image
+
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills/frameronin-local/scripts"
+with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import production
+
+
+class ProductionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.plan = self.root / "plan.json"
+        self.out = self.root / "out"
+
+    def execute(self, kind, plan, renderer):
+        self.plan.write_text(json.dumps(plan), encoding="utf8")
+        return production.run(
+            kind, self.plan, self.out, "codex", self.root, renderer=renderer
+        )
+
+    def test_free_sequence_offsets_and_partial_row(self):
+        first = Image.new("RGBA", (13, 7), "red")
+        first.save(self.root / "first.png")
+
+        def render(agent, repo, prompt, refs, work):
+            with Image.open(refs[0]) as ref:
+                self.assertEqual(ref.size, (64, 64))
+                self.assertEqual(ref.getbbox(), (30, 26, 43, 33))
+            work.mkdir()
+            Image.new("RGBA", (8, 8), "blue").save(work / "original.png")
+
+        self.execute(
+            "free-sequence",
+            {"first": "first.png", "firstOffset": [5, -2], "frames": 3, "columns": 2},
+            render,
+        )
+        path = self.out / "sequence"
+        self.assertEqual(len(list(path.glob("frame_*.png"))), 3)
+        with Image.open(path / "atlas.png") as atlas:
+            self.assertEqual(atlas.size, (8, 8))
+            self.assertEqual(atlas.getpixel((7, 7))[3], 0)
+
+    def test_reskin_restores_multiple_sequences_with_original_timing(self):
+        src = Image.new("RGB", (4, 3), "red")
+        src.save(
+            self.root / "walk.gif",
+            save_all=True,
+            append_images=[Image.new("RGB", (4, 3), "green")],
+            duration=[70, 130],
+            loop=0,
+        )
+        pose = Image.new("RGBA", (3, 4))
+        pose.putpixel((2, 1), (2, 4, 6, 255))
+        pose.save(self.root / "pose.png")
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            with Image.open(refs[0]) as packed:
+                packed.resize(
+                    (packed.width * 2, packed.height * 2), Image.Resampling.NEAREST
+                ).save(work / "original.png")
+
+        self.execute(
+            "quick-reskin",
+            {
+                "sequences": [
+                    {"id": "walk", "source": "walk.gif"},
+                    {"id": "pose", "source": "pose.png", "columns": 1, "rows": 1},
+                ]
+            },
+            render,
+        )
+        base = self.out / "reskin"
+        with Image.open(base / "walk/animation.gif") as gif:
+            self.assertEqual(gif.info["duration"], 70)
+            gif.seek(1)
+            self.assertEqual(gif.info["duration"], 130)
+        with Image.open(base / "pose/frame_0001.png") as image:
+            self.assertEqual(image.tobytes(), pose.tobytes())
+        with Image.open(base / "pose/animation.gif") as gif:
+            self.assertEqual(gif.convert("RGBA").getbbox(), (2, 1, 3, 2))
+
+    def test_action_per_frame_mirroring_and_attack_playback(self):
+        Image.new("RGBA", (12, 12), "red").save(self.root / "spin.png")
+
+        def render(agent, repo, prompt, refs, work):
+            sheet = Image.new("RGBA", (24, 16))
+            for i in range(24):
+                sheet.putpixel((i % 6 * 4, i // 6 * 4), (i, 0, 0, 255))
+            work.mkdir()
+            sheet.save(work / "original.png")
+
+        call = Mock(side_effect=render)
+        self.execute(
+            "action-pack",
+            {"turnaround": "spin.png", "actions": ["attack"], "delayMs": 80},
+            call,
+        )
+        self.assertEqual(call.call_count, 5)
+        self.assertEqual(len(list(self.out.glob("*/*/animation.json"))), 8)
+        right = self.out / "attack-left/right"
+        with Image.open(right / "frame_0002.png") as frame:
+            self.assertEqual(frame.getpixel((3, 0)), (1, 0, 0, 255))
+        with Image.open(right / "animation.gif") as gif:
+            self.assertNotIn("loop", gif.info)
+            self.assertEqual(gif.n_frames, 24)
+
+    def test_max_batch_partial_failure_resumes_after_inputs_removed(self):
+        Image.new("RGBA", (4, 4), "red").save(self.root / "ref.png")
+
+        def render(agent, repo, prompt, refs, work):
+            with Image.open(refs[0]) as reference:
+                self.assertEqual(reference.size, (4, 4))
+            work.mkdir()
+            if "archer" in prompt and work.name == "attempt-1":
+                raise RuntimeError("offline")
+            Image.new("RGBA", (20, 28), "blue").save(work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        with self.assertRaisesRegex(ValueError, "archer"):
+            self.execute(
+                "max-batch",
+                {
+                    "jobs": [
+                        {
+                            "id": name,
+                            "workflow": mode,
+                            "prompt": name,
+                            "references": ["ref.png"],
+                        }
+                        for name, mode in [("mage", "max1"), ("archer", "max2")]
+                    ]
+                },
+                dispatch,
+            )
+        self.plan.unlink()
+        (self.root / "ref.png").unlink()
+        with self.assertRaisesRegex(ValueError, "archer"):
+            production.run(
+                "max-batch",
+                None,
+                self.out,
+                "codex",
+                self.root,
+                resume=True,
+                renderer=dispatch,
+            )
+        self.assertEqual(dispatch.call_count, 2)
+        production.run(
+            "max-batch",
+            None,
+            self.out,
+            "codex",
+            self.root,
+            resume=True,
+            retry="archer",
+            renderer=dispatch,
+        )
+        self.assertEqual(dispatch.call_count, 3)
+        for name, mode, size in [
+            ("mage", "max1", (384, 832)),
+            ("archer", "max2", (640, 896)),
+        ]:
+            with Image.open(self.out / name / (mode + ".png")) as image:
+                self.assertEqual(image.size, size)
+
+    def test_all_jobs_validate_before_dispatch(self):
+        dispatch = Mock()
+        with self.assertRaisesRegex(ValueError, "Duplicate job"):
+            self.execute(
+                "max-batch",
+                {
+                    "jobs": [{"id": "duplicate", "workflow": "max1", "prompt": "draw"}]
+                    * 2
+                },
+                dispatch,
+            )
+        dispatch.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_extreme_thin_turnaround_rejected_before_square_allocation(self):
+        Image.new("RGB", (12000, 3), "red").save(self.root / "thin.png")
+        dispatch = Mock()
+        with (
+            patch.object(
+                production.Image,
+                "new",
+                side_effect=AssertionError("Unexpected allocation"),
+            ),
+            self.assertRaisesRegex(ValueError, "3072"),
+        ):
+            self.execute(
+                "action-pack", {"turnaround": "thin.png", "actions": ["walk"]}, dispatch
+            )
+        dispatch.assert_not_called()
+
+    def test_missing_and_corrupt_exports_recovered_without_generation(self):
+        Image.new("RGBA", (2, 2), "red").save(self.root / "first.png")
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            Image.new("RGBA", (8, 4), "blue").save(work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        self.execute("free-sequence", {"first": "first.png", "frames": 2}, dispatch)
+        root = self.out / "sequence"
+        png, gif = root / "frame_0001.png", root / "animation.gif"
+        expected = png.read_bytes(), gif.read_bytes()
+        png.unlink()
+        gif.write_bytes(b"broken")
+        production.run(
+            "free-sequence",
+            None,
+            self.out,
+            "codex",
+            self.root,
+            resume=True,
+            renderer=dispatch,
+        )
+        self.assertEqual((png.read_bytes(), gif.read_bytes()), expected)
+        self.assertEqual(dispatch.call_count, 1)
+
+    def test_snapshot_identity_matches_dispatched_bytes_when_source_changes(self):
+        import hashlib
+
+        ref = self.root / "actor.png"
+        Image.new("RGB", (3, 3), "red").save(ref)
+        original_jobs_for = production.jobs_for
+
+        def changing_input(kind, plan, base, prep):
+            yield from original_jobs_for(kind, plan, base, prep)
+            if base == self.root:
+                Image.new("RGB", (3, 3), "blue").save(ref)
+
+        dispatched = []
+
+        def render(agent, repo, prompt, refs, work):
+            dispatched.append(hashlib.sha256(refs[0].read_bytes()).hexdigest())
+            work.mkdir()
+            Image.new("RGBA", (12, 13), "blue").save(work / "original.png")
+
+        with patch.object(production, "jobs_for", side_effect=changing_input):
+            self.execute(
+                "max-batch",
+                {
+                    "jobs": [
+                        {"id": "mage", "workflow": "max1", "references": ["actor.png"]}
+                    ]
+                },
+                render,
+            )
+        manifest = json.loads((self.out / "manifest.json").read_text(encoding="utf8"))
+        self.assertEqual(manifest["identity"]["references"]["mage"], dispatched)
+        production.run(
+            "max-batch",
+            None,
+            self.out,
+            "codex",
+            self.root,
+            resume=True,
+            renderer=Mock(side_effect=AssertionError),
+        )
+
+    def test_1024_turnaround_and_walk_sheet_keep_source_pixels(self):
+        turnaround = Image.new("RGBA", (1024, 1024))
+        for i in range(9):
+            x, y = i % 3 * 1024 // 3, i // 3 * 1024 // 3
+            turnaround.putpixel((x, y), (i + 1, 0, 0, 255))
+        turnaround.save(self.root / "spin.png")
+        prep = self.root / "prep"
+        prep.mkdir()
+        jobs = list(
+            production.jobs_for(
+                "action-pack",
+                {"turnaround": "spin.png", "actions": ["walk"]},
+                self.root,
+                prep,
+            )
+        )
+        name, _, refs, export = jobs[0]
+        self.assertEqual(name, "walk-front")
+        with Image.open(refs[0]) as ref:
+            offset = (ref.width - 342) // 2
+            self.assertEqual(ref.getpixel((offset, offset)), (8, 0, 0, 255))
+        sheet = Image.new("RGBA", (1024, 1024))
+        for i in range(36):
+            x, y = i % 6 * 1024 // 6, i // 6 * 1024 // 6
+            sheet.putpixel((x, y), (i + 1, 0, 0, 255))
+            sheet.putpixel(
+                ((i % 6 + 1) * 1024 // 6 - 1, (i // 6 + 1) * 1024 // 6 - 1),
+                (0, i + 1, 0, 255),
+            )
+        raw = self.root / "sheet.png"
+        sheet.save(raw)
+        export(raw, self.out)
+        for i in (0, 35):
+            with Image.open(self.out / "front" / f"frame_{i + 1:04}.png") as f:
+                self.assertEqual(f.size, (171, 171))
+                self.assertEqual(f.getpixel((0, 0)), (i + 1, 0, 0, 255))
+                last = 169 if i == 0 else 170
+                self.assertEqual(f.getpixel((last, last)), (0, i + 1, 0, 255))
+                if i == 0:
+                    self.assertEqual(f.getpixel((170, 170))[3], 0)
+
+    def test_absent_or_modified_original_blocks_repair_and_dispatch(self):
+        Image.new("RGBA", (4, 4), "red").save(self.root / "ref.png")
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            Image.new("RGBA", (12, 13), "red").save(work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        self.execute(
+            "max-batch",
+            {"jobs": [{"id": "mage", "workflow": "max1", "references": ["ref.png"]}]},
+            dispatch,
+        )
+        original = self.out / "mage/attempt-1/original.png"
+        expected = original.read_bytes()
+        for delete in (False, True):
+            if delete:
+                original.unlink()
+            else:
+                Image.new("RGBA", (12, 13), "green").save(original)
+            with self.assertRaisesRegex(ValueError, "original.png"):
+                production.run(
+                    "max-batch",
+                    None,
+                    self.out,
+                    "codex",
+                    self.root,
+                    resume=True,
+                    renderer=dispatch,
+                )
+            self.assertEqual(dispatch.call_count, 1)
+        original.write_bytes(expected)
+        production.run(
+            "max-batch",
+            None,
+            self.out,
+            "codex",
+            self.root,
+            resume=True,
+            renderer=dispatch,
+        )
+        self.assertEqual(dispatch.call_count, 1)
+
+    def test_redirected_export_parent_rejected_before_repair(self):
+        import os
+        import shutil
+        import subprocess
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            Image.new("RGBA", (4, 4), "red").save(work / "original.png")
+
+        Image.new("RGBA", (4, 4), "red").save(self.root / "source.png")
+        dispatch = Mock(side_effect=render)
+        self.execute(
+            "quick-reskin",
+            {
+                "sequences": [
+                    {"id": "walk", "source": "source.png", "columns": 1, "rows": 1}
+                ]
+            },
+            dispatch,
+        )
+        target = self.out / "reskin/walk"
+        outside = self.root / "other"
+        outside.mkdir()
+        shutil.rmtree(target)
+        if os.name == "nt":
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(target), str(outside)],
+                check=True,
+                capture_output=True,
+            )
+        else:
+            target.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "reparse point"):
+            production.run(
+                "quick-reskin",
+                None,
+                self.out,
+                "codex",
+                self.root,
+                resume=True,
+                renderer=dispatch,
+            )
+        self.assertFalse(list(outside.iterdir()))
+        self.assertEqual(dispatch.call_count, 1)
+
+    def test_reskin_rejects_attempt_directory_ids_before_dispatch(self):
+        Image.new("RGBA", (4, 4), "red").save(self.root / "source.png")
+        dispatch = Mock()
+        for reserved in ("attempt-1", "attempt-02", "attempt-999"):
+            with (
+                self.subTest(reserved=reserved),
+                self.assertRaisesRegex(ValueError, "reserved"),
+            ):
+                self.execute(
+                    "quick-reskin",
+                    {
+                        "sequences": [
+                            {
+                                "id": reserved,
+                                "source": "source.png",
+                                "columns": 1,
+                                "rows": 1,
+                            }
+                        ]
+                    },
+                    dispatch,
+                )
+        dispatch.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_reskin_three_views_and_irregular_gutters(self):
+        for name, size, color in (
+            ("front", (2, 3), "red"),
+            ("back", (3, 1), "blue"),
+            ("side", (1, 2), "yellow"),
+        ):
+            Image.new("RGBA", size, color).save(self.root / (name + ".png"))
+        source = Image.new("RGBA", (20, 18))
+        source.paste("red", (1, 1, 2, 4))
+        source.paste(
+            "red", (3, 1, 4, 4)
+        )  # one transparent column remains inside this frame
+        source.paste("blue", (10, 2, 12, 4))
+        source.paste("green", (4, 11, 9, 13))
+        source.save(self.root / "motions.png")
+
+        def render(agent, repo, prompt, refs, work):
+            self.assertEqual(len(refs), 3)
+            self.assertIn("front appearance on the left", prompt)
+            with Image.open(refs[1]) as pair:
+                self.assertEqual(pair.size, (5, 3))
+                self.assertEqual(pair.getpixel((1, 2)), (255, 0, 0, 255))
+                self.assertEqual(pair.getpixel((2, 0)), (0, 0, 255, 255))
+                self.assertEqual(pair.getpixel((4, 1))[3], 0)
+            self.assertEqual(
+                refs[2].read_bytes(), (self.root / "side.png").read_bytes()
+            )
+            work.mkdir()
+            with Image.open(refs[0]) as packed:
+                self.assertEqual(packed.size, (10, 6))
+                packed.save(work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        self.execute(
+            "quick-reskin",
+            {
+                "references": ["front.png", "back.png", "side.png"],
+                "sequences": [
+                    {
+                        "id": "motion",
+                        "source": "motions.png",
+                        "alphaGap": 2,
+                        "delayMs": 90,
+                    }
+                ],
+            },
+            dispatch,
+        )
+        result = self.out / "reskin/motion"
+        for index, box in enumerate(((1, 0, 4, 3), (1, 1, 3, 3), (0, 1, 5, 3)), 1):
+            with Image.open(result / f"frame_{index:04}.png") as frame:
+                self.assertEqual(frame.size, (5, 3))
+                self.assertEqual(frame.getbbox(), box)
+        with Image.open(result / "animation.gif") as gif:
+            self.assertEqual(gif.n_frames, 3)
+            for i in range(3):
+                gif.seek(i)
+                self.assertEqual(gif.info["duration"], 90)
+        (self.root / "side.png").unlink()
+        production.run(
+            "quick-reskin",
+            None,
+            self.out,
+            "codex",
+            self.root,
+            resume=True,
+            renderer=dispatch,
+        )
+        self.assertEqual(dispatch.call_count, 1)

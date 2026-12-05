@@ -203,10 +203,15 @@ export default function EditorCanvas({
     const sh = ih * scale
 
     const cs = clamp(Math.max(4, scale), 4, 32)
-    for (let y = 0; y < sh; y += cs) {
-      for (let x = 0; x < sw; x += cs) {
-        const parity = (Math.floor(x / cs) + Math.floor(y / cs)) % 2
-        ctx.fillStyle = parity ? '#3a3a42' : '#323238'
+    const firstCol = Math.max(0, Math.floor(-sx / cs))
+    const firstRow = Math.max(0, Math.floor(-sy / cs))
+    const lastCol = Math.ceil(Math.min(sw, cw - sx) / cs)
+    const lastRow = Math.ceil(Math.min(sh, ch - sy) / cs)
+    for (let row = firstRow; row < lastRow; row++) {
+      for (let col = firstCol; col < lastCol; col++) {
+        const x = col * cs
+        const y = row * cs
+        ctx.fillStyle = (col + row) % 2 ? '#3a3a42' : '#323238'
         ctx.fillRect(sx + x, sy + y, Math.min(cs, sw - x), Math.min(cs, sh - y))
       }
     }

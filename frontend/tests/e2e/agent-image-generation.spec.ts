@@ -21,6 +21,31 @@ async function openImageGeneration(page: Page) {
   await expect(page.getByRole('tab', { name: 'Local agent' })).toBeVisible()
 }
 
+test('a character preset accepts ordered appearance references for the selected agent', async ({page}) => {
+  await page.route('**/api/image-agents', route => route.fulfill({json: {claude: true}}))
+  await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({contentType: 'image/png', body: spriteSheetPng}))
+  await page.getByRole('button', {name: 'V1', exact: true}).click()
+  const dialog = page.getByRole('dialog')
+  const upload = dialog.getByLabel(/Appearance references/)
+  const generate = dialog.getByRole('button', {name: 'Generate image', exact: true})
+  await dialog.getByLabel('Agent', {exact: true}).click()
+  await page.getByText('Claude Code', {exact: true}).click()
+  await dialog.getByLabel('Local connection token').fill(testToken)
+  await dialog.getByRole('button', {name: 'Connect', exact: true}).click()
+  const files = ['front.png', 'side.png', 'rear.png', 'extra.png'].map(name => ({name, mimeType: 'image/png', buffer: spriteSheetPng}))
+  await upload.setInputFiles(files)
+  await expect(generate).toBeDisabled()
+  await upload.setInputFiles(files.slice(0, 3))
+  const request = page.waitForRequest('**/api/image-agents/generate-with-reference')
+  await generate.click()
+  const sent = await request
+  const form = await new Response(sent.postDataBuffer(), {headers: {'Content-Type':sent.headers()['content-type']}}).formData()
+  expect(form.get('provider')).toBe('claude')
+  expect((form.getAll('reference') as File[]).map(f => f.name)).toEqual(['front.png', 'side.png', 'rear.png'])
+  await dialog.getByRole('button', {name:'Clear references'}).click()
+  await expect(dialog.getByText(/front\.png/)).toHaveCount(0)
+})
+
 test('generates a sprite sheet and exports its frames from the stash', async ({ page }) => {
   await openImageGeneration(page)
   await page.route('**/api/image-agents', async (route) => {

@@ -9,7 +9,9 @@ test('exports a painted Godot scene and reusable 47-mask TileSet', async ({ page
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByLabel('Autotiles').selectOption('terrain47')
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
-  await page.locator('input[accept="image/png,image/jpeg,image/webp"]').setInputFiles({
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Build from texture', exact: true }).click()
+  await (await chooser).setFiles({
     name: 'texture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   })
   const button = page.getByRole('button', { name: 'Godot 4 ZIP' })

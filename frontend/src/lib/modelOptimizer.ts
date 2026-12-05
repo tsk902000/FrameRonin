@@ -1,13 +1,14 @@
 import { TextureInfo, WebIO, type Document, type JSONDocument } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { simplify, unpartition } from '@gltf-transform/functions'
+import { draco, simplify, unpartition } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { rasterDimensions } from './rasterDimensions'
-import { addMaterialTexture, bakeMaterialTints, untexturedMaterials } from './modelMaterials'
+import { dracoEncoder, dracoDecoder } from './modelDraco'
+import { addPlanarUVs, addMaterialTexture, bakeMaterialTints, untexturedMaterials } from './modelMaterials'
 
 const supported = ALL_EXTENSIONS.filter(ext =>
-  ['KHR_mesh_quantization', 'KHR_lights_punctual', 'KHR_texture_transform', 'EXT_texture_webp', 'EXT_meshopt_compression'].includes(ext.EXTENSION_NAME)
+  ['KHR_draco_mesh_compression', 'KHR_mesh_quantization', 'KHR_lights_punctual', 'KHR_texture_transform', 'EXT_texture_webp', 'EXT_meshopt_compression'].includes(ext.EXTENSION_NAME)
   || ext.EXTENSION_NAME.startsWith('KHR_materials_'))
 const io = new WebIO().registerExtensions(supported).registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
 const limit = 128 * 1024 * 1024
@@ -97,7 +98,10 @@ export async function loadLocalModel(files: File[]) {
   const jsonDoc = await local.readAsJSON(modelPath)
   validateInput(jsonDoc)
   if (jsonDoc.json.extensionsUsed?.includes('EXT_meshopt_compression')) await MeshoptDecoder.ready
+  const compressed = jsonDoc.json.extensionsUsed?.includes('KHR_draco_mesh_compression')
+  if (compressed) io.registerDependencies({ 'draco3d.decoder': await dracoDecoder() })
   const doc = await io.readJSON(jsonDoc)
+  if (compressed) doc.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_draco_mesh_compression')?.dispose()
   // Accessors are now decoded. Write ordinary buffers so the exported GLB needs no meshopt decoder.
   doc.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'EXT_meshopt_compression')?.dispose()
   let totalPixels = 0
@@ -122,6 +126,8 @@ export interface OptimizeOptions {
   textureLimit: number
   pixelated: boolean
   bakeTint?: boolean
+  draco?: boolean
+  planarUV?: boolean
   replacements: ReadonlyMap<number, File>
 }
 
@@ -136,6 +142,9 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
     if (!target) throw new Error('Unknown target material')
     const texture = addMaterialTexture(doc, target.index, target.name)
     edits.set(doc.getRoot().listTextures().indexOf(texture), file)
+  }
+  if (options.planarUV) {
+    for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) addPlanarUVs(doc, prim)
   }
   if (options.retain < 100) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: options.retain / 100, error: 0.01 }))
   const textures = doc.getRoot().listTextures()
@@ -171,5 +180,14 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
       if (info instanceof TextureInfo) info.setMagFilter(9728).setMinFilter(9728)
     }
   }
-  return { bytes: await io.writeBinary(doc), stats: modelStats(doc) }
+  if (options.draco) {
+    const [encoder, decoder] = await Promise.all([dracoEncoder(), dracoDecoder()])
+    io.registerDependencies({ 'draco3d.encoder': encoder, 'draco3d.decoder': decoder })
+    await doc.transform(draco())
+    const bytes = await io.writeBinary(doc)
+    const decoded = await io.readBinary(bytes)
+    decoded.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_draco_mesh_compression')?.dispose()
+    return { bytes, previewBytes: await io.writeBinary(decoded), stats: modelStats(decoded) }
+  }
+  return { bytes: await io.writeBinary(doc), stats: modelStats(doc), previewBytes: undefined }
 }

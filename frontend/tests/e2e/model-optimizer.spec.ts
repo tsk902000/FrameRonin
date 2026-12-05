@@ -181,3 +181,31 @@ test('generates a texture for a bare material and bakes tint with planar UVs', a
     expect(Math.abs(pixel[channel] - expected)).toBeLessThanOrEqual(1)
   }
 })
+
+test('writes and reimports a Draco-compressed GLB with generated UV coordinates', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button',{name:'HD-2D Model Optimizer',exact:true}).click()
+  const {model,bin}=gridFixture()
+  model.meshes[0].primitives[0].attributes={POSITION:0} as typeof model.meshes[0]['primitives'][0]['attributes']
+  model.materials=[];model.textures=[];model.images=[]
+  delete (model.meshes[0].primitives[0] as {material?:number}).material
+  const input=page.locator('input[type=file]:not([webkitdirectory])')
+  await input.setInputFiles([{name:'grid.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(model))},{name:'grid.bin',mimeType:'application/octet-stream',buffer:bin}])
+  await page.getByLabel('Generate missing planar UV coordinates').check()
+  await page.getByLabel(/Draco ·/).check()
+  await page.getByRole('button',{name:'Optimize model'}).click()
+  const pending=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Download GLB'}).click()
+  const bytes=await readFile((await(await pending).path())!)
+  const json=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)))
+  expect(json.extensionsRequired).toContain('KHR_draco_mesh_compression')
+  const prim=json.meshes[0].primitives[0]
+  expect(prim.extensions.KHR_draco_mesh_compression.attributes.TEXCOORD_0).toBeDefined()
+  const triangles=json.accessors[prim.indices].count/3
+  expect(triangles).toBeGreaterThan(0)
+  await input.setInputFiles({name:'compressed.glb',mimeType:'model/gltf-binary',buffer:bytes})
+  await expect(page.getByText('compressed',{exact:true})).toBeVisible()
+  await expect(page.getByText(new RegExp(triangles+' triangles · 0 textures'))).toBeVisible()
+})

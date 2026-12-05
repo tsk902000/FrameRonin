@@ -6,6 +6,8 @@ export interface Clip {
   id: string
   name: string
   source: HTMLVideoElement | ImageBitmap
+  file: File
+  transition: boolean
   bytes: number
   duration: number
   start: number
@@ -13,7 +15,15 @@ export interface Clip {
   caption: string
   effect: Effect
 }
-export interface Sound { source: HTMLAudioElement; name: string; offset: number; volume: number }
+export interface Title { id: string; text: string; start: number; end: number }
+export interface Overlay extends Pick<Clip,'id'|'name'|'source'|'file'|'bytes'|'duration'> {
+  start: number
+  end: number
+  x: number
+  y: number
+  size: number
+}
+export interface Sound { file: File; source: HTMLAudioElement; name: string; offset: number; volume: number }
 export const lengthOf = (clips: Clip[]) => clips.reduce((seconds, clip) => seconds + clip.end - clip.start, 0)
 
 function event(element: HTMLMediaElement, eventName: string, start: () => void) {
@@ -67,7 +77,7 @@ async function loadMedia<T extends HTMLMediaElement>(media: T, file: File) {
 }
 
 export async function loadSound(file: File): Promise<Sound> {
-  return {source: await loadMedia(document.createElement('audio'), file), name: file.name, offset: 0, volume: 1}
+  return {file, source: await loadMedia(document.createElement('audio'), file), name: file.name, offset: 0, volume: 1}
 }
 
 export async function loadClip(file: File): Promise<Clip> {
@@ -79,14 +89,19 @@ export async function loadClip(file: File): Promise<Clip> {
     throw new Error('Choose video up to 4K resolution.')
   }
   const duration = source instanceof HTMLVideoElement ? source.duration : 120
-  return {id: crypto.randomUUID(), name: file.name, source, duration, bytes: file.size,
+  return {file, transition:false, id: crypto.randomUUID(), name: file.name, source, duration, bytes: file.size,
     start: 0, end: Math.min(duration, source instanceof HTMLVideoElement ? 120 : 3), effect: 'none', caption: ''}
 }
 
-export function validate(clips: Clip[]) {
-  if (clips.length > 24 || lengthOf(clips) > 120.00001 || clips.reduce((a,c) => a+c.bytes,0) > 256*MiB ||
-    clips.reduce((a,c) => a + (c.source instanceof ImageBitmap ? c.source.width*c.source.height : 0),0) > 32*MiB) {
-    throw new Error('Timeline limit is 24 clips, 120 seconds, 256 MiB and 32 megapixels of stills.')
+export function validate(clips: Clip[], overlays: Overlay[] = []) {
+  const assets = [...clips,...overlays]
+  if (clips.length > 24 || overlays.length > 8 || lengthOf(clips) > 120.00001 || assets.reduce((a,c) => a+c.bytes,0) > 256*MiB ||
+    assets.reduce((a,c) => a + (c.source instanceof ImageBitmap ? c.source.width*c.source.height : 0),0) > 32*MiB) {
+    throw new Error('Timeline limit is 24 clips, 8 overlays, 120 seconds, 256 MiB and 32 megapixels of stills.')
+  }
+  for (const o of overlays) {
+    if (![o.start,o.end,o.x,o.y,o.size].every(Number.isFinite) || o.start<0 || o.end>120 || o.end-o.start<0.09999 ||
+      o.end-o.start>o.duration+0.00001 || o.x<0 || o.x>100 || o.y<0 || o.y>100 || o.size<1 || o.size>100) throw new Error('Invalid overlay timing, position or size.')
   }
   if (clips.some(c => !Number.isFinite(c.start+c.end) || c.start < 0 || c.end > c.duration || c.end-c.start < 0.09999)) throw new Error('Clip trims must leave at least 0.1 seconds.')
 }
@@ -114,14 +129,43 @@ function draw(canvas: HTMLCanvasElement, clip: Clip, source: Clip['source']) {
   ctx.drawImage(source,(width-w*scale)/2,(height-h*scale)/2,w*scale,h*scale)
   ctx.filter = 'none'
   if (clip.caption) {
-    ctx.font = 'bold 26px sans-serif'
+    ctx.font = `bold ${height*0.072}px sans-serif`
     ctx.textAlign = 'center'
     ctx.lineWidth = 5
     ctx.strokeStyle = '#111'
     ctx.fillStyle = 'white'
-    ctx.strokeText(clip.caption,width/2,height-24,width-32)
-    ctx.fillText(clip.caption,width/2,height-24,width-32)
+    ctx.strokeText(clip.caption,width/2,height*0.93,width-32)
+    ctx.fillText(clip.caption,width/2,height*0.93,width-32)
   }
+}
+
+function composite(canvas: HTMLCanvasElement, clips: Clip[], time: number, titles: Title[], overlays: Overlay[]) {
+  const {clip,index,local} = locate(clips,time)
+  const ctx = canvas.getContext('2d')!
+  const fade = Math.min(0.35,(clip.end-clip.start)/2)
+  const incoming = index > 0 && clip.transition ? 1-(local-clip.start)/fade : 0
+  const outgoing = clips[index+1]?.transition ? 1-(clip.end-local)/fade : 0
+  ctx.fillStyle = `rgba(0,0,0,${Math.max(0,incoming,outgoing)})`
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  for (const o of overlays) {
+    if (time < o.start || time >= o.end) continue
+    const w = o.source instanceof ImageBitmap ? o.source.width : o.source.videoWidth
+    const h = o.source instanceof ImageBitmap ? o.source.height : o.source.videoHeight
+    const scale = Math.min(canvas.width/w,canvas.height/h)*o.size/100
+    const width = w*scale, height = h*scale
+    ctx.drawImage(o.source,(canvas.width-width)*o.x/100,(canvas.height-height)*o.y/100,width,height)
+  }
+  const active = titles.filter(t => t.start <= time && time < t.end)
+  ctx.textAlign = 'center'
+  ctx.font = `bold ${canvas.height*0.08}px sans-serif`
+  ctx.lineWidth = canvas.height*0.009
+  ctx.strokeStyle = '#111'
+  ctx.fillStyle = 'white'
+  active.forEach((title,i) => {
+    const y = canvas.height*(0.5 + (i-(active.length-1)/2)*0.1)
+    ctx.strokeText(title.text,canvas.width/2,y,canvas.width*0.95)
+    ctx.fillText(title.text,canvas.width/2,y,canvas.width*0.95)
+  })
 }
 
 async function seek(media: HTMLMediaElement, time: number) {
@@ -129,11 +173,14 @@ async function seek(media: HTMLMediaElement, time: number) {
     await event(media,'seeked',() => { media.currentTime = time })
   }
 }
-export async function still(canvas: HTMLCanvasElement, clips: Clip[], time: number, valid: () => boolean) {
+export async function still(canvas: HTMLCanvasElement, clips: Clip[], time: number, valid: () => boolean, titles: Title[] = [], overlays: Overlay[] = []) {
   if (!clips.length) { canvas.getContext('2d')!.clearRect(0,0,canvas.width,canvas.height); return }
   const {clip,local} = locate(clips,time)
-  if (clip.source instanceof HTMLVideoElement) await seek(clip.source,local)
-  if (valid()) draw(canvas,clip,clip.source)
+  await Promise.all([
+    clip.source instanceof HTMLVideoElement && seek(clip.source,local),
+    ...overlays.map(o => o.source instanceof HTMLVideoElement && time >= o.start && time < o.end && seek(o.source,time-o.start))
+  ])
+  if (valid()) { draw(canvas,clip,clip.source); composite(canvas,clips,time,titles,overlays) }
 }
 export function recordingType() {
   return typeof MediaRecorder === 'undefined' ? undefined : ['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type))
@@ -141,7 +188,7 @@ export function recordingType() {
 
 // Each run owns its media elements so simultaneous scrubs and canceled renders cannot alter the output.
 export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sound: Sound | null, start: number,
-  signal: AbortSignal, progress: (t:number) => void, mime?: string): Promise<Blob | undefined> {
+  signal: AbortSignal, progress: (t:number) => void, mime?: string, titles: Title[] = [], overlays: Overlay[] = []): Promise<Blob | undefined> {
   // WebM encoders can preserve a canvas alpha plane even for fully opaque
   // shots. Use an opaque recording surface for reliable WebM playback.
   const recordingCanvas = mime?.startsWith('video/webm') ? document.createElement('canvas') : canvas
@@ -172,25 +219,27 @@ export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sou
     const first = locate(clips,start)
     const sources = await Promise.all(clips.map(async (c,i) => c.source instanceof ImageBitmap ? c.source :
       await prepare(c.source,i===first.index ? first.local : c.start,1) as HTMLVideoElement))
+    const layers = await Promise.all(overlays.filter(o=>o.end>start).map(async o=>({
+      ...o,source:o.source instanceof ImageBitmap ? o.source : await prepare(o.source,Math.max(0,start-o.start),0) as HTMLVideoElement
+    })))
     const audio = sound && await prepare(sound.source,Math.min(sound.source.duration,Math.max(0,start-sound.offset)),sound.volume)
     signal.throwIfAborted()
     draw(canvas,first.clip,sources[first.index])
+    composite(canvas,clips,start,titles,layers)
     const chunks: Blob[] = []
     let stopped: Promise<void> | undefined
     let recordingError = false
     if (mime) {
       if (recordingCanvas !== canvas) recordingCanvas.getContext('2d')!.drawImage(canvas,0,0)
       stream = recordingCanvas.captureStream(30)
-      if (recordingCanvas !== canvas) {
-        // A WebM with an empty audio track can fail to decode. Supply silent
-        // samples during stills, video-only clips and delayed soundtracks.
-        const silence = context.createConstantSource()
-        silence.offset.value = 0
-        silence.connect(mixed)
-        silence.start()
-      }
+      // Continuous silent samples retain the duration of held frames even when
+      // the encoder coalesces identical frames and there is no source audio.
+      const silence = context.createConstantSource()
+      silence.offset.value = 0
+      silence.connect(mixed)
+      silence.start()
       for (const track of mixed.stream.getAudioTracks()) stream.addTrack(track)
-      recording = new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3_000_000})
+      recording = new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.max(3_000_000,canvas.width*canvas.height*4)})
       recording.ondataavailable = e => {if (e.data.size) chunks.push(e.data)}
       recording.onerror = () => {recordingError=true}
       stopped = new Promise(resolve => {recording!.onstop=() => resolve()})
@@ -217,7 +266,13 @@ export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sou
         audioStarted = true
         await audio.play()
       }
+      await Promise.all(layers.map(o=>{
+        if (!(o.source instanceof HTMLVideoElement)) return
+        if (t>=o.start && t<o.end && o.source.paused && !o.source.ended) return o.source.play()
+        if (t>=o.end && !o.source.paused) o.source.pause()
+      }))
       draw(canvas,clip,source)
+      composite(canvas,clips,t,titles,layers)
       if (recordingCanvas !== canvas) recordingCanvas.getContext('2d')!.drawImage(canvas,0,0)
       progress(t)
       if (t >= total) break

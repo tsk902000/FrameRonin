@@ -3,6 +3,7 @@ import { Alert, Button, Card, Flex, Input } from 'antd'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { applyChromaKeyContiguousFromTopLeft } from './ParamsStep/utils'
 
 interface Props {
@@ -36,6 +37,10 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
   const {provider, setProvider, connection, setConnection} = useAgentImageSession()
   const [character, setCharacter] = useState<File>()
+  const [operation,setOperation]=useState<'hold'|'wear'|'stow'|'pose'>('hold')
+  const [poseRef,setPoseRef]=useState<File>()
+  const [poseNote,setPoseNote]=useState('')
+  const [rawResults,setRawResults]=useState(new Map<File,File>())
   const [item, setItem] = useState<File>()
   const [description, setDescription] = useState('')
   const [preset, setPreset] = useState('')
@@ -52,7 +57,7 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
   useEffect(() => () => controller.current?.abort(), [])
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
   const connected = connection.agents?.[provider]
-  const hasItem = Boolean(item || preset || description.trim())
+  const hasItem = operation==='pose' ? !!(poseRef||poseNote.trim()) : Boolean(item || preset || description.trim())
 
   async function work(action: (signal: AbortSignal) => Promise<void>) {
     if (lock.current) return
@@ -67,24 +72,30 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
 
   async function generate(signal: AbortSignal) {
     if (!character || !hasItem || !connected) return
-    const refs = item ? [character, item] : [character]
+    const itemRef = operation==='pose' ? undefined : item
+    const refs = [character,...(itemRef?[itemRef]:[]),...(poseRef?[poseRef]:[])]
+    if(refs.reduce((n,f)=>n+f.size,0)>20*1024*1024) throw Error(t('hd2dReferenceTotalLimit'))
     for (const file of refs) {
       if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) {
         throw new Error(l('Choose a PNG, JPEG or WebP under 20 MB.', '请选择 20 MB 以内的 PNG、JPEG 或 WebP。','20 MB 以下の PNG、JPEG、WebP を選んでください。'))
       }
-      const bitmap = await createImageBitmap(file)
+      const bitmap = await decodeBoundedRaster(file,20*1024*1024,16_000_000)
       bitmap.close()
     }
     for (let i = 1; i <= count; i++) {
       signal.throwIfAborted()
       setProgress(i + ' / ' + count)
       const prompt = [
-        'Edit the single character sprite in reference 1 to visibly hold the requested game prop.',
-        'Preserve the original pose, facing, pixel art style, scale, outfit and identity. Show the entire sprite and prop in one frame.',
-        item && 'Reference 2 shows the requested prop.',
-        preset, description.trim(),
+        {hold:'Edit the single character sprite in reference 1 to visibly hold the requested game prop.',
+          wear:'Fit the requested wearable equipment onto the character in reference 1. Keep its attachment and occlusion consistent with the body.',
+          stow:'Attach the requested item to the belt, back or sling of the character in reference 1, leaving the hands unoccupied.',
+          pose:'Repose the character sprite in reference 1 while preserving the costume and existing held items.'}[operation],
+        'Preserve the character identity, scale, pixel art style and facing. Show the entire character and all accessories.',
+        itemRef && 'Reference 2 shows the requested item.',
+        poseRef ? `Reference ${refs.length} is only the target pose. Use the body posture, not its identity or costume.` : !poseNote.trim() && 'Keep the original pose.',
+        poseNote.trim(), operation!=='pose' && preset, operation!=='pose' && description.trim(),
         'Use one flat solid ' + background + ' background, edge to edge, without lettering, shadows or a grid.',
-        'Variation ' + i + ' of ' + count + ': make a distinct subtle adjustment to the grip or placement.',
+        'Variation ' + i + ' of ' + count + ': make a subtle variation within the requested edit.',
       ].filter(Boolean).join('\n')
       const raw = await generateAgentImage(provider, prompt, connection.token.trim(), signal, refs)
       let output = raw
@@ -96,6 +107,7 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
       }
       signal.throwIfAborted()
       const file = new File([output], character.name.replace(/\.[^.]+$/, '') + '-equipped-' + (results.length + i) + '.png', {type:'image/png'})
+      if (matte) setRawResults(prev=>new Map(prev).set(file,new File([raw],file.name.replace(/\.png$/,'-original.png'),{type:'image/png'})))
       setResults(prev => [...prev, file])
       setSelected(file)
     }
@@ -115,13 +127,21 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
     <h2>{t('spriteEquipmentTitle')}</h2>
     <label>{l('Character frame','角色单帧','キャラクターの1コマ')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => setCharacter(e.target.files?.[0])}/></label>
     {character && <Preview file={character} label={character.name}/>}
-    <label>{l('Item image','道具参考图','アイテム画像')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => setItem(e.target.files?.[0])}/></label>
+    <label>{l('Equipment mode','配置模式','装備モード')} <select aria-label={l('Equipment mode','配置模式','装備モード')} value={operation} disabled={busy} onChange={e=>setOperation(e.target.value as typeof operation)}>
+      <option value="hold">{l('Held item or weapon','手持道具或武器','手持ちアイテム・武器')}</option>
+      <option value="wear">{l('Wearable equipment','穿戴装备','装着する装備')}</option>
+      <option value="stow">{l('Stowed item','收起或背负道具','携行アイテム')}</option>
+      <option value="pose">{l('Change pose','更改姿势','ポーズを変更')}</option>
+    </select></label>
+    <label>{l('Pose reference (optional)','姿势参考图（可选）','ポーズ参考（任意）')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>setPoseRef(e.target.files?.[0])}/></label>
+    <label>{l('Pose instructions','姿势描述','ポーズ指示')} <Input value={poseNote} maxLength={1200} disabled={busy} onChange={e=>setPoseNote(e.target.value)}/></label>
+    {operation!=='pose' && <><label>{l('Item image','道具参考图','アイテム画像')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => setItem(e.target.files?.[0])}/></label>
     {item && <Preview file={item} label={item.name}/>}
     <label>{l('Prop preset','道具预设','アイテムのプリセット')} <select value={preset} disabled={busy} onChange={e => setPreset(e.target.value)}>
       <option value="">{l('Choose a preset','选择预设','プリセットを選択')}</option>
       {presets.map(([en,zh,ja,prompt]) => <option key={prompt} value={prompt}>{l(en,zh,ja)}</option>)}
     </select></label>
-    <label>{l('Item description','道具描述','アイテムの説明')} <Input.TextArea value={description} onChange={e => setDescription(e.target.value)} disabled={busy}/></label>
+    <label>{l('Item description','道具描述','アイテムの説明')} <Input.TextArea value={description} onChange={e => setDescription(e.target.value)} disabled={busy}/></label></>}
     <label>{l('Output background','输出背景','出力背景')} <select value={background} disabled={busy} onChange={e => setBackground(e.target.value)}>
       {backgrounds.map(([hex,en,zh,ja]) => <option key={hex} value={hex}>{l(en,zh,ja)}</option>)}
     </select></label>
@@ -151,6 +171,7 @@ export default function SpriteEquipment({onBack, onContinue}: Props) {
     </label>)}</Flex>}
     {selected && <Flex gap={8} wrap>
       <Button onClick={() => download(selected)}>{l('Download PNG','下载 PNG','PNG を保存')}</Button>
+      {rawResults.has(selected) && <Button onClick={()=>download(rawResults.get(selected)!)}>{l('Download original PNG','下载原始 PNG','元の PNG を保存')}</Button>}
       <Button disabled={busy} onClick={() => onContinue('turnaround', selected)}>{t('sequenceTurnaroundTitle')}</Button>
       <Button disabled={busy} onClick={() => onContinue('freeSequence', selected)}>{t('sequenceFreeSequenceTitle')}</Button>
     </Flex>}

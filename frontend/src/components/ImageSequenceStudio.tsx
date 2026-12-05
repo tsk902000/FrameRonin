@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react'
+import type { EffectTemplateHandoff } from '../lib/effectLibrary'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
@@ -6,6 +7,8 @@ import { useLanguage } from '../i18n/context'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 import { posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
+import SequencePosePreview from './SequencePosePreview'
+import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import QuickReskin from './QuickReskin'
 import GatheringMotions from './GatheringMotions'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
@@ -61,6 +64,8 @@ const EMPTY_CENTER = [4] as const
 interface ImageSequenceStudioProps {
   mode: ImageSequenceMode
   onBack: () => void
+  effectTemplate?: EffectTemplateHandoff
+  onOpenEffectTemplate?: (template: EffectTemplateHandoff) => void
   initialReference?: File
 }
 
@@ -119,8 +124,9 @@ export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
   return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} /> : <SequenceStudio {...props} />
 }
 
-function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioProps) {
+function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate }: ImageSequenceStudioProps) {
   const { t, lang } = useLanguage()
+  const template = mode === 'freeSequence' ? incomingTemplate : undefined
   const copy = sequenceCopy[lang]
   const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
   const [resultFrames, setResultFrames] = useState<SequenceFrame[]>([])
@@ -140,12 +146,25 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
     if (!initialReference || references.primary) return ''
     return t(initialReference.size > REFERENCE_LIMIT_MB * 1024 * 1024 ? 'hd2dReferenceTotalLimit' : 'agentImageImportInvalid')
   })
-  const [description, setDescription] = useState('')
+  const [poseLayout, setPoseLayout] = useState(defaultPoseLayout)
+  const [background, setBackground] = useState('auto')
+  const [customColor, setCustomColor] = useState('#00ff00')
+  const [rawUrl, setRawUrl] = useState('')
+  const words = lang === 'zh' ? ['动作留边与位置', '左', '右', '上', '下', '水平偏移', '垂直偏移', '背景', '自动选色', '透明', '自定义', '下载原始图集'] :
+    lang === 'ja' ? ['余白と位置', '左', '右', '上', '下', '横位置', '縦位置', '背景', '自動選択', '透明', '指定色', '元のシートを保存'] :
+    ['Motion padding and placement', 'Left', 'Right', 'Top', 'Bottom', 'Horizontal offset', 'Vertical offset', 'Background', 'Auto color', 'Transparent', 'Custom', 'Download original sheet']
+  const [description, setDescription] = useState(template?.name ?? '')
   const [effect, setEffect] = useState<Effect>('fire')
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
-  const [frameCount, setFrameCount] = useState(8)
-  const [preferredColumns, setPreferredColumns] = useState(4)
+  const [frameCount, setFrameCount] = useState(template?.delays.length ?? 8)
+  const [preferredColumns, setPreferredColumns] = useState(template?.columns ?? 4)
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
+  useEffect(() => {
+    if (!sheet) return
+    const url = URL.createObjectURL(sheet.file)
+    setRawUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [sheet])
   const requiresReference = mode === 'turnaround'
   const usesFrameGrid = mode === 'freeSequence' || mode === 'effects'
   const activeDescription = (mode === 'effects' ? effectDescription : description).trim()
@@ -159,7 +178,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
   const sequenceColumns = gridChoices.includes(preferredColumns)
     ? preferredColumns
     : (gridChoices.find((columns) => columns >= Math.sqrt(frameCount)) ?? 1)
-  const grid: SheetGrid = mode === 'turnaround'
+  const grid: SheetGrid = template ? { columns: template.columns, rows: template.rows } : mode === 'turnaround'
     ? { columns: 3, rows: 3, omitCells: EMPTY_CENTER }
     : { columns: sequenceColumns, rows: frameCount / sequenceColumns }
 
@@ -191,6 +210,12 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
       throw cause
     }
     if (version !== resultVersion.current) return false
+    if (template) {
+      if (frames.length !== template.delays.length || frames.some(f => f.canvas.width !== template.width || f.canvas.height !== template.height)) {
+        throw new Error(`Expected ${template.columns * template.width} × ${template.rows * template.height} px (${template.name})`)
+      }
+      frames = frames.map((f, i) => ({ ...f, delay: template.delays[i] }))
+    }
     setResultFrames(frames)
     setSheet({ file, ...layout, version })
     setReferenceError('')
@@ -199,8 +224,31 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
 
   async function generateSheet() {
     if (!canGenerate) return
+    if (template) {
+      openGenerator({ title: template.name, referenceImage: template.reference,
+        initialPrompt: [activeDescription, `Effect template: ${template.name}; ${template.columns} columns × ${template.rows} rows, ${template.width} × ${template.height} pixels per frame.`,
+          'Match the attached template atlas and return a transparent PNG at its original dimensions.',
+          'Frame durations in milliseconds: ' + template.delays.join(', ') + '.',
+          template.variation ? 'Allow variation in the effect motion.' : 'Keep the timing, motion path and origin fixed.'].join('\n'),
+        onUseImage: file => acceptSheet(file, grid),
+      })
+      return
+    }
+    const inputs = { ...references }
+    let canvasNote = ''
+    if (mode === 'freeSequence' && (inputs.start || inputs.end || inputs.primary)) {
+      setWorking(true)
+      try {
+        const poses = await prepareEndpoints({ start: inputs.start ?? inputs.primary, end: inputs.end }, poseLayout, background === 'custom' ? customColor : background)
+        if (inputs.start) inputs.start = poses.files.start
+        else if (inputs.primary) inputs.primary = poses.files.start
+        inputs.end = poses.files.end
+        canvasNote = `Endpoint canvases are ${poses.side}×${poses.side} px with ${poses.color} background. Preserve the subject's original size, anchor and movement space. Return transparent output.`
+      } catch (cause) { setReferenceError(copy.failure + ' (' + String(cause) + ')'); return }
+      finally { setWorking(false) }
+    }
     const selected = activeSlots.flatMap((slot) => {
-      const file = references[slot]
+      const file = inputs[slot]
       return file ? [{ role: REFERENCE_ROLES[slot] as string, file }] : []
     })
     let motionFile: File | undefined
@@ -208,8 +256,8 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
       setWorking(true)
       try {
         // The agent accepts three reference files. Preserve both endpoint poses at their original size.
-        if (selected.length === 3 && references.start && references.end) {
-          const file = await posePair(references.start, references.end)
+        if (selected.length === 3 && inputs.start && inputs.end) {
+          const file = await posePair(inputs.start, inputs.end)
           selected.splice(1, 2, { role: 'the first pose on the left and the last pose on the right', file })
         }
         const atlas = await sequenceAtlas(motion.frames)
@@ -230,6 +278,11 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
         : 'Total motion duration in milliseconds: ' + frames.reduce((sum, frame) => sum + frame.delay, 0) + '.'
       referenceNotes.push(`Reference ${selected.length + 1} is a motion guide with ${frames.length} poses in reading order, ${Math.ceil(Math.sqrt(frames.length))} columns. ${timing} Follow its movement.`)
     }
+    if (selected.reduce((bytes, ref) => bytes + ref.file.size, motionFile?.size ?? 0) > REFERENCE_LIMIT_MB * 1024 * 1024) {
+      setReferenceError(t('hd2dReferenceTotalLimit'))
+      return
+    }
+    if (canvasNote) referenceNotes.push(canvasNote)
     openGenerator({
       initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' ')),
       title: t(title),
@@ -247,7 +300,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
       <Typography.Paragraph type="secondary">{t(intro)}</Typography.Paragraph>
 
       <Flex vertical gap={16} style={{ maxWidth: 640 }}>
-        {mode === 'effects' && <EffectsLibrary />}
+        {mode === 'effects' && <EffectsLibrary onOpenEffectTemplate={onOpenEffectTemplate} />}
         {mode === 'effects' && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-effect`}>{t('sequenceEffect')}</label>
@@ -264,7 +317,8 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
             />
           </Flex>
         )}
-        {mode === 'freeSequence' && <GatheringMotions onSelect={motion => {
+        {template && <Card size="small" title={template.name}><strong>{template.columns} × {template.rows}</strong> · {template.width} × {template.height} px · {template.delays.length} {t('sequenceFrameCount')} · {template.delays.join(' / ')} ms</Card>}
+        {mode === 'freeSequence' && !template && <GatheringMotions onSelect={motion => {
           setDescription(motion)
           setPreferredColumns(6)
           setFrameCount(12)
@@ -288,7 +342,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
           </Flex>
         )}
 
-        {usesFrameGrid && (
+        {usesFrameGrid && !template && (
           <Flex gap={16} wrap="wrap">
             <Flex vertical gap={4}>
               <label htmlFor={`${id}-count`}>{t('sequenceFrameCount')}</label>
@@ -319,7 +373,18 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
             </Flex>
           </Flex>
         )}
-        {mode === 'freeSequence' && <Flex vertical gap={8}>
+        {mode === 'freeSequence' && !template && <Flex vertical gap={8}>
+          <details><summary>{words[0]}</summary>
+            <Flex gap={8} wrap="wrap">
+              {(Object.keys(poseLayout) as (keyof typeof poseLayout)[]).map((key, i) => <label key={key}>{words[i + 1]} <InputNumber
+                min={key === 'x' || key === 'y' ? -4096 : 0} max={4096} precision={0} value={poseLayout[key]} onChange={value => setPoseLayout({ ...poseLayout, [key]: value ?? 0 })} /></label>)}
+              <label>{words[7]} <select aria-label={words[7]} value={background} onChange={e => setBackground(e.target.value)}>
+                {['auto', 'transparent', 'custom'].map((value, i) => <option key={value} value={value}>{words[8 + i]}</option>)}
+              </select></label>
+              {background === 'custom' && <input aria-label={words[10]} type="color" value={customColor} onChange={e => setCustomColor(e.target.value)} />}
+            </Flex>
+            <SequencePosePreview start={references.start ?? references.primary} end={references.end} layout={poseLayout} background={background === 'custom' ? customColor : background} />
+          </details>
           <label>{copy.motion} <input type="file" aria-label={copy.motion} accept="image/gif,.gif" disabled={working} onChange={async event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
@@ -337,7 +402,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
             <SequenceFrameEditor frames={motion.frames} name={motion.name} change={frames => setMotion({ ...motion, frames })} />
           </>}
         </Flex>}
-        {mode !== 'effects' && (
+        {mode !== 'effects' && !template && (
           <Flex vertical gap={6}>
             {activeSlots.map((slot) => (
               <Flex key={slot} gap={8} align="center" wrap="wrap">
@@ -386,6 +451,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
           </Flex>
         )}
 
+        {template && referenceError && <Alert type="error" title={referenceError} />}
         <table aria-label={t('hd2dLayoutPreview')} style={{ tableLayout: 'fixed', borderSpacing: 4, width: '100%', maxWidth: 480 }}>
           <caption style={{ textAlign: 'left', marginBottom: 6 }}>
             {t('hd2dLayoutSize', { columns: grid.columns, rows: grid.rows })}
@@ -431,6 +497,7 @@ function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioP
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
+          {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={sheet.file.name}>{words[11]}</Button>}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={sheet.version} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={sheet.version} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
           <SpriteSheetTool key={sheet.version} initialSheet={sheet} />

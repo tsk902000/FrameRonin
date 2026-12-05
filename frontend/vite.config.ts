@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { copyFileSync, readdirSync } from 'fs'
@@ -77,9 +78,22 @@ if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
   throw new Error('FRAMERONIN_API_PORT must be an integer between 1 and 65535.')
 }
 
+// The editor runs in an opaque-origin frame. Only its immutable public assets need anonymous CORS.
+function editorAssets(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  if (/^\/(?:FrameRonin\/)?photocraft-0\.10\.0\/(?:photocraft-web-boot-a223668ac1e11b19(?:\.js|_bg\.wasm)|app\/(?:parts\.txt|photocraft-web\.js|photocraft-web-6020ded28f149c6b\.part-aa))$/.test(req.url ?? '')) {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+  }
+  next()
+}
+const photoCraftAssets: Plugin = {
+  name: 'photocraft-public-assets',
+  configureServer(server) { server.middlewares.use(editorAssets) },
+  configurePreviewServer(server) { server.middlewares.use(editorAssets) },
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin()],
+  plugins: [opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin(), photoCraftAssets],
   optimizeDeps: {
     include: [
       '@techstark/opencv-js', 'ag-psd', '@gltf-transform/core', '@gltf-transform/extensions',

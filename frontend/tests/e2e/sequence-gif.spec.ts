@@ -102,3 +102,35 @@ test('keeps the agent preview when a generated sheet cannot fit its grid', async
   await expect(dialog.getByText('This image could not be opened in the current tool.')).toBeVisible()
   await expect(dialog.getByRole('img', { name: 'Generated image preview' })).toBeVisible()
 })
+
+test('keeps endpoint pixel sizes, offsets and original files on a shared square canvas', async ({page}) => {
+  await page.goto('/')
+  const actual = await page.evaluate(async () => {
+    const path = '/src/lib/sequencePoseLayout.ts'
+    const { prepareEndpoints, defaultPoseLayout } = await import(path)
+    async function source(width: number, height: number) {
+      const c = document.createElement('canvas')
+      c.width = width; c.height = height
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#00ff00'
+      ctx.fillRect(0, 0, width, height)
+      return new File([(await new Promise<Blob | null>(resolve => c.toBlob(resolve)))!], 'pose.png', { type: 'image/png' })
+    }
+    const start = await source(31,11)
+    const end = await source(7,19)
+    const prepared = await prepareEndpoints({start,end}, {...defaultPoseLayout, left:48, x:2, y:-4}, 'auto')
+    const frame = await createImageBitmap(prepared.files.start)
+    const c = document.createElement('canvas'); c.width=c.height=frame.width
+    const ctx = c.getContext('2d')!; ctx.drawImage(frame,0,0)
+    const pixels = ctx.getImageData(0,0,c.width,c.height).data
+    const green = []
+    for (let i=0; i<pixels.length;i+=4) if (pixels[i]===0 && pixels[i+1]===255 && pixels[i+2]===0) green.push(i/4)
+    const endBitmap = await createImageBitmap(prepared.files.end)
+    const original = await createImageBitmap(start)
+    const mismatch = await prepareEndpoints({start, end:await source(256,1)},defaultPoseLayout,'transparent').then(()=>'',String)
+    return { side:frame.width, end:endBitmap.width, pixels:green.length, x:green[0]%c.width, y:Math.floor(green[0]/c.width), original:original.width, mismatch, color:prepared.color }
+  })
+  expect(actual).toMatchObject({ side:128, end:128,pixels:341,x:74,y:54,original:31 })
+  expect(actual.color).not.toBe('#00ff00')
+  expect(actual.mismatch).toContain('does not fit')
+})

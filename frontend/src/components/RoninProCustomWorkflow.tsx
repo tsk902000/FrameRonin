@@ -1,3 +1,8 @@
+import {BLUEPRINT_INPUT_IMAGE_NODE_WIDTH,getBlueprintNodeWidth,getCustomRearrangeInputWidth} from '../lib/workflowNodeLayout'
+import WorkflowSelectionEditor from './WorkflowSelectionEditor'
+import {planWorkflowBatch, renderWorkflowBatchOutput} from '../lib/workflowBatchStages'
+import { pixelGridControls, pixelGridDefaults } from '../lib/workflowPixelGrid'
+import { advancedRange, parseAdvancedFields } from '../lib/roninProWorkflowAdvanced'
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   Alert,
@@ -38,17 +43,15 @@ import {
   type GraphNode,
   type WorkflowAgentImageSettings,
   type WorkflowEdge,
+  type WorkflowGroup,
   type WorkflowImageGenerator,
   type WorkflowNodeType,
 } from '../lib/roninProWorkflow'
 import { WORKFLOW_BPSET_PRESETS, WORKFLOW_BPSETI_DIRECT_PRESETS } from '../lib/workflowBpsetPresets'
 import StashDropZone from './StashDropZone'
 import WorkflowBlueprintCanvas, {
-  BLUEPRINT_INPUT_IMAGE_NODE_WIDTH,
   BLUEPRINT_WORLD_W,
   type BlueprintToolPlaceAction,
-  getBlueprintNodeWidth,
-  getCustomRearrangeInputWidth,
 } from './WorkflowBlueprintCanvas'
 
 const { Dragger } = Upload
@@ -92,9 +95,28 @@ const PALETTE_FLOAT_SCROLL: CSSProperties = {
   paddingRight: 2,
 }
 
+const advancedLabels: Record<string, { en: string; ja: string }> = {
+  '像素网格重建': {en:'Pixel grid reconstruction', ja:'ピクセルグリッド再構成'},
+  'Gemini 水印（兼容透传）': {en:'Gemini watermark (pass-through)', ja:'Gemini 透かし（互換パススルー）'},
+  '完美抠图': { en: 'Perfect matte', ja: '精密背景除去' },
+  '条件超级橡皮': { en: 'Conditional magic eraser', ja: '条件付きマジック消しゴム' },
+  '复杂选区复制': { en: 'Copy custom selection', ja: '選択範囲を複製' },
+  '复制分支': { en: 'Copy branch', ja: '分岐コピー' },
+  '时间节点': { en: 'Time gate', ja: '有効期限' },
+  '输出数量': { en: 'Output count', ja: '出力数' },
+  '到期时间（Unix 毫秒，0 表示无限期）': { en: 'Expiry (Unix milliseconds, 0 for no expiry)', ja: '期限（Unix ミリ秒、0 は無期限）' },
+  '选区及偏移 JSON': { en: 'Selection and offsets (JSON)', ja: '選択範囲とオフセット（JSON）' },
+  '种子坐标 JSON': { en: 'Seed points (JSON)', ja: '開始点（JSON）' },
+}
+
 const NODE_LABEL_I18N: Record<WorkflowNodeType, string> = {
+  perfectMatte: '完美抠图',
+  conditionalSuperEraser: '条件超级橡皮',
+  complexRegionCopy: '复杂选区复制',
+  copyBranch: '复制分支',
+  timeGate: '时间节点',
   agentImageGenerate: 'roninProWorkflowNode_agentImageGenerate',
-  geminiWatermarkRemove: 'roninProWorkflowNode_geminiWatermarkRemove',
+  geminiWatermarkRemove: 'Gemini 水印（兼容透传）',
   regionCopy: 'roninProWorkflowNode_regionCopy',
   regionDelete: 'roninProWorkflowNode_regionDelete',
   movePixels: 'roninProWorkflowNode_movePixels',
@@ -102,7 +124,7 @@ const NODE_LABEL_I18N: Record<WorkflowNodeType, string> = {
   colorQuantize: 'roninProWorkflowNode_colorQuantize',
   pngToJpg: 'roninProWorkflowNode_pngToJpg',
   resize: 'roninProWorkflowNode_resize',
-  resizeHard: 'roninProWorkflowNode_resizeHard',
+  resizeHard: '像素网格重建',
   crop: 'roninProWorkflowNode_crop',
   matteContiguous: 'roninProWorkflowNode_matteContiguous',
   matteGlobal: 'roninProWorkflowNode_matteGlobal',
@@ -153,16 +175,12 @@ function workflowImportErrorKey(error: unknown, fallback: string): string {
 }
 
 const batchLabels = {
-  en: { mode: 'One prompt per line', count: 'Generation requests', limit: 'Use one image agent, up to one input file and 1–32 nonempty prompt lines per batch.', upload: 'Upload a reference for this node', retry: 'Retry line' },
-  zh: { mode: '每行一个提示词', count: '生成请求数', limit: '每批使用一个生图节点、最多一个输入文件和 1–32 行非空提示词。', upload: '为此节点上传参考图', retry: '重试行' },
-  ja: { mode: '1行につき1プロンプト', count: '生成リクエスト数', limit: 'バッチには画像生成ノード1個、入力ファイル最大1個、空行を除いて1〜32行のプロンプトを使用してください。', upload: '参照画像をアップロード', retry: '再試行する行' },
+  en: { mode: 'One prompt per line', count: 'Generation requests', limit: 'Use connected stages, matching branch lengths and up to 32 generation requests per batch.', upload: 'Upload a reference for this node', retry: 'Retry line' },
+  zh: { mode: '每行一个提示词', count: '生成请求数', limit: '连接生图阶段；汇合分支需数量一致或单张复用。每批最多 32 次生成请求。', upload: '为此节点上传参考图', retry: '重试行' },
+  ja: { mode: '1行につき1プロンプト', count: '生成リクエスト数', limit: '生成ステージを接続し、分岐の出力数を揃えてください。1バッチ32リクエストまでです。', upload: '参照画像をアップロード', retry: '再試行する行' },
 }
 
-function promptLines(prompt: string) {
-  return prompt.split(/\r\n?|\n/).map((text, index) => ({ prompt: text.trim(), line: index + 1 })).filter(item => item.prompt)
-}
-
-type BatchRow = { prompt: string; line: number; generated?: Blob; error?: string }
+type BatchRow = { index:number; line:number; cache:Map<number,Blob>; error?:string }
 type WorkflowInputFile = { id: string; file: File; thumbUrl: string }
 
 function createWorkflowInputFile(file: File): WorkflowInputFile {
@@ -181,11 +199,13 @@ export interface RoninProCustomWorkflowProps {
 export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninProCustomWorkflowProps = {}) {
   const { t, lang } = useLanguage()
   const labels = batchLabels[lang]
+  const nodeLabel = useCallback((key: string) => (lang !== 'zh' && advancedLabels[key]?.[lang]) || t(key), [lang, t])
   const { openGenerator } = useAgentImageGenerator()
   const { connection } = useAgentImageSession()
   const isLocalAgentHost = LOCAL_AGENT_HOSTS.includes(window.location.hostname)
   const [graphNodes, setGraphNodes] = useState<GraphNode[]>([])
   const [uploads, setUploads] = useState<Map<string, File>>(new Map())
+  const [groups, setGroups] = useState<WorkflowGroup[]>([])
   const [graphEdges, setGraphEdges] = useState<WorkflowEdge[]>([])
   const [fileItems, setFileItems] = useState<WorkflowInputFile[]>([])
   const fileItemsRef = useRef(fileItems)
@@ -222,9 +242,20 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   }, [])
 
   const updateNodeParam = useCallback((id: string, key: string, value: number) => {
-    setGraphNodes((list) =>
-      list.map((n) => (n.id === id ? { ...n, params: { ...n.params, [key]: value } } : n))
-    )
+    setGraphNodes(list => list.map(node => {
+      if (node.id !== id) return node
+      const updated = { ...node, params: { ...node.params, [key]: value } }
+      const pointSet = key === 'seedX' || key === 'seedY' ? 'seedPoints' :
+        key === 'regionOffsetX' || key === 'regionOffsetY' ? 'copyOffsets' : undefined
+      if (pointSet && node[pointSet]?.length) {
+        updated[pointSet] = node[pointSet].map((point, i) => i ? point :
+          { ...point, [key.endsWith('X') ? 'x' : 'y']: value })
+      }
+      if (key === 'connectivity') updated.params.connectivity = value < 6 ? 4 : 8
+      return updated
+    }))
+    if (key === 'copyOutCount') setGraphEdges(edges => edges.filter(edge =>
+      edge.source !== id || Number(edge.sourcePort?.slice(3)) <= value))
   }, [])
 
   const updateAgentImage = useCallback((id: string, settings: Partial<WorkflowAgentImageSettings>) => {
@@ -374,8 +405,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
 
   const onBlueprintToolPlaceAt = useCallback(
     (action: BlueprintToolPlaceAction, x: number, y: number) => {
-      if (action.type === 'resize') {
-        addNodeAt('resize', x, y)
+      if (action.type !== 'inputImage') {
+        addNodeAt(action.type, x, y)
         return
       }
       if (fileItemsRef.current.length === 0) {
@@ -417,13 +448,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       const agentSettings = executedNodes.filter((node) => node.type === 'agentImageGenerate')
         .map((node) => node.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE)
       const batch = nodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage
-      const rows: BatchRow[] = batch ? promptLines(batch.prompt) : []
-      if (batch && (nodes.filter(node => node.type === 'agentImageGenerate').length !== 1 ||
-          agentSettings.length !== 1 || fileItems.length > 1 || rows.length < 1 || rows.length > 32 ||
-          (strategy.kind === 'targeted' && strategy.plans.length !== 1))) {
-        message.warning(labels.limit)
-        return
-      }
+      const batchPlan=batch?planWorkflowBatch(nodes,edges,fileItems.length):null
+      if(batch && !batchPlan){message.warning(labels.limit);return}
       if (agentSettings.length > 0) {
         if (!allowImageGeneration) {
           message.info(t('roninProWorkflowAgentInfo'))
@@ -528,7 +554,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         }
       }
       try {
-        if (batch && generateImage) {
+        if (batchPlan && generateImage) {
+          const cache=retry?.cache ?? new Map<number,Blob>()
+          const attempt=new Map<number,Promise<Blob>>()
+          const numbers=batchPlan.outputs.map(task=>task.line)
+          const preserveLines=numbers.every(line=>line!==undefined) && new Set(numbers).size===numbers.length
+          const rows=batchPlan.outputs.map((task,index)=>({index,line:preserveLines ? task.line! : index+1,cache}))
+
           const configuration = batchConfigurationKey(nodes, edges)
           if (!retry) {
             setFailedBatch(null)
@@ -539,12 +571,9 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           }
           for (const row of retry ? [retry] : rows) {
             try {
-              await executeStrategy(async (settings, reference, id) => {
-                row.generated ??= await generateImage({ ...settings, prompt: row.prompt }, reference, id)
-                return row.generated
-              })
-              const output = out.pop()!
-              output.name = `line-${row.line}-${output.name}`
+              const blob=await renderWorkflowBatchOutput(batchPlan,row.index,fileItems.map(item=>item.file),generateImage,row.cache,attempt)
+              addOutput(blob,'line-'+row.line)
+              const output=out.pop()!
               setResults(prev => [...prev, output])
               if (retry) setFailedBatch(prev => prev && ({ ...prev, rows: prev.rows.filter(item => item.line !== row.line) }))
             } catch (error) {
@@ -612,7 +641,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const saveJsonToFile = () => {
     try {
       const json = serializeWorkflowGraph(graphNodes, graphEdges, {
-        presetName: presetName.trim() || undefined,
+        presetName: presetName.trim() || undefined, groups,
       })
       const blob = new Blob([json], { type: 'application/json' })
       const a = document.createElement('a')
@@ -641,10 +670,11 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         message.warning(t('roninProWorkflowNoLast'))
         return
       }
-      const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(raw)
+      const { nodes, edges, presetName: loadedName, groups: importedGroups } = parseWorkflowGraph(raw)
       setUploads(new Map())
       setGraphNodes(nodes)
       setGraphEdges(edges)
+      setGroups(importedGroups ?? [])
       setPresetName(loadedName ?? '')
       message.success(t('roninProWorkflowLoadSuccess'))
     } catch (error) {
@@ -654,13 +684,14 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
 
   const applyFinishedPresetJson = (json: string) => {
     try {
-      const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(json)
+      const { nodes, edges, presetName: loadedName, groups: importedGroups } = parseWorkflowGraph(json)
       setUploads(new Map())
       setGraphNodes(nodes)
       setGraphEdges(edges)
+      setGroups(importedGroups ?? [])
       setPresetName(loadedName ?? '')
       try {
-        localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName }))
+        localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName, groups: importedGroups }))
       } catch {
         /* ignore */
       }
@@ -691,13 +722,14 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     const reader = new FileReader()
     reader.onload = () => {
       try {
-        const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(String(reader.result))
+        const { nodes, edges, presetName: loadedName, groups: importedGroups } = parseWorkflowGraph(String(reader.result))
         setUploads(new Map())
         setGraphNodes(nodes)
         setGraphEdges(edges)
+        setGroups(importedGroups ?? [])
         setPresetName(loadedName ?? '')
         try {
-          localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName }))
+          localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName, groups: importedGroups }))
         } catch {
           /* ignore */
         }
@@ -714,13 +746,42 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       const id = n.id
       const p = n.params
       function numeric(key: string, label: string, min: number, max: number, fallback: number) {
-        return <label style={{ color: '#9aa3b5' }}>{t(label)}
+        return <label style={{ color: '#9aa3b5' }}>{nodeLabel(label)}
           <InputNumber size="small" style={INPUT_FULL} min={min} max={max}
             value={p[key] ?? fallback} onChange={(v) => updateNodeParam(id, key,
               key === 'qDelta' ? Math.min(max, Math.max(min, Number(v ?? fallback))) : wfClampInt(v, min, max, fallback))} />
         </label>
       }
       switch (n.type) {
+        case 'copyBranch':
+          return numeric('copyOutCount', '输出数量', 2, 16, 2)
+        case 'timeGate':
+          return numeric('expiresAtMs', '到期时间（Unix 毫秒，0 表示无限期）', 0, Number.MAX_SAFE_INTEGER, 0)
+        case 'perfectMatte':
+        case 'complexRegionCopy':
+        case 'conditionalSuperEraser': {
+          const extras = n.type === 'complexRegionCopy'
+            ? { complexSelection: n.complexSelection, copyOffsets: n.copyOffsets }
+            : { seedPoints: n.seedPoints }
+          return <div style={{ display: 'grid', gap: 5 }}>
+            {Object.entries(p).map(([key, value]) => <Fragment key={key}>
+              {numeric(key, key, ...advancedRange(n.type, key), value)}
+            </Fragment>)}
+            {n.type==='complexRegionCopy' && <WorkflowSelectionEditor value={n.complexSelection} images={fileItems}
+              onSave={selection=>setGraphNodes(list=>list.map(node=>node.id===id?{...node,complexSelection:selection}:node))}/>}
+            {n.type !== 'perfectMatte' && <label>{nodeLabel(n.type === 'complexRegionCopy' ? '选区及偏移 JSON' : '种子坐标 JSON')}
+              <Input.TextArea key={JSON.stringify(extras)} defaultValue={JSON.stringify(extras)} autoSize
+                onBlur={event => {
+                  try {
+                    const params = { ...p }
+                    const fields = parseAdvancedFields(n.type, JSON.parse(event.target.value), params)
+                    setGraphNodes(list => list.map(node => node.id === id
+                      ? { ...node, seedPoints: undefined, copyOffsets: undefined, complexSelection: undefined, ...fields, params } : node))
+                  } catch (error) { message.error(String(error)) }
+                }} />
+            </label>}
+          </div>
+        }
         case 'regionCopy':
         case 'regionDelete':
         case 'movePixels': {
@@ -875,6 +936,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           )
         }
         case 'geminiWatermarkRemove':
+          if (p.legacyWatermark !== 1) return <Text style={{color:'#9aa3b5'}}>{{en:'Compatibility node. Passes the image through.',zh:'兼容节点：原样输出图像。',ja:'互換ノード。画像をそのまま出力します。'}[lang]}</Text>
           return <Text style={{ color: '#9aa3b5', fontSize: 12 }}>{t('roninProWorkflowNoParams')}</Text>
         case 'resize':
           return (
@@ -920,6 +982,9 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
             </Space>
           )
         case 'resizeHard':
+          if ('px_gMode' in p) return <div style={{display:'grid',gap:5}}>{pixelGridControls.map(([key,en,zh,ja,min,max])=>
+            <label key={key}>{({en,zh,ja})[lang]} <InputNumber aria-label={key} min={min} max={max} size="small" value={p[key]}
+              precision={0} onChange={v=>updateNodeParam(id,key,wfClampInt(v,min,max,pixelGridDefaults[key]))}/></label>)}</div>
           return (
             <Space direction="vertical" style={{ width: '100%' }} size="small">
               <div>
@@ -1559,13 +1624,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, labels, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
+    [t, lang, labels, nodeLabel, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
   )
 
   const batchSettings = graphNodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage
-  const batchCount = batchSettings ? promptLines(batchSettings.prompt).length : 0
-  const invalidBatch = !!batchSettings && (batchCount < 1 || batchCount > 32 || fileItems.length > 1 ||
-    graphNodes.filter(node => node.type === 'agentImageGenerate').length !== 1)
+  const batchPlan=batchSettings?planWorkflowBatch(graphNodes,graphEdges,fileItems.length):null
+  const batchCount=batchPlan?.requests ?? 0
+  const invalidBatch=!!batchSettings && !batchPlan
   const hasAgentNodes = graphNodes.some((node) => node.type === 'agentImageGenerate')
   const hasAgentReferences = graphNodes.some((node) => node.type === 'agentImageGenerate' && (node.agentImage?.useReference || node.agentImage?.uploadReference))
 
@@ -1576,10 +1641,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
 
       <WorkflowBlueprintCanvas
         nodes={graphNodes}
+        groups={groups}
         edges={graphEdges}
         setNodes={setGraphNodes}
         setEdges={setGraphEdges}
-        getNodeTitle={(n) => t(NODE_LABEL_I18N[n.type])}
+        getNodeTitle={n => n.type === 'resizeHard' && !('px_gMode' in n.params)
+          ? t('roninProWorkflowNode_resizeHard') : n.type === 'geminiWatermarkRemove' && n.params.legacyWatermark === 1
+            ? t('roninProWorkflowNode_geminiWatermarkRemove') : nodeLabel(NODE_LABEL_I18N[n.type])}
         renderNodeBody={renderNodeBody}
         tHint={t}
         onPaletteDrop={(type, x, y) => addNodeAt(type, x, y)}
@@ -1810,7 +1878,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         failedBatch.uploads === uploads && failedBatch.rows.map(row => <div key={row.line}>
           <Button disabled={running} onClick={() => void executeParsedWorkflow(graphNodes, graphEdges, true, row)}>
             {labels.retry} {row.line}
-          </Button> {row.prompt} — {row.error}
+          </Button> {row.error}
         </div>)}
       <Button type="primary" disabled={invalidBatch} loading={running} onClick={handleRunAll} block>
         {t(
@@ -1904,7 +1972,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         {t('roninProWorkflowPalette')}
       </Text>
       <div style={PALETTE_FLOAT_SCROLL}>
-        {WORKFLOW_PALETTE.map((item) => (
+        {WORKFLOW_PALETTE.filter(item => item.type !== 'perfectMatte').map((item) => (
           <Button
             key={item.type}
             size="small"
@@ -1924,7 +1992,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
               maxWidth: '100%',
             }}
           >
-            {t(NODE_LABEL_I18N[item.type])}
+            {nodeLabel(NODE_LABEL_I18N[item.type])}
           </Button>
         ))}
       </div>

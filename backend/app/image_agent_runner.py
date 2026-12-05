@@ -1,6 +1,7 @@
 """Generate a PNG through a locally signed-in agent CLI."""
 
 import importlib.util
+import importlib.metadata
 import json
 import os
 import re
@@ -27,6 +28,34 @@ _BUNDLED_MCP_TOOL = "mcp__frameronin__generate_image"
 
 class ImageAgentError(RuntimeError):
     """An image agent is unavailable or did not return an image."""
+
+
+class ImageAgentQuotaError(ImageAgentError):
+    """The selected image tool reported a quota or capacity limit."""
+
+
+def _reported_quota(output: BinaryIO) -> bool:
+    # Inspect bounded tool output, never expose the transcript or echoed user input.
+    output.seek(0, os.SEEK_END)
+    output.seek(max(0, output.tell() - 128 * 1024))
+    for line in output:
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("event") or event.get("type")
+        message = event.get("message")
+        role = message.get("role") if isinstance(message, dict) else None
+        if kind in ("user", "init", "prompt") or role == "user":
+            continue
+        report = event.get("error") or event.get("result")
+        if not report and kind in ("assistant", "message", "tool_result", "result", "error"):
+            report = message or event.get("content") or event.get("text")
+        if report and re.search(r"resource[_ ]?exhausted|quota (?:exceeded|exhausted)|exhausted your capacity|image generation quota", str(report), re.I):
+            return True
+    return False
 
 
 def _windows_npm_codex(npm_dir: Path) -> list[str] | None:
@@ -88,6 +117,13 @@ def _claude_image_tool(
         raise ImageAgentError("Install Codex or Antigravity CLI, or configure a Claude image MCP tool.")
     if importlib.util.find_spec("mcp") is None:
         raise ImageAgentError("Install the FrameRonin backend requirements to use Claude image generation.")
+    try:
+        major, minor = importlib.metadata.version("mcp").split(".")[:2]
+        supported = major == "1" and int(minor) >= 13
+    except (importlib.metadata.PackageNotFoundError, ValueError):
+        supported = False
+    if not supported:
+        raise ImageAgentError("Claude's bundled image tool requires the backend's mcp>=1.13,<2 dependency.")
 
     server = Path(__file__).with_name("claude_image_mcp.py").resolve()
     args = [str(server), renderer, str(work_dir), str(max(1, timeout_seconds - 15))]
@@ -287,6 +323,7 @@ def generate_image(
 
     env = os.environ.copy()
     env.pop("FRAMERONIN_IMAGE_AGENT_TOKEN", None)
+    env.pop("FRAMERONIN_API_KEY", None)
     try:
         with TemporaryFile() as input_file, TemporaryFile() as output:
             input_file.write(image_request.encode("utf-8"))
@@ -307,10 +344,12 @@ def generate_image(
                 except subprocess.TimeoutExpired:
                     _terminate_agent(process, env, nested)
                     raise
+            if process.returncode == 0 and provider != "claude" and not destination.exists() and not destination.is_symlink():
+                _copy_artifact(_artifact_directory(provider, output), destination)
+            if (process.returncode != 0 or not destination.is_file()) and _reported_quota(output):
+                raise ImageAgentQuotaError(f"{name} reported an image generation quota or capacity limit. Retry after the provider resets it.")
             if process.returncode != 0:
                 raise ImageAgentError(f"{name} could not run. Verify CLI sign-in and image generation access.")
-            if provider != "claude" and not destination.exists() and not destination.is_symlink():
-                _copy_artifact(_artifact_directory(provider, output), destination)
     except subprocess.TimeoutExpired as error:
         raise ImageAgentError(f"{name} timed out while generating the image. Try again.") from error
     except OSError as error:

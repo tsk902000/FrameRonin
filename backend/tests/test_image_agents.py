@@ -359,7 +359,7 @@ class ImageAgentReferenceCommandTest(TestCase):
                 directory = Path(work).resolve()
                 reference = directory / "reference.png"
                 paths = tuple(directory / name for name in image_agent_runner.REFERENCE_FILENAMES[:count])
-                env = {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN}
+                env = {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN, "FRAMERONIN_API_KEY": "hosted-key-fixture"}
                 if provider == "custom":
                     config_path = directory / "config.json"
                     config_path.write_text("{}")
@@ -372,12 +372,14 @@ class ImageAgentReferenceCommandTest(TestCase):
                     captured.update(command=command, prompt=stdin.read().decode("utf-8"))
                     self.assertFalse(shell)
                     self.assertNotIn("FRAMERONIN_IMAGE_AGENT_TOKEN", env)
+                    self.assertNotIn("FRAMERONIN_API_KEY", env)
                     Image.new("RGB", (2, 3), "green").save(cwd / "image.png")
                     return MagicMock(__enter__=lambda _self: MagicMock(returncode=0))
 
                 with (
                     patch.object(image_agent_runner, "_cli", return_value=[provider]),
                     patch.object(image_agent_runner.importlib.util, "find_spec", return_value=True),
+                    patch.object(image_agent_runner.importlib.metadata, "version", return_value="1.25.0"),
                     patch.object(image_agent_runner.subprocess, "Popen", side_effect=launch),
                     patch.dict(os.environ, env, clear=True),
                 ):
