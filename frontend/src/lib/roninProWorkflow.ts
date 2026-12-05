@@ -76,10 +76,12 @@ export type WorkflowNodeType =
 export interface WorkflowAgentImageSettings {
   provider: ImageAgent
   prompt: string
+  uploadReference?: boolean
+  hosted?: { model: string; size: string; ratio: string }
   useReference: boolean
 }
 
-export type WorkflowImageGenerator = (settings: WorkflowAgentImageSettings, reference?: Blob) => Promise<Blob>
+export type WorkflowImageGenerator = (settings: WorkflowAgentImageSettings, reference?: Blob, nodeId?: string) => Promise<Blob>
 
 export const DEFAULT_WORKFLOW_AGENT_IMAGE: WorkflowAgentImageSettings = {
   provider: 'codex',
@@ -499,7 +501,7 @@ async function runOneStep(
     if (!generateImage) throw new Error('WORKFLOW_IMAGE_AGENT_REQUIRES_RUN')
     if (!settings.prompt.trim()) throw new Error('WORKFLOW_IMAGE_AGENT_PROMPT_REQUIRED')
     if (settings.useReference && !blob) throw new Error('WORKFLOW_IMAGE_AGENT_REFERENCE_REQUIRED')
-    return generateImage(settings, settings.useReference ? blob : undefined)
+    return generateImage(settings, settings.useReference ? blob : undefined, node.id)
   }
   if (!blob) throw new Error('WORKFLOW_IMAGE_INPUT_REQUIRED')
   const p = node.params
@@ -979,6 +981,7 @@ export type WorkflowRunStrategy =
 export type WorkflowRunStrategyError =
   | ExecutionOrderError
   | DagGraphError
+  | 'HOSTED_CARDINALITY'
   | 'PROCESSOR_REUSED'
   | 'NESTED_INPUT_IMAGE'
 
@@ -996,12 +999,18 @@ export function computeWorkflowRunStrategy(
   const idSet = new Set(nodes.map((n) => n.id))
   const filtered = edges.filter((e) => idSet.has(e.source) && idSet.has(e.target))
 
+  const hosted = nodes.some((node) => node.agentImage?.hosted)
+  if (hosted && nodes.length > 1 && !filtered.length) return { ok: false, reason: 'HOSTED_CARDINALITY' }
+
   if (graphNeedsDagExecution(nodes, filtered)) {
     const dag = validateDagWorkflow(nodes, filtered)
     if (!dag.ok) return { ok: false, reason: dag.reason }
     const { topo, sinkId, heads } = dag
     const imageHeads = heads.filter((head) => !isPromptOnlyAgent(head))
     if (inputNodes.length === 0) {
+      if (hosted && imageHeads.length && heads.some(isPromptOnlyAgent)) {
+        return { ok: false, reason: 'HOSTED_CARDINALITY' }
+      }
       return {
         ok: true,
         strategy: { kind: imageHeads.length ? 'dag_per_file' : 'dag_once', topo, edges: filtered, sinkId },
@@ -1071,6 +1080,9 @@ export function computeWorkflowRunStrategy(
     plans.push({ fileIndex0: imageIndex1 - 1, steps })
   }
 
+  if (hosted && usedProcessorIds.size + inputNodes.length !== nodes.length) {
+    return { ok: false, reason: 'HOSTED_CARDINALITY' }
+  }
   return { ok: true, strategy: { kind: 'targeted', plans } }
 }
 
@@ -1137,10 +1149,34 @@ function migrateGridIndicesV2ToV3(
   }
 }
 
+function hostedDescription(model: unknown, size: unknown, ratio: unknown) {
+  return {
+    model: typeof model === 'string' && /^[a-z0-9][a-z0-9 ._-]{0,63}$/i.test(model) ? model : '—',
+    size: typeof size === 'string' && /^[124]K$/i.test(size) ? size : '—',
+    ratio: typeof ratio === 'string' && /^(auto|[1-9]\d?:[1-9]\d?)$/.test(ratio) ? ratio : '—',
+  }
+}
+
 function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode | null {
   if (!n || typeof n !== 'object') return null
   const rec = n as Record<string, unknown>
-  if (rec.type === 'apiImageGenerate') throw new Error('HOSTED_IMAGE_AGENT_UNSUPPORTED')
+  if (rec.type === 'apiImageGenerate') {
+    const api = rec.apiImage as Record<string, unknown> | undefined
+    if (!api || typeof api.prompt !== 'string' || api.prompt.length > 4000 ||
+        typeof api.imageToImage !== 'boolean' ||
+        (api.imageToImage && api.referenceMode !== 'upload' && api.referenceMode !== 'connection')) {
+      throw new Error('HOSTED_SETTINGS_INVALID')
+    }
+    if (api.onePromptPerLine === true) throw new Error('HOSTED_BATCH_UNSUPPORTED')
+    return parseOneNode({
+      id: rec.id, x: rec.x, y: rec.y, type: 'agentImageGenerate',
+      agentImage: {
+        prompt: api.prompt, useReference: api.imageToImage && api.referenceMode === 'connection',
+        uploadReference: api.imageToImage && api.referenceMode === 'upload',
+        hosted: hostedDescription(api.model, api.imageSize, api.aspectRatio),
+      },
+    }, index, docVersion)
+  }
   if (typeof rec.type !== 'string' || !VALID_TYPES.has(rec.type as WorkflowNodeType)) {
     return null
   }
@@ -1174,12 +1210,15 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
     if (provider !== 'codex' && provider !== 'antigravity' && provider !== 'claude') {
       throw new Error('INVALID_WORKFLOW_JSON')
     }
+    const hosted = settings.hosted as Record<string, unknown> | undefined
     return {
       id, type, params: {}, x, y,
       agentImage: {
         provider,
         prompt: typeof settings.prompt === 'string' ? settings.prompt.slice(0, 4000) : '',
         useReference: settings.useReference === true,
+        ...(settings.uploadReference === true && !settings.useReference ? { uploadReference: true } : {}),
+        ...(hosted ? { hosted: hostedDescription(hosted.model, hosted.size, hosted.ratio) } : {}),
       },
     }
   }
@@ -1207,6 +1246,15 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
   return { id, type, params, x, y, rearrangeGrid }
 }
 
+export function validHostedConnections(nodes: GraphNode[], edges: WorkflowEdge[]): boolean {
+  return nodes.every((node) => {
+    if (!node.agentImage?.hosted) return true
+    const incoming = edges.filter((edge) => edge.target === node.id)
+    return incoming.length === Number(node.agentImage.useReference) &&
+      incoming.every((edge) => !edge.targetPort && nodes.some((source) => source.id === edge.source))
+  })
+}
+
 export function parseWorkflowGraph(text: string): {
   nodes: GraphNode[]
   edges: WorkflowEdge[]
@@ -1225,9 +1273,27 @@ export function parseWorkflowGraph(text: string): {
   let i = 0
   for (const n of data.nodes) {
     const parsed = parseOneNode(n, i, docVersion)
-    if (parsed) {
-      nodes.push(parsed)
-      i++
+    if (!parsed) throw new Error('WORKFLOW_NODE_UNSUPPORTED')
+    nodes.push(parsed)
+    i++
+  }
+  const hosted = nodes.some((node) => node.agentImage?.hosted)
+  if (hosted) {
+    if (!Array.isArray(data.edges) || new Set(nodes.map((node) => node.id)).size !== nodes.length) {
+      throw new Error('HOSTED_CONNECTION_INVALID')
+    }
+    const byId = new Map(nodes.map((node) => [node.id, node]))
+    for (const raw of data.edges) {
+      const edge = raw as unknown as Record<string, unknown> | null
+      const target = typeof edge?.target === 'string' ? byId.get(edge.target) : undefined
+      if (!edge || typeof edge.source !== 'string' || !byId.has(edge.source) || !target ||
+          edge.sourcePort !== undefined || edge.source === edge.target) throw new Error('HOSTED_CONNECTION_INVALID')
+      const port = edge.targetPort
+      if (port === undefined) continue
+      if (target.type === 'matteDoubleBackground' && (port === 'inA' || port === 'inB')) continue
+      if (target.type === 'simpleStitchVertical' && typeof port === 'string' && /^in[1-9][0-9]*$/.test(port) &&
+          Number(port.slice(2)) <= getStitchInputSlotCount(target)) continue
+      throw new Error('HOSTED_CONNECTION_INVALID')
     }
   }
   const edges: WorkflowEdge[] = []
@@ -1251,6 +1317,11 @@ export function parseWorkflowGraph(text: string): {
         ...(targetPort ? { targetPort } : {}),
       })
     }
+  }
+  if (!validHostedConnections(nodes, edges)) throw new Error('HOSTED_CONNECTION_INVALID')
+  if (hosted) {
+    const plan = computeWorkflowRunStrategy(nodes, edges, 1)
+    if (!plan.ok) throw new Error(plan.reason === 'HOSTED_CARDINALITY' ? plan.reason : 'HOSTED_CONNECTION_INVALID')
   }
   return { nodes, edges, presetName }
 }

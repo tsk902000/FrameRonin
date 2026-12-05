@@ -33,6 +33,7 @@ import {
   runWorkflowOnBlob,
   sanitizeWorkflowPresetFileBase,
   serializeWorkflowGraph,
+  validHostedConnections,
   type GraphNode,
   type WorkflowAgentImageSettings,
   type WorkflowEdge,
@@ -142,9 +143,12 @@ const INPUT_FULL: CSSProperties = { width: '100%' }
 class WorkflowAgentError extends Error {}
 
 function workflowImportErrorKey(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message === 'HOSTED_IMAGE_AGENT_UNSUPPORTED'
-    ? 'roninProWorkflowHostedAgentUnsupported'
-    : fallback
+  const keys: Record<string, string> = {
+    HOSTED_CARDINALITY: 'roninProWorkflowGraphErr_HOSTED_CARDINALITY',
+    HOSTED_SETTINGS_INVALID: 'hostedWorkflowInvalid', HOSTED_BATCH_UNSUPPORTED: 'hostedWorkflowBatch',
+    WORKFLOW_NODE_UNSUPPORTED: 'hostedWorkflowUnknown', HOSTED_CONNECTION_INVALID: 'hostedWorkflowLink',
+  }
+  return error instanceof Error ? keys[error.message] ?? fallback : fallback
 }
 
 type WorkflowInputFile = { id: string; file: File; thumbUrl: string }
@@ -168,6 +172,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const { connection } = useAgentImageSession()
   const isLocalAgentHost = LOCAL_AGENT_HOSTS.includes(window.location.hostname)
   const [graphNodes, setGraphNodes] = useState<GraphNode[]>([])
+  const [uploads, setUploads] = useState<Map<string, File>>(new Map())
   const [graphEdges, setGraphEdges] = useState<WorkflowEdge[]>([])
   const [fileItems, setFileItems] = useState<WorkflowInputFile[]>([])
   const fileItemsRef = useRef(fileItems)
@@ -373,6 +378,10 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         message.warning(t('roninProWorkflowNoNodes'))
         return
       }
+      if (!validHostedConnections(nodes, edges)) {
+        message.warning(t('hostedWorkflowLink'))
+        return
+      }
       const strategyResult = computeWorkflowRunStrategy(nodes, edges, fileItems.length)
       if (!strategyResult.ok) {
         message.warning(t(`roninProWorkflowGraphErr_${strategyResult.reason}`))
@@ -404,6 +413,10 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           message.warning(t('roninProWorkflowAgentPromptRequired'))
           return
         }
+        if (executedNodes.some((node) => node.agentImage?.uploadReference && !uploads.has(node.id))) {
+          message.warning(t('hostedWorkflowUpload'))
+          return
+        }
         if (!connection.token.trim() || !connection.agents) {
           message.warning(t('roninProWorkflowAgentConnect'))
           return
@@ -418,7 +431,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       const controller = new AbortController()
       activeRun.current = controller
       const generateImage: WorkflowImageGenerator | undefined = agentSettings.length > 0
-        ? async (settings, reference) => {
+        ? async (settings, reference, nodeId) => {
+          if (settings.uploadReference && nodeId) reference = uploads.get(nodeId)
           controller.signal.throwIfAborted()
           const file = reference instanceof File ? reference : reference && new File(
             [reference], 'blueprint-reference.png', { type: reference.type }
@@ -431,10 +445,6 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         }
         : undefined
       setRunning(true)
-      setResults((prev) => {
-        prev.forEach((r) => URL.revokeObjectURL(r.url))
-        return []
-      })
       const out: { name: string; url: string }[] = []
       function addOutput(blob: Blob, name: string, suffix = '_workflow') {
         controller.signal.throwIfAborted()
@@ -492,13 +502,16 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           const suffix = strategy.topo.some((x) => x.type === 'matteDoubleBackground') ? '_workflow_doublebg' : '_workflow'
           addOutput(blob, refFile?.name ?? 'generated', suffix)
         }
-        setResults(out)
+        setResults((prev) => {
+          prev.forEach(({ url }) => URL.revokeObjectURL(url))
+          return out
+        })
         message.success(t('roninProWorkflowDone'))
       } catch (e) {
         if (controller.signal.aborted || !generateImage) {
           out.forEach(({ url }) => URL.revokeObjectURL(url))
         } else {
-          setResults(out)
+          setResults((prev) => [...prev, ...out])
         }
         if (!controller.signal.aborted) {
           if (e instanceof WorkflowAgentError) {
@@ -513,7 +526,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         if (!controller.signal.aborted) setRunning(false)
       }
     },
-    [connection, fileItems, isLocalAgentHost, t]
+    [connection, fileItems, isLocalAgentHost, t, uploads]
   )
 
   const handleRunAll = () => {
@@ -573,6 +586,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         return
       }
       const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(raw)
+      setUploads(new Map())
       setGraphNodes(nodes)
       setGraphEdges(edges)
       setPresetName(loadedName ?? '')
@@ -585,6 +599,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const applyFinishedPresetJson = (json: string) => {
     try {
       const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(json)
+      setUploads(new Map())
       setGraphNodes(nodes)
       setGraphEdges(edges)
       setPresetName(loadedName ?? '')
@@ -621,6 +636,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     reader.onload = () => {
       try {
         const { nodes, edges, presetName: loadedName } = parseWorkflowGraph(String(reader.result))
+        setUploads(new Map())
         setGraphNodes(nodes)
         setGraphEdges(edges)
         setPresetName(loadedName ?? '')
@@ -725,13 +741,27 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                 value={settings.prompt}
                 onChange={(e) => updateAgentImage(id, { prompt: e.target.value })}
               />
-              <Checkbox
+              {settings.hosted && <small>{t('hostedWorkflowConversion', settings.hosted)}</small>}
+              {settings.uploadReference ? <label>{t('hostedWorkflowUpload')}
+                <input type="file" accept="image/*" disabled={running} style={INPUT_FULL}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    setUploads((prev) => {
+                      const next = new Map(prev)
+                      if (file) next.set(id, file)
+                      else next.delete(id)
+                      return next
+                    })
+                  }} />
+                {uploads.get(id)?.name}
+              </label> : <Checkbox
                 checked={settings.useReference}
                 disabled={running}
                 onChange={(event) => updateAgentImage(id, { useReference: event.target.checked })}
               >
                 {t('roninProWorkflowAgentReference')}
-              </Checkbox>
+              </Checkbox>}
             </Space>
           )
         }
@@ -1467,11 +1497,11 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, running, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
+    [t, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
   )
 
   const hasAgentNodes = graphNodes.some((node) => node.type === 'agentImageGenerate')
-  const hasAgentReferences = graphNodes.some((node) => node.type === 'agentImageGenerate' && node.agentImage?.useReference)
+  const hasAgentReferences = graphNodes.some((node) => node.type === 'agentImageGenerate' && (node.agentImage?.useReference || node.agentImage?.uploadReference))
 
   return (
     <Fragment>

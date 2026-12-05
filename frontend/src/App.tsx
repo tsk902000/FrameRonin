@@ -26,6 +26,7 @@ import ImageFineProcess from './components/ImageResizeStroke/ImageFineProcess'
 import ModeSelector, { type AppMode } from './components/ModeSelector'
 import SpriteSheetTool from './components/SpriteSheetTool'
 import SpriteSheetAdjust from './components/SpriteSheetAdjust'
+import FreeImageCanvas from './components/FreeImageCanvas'
 import StarterCharacter from './components/StarterCharacter'
 import TileMapEditor from './components/TileMapEditor'
 import ImageGeminiWatermark from './components/ImageGeminiWatermark'
@@ -40,6 +41,7 @@ import InfiniteMapPlaceholder from './components/InfiniteMapPlaceholder'
 import MapStitch from './components/MapStitch'
 
 const ImageMatte = lazy(() => import('./components/ImageMatte'))
+const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
@@ -166,10 +168,10 @@ function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode !== null) return
-      if (e.code !== 'KeyC') return
+      if (e.code !== 'KeyC' && e.code !== 'KeyZ') return
       if (ignoreEditorShortcut(e)) return
       e.preventDefault()
-      setMode('gif')
+      setMode(e.code === 'KeyZ' ? 'freeImage' : 'gif')
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -579,10 +581,14 @@ function App() {
             <AiPixelAnimalsHub onBack={() => setMode(null)} />
           ) : mode === 'gemPixelPotpourri' ? (
             <GemPixelPotpourriHub onBack={() => setMode(null)} />
+          ) : mode === 'actionPack' ? (
+            <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => setMode(null)} /></Suspense>
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets onBack={() => setMode(null)} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
             <ImageSequenceStudio key={mode} mode={mode} onBack={() => setMode(null)} />
+          ) : mode === 'freeImage' ? (
+            <FreeImageCanvas onBack={() => setMode(null)} />
           ) : mode === 'starterCharacter' ? (
             <StarterCharacter onBack={() => setMode(null)} />
           ) : mode === 'layerComposer' ? (

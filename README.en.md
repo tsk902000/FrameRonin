@@ -159,6 +159,10 @@ For a Max sheet with uneven row spacing, **Align pose rows** previews the correc
 
 **Quick Reskin** accepts multiple sprite sheets and GIFs, with up to three appearance reference views. Each frame must fit within 64×64 pixels. Preview the results and download each animation with its original grid and frame timing.
 
+**Eight-direction action pack** turns a 3×3 compass sheet into walk, run, idle or attack animations. Use five generated directions and mirror the other three, or generate each direction independently. Export the completed animations with PNG frames, GIFs and timing metadata.
+
+Open **Free Image Canvas** from the home screen or press **Z**. Import or generate images, choose content and style references, and select a card to create edited versions. Save the canvas to reopen the images and their branches. In **RoninPro → Custom workflow**, the skill's text-to-image, uploaded-reference and connected-reference templates can run with a local CLI.
+
 **Layer Composer** opens layered RGB raster PSD files and can export an edited PSD or a flattened PNG. **Map Stitch** can expand into multiple positions using successive overlap references. **Tile Map Editor** supports 16- and 47-tile terrain rules and 16-tile wall rules. Download its Godot ZIP for a runnable project with an editable map and a reusable TileSet.
 
 For 3D assets, open **HD-2D Model Optimizer** and select one glTF or GLB plus any companion files, or select their folder. Preview the original and optimized model, then download the packed GLB. You can reduce triangles, resize textures, apply nearest-neighbor sampling and bake base-color tints. For a new material texture, choose the material and open the local image generator. Models and companion files are processed in the browser. A generation request sends its prompt and selected texture reference to your chosen CLI.

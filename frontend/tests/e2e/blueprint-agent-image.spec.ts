@@ -49,7 +49,7 @@ test('requires explicit Run and round-trips prompt-only generation settings with
     id: 'generate', type: 'agentImageGenerate', params: {}, x: 220, y: 130,
     agentImage: { provider: 'claude', prompt, useReference: false, token: testToken },
   }])
-  await expect(page.getByLabel('Image description')).toHaveValue(prompt)
+  await expect(page.getByRole('textbox', { name: 'Image description', exact: true })).toHaveValue(prompt)
   await expect(page.getByText('Connect to the local image agents before running this workflow.')).toBeVisible()
   await connect(page)
   const downloadEvent = page.waitForEvent('download')
@@ -89,10 +89,80 @@ test('sends the reference only when enabled and feeds the generated PNG into a d
   expect(submissions).toBe(1)
 })
 
-test('rejects a hosted image node instead of sending it to a local provider', async ({ page }) => {
+test('rejects a malformed hosted image node before modifying the graph', async ({ page }) => {
   await importBlueprint(page, [{ id: 'hosted', type: 'apiImageGenerate', params: {}, x: 220, y: 130 }])
-  await expect(page.getByText('This blueprint uses a hosted API image node. Replace that node with a local agent node before importing.')).toBeVisible()
-  await expect(page.getByLabel('Image description')).toHaveCount(0)
+  await expect(page.getByText('Invalid hosted image settings or prompt over 4,000 characters.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Image description', exact: true })).toHaveCount(0)
+})
+
+for (const template of ['text-to-image', 'image-connection', 'image-upload']) {
+  test(`imports and explicitly runs hosted ${template}`, async ({ page }) => {
+    const fixture = JSON.parse(await readFile(`tests/fixtures/hosted-workflows/api-${template}.json`, 'utf8'))
+    const hosted = fixture.nodes.find((node: { type: string }) => node.type === 'apiImageGenerate')
+    const privateFields = { apiKey: 'fixture-private-key', endpoint: 'https://private.invalid', path: 'private-reference.png' }
+    Object.assign(hosted.apiImage, privateFields)
+    await connect(page)
+    let submissions = 0
+    const reference = template !== 'text-to-image'
+    await page.route('**/api/image-agents/generate' + (reference ? '-with-reference' : ''), async (route) => {
+      submissions++
+      const body = route.request().postDataBuffer()!
+      expect(body.toString()).toContain(prompt)
+      if (template === 'image-upload') expect(body.includes(png)).toBe(true)
+      if (template === 'image-connection') {
+        const pngOffset = body.indexOf(Buffer.from([137, 80, 78, 71]))
+        expect(pngOffset).toBeGreaterThan(0)
+        expect(body.readUInt32BE(pngOffset + 16)).toBe(512)
+      }
+      await route.fulfill({ contentType: 'image/png', body: png })
+    })
+    const load = () => page.locator('#ronin-workflow-json-input').setInputFiles({
+      name: 'workflow.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+    })
+    await load()
+    await expect(page.getByText(/Imported from nano-banana-2/)).toBeVisible()
+    await page.getByRole('textbox', { name: 'Image description', exact: true }).fill(prompt)
+    if (template === 'image-upload') {
+      await page.getByLabel('Choose a reference image for this node').setInputFiles({
+        name: privateFields.path, mimeType: 'image/png', buffer: png,
+      })
+    } else if (template === 'image-connection') {
+      await page.locator('input[type="file"][multiple]').setInputFiles({ name: 'input.png', mimeType: 'image/png', buffer: png })
+    }
+    const stored = await page.evaluate(() => JSON.stringify(localStorage))
+    for (const value of Object.values(privateFields)) expect(stored).not.toContain(value)
+    expect(submissions).toBe(0)
+    await page.getByRole('button', { name: 'Run workflow', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Download PNG' })).toBeVisible()
+    expect(submissions).toBe(1)
+    if (template === 'text-to-image') {
+      await page.route('**/api/image-agents/generate', (route) =>
+        route.fulfill({ status: 503, json: { detail: 'Fixture bridge offline' } }))
+      await page.getByRole('button', { name: 'Run workflow', exact: true }).click()
+      await expect(page.locator('.ant-message-error')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Download PNG' })).toBeVisible()
+    }
+    if (template === 'image-upload') {
+      await load()
+      await expect(page.getByRole('textbox', { name: 'Image description', exact: true })).toHaveValue('')
+      await page.getByRole('textbox', { name: 'Image description', exact: true }).fill(prompt)
+      await page.getByRole('button', { name: /Run workflow$/ }).click()
+      await expect(page.locator('.ant-message').getByText('Choose a reference image for this node')).toBeVisible()
+      expect(submissions).toBe(1)
+    }
+  })
+}
+
+test('rejects batch prompts and unknown nodes while keeping the working graph', async ({ page }) => {
+  const agent = { id: 'keep', type: 'agentImageGenerate', agentImage: { provider: 'claude', prompt } }
+  await importBlueprint(page, [agent])
+  await importBlueprint(page, [{ type: 'apiImageGenerate', apiImage: {
+    prompt: 'first\nsecond', imageToImage: false, onePromptPerLine: true,
+  } }])
+  await expect(page.getByText(/Local blueprints do not support one job per prompt line/)).toBeVisible()
+  await importBlueprint(page, [agent, { type: 'missing-node' }])
+  await expect(page.getByText(/contains a node this editor does not support/)).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Image description', exact: true })).toHaveValue(prompt)
 })
 
 test('loads a direct-run preset with an agent node for review without submitting it', async ({ page }) => {
@@ -114,4 +184,44 @@ test('loads a direct-run preset with an agent node for review without submitting
   await expect(page.getByRole('textbox', { name: 'Image description' })).toHaveValue(prompt)
   await expect(page.getByRole('button', { name: 'Download PNG' })).toHaveCount(0)
   expect(submissions).toBe(0)
+})
+
+test('rejects ambiguous hosted job counts with multiple queued files before generation', async ({ page }) => {
+  await connect(page)
+  let submissions = 0
+  await page.route('**/api/image-agents/generate*', (route) => {
+    submissions++
+    return route.fulfill({ contentType: 'image/png', body: png })
+  })
+  await page.locator('input[type="file"][multiple]').setInputFiles(
+    ['first.png', 'second.png'].map((name) => ({ name, mimeType: 'image/png', buffer: png })),
+  )
+  const resize = { id: 'resize', type: 'resize', x: 100 }
+  const stitch = { id: 'stitch', type: 'simpleStitchVertical' }
+  for (const mode of ['text', 'upload']) {
+    const agent = { id: 'agent', type: 'apiImageGenerate', x: 500, apiImage: {
+      prompt, imageToImage: mode === 'upload', referenceMode: 'upload',
+    } }
+    for (const dag of [false, true]) {
+      await importBlueprint(page, dag ? [agent, resize, stitch] : [resize, agent], dag ? [
+        { source: 'agent', target: 'stitch', targetPort: 'in1' },
+        { source: 'resize', target: 'stitch', targetPort: 'in2' },
+      ] : [])
+      await expect(page.getByText(/Connect the nodes explicitly/).last()).toBeVisible()
+      await expect(page.getByRole('textbox', { name: 'Image description' })).toHaveCount(0)
+      expect(submissions).toBe(0)
+    }
+  }
+})
+
+test('rejects malformed hosted links before normalization', async ({ page }) => {
+  const agent = { id: 'agent', type: 'apiImageGenerate', apiImage: {
+    prompt, imageToImage: true, referenceMode: 'connection',
+  } }
+  const resize = { id: 'resize', type: 'resize' }
+  for (const invalid of [{ targetPort: 'in' }, { sourcePort: 'out9' }, { source: 'missing' }]) {
+    await importBlueprint(page, [resize, agent], [{ source: 'resize', target: 'agent', ...invalid }])
+    await expect(page.getByText(/Check the incoming connection/).last()).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Image description' })).toHaveCount(0)
+  }
 })

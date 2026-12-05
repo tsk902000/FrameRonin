@@ -2,6 +2,7 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { Card, Row, Col, Typography, Space, Button, Tooltip } from 'antd'
 import { ArrowsAltOutlined, AppstoreOutlined, BlockOutlined, BugOutlined, EnvironmentOutlined, FileImageOutlined, PictureOutlined, VideoCameraOutlined, ThunderboltOutlined, BorderOuterOutlined, ScissorOutlined, SafetyOutlined, ShareAltOutlined, ControlOutlined, RocketOutlined } from '@ant-design/icons'
 import RpgBattlerStudio from './RpgBattlerStudio'
+import { canvasText } from '../i18n/freeImageCanvas'
 import { useLanguage } from '../i18n/context'
 import { useGemImagePreset } from '../lib/gemImagePrompts'
 import {
@@ -58,8 +59,10 @@ const GEM_CHAR_V2_2_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIC
 const GEM_CHAR_V23OT_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('v2.3ot案例.gif')}`
 const GEM_CHAR_V3_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('常规角色V3案例.gif')}`
 const IMAGE_WORKFLOW_CARDS = [
+  { mode: 'freeImage', title: 'freeImageTitle', description: 'freeImageIntro', Icon: PictureOutlined },
   { mode: 'starterCharacter', title: 'starterCharacterTitle', description: 'starterCharacterIntro', Icon: PictureOutlined },
   { mode: 'turnaround', title: 'sequenceTurnaroundTitle', description: 'sequenceTurnaroundIntro', Icon: ArrowsAltOutlined },
+  { mode: 'actionPack', title: 'actionPackTitle', description: 'actionPackIntro', Icon: ArrowsAltOutlined },
   { mode: 'freeSequence', title: 'sequenceFreeSequenceTitle', description: 'sequenceFreeSequenceIntro', Icon: RocketOutlined },
   { mode: 'reskin', title: 'sequenceReskinTitle', description: 'sequenceReskinIntro', Icon: PictureOutlined },
   { mode: 'effects', title: 'sequenceEffectsTitle', description: 'sequenceEffectsIntro', Icon: ThunderboltOutlined },
@@ -97,7 +100,8 @@ interface Props {
 }
 
 export default function ModeSelector({ onSelect }: Props) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const cardText = (key: string) => key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
   const openPreset = useGemImagePreset()
 
   function handlePresetKey(event: KeyboardEvent, url: string, labelKey: string) {
@@ -822,7 +826,7 @@ export default function ModeSelector({ onSelect }: Props) {
               hoverable
               role="button"
               tabIndex={0}
-              aria-label={t(title)}
+              aria-label={cardText(title)}
               onClick={() => onSelect(mode)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
@@ -833,9 +837,9 @@ export default function ModeSelector({ onSelect }: Props) {
               style={{ cursor: 'pointer', borderColor: '#9a8b78', background: '#ede6dc', flex: 1 }}
             >
               <Icon aria-hidden="true" style={{ fontSize: 32, color: '#b55233', marginBottom: 12 }} />
-              <Text strong>{t(title)}</Text>
+              <Text strong>{cardText(title)}</Text>
               <Text type="secondary" style={{ ...HOME_DESC_TEXT, display: 'block', marginTop: 6 }}>
-                {t(description)}
+                {cardText(description)}
               </Text>
             </Card>
           </Col>
