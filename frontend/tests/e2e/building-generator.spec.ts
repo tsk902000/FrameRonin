@@ -2,10 +2,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import {
   applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, defaultBuildingRecipe, facing,
-  generateTown, layoutDocument, readBuildingLayout, readBuildingRecipe, recipeForClass, renderTownScene, searchPresets,
-  type BuildingRecipe, type Town, type TownItem,
+  generateTown, getClass, layoutDocument, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass, rectPointDistance,
+  renderTownScene, searchPresets, type BuildingRecipe, type Town, type TownItem,
 } from '../../src/lib/buildingGenerator'
-import { footprintCorners, footprintsOverlap } from '../../src/lib/buildingMath'
+import { distanceToSegment, footprintCorners, footprintsOverlap } from '../../src/lib/buildingMath'
 import { rectSegmentDistance } from '../../src/lib/townLayout'
 
 const single = (classId: string): BuildingRecipe => ({ ...recipeForClass(defaultBuildingRecipe, classId), layout: 'single' })
@@ -64,6 +64,26 @@ test('wuxia classes build finite, uniquely named Chinese geometry with curved ro
   expect(flying.rx!).toBeLessThan(0)
 })
 
+test('every class builds positive part sizes across the parameter extremes', () => {
+  const def = (key: string) => PARAMS.find(d => d.key === key)!
+  const range = (key: string): number[] => { const d = def(key); return d.kind === 'int' || d.kind === 'number' ? [d.min, d.max] : [] }
+  const options = (key: string): readonly string[] => { const d = def(key); return d.kind === 'enum' ? d.options : [] }
+  const smallest = { width: range('width')[0], depth: range('depth')[0], floors: range('floors')[1] }
+  const patches: Partial<BuildingRecipe>[] = []
+  for (const width of range('width')) for (const depth of range('depth')) for (const floors of range('floors'))
+    for (const doubleEave of [false, true]) for (const balcony of [false, true]) for (const columns of [false, true]) patches.push({ width, depth, floors, doubleEave, balcony, columns })
+  for (const d of PARAMS) if ((d.kind === 'int' || d.kind === 'number') && ['body', 'roof', 'openings'].includes(d.group)) for (const value of [d.min, d.max]) patches.push({ ...smallest, doubleEave: true, [d.key]: value })
+  for (const roof of options('roof')) for (const door of options('door')) patches.push({ ...smallest, roof: roof as BuildingRecipe['roof'], door: door as BuildingRecipe['door'] })
+  const bad: string[] = []
+  for (const cls of BUILDING_CLASSES) {
+    const base: BuildingRecipe = { ...recipeForClass({ ...defaultBuildingRecipe, style: 'mixed' }, cls.id), layout: 'single' }
+    for (const patch of patches) for (const p of buildTown({ ...base, ...patch }).buildings[0].parts) {
+      if (!(p.w > 0 && p.h > 0 && p.d > 0)) bad.push(`${cls.id} ${JSON.stringify(patch)} ${p.name} ${p.w}x${p.h}x${p.d}`)
+    }
+  }
+  expect(bad.length, bad.slice(0, 10).join('\n')).toBe(0)
+})
+
 test('version 1 recipes migrate to version 2 and invalid files are rejected', () => {
   const v1 = { version: 1, layout: 'grid', roof: 'pavilion', seed: 9, count: 6, width: 6, depth: 6, floors: 1, wall: '#E1D0A8', tile: '#424f63' }
   const migrated = readBuildingRecipe(v1)
@@ -101,6 +121,43 @@ test('every town layout lays real streets with street-facing, non-overlapping mi
   expect(centre).toMatchObject({ classId: 'wx-pagoda', x: 0, z: 0 })
   expect(pagodaTown.buildings).toHaveLength(8)
   for (const b of pagodaTown.buildings) expect(footprintsOverlap(footprintCorners(b), footprintCorners(centre))).toBe(false)
+})
+
+test('towers stand at the town centre; unmixed towns of non-plot classes use one plot class of that style', () => {
+  for (const id of ['wx-watchtower', 'wl-lookout']) {
+    const t = buildTown({ ...single(id), layout: 'lane', count: 8, mixClasses: false })
+    expect(t.props.find(p => p.kind === 'landmark'), id).toMatchObject({ classId: id, x: 0, z: 0 })
+    expect(t.buildings, id).toHaveLength(8)
+    expect(new Set(t.buildings.map(b => b.classId)).size, id).toBe(1)
+    expect(t.buildings[0].style, id).toBe(getClass(id)!.style)
+  }
+  expect(new Set(buildTown({ ...single('wx-pagoda'), layout: 'grid', count: 6, mixClasses: false }).buildings.map(b => b.classId))).toEqual(new Set(['wx-residence']))
+  for (const id of ['wx-gatetower', 'wx-wall', 'wx-stonebridge', 'wx-woodbridge', 'mx-bridge']) {
+    expect(placedInTown(getClass(id)!), id).toBe(false)
+    const t = buildTown({ ...single(id), layout: 'grid', count: 6, mixClasses: false })
+    expect(new Set(t.buildings.map(b => b.classId)).size, id).toBe(1)
+    expect(t.buildings[0].style, id).toBe(getClass(id)!.style)
+  }
+  expect(BUILDING_CLASSES.filter(c => c.plot || ['sacred', 'civic'].includes(c.category)).every(placedInTown)).toBe(true)
+})
+
+test('enclosed cluster and curve towns keep streets clear of buildings, and cluster streets clear of the plaza', () => {
+  for (const layout of ['cluster', 'curve'] as const) for (const enclosure of ['fence', 'palisade', 'wall'] as const) for (const seed of [1, 3, 7, 12, 20]) {
+    const t = buildTown(town({ layout, enclosure, seed, count: 16, center: 'well' }))
+    const label = `${layout}/${enclosure}/${seed}`, plaza = t.plaza!
+    for (const b of t.buildings) {
+      const corners = footprintCorners(b)
+      for (const s of t.streets) for (let k = 1; k < s.points.length; k++) {
+        expect(rectSegmentDistance(corners, s.points[k - 1], s.points[k]), `${label} ${s.id} through ${b.id}`).toBeGreaterThanOrEqual(s.width / 2)
+      }
+      expect(rectPointDistance(b, plaza.x, plaza.z), `${label} ${b.id} in the plaza`).toBeGreaterThanOrEqual(plaza.radius)
+    }
+    if (layout !== 'cluster') continue
+    for (const s of t.streets) for (let k = 1; k < s.points.length; k++) {
+      expect(distanceToSegment(plaza.x, plaza.z, s.points[k - 1], s.points[k]), `${label} ${s.id} crosses the plaza`).toBeGreaterThanOrEqual(plaza.radius)
+    }
+    expect(t.props.filter(p => p.kind === 'gate'), `${label} one gate per main spoke`).toHaveLength(2)
+  }
 })
 
 test('enclosures follow the town edge with gates where the main street leaves town', () => {
@@ -288,4 +345,41 @@ test('selects, drags, rotates and raises a building with undo and redo, then rou
   await loader.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-building-layout","version":2}') })
   await expect(page.getByRole('alert')).toContainText('Choose a valid building layout or recipe (.json).')
   await testInfo.attach('settlement.tscn', { body: scene, contentType: 'text/plain' })
+})
+
+test('colour and lighting changes keep building edits, geometry changes drop them in one undoable step', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const canvas = page.getByLabel('Building preview'), heading = page.getByRole('heading', { name: 'Building generator', exact: true })
+  await page.getByRole('button', { name: 'Top', exact: true }).click()
+  const box = (await canvas.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await heading.click()
+  await page.keyboard.press('r')
+  await expect(page.getByLabel('Rotation (°)')).toHaveValue('90')
+  const search = page.getByLabel('Search parameters')
+  await search.fill('wall colour')
+  await page.getByLabel('Wall colour').fill('#336699')
+  await page.getByLabel('Night lighting').click()
+  let layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe).toMatchObject({ wall: '#336699', night: true })
+  expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  await search.fill('overhang')
+  await page.getByLabel('Eave overhang (m)').fill('1.5')
+  await heading.click()
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe.overhang).toBe(1.5)
+  expect(layout.overrides).toEqual({})
+  await page.keyboard.press('Control+z')
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe.overhang).toBe(0.7)
+  expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  await expect(page.getByRole('note')).toHaveCount(0)
+  await page.getByLabel('Building type', { exact: true }).click()
+  await page.keyboard.type('City wall')
+  await page.locator('.ant-select-dropdown:visible').getByTitle('City wall segment', { exact: true }).click()
+  await search.fill('')
+  await choose(page, 'Town layout', 'Main street')
+  await expect(page.getByRole('note')).toContainText('not placed in towns')
 })

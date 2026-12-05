@@ -21,7 +21,7 @@ function courtyard(ctx: BuildContext): Part[] {
   const { p } = ctx, w = p.width, d = p.depth, t = 0.4, gate = 2.6
   const parts: Part[] = [box('Court', 0, 0.05, 0, w - 0.8, 0.1, d - 0.8, PAVING)]
   parts.push(...enclosureWall('BackWall', 0, -d / 2 + t / 2, w, t, p), ...enclosureWall('LeftWall', -w / 2 + t / 2, 0, t, d - 2 * t, p), ...enclosureWall('RightWall', w / 2 - t / 2, 0, t, d - 2 * t, p))
-  const piece = (w - gate) / 2
+  const piece = Math.max(0.4, (w - gate) / 2)
   for (const side of [-1, 1]) parts.push(...enclosureWall(`FrontWall${side > 0 ? 'R' : 'L'}`, side * (gate / 2 + piece / 2), d / 2 - t / 2, piece, t, p))
   const hallD = clamp(d * 0.32, 4, 6.5), hallW = clamp(w * 0.68, 6, w - 2)
   const main = wuxiaHall(withParams(ctx, { width: hallW, depth: hallD, plinth: 0.45, balcony: false, sign: false, lanterns: false }), { prefix: 'Main' })
@@ -116,7 +116,7 @@ function crenellations(prefix: string, length: number, y: number, z: number, col
 
 function gateTower(ctx: BuildContext): Part[] {
   const { p } = ctx, w = p.width, d = p.depth, wallH = p.floorHeight * 1.9, gateW = 3.6, gateH = Math.min(4.2, wallH - 1.2)
-  const stone = masonry(p), side = (w - gateW) / 2
+  const stone = masonry(p), side = Math.max(0.8, (w - gateW) / 2)
   const parts: Part[] = []
   for (const s of [-1, 1]) parts.push(box(`Bastion${s > 0 ? 'R' : 'L'}`, s * (gateW / 2 + side / 2), wallH / 2, 0, side, wallH, d, stone, { solid: true, role: 'wall' }))
   parts.push(box('Lintel', 0, gateH + (wallH - gateH) / 2, 0, gateW, wallH - gateH, d, stone, { solid: true }))

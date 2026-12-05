@@ -45,9 +45,15 @@ function plotPool(recipe: BuildingRecipe): BuildingClass[] {
   return (recipe.style === 'mixed' ? [...BUILDING_CLASSES] : classesForStyle(recipe.style)).filter(c => c.plot)
 }
 
+/** Plot class that lines the streets of an unmixed town whose selected class cannot take a plot: the style's first dwelling. */
+function standIn(cls: BuildingClass): BuildingClass {
+  const plots = BUILDING_CLASSES.filter(c => c.plot && c.style === cls.style)
+  return plots.find(c => c.category === 'dwelling') ?? plots[0] ?? BUILDING_CLASSES.find(c => c.plot)!
+}
+
 function chooseClass(recipe: BuildingRecipe, rank: number, rand: () => number): BuildingClass {
   const primary = getClass(recipe.classId)
-  if (primary && primary.plot && !recipe.mixClasses) return primary
+  if (primary && !recipe.mixClasses) return primary.plot ? primary : standIn(primary)
   const pool = plotPool(recipe)
   const weight = (c: BuildingClass) => (WEIGHTS[c.category]?.(rank) ?? 0.5) * (c.id === recipe.classId ? 2.5 : 1) * (c.footprint.w[1] > 15 ? 0.5 : 1)
   const total = pool.reduce((sum, c) => sum + weight(c), 0)
@@ -62,7 +68,8 @@ function paramsFor(recipe: BuildingRecipe, cls: BuildingClass, rand: () => numbe
   return primary ? { ...params, floors: Math.max(1, params.floors - (rand() < 0.35 ? 1 : 0)) } : params
 }
 
-type Track = { street: Street; main: boolean; closed: boolean; jitter: number; turn: number }
+/** `extend`: which ends of a main street run out through the enclosure: both, or only the outer end of a spoke that starts at the plaza. */
+type Track = { street: Street; main: boolean; closed: boolean; jitter: number; turn: number; extend: 'end' | 'both' }
 type Frame = { x: number; z: number; tx: number; tz: number }
 
 function lengths(points: readonly Vec2[]): number[] {
@@ -85,7 +92,8 @@ function polyline(id: string, points: Vec2[], recipe: BuildingRecipe): Street {
 
 /** Mean wall footprint of the classes a town will use, plus typical eaves (about 4 m). */
 function averageSize(recipe: BuildingRecipe): { w: number; d: number } {
-  const pool = recipe.mixClasses ? plotPool(recipe) : []
+  const primary = getClass(recipe.classId)
+  const pool = recipe.mixClasses ? plotPool(recipe) : primary && !primary.plot ? [standIn(primary)] : []
   if (!pool.length) return { w: recipe.width + 4, d: recipe.depth + 4 }
   const mean = (pick: (c: BuildingClass) => readonly [number, number]) => pool.reduce((sum, c) => sum + (pick(c)[0] + pick(c)[1]) / 2, 0) / pool.length + 4
   return { w: mean(c => c.footprint.w), d: mean(c => c.footprint.d) }
@@ -103,7 +111,7 @@ function layoutTracks(recipe: BuildingRecipe, rand: () => number, plaza?: { radi
     return { x, z: amp * Math.sin(x / reach * Math.PI * 1.1 + phase) - amp * Math.sin(phase) + (amp ? (rand() - 0.5) * 0.8 : 0) }
   })
   const curve = recipe.layout === 'curve'
-  return [{ street: polyline('street1', points, recipe), main: true, closed: false, jitter: curve ? 1.5 : 0, turn: curve ? 4 : 0 }]
+  return [{ street: polyline('street1', points, recipe), main: true, closed: false, jitter: curve ? 1.5 : 0, turn: curve ? 4 : 0, extend: 'both' }]
 }
 
 function gridTracks(recipe: BuildingRecipe, pitch: number, depth: number): Track[] {
@@ -114,8 +122,8 @@ function gridTracks(recipe: BuildingRecipe, pitch: number, depth: number): Track
   const tracks: Track[] = []
   for (let i = 0; i < lines; i++) {
     const offset = (i - (lines - 1) / 2) * cell
-    tracks.push({ street: polyline(`street${tracks.length + 1}`, [{ x: -extent, z: offset }, { x: extent, z: offset }], recipe), main: i === centre, closed: false, jitter: 0, turn: 0 })
-    tracks.push({ street: polyline(`street${tracks.length + 1}`, [{ x: offset, z: -extent }, { x: offset, z: extent }], recipe), main: i === centre, closed: false, jitter: 0, turn: 0 })
+    tracks.push({ street: polyline(`street${tracks.length + 1}`, [{ x: -extent, z: offset }, { x: extent, z: offset }], recipe), main: i === centre, closed: false, jitter: 0, turn: 0, extend: 'both' })
+    tracks.push({ street: polyline(`street${tracks.length + 1}`, [{ x: offset, z: -extent }, { x: offset, z: extent }], recipe), main: i === centre, closed: false, jitter: 0, turn: 0, extend: 'both' })
   }
   return tracks
 }
@@ -124,7 +132,7 @@ function clusterTracks(recipe: BuildingRecipe, rand: () => number, pitch: number
   const inner = (plaza?.radius ?? 5) + recipe.streetWidth / 2 + 0.5
   const spokes = 4 + Math.floor(rand() * 2), length = recipe.count / spokes / 2 * pitch * 2.2 + 10
   const ring = Array.from({ length: 17 }, (_, k) => ({ x: Math.sin(k / 16 * Math.PI * 2) * inner, z: Math.cos(k / 16 * Math.PI * 2) * inner }))
-  const tracks: Track[] = [{ street: polyline('street1', ring, recipe), main: false, closed: true, jitter: 1.2, turn: 10 }]
+  const tracks: Track[] = [{ street: polyline('street1', ring, recipe), main: false, closed: true, jitter: 1.2, turn: 10, extend: 'both' }]
   for (let k = 0; k < spokes; k++) {
     let angle = (k + 0.5 + (rand() - 0.5) * 0.4) / spokes * Math.PI * 2
     const points: Vec2[] = [{ x: Math.sin(angle) * inner, z: Math.cos(angle) * inner }]
@@ -133,7 +141,7 @@ function clusterTracks(recipe: BuildingRecipe, rand: () => number, pitch: number
       const r = inner + length * s / 5
       points.push({ x: Math.sin(angle) * r, z: Math.cos(angle) * r })
     }
-    tracks.push({ street: polyline(`street${tracks.length + 1}`, points, recipe), main: k < 2, closed: false, jitter: 1.8, turn: 12 })
+    tracks.push({ street: polyline(`street${tracks.length + 1}`, points, recipe), main: k < 2, closed: false, jitter: 1.8, turn: 12, extend: 'end' })
   }
   return tracks
 }
@@ -252,7 +260,7 @@ function insidePolygon(polygon: readonly Vec2[], p: Vec2): boolean {
   return inside
 }
 
-/** Main streets run out through the enclosure (gates); side streets stop 2 m inside it. */
+/** Main streets run out through the enclosure (gates) at their outer ends; side streets stop 2 m inside it. */
 function fitToEnclosure(track: Track, polygon: readonly Vec2[]): Track | null {
   if (track.closed) return track
   const pts = track.street.points, n = pts.length
@@ -263,7 +271,8 @@ function fitToEnclosure(track: Track, polygon: readonly Vec2[]): Track | null {
       while (k < 150 && insidePolygon(polygon, { x: end.x + dx * k, z: end.z + dz * k })) k += 2
       return { x: round(end.x + dx * (k + 6)), z: round(end.z + dz * (k + 6)) }
     }
-    return { ...track, street: { ...track.street, points: [grow(pts[0], pts[1]), ...pts.slice(1, n - 1), grow(pts[n - 1], pts[n - 2])] } }
+    const start = track.extend === 'both' ? grow(pts[0], pts[1]) : pts[0]
+    return { ...track, street: { ...track.street, points: [start, ...pts.slice(1, n - 1), grow(pts[n - 1], pts[n - 2])] } }
   }
   const cumulative = lengths(pts), total = cumulative[n - 1]
   const inside = (s: number) => { const f = frameAt(pts, cumulative, s); return insidePolygon(polygon, f) }
@@ -281,12 +290,23 @@ export function townBounds(items: readonly TownItem[], streets: readonly Street[
   return { minX: round(Math.min(...xs)), maxX: round(Math.max(...xs)), minZ: round(Math.min(...zs)), maxZ: round(Math.max(...zs)) }
 }
 
-/** Categories whose non-plot classes (pagodas, pavilions, archways, towers) can stand at the town centre. */
+/** Categories whose non-plot classes (pagodas, pavilions, archways, clock towers) can stand at the town centre. */
 const CENTREPIECE_CATEGORIES = ['sacred', 'civic']
+/** Defence towers that can also stand at the town centre (gate towers, wall segments and bridges cannot). */
+const CENTREPIECE_TOWERS = ['wx-watchtower', 'wl-lookout']
+
+function isCentrepiece(cls: BuildingClass): boolean {
+  return !cls.plot && (CENTREPIECE_CATEGORIES.includes(cls.category) || CENTREPIECE_TOWERS.includes(cls.id))
+}
+
+/** Whether a generated town can contain the class: on a street plot, or as the centrepiece when no landmark is chosen. */
+export function placedInTown(cls: BuildingClass): boolean {
+  return cls.plot || isCentrepiece(cls)
+}
 
 /** The selected class itself as the town centrepiece, when it cannot occupy a street plot and no landmark is chosen. */
 function centrepieceOf(recipe: BuildingRecipe, primary: BuildingClass, rand: () => number): TownItem | null {
-  if (recipe.center !== 'none' || primary.plot || !CENTREPIECE_CATEGORIES.includes(primary.category)) return null
+  if (recipe.center !== 'none' || !isCentrepiece(primary)) return null
   const body = buildBody(primary, resolveParams(recipe, primary, true, rand), hashSeed(recipe.seed, 'centre'))
   const rotY = body.footprint.w > body.footprint.d * 2.5 ? 90 : 0
   return { id: 'landmark', kind: 'landmark', ...body, x: 0, y: 0, z: 0, rotY }

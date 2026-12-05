@@ -5,8 +5,8 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { buildingCopy, fill } from '../i18n/buildingGenerator'
 import {
-  applyOverrides, applyPreset, buildingStyles, CATEGORY_LABELS, categories, classesForStyle, defaultBuildingRecipe, generateTown,
-  layoutDocument, nearestStreetYaw, readBuildingLayout, recipeForClass, renderTownScene, STYLE_LABELS,
+  applyOverrides, applyPreset, buildingStyles, CATEGORY_LABELS, categories, classesForStyle, defaultBuildingRecipe, generateTown, getClass,
+  layoutDocument, nearestStreetYaw, placedInTown, readBuildingLayout, recipeForClass, renderTownScene, STYLE_LABELS,
   type BuildingOverride, type BuildingOverrides, type BuildingPreset, type BuildingRecipe, type BuildingStyle, type ParamKey,
 } from '../lib/buildingGenerator'
 import { dragToGround, paintTown, pickBuilding, type PaintResult, type Projection, type View } from './buildingGenerator/preview'
@@ -19,8 +19,13 @@ import { decodeEmbeddedTexture, decodeTexture, download, MAX_LAYOUT_BYTES } from
 type Doc = { recipe: BuildingRecipe; overrides: BuildingOverrides }
 type Drag = { id: string; pointer: number; start: [number, number]; origin: { x: number; z: number }; before: Doc; projection: Projection; moved: boolean }
 
-/** Recipe keys that reshuffle the town; changing them drops per-building edits. */
-const STRUCTURAL: readonly (keyof BuildingRecipe)[] = ['style', 'classId', 'layout', 'seed', 'count', 'mixClasses', 'streetWidth', 'center', 'enclosure']
+/**
+ * Recipe keys that only recolour or relight the town. Every other key can change footprints and so the building ids that
+ * per-building edits are keyed by, so changing one drops those edits (a single undoable commit).
+ */
+const COSMETIC: ReadonlySet<keyof BuildingRecipe> = new Set(['wall', 'tile', 'trim', 'accent', 'night'])
+const reshuffles = (before: BuildingRecipe, after: BuildingRecipe) =>
+  (Object.keys(after) as (keyof BuildingRecipe)[]).some(k => !COSMETIC.has(k) && before[k] !== after[k])
 const normaliseYaw = (deg: number) => { const d = ((deg % 360) + 540) % 360 - 180; return Math.round((d === -180 ? 180 : d) * 100) / 100 }
 
 function canvasPoint(e: ReactPointerEvent<HTMLCanvasElement>): [number, number] {
@@ -47,13 +52,15 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   const town = useMemo(() => applyOverrides(base, recipe, overrides), [base, recipe, overrides])
   const selectedId = selected && town.buildings.some(b => b.id === selected) ? selected : null
   const selectedBuilding = town.buildings.find(b => b.id === selectedId)
+  const primaryClass = getClass(recipe.classId)
+  const missingFromTown = recipe.layout !== 'single' && !!primaryClass && !placedInTown(primaryClass)
 
   useEffect(() => {
     if (canvas.current) painted.current = paintTown(canvas.current, town, view, { texture, selected: selectedId, projection: drag.current?.projection })
   }, [town, view, texture, selectedId])
 
   function setRecipe(next: BuildingRecipe) {
-    history.commit(d => ({ recipe: next, overrides: STRUCTURAL.some(k => d.recipe[k] !== next[k]) ? {} : d.overrides }))
+    history.commit(d => ({ recipe: next, overrides: reshuffles(d.recipe, next) ? {} : d.overrides }))
   }
   const setParam = (key: ParamKey, value: ParamValue) => setRecipe({ ...recipe, [key]: value })
   function changeStyle(style: BuildingStyle) {
@@ -176,6 +183,7 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
           <label style={{ display: 'grid', gap: 4 }}>{c.buildingClass}<Select aria-label={c.buildingClass} value={recipe.classId} style={{ width: 240 }} showSearch optionFilterProp="label"
             onChange={id => setRecipe(recipeForClass(recipe, id))} options={classOptions} /></label>
         </Space>
+        {missingFromTown && <Alert type="info" showIcon role="note" title={c.notInTown} />}
         <ParameterPanel lang={lang} recipe={recipe} onChange={setParam} />
         <Space wrap>
           <Button onClick={() => artInput.current?.click()}>{c.uploadTexture}</Button>

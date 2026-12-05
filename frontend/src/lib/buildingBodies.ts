@@ -101,6 +101,9 @@ function balcony(p: BuildParams, prefix: string, outer: { w: number; d: number }
   return parts
 }
 
+/** Smallest storey width and depth (m) a wuxia hall shrinks to as it steps in floor by floor. */
+const MIN_STOREY = 1.2
+
 export type HallOptions = { prefix?: string; porch?: boolean; bays?: number; banner?: boolean; openFront?: boolean; sides?: number; roof?: RoofKind }
 
 /** Chinese timber hall: raised plinth, red columns, lattice windows, waist eaves, optional balcony and upturned roof. */
@@ -118,7 +121,7 @@ export function wuxiaHall(ctx: BuildContext, o: HallOptions = {}): Body {
     parts.push(...waist.filter(part => !(withBalcony && part.name.endsWith('EaveFront'))))
     parts.push(box(`${pre}FloorBand${f}`, 0, y + fh + 0.12, 0, w + 0.1, 0.24, d + 0.1, shade(p.trim, -0.2)))
     if (withBalcony) parts.push(...balcony(p, pre, { w, d }, { d: d - 0.6 }, y + fh))
-    y += fh; w -= 0.6; d -= 0.6
+    y += fh; w = Math.max(MIN_STOREY, w - 0.6); d = Math.max(MIN_STOREY, d - 0.6)
   }
   y += fh
   if (p.columns) for (let k = 0; k <= bays; k++) parts.push(box(`${pre}Bracket${k}`, -w / 2 + 0.15 + k * (w - 0.3) / bays, y + 0.13, d / 2 - 0.2, 0.34, 0.26, 0.5, GOLD))
@@ -126,8 +129,9 @@ export function wuxiaHall(ctx: BuildContext, o: HallOptions = {}): Body {
   if (p.doubleEave) {
     parts.push(...eaveSkirt(pre + 'Lower', w, d, roofY + 0.05, 1.0, p.tile))
     parts.push(...flyingCorners(pre + 'Lower', [[w / 2 + 1, d / 2 + 1], [-w / 2 - 1, d / 2 + 1], [w / 2 + 1, -d / 2 - 1], [-w / 2 - 1, -d / 2 - 1]], roofY - 0.27, p.eaveCurve * 0.7, p.tile, ornamentScale(Math.min(w, d))))
-    parts.push(box(pre + 'Clerestory', 0, roofY + 0.6, 0, w - 1, 1.2, d - 1, p.wall, { role: 'wall' }))
-    roofW = w - 1; roofD = d - 1; roofY += 1.2
+    roofW = Math.max(MIN_STOREY, w - 1); roofD = Math.max(MIN_STOREY, d - 1)
+    parts.push(box(pre + 'Clerestory', 0, roofY + 0.6, 0, roofW, 1.2, roofD, p.wall, { role: 'wall' }))
+    roofY += 1.2
   }
   const top = buildRoof(p, o.roof ?? p.roof, roofW + 0.3, roofD + 0.3, roofY, pre, o.sides)
   parts.push(...top.parts, ...hallDecor(p, pre, !!o.banner))

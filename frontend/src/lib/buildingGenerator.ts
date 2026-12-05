@@ -20,7 +20,7 @@ export {
   applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, CATEGORY_LABELS, classesForStyle, getClass, ROOF_LABELS, searchPresets,
   STYLE_LABELS, VARIANT_LABELS, type BuildingPreset, type PresetFilter,
 } from './buildingCatalog'
-export { applyOverrides, buildTown, generateTown, localExtents, nearestStreetYaw, rectPointDistance } from './townLayout'
+export { applyOverrides, buildTown, generateTown, localExtents, nearestStreetYaw, placedInTown, rectPointDistance } from './townLayout'
 export { facing, renderTownScene, transform3D, type SceneOptions } from './buildingScene'
 
 /** Static Godot scene for a recipe (and optional per-building overrides). */

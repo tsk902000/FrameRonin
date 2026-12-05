@@ -25,6 +25,7 @@ const en: Copy = {
   godotHint: 'Place the .tscn in a Godot 4 project and drag it into a 3D level. Buildings are StaticBody3D nodes with editable meshes, materials and collision; streets, landmark and walls are included.',
   stats: '{b} buildings · {p} props · {s} streets',
   storageFail: 'This browser could not save favourites.', presetStyle: 'Preset style',
+  notInTown: 'Gate towers, wall segments and bridges are not placed in towns. Choose the Single building layout to build one; the Enclosure setting adds walls and gates to a town.',
 }
 
 const zh: Copy = {
@@ -49,6 +50,7 @@ const zh: Copy = {
   godotHint: '将 .tscn 放入 Godot 4 工程并拖入 3D 关卡。每栋建筑为 StaticBody3D，含可编辑网格、材质与碰撞；街道、地标与城墙一并导出。',
   stats: '{b} 栋建筑 · {p} 个设施 · {s} 条街道',
   storageFail: '浏览器无法保存收藏。', presetStyle: '预设风格',
+  notInTown: '城门楼、城墙段和桥梁不会放入小镇。请选择“单栋建筑”布局单独生成；如需为小镇加上城墙与城门，请使用“围挡”设置。',
 }
 
 const ja: Copy = {
@@ -73,6 +75,7 @@ const ja: Copy = {
   godotHint: '.tscn を Godot 4 プロジェクトに入れ、3D レベルに配置します。各建物は編集可能なメッシュ・マテリアル・衝突形状を持つ StaticBody3D で、通り・ランドマーク・城壁も含まれます。',
   stats: '建物 {b} 棟 · 施設 {p} · 通り {s} 本',
   storageFail: 'お気に入りを保存できませんでした。', presetStyle: 'プリセットのスタイル',
+  notInTown: '城門楼・城壁・橋は町には配置されません。「建物単体」レイアウトで個別に作成してください。町の城壁と門は「囲い」設定で追加できます。',
 }
 
 export const buildingCopy: Record<Lang, Copy> = { en, zh, ja }
