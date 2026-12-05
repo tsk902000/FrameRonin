@@ -10,6 +10,7 @@ import ImageSequenceStudio from './ImageSequenceStudio'
 import { apiImageURL, readApiImageTask, type ApiImageTask } from '../config/apiImageRoute'
 
 const SpriteEquipment = lazy(() => import('./SpriteEquipment'))
+const CustomActions = lazy(() => import('./CustomActions'))
 
 export default function ApiImageCatalog({ onBack }: { onBack: () => void }) {
   const { lang, t } = useLanguage()
@@ -33,6 +34,8 @@ export default function ApiImageCatalog({ onBack }: { onBack: () => void }) {
   }
   const back = <Button aria-label={title} type="text" icon={<ArrowLeftOutlined />} onClick={() => select()}>{title}</Button>
   const motion = motions.find(m => m.id === task)
+  if (task === 'custom') return <Suspense fallback={null}><CustomActions backLabel={title} onBack={() => select()} /></Suspense>
+  if (task === 'weapon-config') return <Suspense fallback={null}><SpriteEquipment initialOperation="hold" onBack={() => select()} onContinue={(mode, file) => select(mode === 'turnaround' ? 'turnaround' : 'free-sequence', file)} /></Suspense>
   if (task === 'replace-character') return <Suspense fallback={null}><SpriteEquipment initialOperation="replace" onBack={() => select('quick-reskin')} onContinue={(mode, file) => select(mode === 'turnaround' ? 'turnaround' : 'free-sequence', file)} /></Suspense>
   if (task === 'turnaround') return <ImageSequenceStudio mode="turnaround" initialReference={reference} backLabel={title} onBack={() => select()} />
   if (motion || task === 'free-sequence') return <ImageSequenceStudio key={task} mode="freeSequence" backLabel={title} initialMotion={motion?.id} initialReference={reference} onBack={() => select()} />
@@ -52,7 +55,9 @@ export default function ApiImageCatalog({ onBack }: { onBack: () => void }) {
       <Button onClick={() => openGenerator()}>{l('Custom image prompt','自定义生图','自由プロンプト')}</Button>
     </Flex>
     <Typography.Title level={4}>{l('Character action sheets','角色动作图集','キャラクターアクションシート')}</Typography.Title>
-    <Flex gap={8} wrap><Button onClick={() => select('pro')}>{pro}</Button><Button onClick={() => select('battle')}>{battle}</Button></Flex>
+    <Flex gap={8} wrap><Button onClick={() => select('pro')}>{pro}</Button><Button onClick={() => select('battle')}>{battle}</Button>
+      <Button onClick={() => select('custom')}>{l('One Image Custom','一图自定义','一枚絵カスタム')}</Button>
+      <Button onClick={() => select('weapon-config')}>{l('Weapon config','配武器','武器設定')}</Button></Flex>
     <Typography.Paragraph>{l('These local templates use your agent. The publisher offers separate enterprise NPC plugin editions.', '本地模板使用你的智能体。官网另提供企业版 NPC 插件专用模板。', 'ローカルテンプレートは選択したエージェントで実行します。公式版は企業向け NPC プラグイン利用者対象です。')}</Typography.Paragraph>
     <Typography.Title level={4}>{l('Three Kingdoms','三国风','三国志風')}</Typography.Title>
     <Flex gap={8} wrap><Button href="https://frameronin.com/api-image" target="_blank" rel="noopener noreferrer">{l('Cavalry · publisher Studio','骑兵 · 官网工作室','騎兵 · 公式スタジオ')}</Button>

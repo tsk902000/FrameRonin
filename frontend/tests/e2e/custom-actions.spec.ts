@@ -1,0 +1,320 @@
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import JSZip from 'jszip'
+import { expect, test, type Download, type Page } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+})
+
+/** A fake generated sheet: flat green background with one coloured body per used cell. */
+async function sheet(page: Page, columns: number, frames: number[], cell = 100) {
+  return Buffer.from(await page.evaluate(({ columns, frames, cell }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = columns * cell
+    canvas.height = frames.length * cell
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    frames.forEach((count, row) => {
+      for (let col = 0; col < count; col++) {
+        ctx.fillStyle = `rgb(${120 + row * 40}, ${30 + col * 10}, 40)`
+        ctx.fillRect(col * cell + cell * 0.3, row * cell + cell * 0.25, cell * 0.4, cell * 0.65)
+      }
+    })
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, { columns, frames, cell }), 'base64')
+}
+
+async function unzip(download: Promise<Download>) {
+  return JSZip.loadAsync(await readFile((await (await download).path())!))
+}
+
+async function pixels(page: Page, png: Buffer, points: [number, number][]) {
+  return page.evaluate(async ({ data, points }) => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    return { size: [bitmap.width, bitmap.height], values: points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data)) }
+  }, { data: png.toString('base64'), points })
+}
+
+async function opaqueCount(page: Page, png: Buffer, rect: [number, number, number, number]) {
+  return page.evaluate(async ({ data, rect }) => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    const image = ctx.getImageData(...rect).data
+    let count = 0
+    for (let i = 3; i < image.length; i += 4) if (image[i]) count++
+    return count
+  }, { data: png.toString('base64'), rect })
+}
+
+function blur(page: Page) {
+  return page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+}
+
+function download(page: Page, button: string) {
+  return Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]).then(([file]) => file)
+}
+
+test('catalogue search, per-action frames, Max+1 coverage, favourites and selection JSON', async ({ page }) => {
+  await page.goto('/api-image/custom')
+  await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
+  await expect(page.locator('.ca-tile')).toHaveCount(87)
+  await page.getByText('Bow', { exact: true }).first().click()
+  await expect(page.locator('.ca-tile')).toHaveCount(7)
+  await page.getByText('All', { exact: true }).first().click()
+  await page.getByLabel('Search actions').fill('slash')
+  await expect(page.getByRole('button', { name: 'Sword slash', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Idle · down', exact: true })).toHaveCount(0)
+  await page.getByLabel('Search actions').fill('')
+  for (const name of ['Idle · down', 'Sword slash', 'Sword thrust']) await page.getByRole('button', { name, exact: true }).click()
+  await page.getByLabel('Frames for Sword slash').fill('4')
+  await page.getByLabel('Frames for Sword slash').blur()
+  const status = page.getByRole('status').filter({ hasText: 'actions selected' })
+  await expect(status).toHaveText('3 actions selected · 15 frames')
+  await page.getByLabel('Include One Image Max+1 (384×832 basic set)').check()
+  await expect(status).toHaveText('2 actions selected · 9 frames')
+  await expect(page.getByRole('button', { name: 'Idle · down', exact: true })).toBeDisabled()
+  await page.getByLabel('Include One Image Max+1 (384×832 basic set)').uncheck()
+
+  await page.getByLabel('Favorite name').fill('Swordsman')
+  await page.getByRole('button', { name: 'Save selection as favorite' }).click()
+  const exported = await download(page, 'Export selection JSON')
+  const json = JSON.parse(await readFile((await exported.path())!, 'utf8'))
+  expect(json).toMatchObject({ format: 'frameronin-custom-action-selection', version: 1 })
+  expect(json.choices.map((choice: { id: string; frames: number }) => [choice.id, choice.frames])).toEqual([['a001', 6], ['a102', 4], ['a104', 5]])
+
+  await page.reload()
+  await expect(status).toHaveText('0 actions selected · 0 frames')
+  await page.getByRole('button', { name: /^Swordsman · 3 actions$/ }).click()
+  await expect(status).toHaveText('3 actions selected · 15 frames')
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  const withUnknown = { ...json, choices: [...json.choices.slice(1), { id: 'a999', frames: 3 }] }
+  await page.getByLabel('Import action JSON').setInputFiles({ name: 'selection.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(withUnknown)) })
+  await expect(page.getByText('Imported 2 actions; skipped 1 unknown actions.')).toBeVisible()
+  await expect(status).toHaveText('2 actions selected · 9 frames')
+  await page.getByLabel('Import action JSON').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') })
+  await expect(page.getByText('Choose an action selection JSON exported by FrameRonin.')).toBeVisible()
+
+  await page.evaluate(() => localStorage.setItem('frameronin-custom-action-favorites', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
+    ({ id: 'f' + i, name: 'Set ' + i, createdAt: i, choices: [{ id: 'a001', frames: 6 }] })))))
+  await page.reload()
+  await page.getByRole('button', { name: 'Sword slash', exact: true }).click()
+  await page.getByLabel('Favorite name').fill('Fifty-one')
+  await page.getByRole('button', { name: 'Save selection as favorite' }).click()
+  await expect(page.getByText('You can keep up to 50 favorites. Delete one first.')).toBeVisible()
+  await page.getByRole('button', { name: 'Delete favorite Set 0' }).click()
+  await page.getByRole('button', { name: 'Save selection as favorite' }).click()
+  await expect(page.getByRole('button', { name: /^Fifty-one · 1 actions$/ })).toBeVisible()
+})
+
+test('local agent generates a combined sheet, composites weapon layers and exports Godot projects', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  await page.goto('/api-image/custom')
+  for (const name of ['Idle · down', 'Sword slash', 'Draw and shoot']) await page.getByRole('button', { name, exact: true }).click()
+  await page.getByLabel('Character description').fill('red-haired swordswoman')
+  await blur(page)
+  await page.keyboard.press('w')
+  await expect(page.getByRole('switch', { name: 'Weapon mode (W)' })).toBeChecked()
+  await page.getByLabel('Rows per generation').fill('2')
+  await page.getByLabel('Rows per generation').blur()
+  await expect(page.getByText('18 frames in 2 generations')).toBeVisible()
+
+  const bodies: string[] = []
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const body = route.request().postDataBuffer()!.toString('latin1')
+    bodies.push(body)
+    const rows = body.includes('6 columns and 2 rows') ? 2 : 1
+    await route.fulfill({ contentType: 'image/png', body: await sheet(page, 6, Array(rows).fill(6)) })
+  })
+  await page.getByLabel('Local connection token').fill('fixture-token')
+  await page.getByRole('button', { name: 'Run all with local agent' }).click()
+  await expect(page.getByRole('heading', { name: 'Result · red-haired swordswoman' })).toBeVisible()
+  expect(bodies).toHaveLength(2)
+  expect(bodies[0]).toContain('filename="pose-guide-6x2.png"')
+  expect(bodies[0]).toContain('Draw every frame with empty hands')
+  expect(bodies[0]).toContain('Row 2 ')
+  expect(bodies[1]).toContain('Draw and shoot')
+
+  await expect(page.getByTestId('ca-weapon-label')).toHaveText('No weapon')
+  await blur(page)
+  await page.keyboard.press(']')
+  await expect(page.getByTestId('ca-weapon-label')).toHaveText('Plain · Wood · Sword · SWD-WN1')
+  await page.keyboard.press('[')
+  await expect(page.getByTestId('ca-weapon-label')).toHaveText('No weapon')
+  await page.getByLabel('Action', { exact: true }).click()
+  await page.locator('.ant-select-item-option[title="Sword slash"]').click()
+  await expect(page.getByTestId('ca-weapon-label')).toHaveText('Plain · Iron · Sword · SWD-IN1')
+  await page.getByLabel('Element', { exact: true }).click()
+  await page.locator('.ant-select-item-option[title="Fire"]').click()
+  await expect(page.getByTestId('ca-weapon-label')).toHaveText('Fire · Iron · Sword · SWD-IF1')
+
+  const sequence = await unzip(download(page, 'Download PNG sequence'))
+  for (const name of ['composite.png', 'layers/character_back.png', 'layers/weapon.png', 'layers/character_front.png', 'actions/01-idle_down.png', 'actions/02-sword_slash.png', 'actions/03-draw_and_shoot.png', 'actions.json', 'weapons.json'])
+    expect(sequence.file(name), name).not.toBeNull()
+  const manifest = JSON.parse(await sequence.file('actions.json')!.async('text'))
+  expect(manifest).toMatchObject({ cell: 96, pivot: { x: 48, y: 88 }, image: { width: 576, height: 288 } })
+  expect(manifest.actions.map((action: { name: string; weapon: string | null }) => [action.name, action.weapon]))
+    .toEqual([['idle_down', null], ['sword_slash', 'sword-iron-fire-1'], ['draw_and_shoot', 'bow-iron-none-1']])
+  const back = await sequence.file('layers/character_back.png')!.async('nodebuffer')
+  const keyed = await pixels(page, back, [[2, 2], [48, 50], [96 + 48, 96 + 50]])
+  expect(keyed.size).toEqual([576, 288])
+  expect(keyed.values[0][3]).toBe(0)
+  expect(keyed.values[1]).toEqual([120, 30, 40, 255])
+  expect(keyed.values[2][0]).toBe(160)
+  const weapon = await sequence.file('layers/weapon.png')!.async('nodebuffer')
+  expect(await opaqueCount(page, weapon, [0, 0, 576, 96])).toBe(0)
+  expect(await opaqueCount(page, weapon, [0, 96, 576, 96])).toBeGreaterThan(200)
+  expect(await opaqueCount(page, weapon, [0, 192, 576, 96])).toBeGreaterThan(100)
+  const row = await pixels(page, await sequence.file('actions/02-sword_slash.png')!.async('nodebuffer'), [[0, 0]])
+  expect(row.size).toEqual([576, 96])
+
+  const layeredDownload = download(page, 'Download Godot layered project')
+  const layered = await unzip(layeredDownload)
+  const project = await layered.file('project.godot')!.async('text')
+  expect(project).toContain('run/main_scene="res://preview.tscn"')
+  expect(project).toMatch(/skill_1=\{[\s\S]*?"physical_keycode":74/)
+  expect(project).toMatch(/sprint=\{[\s\S]*?"physical_keycode":4194325/)
+  const scene = await layered.file('character.tscn')!.async('text')
+  expect(scene.match(/type="AnimatedSprite2D"/g)).toHaveLength(3)
+  expect(scene).toContain('[node name="Weapon" type="AnimatedSprite2D" parent="."]')
+  expect(await layered.file('frames/character_back.tres')!.async('text')).toContain('"name": &"sword_slash"')
+  expect(layered.file('weapons/sword-iron-fire-1.png')).not.toBeNull()
+  expect(layered.file('weapons/bow-iron-none-1.png')).not.toBeNull()
+  const data = await layered.file('game_data.gd')!.async('text')
+  expect(data).toContain('const ACTION_WEAPON := {"sword_slash":"sword","draw_and_shoot":"bow"}')
+  expect(data).toMatch(/const SKILLS := \[\["Skills","sword_slash","Sword slash","left"\]/)
+  expect(await layered.file('controls.tscn')!.async('text')).toContain('type="CharacterBody2D"')
+
+  const compositeDownload = download(page, 'Download Godot composite project')
+  const composite = await unzip(compositeDownload)
+  expect(await composite.file('project.godot')!.async('text')).toContain('run/main_scene="res://controls.tscn"')
+  expect(composite.file('character.png')).not.toBeNull()
+  expect(await composite.file('game_data.gd')!.async('text')).toContain('"idle_down":["Skills","idle_down","down"]')
+  const outDir = process.env.CUSTOM_ACTIONS_GODOT_OUT
+  if (outDir) {
+    await mkdir(outDir, { recursive: true })
+    await copyFile((await (await layeredDownload).path())!, join(outDir, 'layered.zip'))
+    await copyFile((await (await compositeDownload).path())!, join(outDir, 'composite.zip'))
+  }
+  await page.locator('.ca-player').screenshot({ path: testInfo.outputPath('player.png') })
+
+  const solid = async (width: number, height: number) => Buffer.from(await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ff0000'
+    ctx.fillRect(0, 0, width, height)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, { width, height }), 'base64')
+  await page.getByLabel('Import edited PNG').setInputFiles({ name: 'small.png', mimeType: 'image/png', buffer: await solid(10, 10) })
+  await expect(page.getByText('Keep the original canvas size (576×288).')).toBeVisible()
+  await page.getByLabel('Import edited PNG').setInputFiles({ name: 'edited.png', mimeType: 'image/png', buffer: await solid(576, 288) })
+  await expect(page.getByRole('button', { name: /Download character layer · 576×288/ })).toBeVisible()
+  const edited = await unzip(download(page, 'Download PNG sequence'))
+  const editedBack = await pixels(page, await edited.file('layers/character_back.png')!.async('nodebuffer'), [[2, 2]])
+  expect(editedBack.values[0]).toEqual([255, 0, 0, 255])
+  await page.getByRole('button', { name: 'Save to recent results' }).click()
+  await expect(page.getByText('Saved to recent results')).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Result · red-haired swordswoman' })).toBeVisible()
+  const reopened = await unzip(download(page, 'Download PNG sequence'))
+  expect((await pixels(page, await reopened.file('layers/character_back.png')!.async('nodebuffer'), [[2, 2]])).values[0]).toEqual([255, 0, 0, 255])
+  expect(JSON.parse(await reopened.file('actions.json')!.async('text')).actions[1].weapon).toBe('sword-iron-fire-1')
+})
+
+test('dialog generation, imported Max+1 sheet and automatic reference compression', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.goto('/api-image/custom')
+  await page.getByRole('button', { name: 'Sword thrust', exact: true }).click()
+  await page.getByLabel('Include One Image Max+1 (384×832 basic set)').check()
+  const noise = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 700
+    const ctx = canvas.getContext('2d')!
+    const image = ctx.createImageData(700, 700)
+    let seed = 12345
+    for (let i = 0; i < image.data.length; i++) {
+      seed = (seed * 1103515245 + 12345) >>> 0
+      image.data[i] = i % 4 === 3 ? 255 : seed >>> 24
+    }
+    ctx.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }), 'base64')
+  expect(noise.length).toBeGreaterThan(300 * 1024)
+  await page.getByLabel('Appearance reference').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: noise })
+  await expect(page.getByText(/Reference compressed to \d+ KB/)).toBeVisible()
+
+  const max = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 384
+    canvas.height = 832
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, 384, 832)
+    ctx.fillStyle = '#3050a0'
+    for (let y = 0; y < 13; y++) for (let x = 0; x < 6; x++) ctx.fillRect(x * 64 + 24, y * 64 + 16, 16, 44)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }), 'base64')
+  await page.getByLabel('Import Max+1 PNG').setInputFiles({ name: 'max.png', mimeType: 'image/png', buffer: max })
+  await expect(page.locator('.ca-job[data-status="done"]')).toHaveCount(1)
+
+  await page.locator('.ca-job[data-job="1"]').getByRole('button', { name: 'Generate', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Image description')).toHaveValue(/Sword thrust: lunges forward/)
+  await expect(dialog.getByText(/pose-guide-5x1\.png/)).toBeVisible()
+  await expect(dialog.getByText(/hero-compressed\.(webp|jpg)/)).toBeVisible()
+  await dialog.getByRole('tab', { name: /desktop/i }).click()
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'thrust.png', mimeType: 'image/png', buffer: await sheet(page, 5, [5]) })
+  await dialog.getByRole('button', { name: 'Use in this tool' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('heading', { name: /^Result · / })).toBeVisible()
+  await page.getByLabel('Action', { exact: true }).click()
+  await expect(page.locator('.ant-select-item-option[title="Max+1 · 待机"]')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  const maxDownload = download(page, 'Download Godot composite project')
+  const composite = await unzip(maxDownload)
+  if (process.env.CUSTOM_ACTIONS_GODOT_OUT) await copyFile((await (await maxDownload).path())!, join(process.env.CUSTOM_ACTIONS_GODOT_OUT, 'composite-max.zip'))
+  expect(composite.file('max-plus-one/character.tscn')).not.toBeNull()
+  const data = await composite.file('game_data.gd')!.async('text')
+  expect(data).toContain('"walk_left":["Max","行走 · 朝左","left"]')
+  expect(data).toContain('["Skills","sword_thrust","Sword thrust","left"]')
+  expect(await composite.file('controls.tscn')!.async('text')).toContain('[node name="Max" parent="Player" instance=ExtResource("3_max")]')
+  await expect(page.getByRole('button', { name: 'Download Godot layered project' })).toBeDisabled()
+})
+
+test('API catalogue link, deep links and the home card open the local tools', async ({ page }) => {
+  await page.goto('/api-image')
+  await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
+  await expect(page).toHaveURL(/\/api-image\/custom$/)
+  await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
+  await page.getByRole('button', { name: 'API generation', exact: true }).click()
+  await expect(page).toHaveURL(/\/api-image$/)
+  await page.getByRole('button', { name: 'Weapon config', exact: true }).click()
+  await expect(page).toHaveURL(/\/api-image\/simple\/test$/)
+  await expect(page.getByRole('heading', { name: 'Sprite Equipment' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'API generation' })).toBeVisible()
+  await page.goto('/api-image/simple/test')
+  await expect(page.getByRole('heading', { name: 'Sprite Equipment' })).toBeVisible()
+  await page.goto('/?tool=api-image&preset=custom')
+  await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
+})

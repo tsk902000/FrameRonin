@@ -50,6 +50,7 @@ const ImageMatte = lazy(() => import('./components/ImageMatte'))
 const CharacterLibrary = lazy(() => import('./components/CharacterLibrary'))
 const ResourceLibrary = lazy(() => import('./components/ResourceLibrary'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
+const CustomActions = lazy(() => import('./components/CustomActions'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const SkelFormWorkbench = lazy(() => import('./components/SkelFormWorkbench'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
@@ -641,6 +642,8 @@ function App() {
             <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => goHome()} onOpenSkelForm={() => setMode('skelForm')} /></Suspense>
           ) : mode === 'actionPack' ? (
             <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => goHome()} /></Suspense>
+          ) : mode === 'customActions' ? (
+            <Suspense fallback={<Spin />}><CustomActions onBack={() => goHome()} /></Suspense>
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (

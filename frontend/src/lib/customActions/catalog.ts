@@ -1,0 +1,145 @@
+import type { Lang } from '../../i18n/locales'
+import type { MotionKind } from './motions'
+import type { Facing } from './poses'
+
+export const CATALOG_VERSION = 'local-1'
+export const WEAPON_TYPES = ['sword', 'dagger', 'spear', 'axe', 'bow', 'staff'] as const
+export type WeaponType = typeof WEAPON_TYPES[number]
+export const CATEGORIES = ['basic', 'sword', 'dagger', 'spear', 'axe', 'bow', 'staff', 'other'] as const
+export type ActionCategory = typeof CATEGORIES[number]
+export const MIN_FRAMES = 1
+export const MAX_FRAMES = 10
+
+export interface CatalogAction {
+  id: string
+  category: ActionCategory
+  motion: MotionKind
+  facing: Facing
+  frames: number
+  loop: boolean
+  names: Record<Lang, string>
+  /** Animation name used in exports. Lowercase ASCII and unique. */
+  slug: string
+  prompt: string
+}
+
+type Row = [id: string, category: ActionCategory, motion: MotionKind, facing: Facing, frames: number, loop: 0 | 1, en: string, zh: string, ja: string, prompt: string]
+
+const ROWS: Row[] = [
+  ['a001', 'basic', 'idle', 'down', 6, 1, 'Idle · down', '待机 · 朝下', '待機・下向き', 'standing idle with gentle breathing'],
+  ['a002', 'basic', 'idle', 'left', 6, 1, 'Idle · left', '待机 · 朝左', '待機・左向き', 'standing idle with gentle breathing'],
+  ['a003', 'basic', 'idle', 'up', 6, 1, 'Idle · up', '待机 · 朝上', '待機・上向き', 'standing idle with gentle breathing, seen from behind'],
+  ['a004', 'basic', 'walk', 'down', 6, 1, 'Walk · down', '行走 · 朝下', '歩行・下向き', 'walking cycle with alternating steps'],
+  ['a005', 'basic', 'walk', 'left', 6, 1, 'Walk · left', '行走 · 朝左', '歩行・左向き', 'walking cycle with alternating steps'],
+  ['a006', 'basic', 'walk', 'up', 6, 1, 'Walk · up', '行走 · 朝上', '歩行・上向き', 'walking cycle seen from behind'],
+  ['a007', 'basic', 'run', 'down', 6, 1, 'Run · down', '奔跑 · 朝下', '走り・下向き', 'running cycle with long strides'],
+  ['a008', 'basic', 'run', 'left', 6, 1, 'Run · left', '奔跑 · 朝左', '走り・左向き', 'running cycle with long strides and a forward lean'],
+  ['a009', 'basic', 'run', 'up', 6, 1, 'Run · up', '奔跑 · 朝上', '走り・上向き', 'running cycle seen from behind'],
+  ['a010', 'basic', 'jump', 'down', 6, 0, 'Jump · down', '跳跃 · 朝下', 'ジャンプ・下向き', 'crouch, take off, airborne, land'],
+  ['a011', 'basic', 'jump', 'left', 6, 0, 'Jump · left', '跳跃 · 朝左', 'ジャンプ・左向き', 'crouch, take off, airborne, land'],
+  ['a012', 'basic', 'hurt', 'left', 3, 0, 'Hurt', '受伤', '被ダメージ', 'recoils backward from a hit'],
+  ['a013', 'basic', 'stun', 'down', 4, 1, 'Stunned', '眩晕', '気絶', 'dazed and wobbling unsteadily'],
+  ['a014', 'basic', 'fall', 'left', 5, 0, 'Knocked down', '倒地', 'ダウン', 'knocked off balance and falls onto the back'],
+  ['a015', 'basic', 'guard', 'left', 3, 1, 'Guard', '防御', '防御', 'braced defensive stance with raised forearms'],
+  ['a016', 'basic', 'item', 'down', 4, 0, 'Use item', '使用道具', 'アイテム使用', 'raises a small potion to drink it'],
+  ['a017', 'basic', 'crouch', 'down', 4, 0, 'Crouch and rise', '下蹲起身', 'しゃがんで立つ', 'squats down and stands back up'],
+  ['a018', 'basic', 'roll', 'left', 6, 0, 'Dodge roll', '翻滚闪避', '回避ロール', 'tucks and rolls forward along the ground'],
+  ['a019', 'basic', 'sit', 'down', 3, 0, 'Sit down', '坐下', '座る', 'lowers into a seated pose'],
+  ['a020', 'basic', 'wave', 'down', 4, 1, 'Wave', '挥手', '手を振る', 'waves one raised hand'],
+  ['a021', 'basic', 'cheer', 'down', 4, 1, 'Cheer', '欢呼', '歓声', 'both arms raised in celebration'],
+  ['a022', 'basic', 'death', 'left', 6, 0, 'Defeated', '阵亡', '倒れる', 'sinks to the knees and collapses face down'],
+  ['a023', 'basic', 'punch', 'left', 5, 0, 'Punch', '出拳', 'パンチ', 'steps in with a straight punch'],
+  ['a024', 'basic', 'kick', 'left', 5, 0, 'Kick', '踢腿', 'キック', 'front kick with a raised knee'],
+  ['a025', 'basic', 'push', 'left', 4, 1, 'Push', '推动', '押す', 'leans in and pushes a heavy block'],
+  ['a026', 'basic', 'pick', 'left', 4, 0, 'Pick up', '拾取', '拾う', 'bends down to pick something up'],
+  ['a027', 'basic', 'climb', 'up', 4, 1, 'Climb', '攀爬', 'よじ登る', 'climbs a ladder with alternating hands'],
+  ['a028', 'basic', 'talk', 'down', 4, 1, 'Talk', '说话', '会話', 'talking with small hand gestures'],
+  ['a101', 'sword', 'weaponIdle', 'left', 4, 1, 'Sword ready', '持剑待机', '剣の構え', 'ready stance holding a sword forward'],
+  ['a102', 'sword', 'slash', 'left', 6, 0, 'Sword slash', '剑 · 横斩', '剣・横斬り', 'wide horizontal slash with wind-up and follow-through'],
+  ['a103', 'sword', 'chop', 'left', 5, 0, 'Overhead cut', '剑 · 竖劈', '剣・縦斬り', 'raises the sword overhead and cuts straight down'],
+  ['a104', 'sword', 'thrust', 'left', 5, 0, 'Sword thrust', '剑 · 突刺', '剣・突き', 'lunges forward with a straight thrust'],
+  ['a105', 'sword', 'combo', 'left', 8, 0, 'Three-hit combo', '剑 · 三连斩', '剣・三連撃', 'slash, overhead cut and finishing strike'],
+  ['a106', 'sword', 'spin', 'down', 8, 0, 'Spin slash', '剑 · 回旋斩', '剣・回転斬り', 'spins in place with the blade extended'],
+  ['a107', 'sword', 'block', 'left', 3, 1, 'Sword block', '剑 · 格挡', '剣・受け', 'holds the blade high and level to block'],
+  ['a108', 'sword', 'dash', 'left', 5, 0, 'Dash strike', '剑 · 冲刺斩', '剣・突進斬り', 'dashes forward and slashes'],
+  ['a109', 'sword', 'uppercut', 'left', 5, 0, 'Rising cut', '剑 · 上挑', '剣・斬り上げ', 'sweeps the blade upward from a low guard'],
+  ['a110', 'sword', 'chop', 'down', 5, 0, 'Downward cut · down', '剑 · 下劈 · 朝下', '剣・斬り下ろし・下向き', 'facing the viewer, cuts downward'],
+  ['a201', 'dagger', 'weaponIdle', 'left', 4, 1, 'Dagger ready', '持短剑待机', '短剣の構え', 'low crouched stance with a dagger'],
+  ['a202', 'dagger', 'thrust', 'left', 4, 0, 'Dagger stab', '短剑 · 刺击', '短剣・刺突', 'quick forward stab'],
+  ['a203', 'dagger', 'doubleStab', 'left', 6, 0, 'Double stab', '短剑 · 双刺', '短剣・二連突き', 'two quick stabs in a row'],
+  ['a204', 'dagger', 'throw', 'left', 5, 0, 'Dagger throw', '短剑 · 投掷', '短剣・投てき', 'throws the dagger and ends with an empty hand'],
+  ['a205', 'dagger', 'dash', 'left', 5, 0, 'Ambush lunge', '短剑 · 突袭', '短剣・奇襲', 'darts forward and slashes'],
+  ['a206', 'dagger', 'slash', 'down', 5, 0, 'Dagger slash · down', '短剑 · 挥砍 · 朝下', '短剣・斬り・下向き', 'facing the viewer, slashes across'],
+  ['a301', 'spear', 'weaponIdle', 'left', 4, 1, 'Spear ready', '持枪待机', '槍の構え', 'ready stance with the spear pointed forward'],
+  ['a302', 'spear', 'thrust', 'left', 5, 0, 'Spear thrust', '长枪 · 突刺', '槍・突き', 'long forward thrust'],
+  ['a303', 'spear', 'sweep', 'left', 5, 0, 'Spear sweep', '长枪 · 横扫', '槍・薙ぎ払い', 'wide sweeping arc with the spear'],
+  ['a304', 'spear', 'charge', 'left', 4, 1, 'Spear charge', '长枪 · 冲锋', '槍・突撃', 'charges forward with the spear leveled'],
+  ['a305', 'spear', 'throw', 'left', 5, 0, 'Javelin throw', '长枪 · 掷枪', '槍・投げ', 'throws the spear like a javelin'],
+  ['a306', 'spear', 'spin', 'down', 8, 0, 'Spear twirl', '长枪 · 舞枪', '槍・回し', 'twirls the spear around the body'],
+  ['a307', 'spear', 'uppercut', 'up', 5, 0, 'Upward thrust · up', '长枪 · 上刺 · 朝上', '槍・突き上げ・上向き', 'facing away, thrusts upward'],
+  ['a401', 'axe', 'weaponIdle', 'left', 4, 1, 'Axe ready', '持斧待机', '斧の構え', 'ready stance holding an axe'],
+  ['a402', 'axe', 'chop', 'left', 5, 0, 'Axe chop', '斧 · 劈砍', '斧・振り下ろし', 'raises the axe and chops down'],
+  ['a403', 'axe', 'smash', 'left', 7, 0, 'Heavy smash', '斧 · 重砸', '斧・叩きつけ', 'heavy two-handed overhead smash into the ground'],
+  ['a404', 'axe', 'slash', 'left', 6, 0, 'Axe swing', '斧 · 横劈', '斧・横振り', 'wide horizontal axe swing'],
+  ['a405', 'axe', 'whirl', 'down', 8, 0, 'Whirlwind', '斧 · 旋风斩', '斧・旋風', 'spins low with the axe held out'],
+  ['a406', 'axe', 'throw', 'left', 5, 0, 'Axe throw', '斧 · 投掷', '斧・投てき', 'hurls the axe forward'],
+  ['a501', 'bow', 'bowIdle', 'left', 4, 1, 'Bow ready', '持弓待机', '弓の構え', 'holds the bow forward, ready to draw'],
+  ['a502', 'bow', 'shoot', 'left', 6, 0, 'Draw and shoot', '弓 · 拉弓射击', '弓・引いて射る', 'draws the string to the chest and releases'],
+  ['a503', 'bow', 'shoot', 'down', 6, 0, 'Shoot · down', '弓 · 射击 · 朝下', '弓・射撃・下向き', 'facing the viewer, draws and releases'],
+  ['a504', 'bow', 'shoot', 'up', 6, 0, 'Shoot · up', '弓 · 射击 · 朝上', '弓・射撃・上向き', 'facing away, draws and releases'],
+  ['a505', 'bow', 'rapid', 'left', 8, 0, 'Rapid shots', '弓 · 连射', '弓・連射', 'fires two arrows in quick succession'],
+  ['a506', 'bow', 'aimUp', 'left', 6, 0, 'High arc shot', '弓 · 仰射', '弓・曲射', 'aims high into the sky and releases'],
+  ['a507', 'bow', 'backstep', 'left', 5, 0, 'Backstep shot', '弓 · 后跃射', '弓・後退射', 'hops backward while drawing and shooting'],
+  ['a601', 'staff', 'staffIdle', 'left', 4, 1, 'Staff ready', '持杖待机', '杖の構え', 'stands holding a tall staff upright'],
+  ['a602', 'staff', 'castForward', 'left', 6, 0, 'Forward cast', '杖 · 前方施法', '杖・前方詠唱', 'points the staff forward to cast a spell'],
+  ['a603', 'staff', 'castRaise', 'down', 6, 0, 'Raised cast', '杖 · 举杖施法', '杖・掲げ詠唱', 'raises the staff overhead to cast'],
+  ['a604', 'staff', 'chop', 'left', 5, 0, 'Staff strike', '杖 · 杖击', '杖・打撃', 'swings the staff down as a club'],
+  ['a605', 'staff', 'channel', 'down', 4, 1, 'Channel', '杖 · 持续吟唱', '杖・集中詠唱', 'channels magic with the free hand open'],
+  ['a606', 'staff', 'summon', 'down', 6, 0, 'Summon', '杖 · 召唤', '杖・召喚', 'raises the staff and strikes the ground to summon'],
+  ['a607', 'staff', 'heal', 'down', 6, 0, 'Heal', '杖 · 治疗', '杖・回復', 'lifts both arms in a gentle healing gesture'],
+  ['a701', 'other', 'greet', 'down', 4, 0, 'Bow', '鞠躬', 'お辞儀', 'polite bow from the waist'],
+  ['a702', 'other', 'dance', 'down', 8, 1, 'Dance', '跳舞', 'ダンス', 'cheerful dance with alternating arms'],
+  ['a703', 'other', 'sleep', 'left', 4, 1, 'Sleep', '睡觉', '睡眠', 'lying on the back, slowly breathing'],
+  ['a704', 'other', 'eat', 'down', 4, 1, 'Eat', '进食', '食事', 'eating a snack held in both hands'],
+  ['a705', 'other', 'fish', 'left', 6, 0, 'Cast fishing line', '钓鱼抛竿', '釣り竿を振る', 'casts a fishing rod forward'],
+  ['a706', 'other', 'mine', 'left', 4, 1, 'Mining', '挖矿', '採掘', 'swings a pickaxe into rock'],
+  ['a707', 'other', 'chopWood', 'left', 4, 1, 'Chop wood', '砍柴', '薪割り', 'chops a log with a woodcutting axe'],
+  ['a708', 'other', 'carry', 'down', 6, 1, 'Carry', '搬运行走', '運搬', 'walks while carrying a crate in both hands'],
+  ['a709', 'other', 'meditate', 'down', 4, 1, 'Meditate', '打坐', '瞑想', 'seated cross-legged, calmly breathing'],
+  ['a710', 'other', 'victory', 'down', 6, 0, 'Victory pose', '胜利姿势', '勝利ポーズ', 'hops and thrusts one fist into the air'],
+  ['a711', 'other', 'point', 'left', 3, 0, 'Point', '指向', '指さし', 'points straight ahead'],
+  ['a712', 'other', 'shrug', 'down', 4, 0, 'Shrug', '耸肩', '肩をすくめる', 'shrugs with open palms'],
+  ['a713', 'other', 'laugh', 'down', 4, 1, 'Laugh', '大笑', '大笑い', 'laughs while holding the belly'],
+  ['a714', 'other', 'cry', 'down', 4, 1, 'Cry', '哭泣', '泣く', 'cries with hands covering the face'],
+  ['a715', 'other', 'swim', 'left', 4, 1, 'Swim', '游泳', '泳ぐ', 'swims with alternating strokes'],
+  ['a716', 'other', 'hover', 'down', 4, 1, 'Hover', '悬浮', '浮遊', 'floats above the ground, bobbing gently'],
+]
+
+function slugify(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+}
+
+export const CATALOG: readonly CatalogAction[] = ROWS.map(([id, category, motion, facing, frames, loop, en, zh, ja, prompt], index, rows) => {
+  const base = slugify(en)
+  const clash = rows.some(([, , , , , , other], i) => i !== index && slugify(other) === base)
+  return { id, category, motion, facing, frames, loop: loop === 1, names: { en, zh, ja }, slug: clash ? `${base}_${id}` : base, prompt }
+})
+
+export const CATALOG_BY_ID: ReadonlyMap<string, CatalogAction> = new Map(CATALOG.map(action => [action.id, action]))
+
+/** Catalogue actions the One Image Max+1 layout already contains. */
+export const MAX_PLUS_ONE_COVERED: ReadonlySet<string> = new Set(['a001', 'a004', 'a005', 'a006', 'a007', 'a008', 'a009', 'a012', 'a013', 'a014', 'a015', 'a016', 'a019', 'a028'])
+
+export function weaponTypeOf(action: CatalogAction): WeaponType | undefined {
+  return (WEAPON_TYPES as readonly string[]).includes(action.category) ? action.category as WeaponType : undefined
+}
+
+export function searchCatalog(query: string, category: ActionCategory | 'all'): CatalogAction[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return CATALOG.filter(action => (category === 'all' || action.category === category) && words.every(word =>
+    action.id.includes(word) || action.slug.includes(word) || Object.values(action.names).some(name => name.toLowerCase().includes(word))))
+}
+
+export function clampFrames(value: number): number {
+  return Math.max(MIN_FRAMES, Math.min(MAX_FRAMES, Math.round(Number.isFinite(value) ? value : MIN_FRAMES)))
+}
