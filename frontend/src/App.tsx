@@ -14,9 +14,10 @@ import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
 import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
-import { apiImageURL, isApiImageURL } from './config/apiImageRoute'
-import { isTileURL, tileURL, tileURLRule } from './config/tileRoute'
-import { homeKeys } from './config/featureDestinations'
+import { apiImageURL } from './config/apiImageRoute'
+import { tileURL } from './config/tileRoute'
+import { readRoute, syncRoute, type AppRoute } from './config/appRoute'
+import { homeKeys, type Destination } from './config/featureDestinations'
 import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import GifFrameConverter from './components/GifFrameConverter'
@@ -69,6 +70,10 @@ const ModelChatStudio = lazy(() => import('./components/ModelChatStudio'))
 const WanVideoStudio = lazy(() => import('./components/WanVideoStudio'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 const UiIconStudio = lazy(() => import('./components/UiIconStudio'))
+const SkillPage = lazy(() => import('./components/SkillPage'))
+const PixelLabHub = lazy(() => import('./components/PixelLabHub'))
+const RpgMakerStudio = lazy(() => import('./components/RpgMakerStudio'))
+import { PIXEL_LAB_BACK } from './components/pixelLabEntries'
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
@@ -96,6 +101,14 @@ function ignoreEditorShortcut(event: KeyboardEvent) {
     || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT'
     || (el instanceof HTMLElement && el.isContentEditable)
     || [...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.closest('.migration-notice-modal') && dialog.getClientRects().length > 0)
+}
+
+function routeHd2dLayout(route: AppRoute | undefined): 'actions' | 'max1' | undefined {
+  return route?.mode === 'hd2d' && (route.feature === 'actions' || route.feature === 'max1') ? route.feature : undefined
+}
+
+function routeImageSubMode(route: AppRoute | undefined): ImageSubMode | 'select' {
+  return route?.mode === 'image' && (route.feature === 'normal' || route.feature === 'fine') ? route.feature : 'select'
 }
 
 function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
@@ -139,7 +152,10 @@ function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
 function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
-  const [mode, setMode] = useState<AppMode>(() => isApiImageURL() ? 'apiImage' : isTileURL() ? 'tileMap' : null)
+  const [startRoute] = useState(readRoute)
+  const [mode, setMode] = useState<AppMode>(() => startRoute?.mode ?? null)
+  const [labReturn, setLabReturn] = useState(false)
+  const labReturnRef = useRef(false)
   const [theme, setTheme] = useState<HomeTheme>(() => {
     try { const v = localStorage.getItem('frameronin-theme'); if (v === 'forest' || v === 'ocean') return v } catch { /* use default theme */ }
     return 'wasteland'
@@ -150,9 +166,9 @@ function App() {
   const [librarySheet, setLibrarySheet] = useState<{file: File; columns: number; rows: number}>()
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
-  const [wallTiles, setWallTiles] = useState(() => isTileURL() && tileURLRule() === 'wall16')
+  const [wallTiles, setWallTiles] = useState(() => startRoute?.mode === 'tileMap' && startRoute.feature === 'wall16')
   const [worldTerrain, setWorldTerrain] = useState<Terrain>()
-  const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
+  const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1' | undefined>(() => routeHd2dLayout(startRoute))
   const goHome = useCallback(() => {
     setControlAction(undefined)
     setLibrarySheet(undefined)
@@ -162,22 +178,53 @@ function App() {
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
     setSequenceReference(undefined)
-    if (isApiImageURL() || isTileURL()) window.history.replaceState(null, '', import.meta.env.BASE_URL)
-    setMode(null)
+    const toLab = labReturnRef.current
+    labReturnRef.current = false
+    setLabReturn(false)
+    if (!toLab && readRoute()) window.history.replaceState(null, '', import.meta.env.BASE_URL)
+    setMode(toLab ? 'pixelLab' : null)
   }, [])
+  const [showMigrationNotice, setShowMigrationNotice] = useState(true)
+  /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
+  const [roninProDeepLink, setRoninProDeepLink] = useState<string | null>(() => startRoute?.mode === 'roninPro' ? startRoute.feature ?? null : null)
+  const [imageSubMode, setImageSubMode] = useState<ImageSubMode | 'select'>(() => routeImageSubMode(startRoute))
   useEffect(() => {
     const restore = () => {
-      if (isApiImageURL()) setMode('apiImage')
-      else if (isTileURL()) { setWallTiles(tileURLRule() === 'wall16'); setMode('tileMap') }
-      else if (window.location.pathname === import.meta.env.BASE_URL) setMode(null)
+      const route = readRoute()
+      if (!route || route.mode === 'pixelLab') { labReturnRef.current = false; setLabReturn(false) }
+      setWallTiles(route?.mode === 'tileMap' && route.feature === 'wall16')
+      setHd2dLayout(routeHd2dLayout(route))
+      setRoninProDeepLink(route?.mode === 'roninPro' ? route.feature ?? null : null)
+      setImageSubMode(routeImageSubMode(route))
+      setMode(route?.mode ?? null)
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
-  const [showMigrationNotice, setShowMigrationNotice] = useState(true)
-  /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
-  const [roninProDeepLink, setRoninProDeepLink] = useState<string | null>(null)
-  const [imageSubMode, setImageSubMode] = useState<ImageSubMode | 'select'>('select')
+  const routeSynced = useRef(false)
+  useEffect(() => {
+    const feature = mode === 'roninPro' ? roninProDeepLink ?? undefined
+      : mode === 'image' ? (imageSubMode === 'select' ? undefined : imageSubMode)
+        : mode === 'hd2d' ? hd2dLayout : mode === 'tileMap' && wallTiles ? 'wall16' : undefined
+    syncRoute(mode === null ? undefined : { mode, feature }, !routeSynced.current)
+    routeSynced.current = true
+  }, [mode, roninProDeepLink, imageSubMode, hd2dLayout, wallTiles])
+  const openTool = useCallback((m: AppMode, feature?: string) => {
+    if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
+    if (m === 'tileMap') window.history.pushState(null, '', tileURL(feature === 'wall16' ? 'wall16' : undefined))
+    setHd2dLayout(m === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
+    setWallTiles(m === 'tileMap' && feature === 'wall16')
+    setRoninProDeepLink(m === 'roninPro' ? feature ?? null : null)
+    setImageSubMode(m === 'image' && (feature === 'normal' || feature === 'fine') ? feature : 'select')
+    setSequenceReference(undefined)
+    setMode(m)
+  }, [])
+  const openFromLab = useCallback((destination: Destination) => {
+    if (!('mode' in destination)) return
+    labReturnRef.current = true
+    setLabReturn(true)
+    openTool(destination.mode, destination.feature)
+  }, [openTool])
   /** 常规处理 → 精细处理 图稿传递 */
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
 
@@ -361,18 +408,12 @@ function App() {
                 : undefined
           }
         >
+          {labReturn && mode !== null && mode !== 'pixelLab' && (
+            <Button type="link" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8 }} onClick={() => goHome()}>{PIXEL_LAB_BACK[lang]}</Button>
+          )}
           {mode === null ? (
             <Card>
-              <FeatureIndex onSelect={(m, feature) => {
-                if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
-                if (m === 'tileMap') window.history.pushState(null, '', tileURL(feature === 'wall16' ? 'wall16' : undefined))
-                setHd2dLayout(m === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
-                setWallTiles(m === 'tileMap' && feature === 'wall16')
-                setRoninProDeepLink(m === 'roninPro' ? feature ?? null : null)
-                setImageSubMode(m === 'image' && feature === 'normal' ? 'normal' : 'select')
-                setSequenceReference(undefined)
-                setMode(m)
-              }} onStash={() => stashPanel.current?.open()} theme={theme} onTheme={value => {
+              <FeatureIndex onSelect={openTool} onStash={() => stashPanel.current?.open()} theme={theme} onTheme={value => {
                 setTheme(value)
                 try { localStorage.setItem('frameronin-theme', value) } catch { /* current session remains usable */ }
               }}>
@@ -600,7 +641,7 @@ function App() {
           ) : mode === 'aiPixelAnimals' ? (
             <AiPixelAnimalsHub onBack={() => goHome()} />
           ) : mode === 'gemPixelPotpourri' ? (
-            <GemPixelPotpourriHub onBack={() => goHome()} />
+            <GemPixelPotpourriHub onBack={() => goHome()} onOpenAnimals={() => setMode('aiPixelAnimals')} />
           ) : mode === 'scenePlayground' ? (
             <Suspense fallback={<Spin />}><ScenePlayground initialNpc={tavernNpc} onBack={() => goHome()} /></Suspense>
           ) : mode === 'sceneDraw' ? (
@@ -608,6 +649,12 @@ function App() {
               onScene={file => { setTavernNpc(file); setMode('scenePlayground') }} /></Suspense>
           ) : mode === 'uiIcons' ? (
             <Suspense fallback={<Spin />}><UiIconStudio onBack={() => goHome()} /></Suspense>
+          ) : mode === 'skill' ? (
+            <Suspense fallback={<Spin />}><SkillPage onBack={goHome} /></Suspense>
+          ) : mode === 'pixelLab' ? (
+            <Suspense fallback={<Spin />}><PixelLabHub onBack={goHome} onOpen={openFromLab} /></Suspense>
+          ) : mode === 'rpgMaker' ? (
+            <Suspense fallback={<Spin />}><RpgMakerStudio onBack={goHome} /></Suspense>
           ) : mode === 'cameraView' ? (
             <Suspense fallback={<Spin />}><CameraViewStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'photoEditor' ? (

@@ -239,7 +239,7 @@ test('exports a starter sprite at the selected character height', async ({ page 
     .getByRole('img', { name: /^frameronin-codex-.+\.png$/ })
   await expect(historyImage).toBeVisible()
   const savedName = await historyImage.getAttribute('alt')
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   await expect(historyImage).toHaveAttribute('alt', savedName ?? '')

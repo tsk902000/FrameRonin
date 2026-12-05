@@ -74,7 +74,7 @@ test('branches a local canvas, restores lineage and rejects a corrupt project at
   await page.getByRole('button', { name: 'Save canvas' }).click()
   const saved = await readFile(await (await saving).path())
   expect(JSON.parse(saved.toString()).cards[0].data).toBe('data:image/png;base64,' + data)
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Image Canvas', exact: true }).click()
   const picker = page.locator('input[accept=".json"]')

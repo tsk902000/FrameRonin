@@ -33,11 +33,11 @@ for (const locale of locales) {
   })
 }
 
-test('indexes 56 unique module sections and registered destinations', () => {
+test('indexes 64 unique module sections and registered destinations', () => {
   expect(Object.fromEntries(Object.entries(guideSections).map(([family,entries])=>[family,entries.length])))
-    .toEqual({generate:14,image:4,frames:4,world:6,lab:6,resources:5,workflow:17})
+    .toEqual({generate:16,image:5,frames:4,world:7,lab:9,resources:6,workflow:17})
   const entries = Object.values(guideSections).flat()
-  for (const index of [0,1,2]) expect(new Set(entries.map(row=>row[index])).size).toBe(56)
+  for (const index of [0,1,2]) expect(new Set(entries.map(row=>row[index])).size).toBe(64)
   for (const row of entries) {
     expect(row.slice(4).every(text=>typeof text === 'string' && text.length > 12)).toBe(true)
     for (const link of row[3]) if (typeof link === 'number') expect(destinations[link]).toBeDefined()

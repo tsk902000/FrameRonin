@@ -3,8 +3,10 @@ import { App, Button } from 'antd'
 import { PictureOutlined } from '@ant-design/icons'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { IMAGE_UPLOAD_MAX_MB, normalizeImageFile, stashDropName } from '../config/imageUpload'
 
 const STASH_DRAG_TYPE = 'application/x-frameronin-stash-url'
+const STASH_NAME_TYPE = 'application/x-frameronin-stash-name'
 
 interface StashDropZoneProps {
   children: React.ReactNode
@@ -18,7 +20,7 @@ interface StashDropZoneProps {
 export default function StashDropZone({
   children,
   onStashDrop,
-  maxSizeMB = 20,
+  maxSizeMB = IMAGE_UPLOAD_MAX_MB,
   onSizeError,
   allowGenerate = true,
 }: StashDropZoneProps) {
@@ -33,6 +35,7 @@ export default function StashDropZone({
   const handleDropCapture = useCallback(
     async (e: React.DragEvent) => {
       const url = e.dataTransfer.getData(STASH_DRAG_TYPE)
+      const draggedName = e.dataTransfer.getData(STASH_NAME_TYPE)
       if (url) {
         e.preventDefault()
         e.stopPropagation()
@@ -43,8 +46,7 @@ export default function StashDropZone({
             onSizeError?.()
             return
           }
-          const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : blob.type === 'image/gif' ? 'gif' : 'png'
-          const file = new File([blob], `stash_${Date.now()}.${ext}`, { type: blob.type })
+          const file = new File([blob], stashDropName(draggedName, blob.type), { type: blob.type })
           await onStashDrop(file)
         } catch {
           /* ignore */
@@ -56,7 +58,7 @@ export default function StashDropZone({
         e.preventDefault()
         e.stopPropagation()
         for (let i = 0; i < files.length; i++) {
-          const f = files[i]
+          const f = files[i] ? normalizeImageFile(files[i]) : undefined
           if (!f || !f.type.startsWith('image/')) continue
           if (maxSizeMB > 0 && f.size > maxSizeMB * 1024 * 1024) {
             onSizeError?.()

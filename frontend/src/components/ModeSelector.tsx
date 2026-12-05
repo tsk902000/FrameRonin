@@ -120,6 +120,9 @@ export type AppMode =
   | 'aiPixelAnimals'
   | 'gemPixelPotpourri'
   | 'hd2d'
+  | 'skill'
+  | 'pixelLab'
+  | 'rpgMaker'
   | typeof IMAGE_WORKFLOW_CARDS[number]['mode']
   | null
 

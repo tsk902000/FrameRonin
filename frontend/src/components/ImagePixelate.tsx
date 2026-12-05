@@ -5,6 +5,8 @@ import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { formatError } from '../i18n/locales'
 import BeadPattern from './BeadPattern'
+import BeadPhotoRestore, { BEAD_RESTORE_TAB } from './pixelTools/BeadPhotoRestore'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
 import { maxSafeUpscaleForImage } from '../lib/pixellise/safeUpscale'
@@ -20,10 +22,10 @@ import { latticeCopy } from './pixelTools/latticeCopy'
 const { Dragger } = Upload
 const { Text } = Typography
 
-type PixelTab = 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads' | 'paletteMatch' | 'superPerfectPixel'
+type PixelTab = 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads' | 'beadRestore' | 'paletteMatch' | 'superPerfectPixel'
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ACCEPT = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 /** 高级像素化框选：原图像素最小边长 */
 const PREVIEW_SELECTION_MIN_SIDE = 24
 
@@ -750,7 +752,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
   }
 
   /** Tabs that render their own run / download / preview controls. */
-  const selfContainedTab = activeTab === 'beads' || activeTab === 'paletteMatch' || activeTab === 'superPerfectPixel'
+  const selfContainedTab = activeTab === 'beads' || activeTab === 'beadRestore' || activeTab === 'paletteMatch' || activeTab === 'superPerfectPixel'
     || (activeTab === 'perfectPixel' && ppAlgorithm === 'lattice')
 
   const download = () => {
@@ -1064,6 +1066,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
             ),
           },
           { key: 'beads', label: { en: 'Bead pattern', zh: '拼豆图纸', ja: 'ビーズ図案' }[lang], children: <BeadPattern file={file} /> },
+          { key: 'beadRestore', label: BEAD_RESTORE_TAB[lang], children: <BeadPhotoRestore file={file} selection={previewSelection} /> },
           { key: 'paletteMatch', label: paletteMatchCopy[lang].tab, children: <PaletteMatch onSendToFineProcess={onSendToFineProcess} /> },
           {
             key: 'superPerfectPixel',

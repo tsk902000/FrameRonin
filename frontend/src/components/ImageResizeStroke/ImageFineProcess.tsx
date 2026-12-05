@@ -3,14 +3,15 @@ import { Button, Upload, message } from 'antd'
 import { InboxOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../../i18n/context'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../../config/imageUpload'
 import StashDropZone from '../StashDropZone'
 import ImageFineEditor from './ImageFineEditor'
 import { fineEditorCopy } from './fineEditor/fineEditorCopy'
 
 const { Dragger } = Upload
 
-const IMAGE_ALLOWED = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ALLOWED = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 
 export interface ImageFineProcessProps {
   /** 从常规处理等板块传入时自动载入（载入后应通过 onHandoffConsumed 清除，避免重复） */

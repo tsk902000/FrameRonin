@@ -10,8 +10,9 @@ import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
 import StashableImage from './StashableImage'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
+import { detectWatermark, resizeAlpha } from '../lib/geminiWatermarkDetect'
 import {
-  getWatermarkSize,
   getWatermarkParams,
   removeWatermarkReverseAlpha,
   getEmbeddedAlphaMask,
@@ -22,11 +23,20 @@ import {
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ACCEPT = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
+const DETECT_COPY = {
+  en: { none: 'No Gemini watermark was found, so the image was left unchanged. Choose 48×48 or 96×96 to remove the default corner anyway.',
+    found: (size: number, x: number, y: number, confidence: number) => `Detected a ${size}×${size} logo at ${x}, ${y} (confidence ${confidence.toFixed(2)}).` },
+  zh: { none: '未检测到 Gemini 水印，图片保持不变。如需仍按默认角落去除，请选择 48×48 或 96×96。',
+    found: (size: number, x: number, y: number, confidence: number) => `检测到 ${size}×${size} 水印，位置 ${x}, ${y}（置信度 ${confidence.toFixed(2)}）。` },
+  ja: { none: 'Gemini の透かしが見つからないため、画像は変更していません。既定の角を処理する場合は 48×48 か 96×96 を選んでください。',
+    found: (size: number, x: number, y: number, confidence: number) => `${size}×${size} のロゴを ${x}, ${y} で検出しました（信頼度 ${confidence.toFixed(2)}）。` },
+} as const
 
 export default function ImageGeminiWatermark() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const [detection, setDetection] = useState<{ file: File; text: string }>()
   const [file, setFile] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
@@ -67,32 +77,32 @@ export default function ImageGeminiWatermark() {
 
       const w = img.naturalWidth
       const h = img.naturalHeight
-      const baseSize: WatermarkSize = sizeMode === 'auto' ? getWatermarkSize(w, h) : sizeMode === '48' ? 48 : 96
-      const params = getWatermarkParams(w, h, baseSize)
-
-      let alphaMap: Float32Array
-      let mapW: number
-      let mapH: number
-
-      try {
-        const loaded = await getEmbeddedAlphaMask(baseSize)
-        alphaMap = loaded.alpha
-        mapW = loaded.width
-        mapH = loaded.height
-      } catch {
-        alphaMap = createApproxAlphaMap(baseSize)
-        mapW = mapH = baseSize
-      }
-
       const canvas = document.createElement('canvas')
       canvas.width = w
       canvas.height = h
-      const ctx = canvas.getContext('2d')!
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
       ctx.drawImage(img, 0, 0)
       const imageData = ctx.getImageData(0, 0, w, h)
 
-      const alphaScale = baseSize === 96 ? 0.85 : 1
-      removeWatermarkReverseAlpha(imageData, alphaMap, mapW, mapH, params.x, params.y, 255, alphaScale)
+      let placement: { size: number; x: number; y: number }
+      let alphaMap: Float32Array
+      if (sizeMode === 'auto') {
+        const base = await getEmbeddedAlphaMask(48).catch(() => ({ alpha: createApproxAlphaMap(48), width: 48, height: 48 }))
+        const match = detectWatermark(imageData, base.alpha, base.width)
+        if (!match) { setDetection({ file, text: DETECT_COPY[lang].none }); return }
+        setDetection({ file, text: DETECT_COPY[lang].found(match.size, match.x, match.y, match.confidence) })
+        placement = match
+        alphaMap = resizeAlpha(base.alpha, base.width, match.size)
+      } else {
+        const baseSize: WatermarkSize = sizeMode === '48' ? 48 : 96
+        const params = getWatermarkParams(w, h, baseSize)
+        placement = { size: baseSize, x: params.x, y: params.y }
+        alphaMap = await getEmbeddedAlphaMask(baseSize).then(loaded => loaded.alpha).catch(() => createApproxAlphaMap(baseSize))
+        setDetection(undefined)
+      }
+
+      const alphaScale = placement.size >= 96 ? 0.85 : 1
+      removeWatermarkReverseAlpha(imageData, alphaMap, placement.size, placement.size, placement.x, placement.y, 255, alphaScale)
       ctx.putImageData(imageData, 0, 0)
 
       const blob = await new Promise<Blob | null>((resolve) => {
@@ -183,6 +193,7 @@ export default function ImageGeminiWatermark() {
               )}
             </Space>
 
+            {detection?.file === file && <Text role="status">{detection.text}</Text>}
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
               <div>
                 <Text strong style={{ display: 'block', marginBottom: 8 }}>{t('geminiWatermarkOriginal')}</Text>

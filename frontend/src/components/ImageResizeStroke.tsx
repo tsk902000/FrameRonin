@@ -5,6 +5,7 @@ import { Checkbox } from 'antd'
 import { Upload } from 'antd'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
 import { formatError } from '../i18n/locales'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
@@ -24,8 +25,8 @@ import ImageCropEditor from './ImageResizeStroke/ImageCropEditor'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ALLOWED = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ALLOWED = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 
 export interface ImageResizeStrokeProps {
   /** 将当前生成预览（Blob）转入精细处理子模块 */

@@ -84,6 +84,24 @@ def package(source):
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             });
 
+            const FRAMERONIN_PNG = [137, 80, 78, 71, 13, 10, 26, 10];
+            window.addEventListener('message', event => {
+                if (event.source !== parent || event.origin !== location.origin ||
+                    !event.data || event.data.type !== 'frameronin-load-images') return;
+                const images = Array.isArray(event.data.images) ? event.data.images.slice(0, 64) : [];
+                let count = 0;
+                for (const image of images) {
+                    if (!image || typeof image.name !== 'string' || !(image.bytes instanceof ArrayBuffer)) continue;
+                    const bytes = new Uint8Array(image.bytes);
+                    if (bytes.length > 16 * 1024 * 1024 || !FRAMERONIN_PNG.every((value, i) => bytes[i] === value)) continue;
+                    loadedImages.push(bytes);
+                    loadedImageNames.push(image.name.replace(/[^\\w.-]/g, '_').slice(0, 80) || 'image.png');
+                    count++;
+                }
+                if (count) loadedAllImages = true;
+                parent.postMessage({ type: 'skelform-images-status', count }, location.origin);
+            });
+
             function downloadZip(binary, saving) {""")
     html = replace_once(html, 'href="/editor/favicon.ico"', 'href="./favicon.ico"')
     # The sandbox cannot access localStorage. Keep preferences for this editor session.

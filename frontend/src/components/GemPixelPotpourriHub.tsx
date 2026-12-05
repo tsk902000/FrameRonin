@@ -18,9 +18,17 @@ function publicAssetUrl(relativePath: string): string {
 
 interface GemPixelPotpourriHubProps {
   onBack: () => void
+  /** Opens the AI Pixel Animals hub. */
+  onOpenAnimals?: () => void
 }
 
-export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubProps) {
+const ANIMALS_CARD = {
+  en: { title: 'AI Pixel Animals', description: 'Birds, dogs and other animal sprite sheets with walk and idle presets.', open: 'Open AI Pixel Animals' },
+  zh: { title: 'AI 像素动物', description: '鸟、狗等动物的序列帧模板，含行走与待机预设。', open: '打开 AI 像素动物' },
+  ja: { title: 'AI ピクセル動物', description: '鳥や犬など動物のスプライトシートを、歩行・待機のプリセットで作成します。', open: 'AI ピクセル動物を開く' },
+} as const
+
+export default function GemPixelPotpourriHub({ onBack, onOpenAnimals }: GemPixelPotpourriHubProps) {
   const { t, lang } = useLanguage()
   const openPreset = useGemImagePreset()
   const openTemplate = useApiTemplateLauncher()
@@ -42,6 +50,11 @@ export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubPro
         <Title level={5} id="potpourri-fe-fan">{{ en: 'Tactics RPG fan templates', zh: 'FE 同人模板', ja: 'タクティクスRPG ファンテンプレート' }[lang]}</Title>
         <Button type="primary" onClick={() => openTemplate(feAvatar.id)} style={{ minHeight: 40 }}>{feAvatar.title[lang]}</Button>
       </section>}
+      {onOpenAnimals && <Card size="small" data-potpourri-animals style={{ maxWidth: 720, marginBottom: 20 }}
+        title={ANIMALS_CARD[lang].title}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>{ANIMALS_CARD[lang].description}</Typography.Paragraph>
+        <Button onClick={onOpenAnimals}>{ANIMALS_CARD[lang].open}</Button>
+      </Card>}
       <Title level={5}>{t('gemPixelPotpourriPresets')}</Title>
       <div
         style={{

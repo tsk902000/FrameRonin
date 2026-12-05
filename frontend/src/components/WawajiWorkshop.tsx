@@ -4,6 +4,10 @@ import JSZip from 'jszip'
 import { useLanguage } from '../i18n/context'
 import type { AppMode } from './ModeSelector'
 import Hd2dGodotExport from './Hd2dGodotExport'
+import WawajiOrnamentsPanel from './wawaji/WawajiOrnamentsPanel'
+import WawajiGodotPanel from './wawaji/WawajiGodotPanel'
+import WawajiMapLayersPanel from './wawaji/WawajiMapLayersPanel'
+import { WAWAJI_COPY } from './wawaji/wawajiCopy'
 import { canvasPng, mapCanvas } from '../lib/mapRegionLayers'
 import {
   defaults,
@@ -503,6 +507,22 @@ export default function WawajiWorkshop({ onBack, onNavigate }: Props) {
                 />
               )}
             </details>
+          )}
+          {asset && (
+            <>
+              <details>
+                <summary>{WAWAJI_COPY[lang].ornaments}</summary>
+                <WawajiOrnamentsPanel canvas={asset.canvas} stem={asset.file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]/g, '_') || 'frame'} />
+              </details>
+              <details>
+                <summary>{WAWAJI_COPY[lang].godot}</summary>
+                <WawajiGodotPanel key={asset.file.name} canvas={asset.canvas} columns={validGrid ? grid.columns : 1} rows={validGrid ? grid.rows : 1} />
+              </details>
+              <details>
+                <summary>{WAWAJI_COPY[lang].mapLayers}</summary>
+                <WawajiMapLayersPanel canvas={asset.canvas} stem={asset.file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]/g, '_') || 'map'} />
+              </details>
+            </>
           )}
           {onNavigate && (
             <details>

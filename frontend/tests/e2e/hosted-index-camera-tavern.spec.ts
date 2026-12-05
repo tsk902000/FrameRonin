@@ -67,7 +67,7 @@ test('keeps generated NPCs and hands a selected tavern character to the scene', 
   await page.getByRole('button', { name: 'Generate characters (2)' }).click()
   await expect(page.getByRole('heading', { name: 'Tavern records (2)' })).toBeVisible()
   expect(calls).toBe(2)
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Scene Character Draw', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tavern records (2)' })).toBeVisible()

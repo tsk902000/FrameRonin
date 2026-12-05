@@ -45,7 +45,7 @@ test('places generated scenery and an imported NPC, plays dialogue, and restores
   expect(data.background).toBe(png)
   expect(data.actors[0].x).toBe(50)
   expect(data.actors[1].art).toBe(png)
-  await page.reload()
+  await page.goto('/') // refresh keeps the open tool, so start again from home
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name:'Scene Playground', exact:true }).click()
   const picker = page.locator('input[accept=".json"]')

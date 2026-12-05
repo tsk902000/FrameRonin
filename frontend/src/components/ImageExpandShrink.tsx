@@ -3,14 +3,15 @@ import { Button, InputNumber, message, Space, Typography, Upload } from 'antd'
 import { DownloadOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB } from '../config/imageUpload'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
 
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
-const IMAGE_MAX_MB = 20
+const IMAGE_ACCEPT = IMAGE_UPLOAD_ACCEPT
+const IMAGE_MAX_MB = IMAGE_UPLOAD_MAX_MB
 
 /**
  * 将图片按 N×M 格子裁切后合并。每个格子从中心裁出 cellW×cellH 像素（不做缩放）。

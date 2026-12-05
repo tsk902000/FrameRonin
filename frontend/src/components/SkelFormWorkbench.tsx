@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, Segmented } from 'antd'
 import { useLanguage } from '../i18n/context'
 import SkeletalAnimator from './SkeletalAnimator'
+import SkelFormMaterials from './SkelFormMaterials'
 
 const copy = {
   en: ['Back', 'Sprite rig and Godot export', 'Source and licenses', 'Download baked Godot project', 'Export a Sprite Sheet in SkelForm to enable the Godot download.', 'The last sheet could not be packaged.'],
@@ -36,6 +37,7 @@ export default function SkelFormWorkbench({ onBack }: { onBack: () => void }) {
       <a href={base + 'source.html'} target="_blank" rel="noreferrer">{licenses}</a>
     </Flex>
     <div hidden={view !== 'skelform'}>
+      <SkelFormMaterials editor={editor} />
       {baked !== 'ready' && <p role="status">{baked === 'failed' ? failed : hint}</p>}
       <iframe ref={editor} title="SkelForm" src={base + 'index.html'} sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer" allowFullScreen
         style={{ display: 'block', width: '100%', height: '78vh', minHeight: 480, border: 0 }} />

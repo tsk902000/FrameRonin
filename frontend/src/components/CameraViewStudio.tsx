@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Flex, Typography } from 'antd'
-import { cameraAngles, drawCameraView, initialCamera, type CameraView } from '../lib/cameraView'
+import { cameraAngles, drawCameraView, initialCamera, type CameraSprite, type CameraTarget, type CameraView } from '../lib/cameraView'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
+import CameraViewExtras from './CameraViewExtras'
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
@@ -15,7 +16,9 @@ export default function CameraViewStudio({ onBack }: { onBack: () => void }) {
   const [copyState, setCopyState] = useState('')
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<{ x: number; y: number; panning: boolean } | null>(null)
-  useEffect(() => { if (canvas.current) drawCameraView(canvas.current, camera, pan) }, [camera, pan])
+  const [target, setTarget] = useState<CameraTarget>('figure')
+  const [sprite, setSprite] = useState<CameraSprite>()
+  useEffect(() => { if (canvas.current) drawCameraView(canvas.current, camera, pan, { target, sprite }) }, [camera, pan, target, sprite])
   useEffect(() => {
     const el = canvas.current
     function wheel(e: WheelEvent) {
@@ -63,6 +66,7 @@ export default function CameraViewStudio({ onBack }: { onBack: () => void }) {
       <Flex gap={8} wrap="wrap">{presets.map(([name, theta, phi]) =>
         <Button key={name} onClick={() => { setCamera(v => ({ ...v, theta, phi })); setPan({ x: 0, y: 0 }) }}>{name}</Button>)}
         <Button onClick={() => { setCamera(initialCamera); setPan({ x: 0, y: 0 }) }}>{l('Reset','复位','リセット')}</Button></Flex>
+      <CameraViewExtras target={target} onTarget={setTarget} sprite={sprite} onSprite={setSprite} />
       {settings.map(([key, label, min, max, step]) => {
         const change = (value: number) => { if (Number.isFinite(value)) setCamera(v => ({ ...v, [key]: clamp(value, min, max) })) }
         return <Flex align="center" key={key} gap={8} wrap="wrap">
