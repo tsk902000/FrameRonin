@@ -27,11 +27,47 @@ import ImagePixelate from './ImagePixelate'
 import LargeMapSplit from './LargeMapSplit'
 import RoninProSheetPro from './RoninProSheetPro'
 import RoninProUnifySize from './RoninProUnifySize'
+import GifFrameConverterLayers from './GifFrameConverterLayers'
+import SmartLayerComposer from './smartLayerComposer/SmartLayerComposer'
 
 const ACCENT = '#b55233'
 const ICON_BOX = 44
 
+type LocalText = Record<'zh' | 'en' | 'ja', string>
+
+/** Entries whose copy lives here instead of the shared locale table. */
+const LOCAL_ENTRY_TEXT: Record<string, { title: LocalText; desc: LocalText }> = {
+  gifComposer: {
+    title: { zh: 'GIF 合成器', en: 'GIF Composer', ja: 'GIF 合成ツール' },
+    desc: {
+      zh: '将最多 16 个 GIF、图片序列和精灵图作为图层合成，调整位置、缩放、旋转、透明度与动画时序。',
+      en: 'Compose up to 16 GIFs, image sequences and sprite sheets as layers with position, scale, rotation, opacity and timing.',
+      ja: '最大 16 個の GIF・画像シーケンス・スプライトシートをレイヤーとして合成し、位置・拡大縮小・回転・不透明度・タイミングを調整します。',
+    },
+  },
+  layerComposer: {
+    title: { zh: '智能图层合成', en: 'Smart Layer Composer', ja: 'スマートレイヤー合成' },
+    desc: {
+      zh: '人物序列图自动切帧，逐帧叠加武器与特效，绘制遮挡，导出图层 ZIP、Godot 工程与武器库。',
+      en: 'Split a character sheet, place weapon and effect layers per frame, paint occlusion, export layer ZIPs, Godot scenes and weapon libraries.',
+      ja: 'キャラクターシートを分割し、フレームごとに武器とエフェクトを重ね、遮蔽を描いて、レイヤー ZIP・Godot・武器ライブラリを書き出します。',
+    },
+  },
+}
+
 const RONIN_FEATURE_ENTRIES = [
+  {
+    id: 'gifComposer' as const,
+    Icon: MergeCellsOutlined,
+    titleKey: 'gifComposer',
+    descKey: 'gifComposer',
+  },
+  {
+    id: 'layerComposer' as const,
+    Icon: ClusterOutlined,
+    titleKey: 'layerComposer',
+    descKey: 'layerComposer',
+  },
   {
     id: 'pixelAlignment' as const,
     Icon: AppstoreOutlined,
@@ -135,10 +171,12 @@ export default function RoninPro({
   initialFeature = null,
   onSendToFineProcess,
 }: RoninProProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const label = (key: string, kind: 'title' | 'desc') => LOCAL_ENTRY_TEXT[key]?.[kind][lang] ?? t(key)
   const [displayedFeature, setActiveFeature] = useState(initialFeature)
   const shellMaxWidth =
-    displayedFeature === 'customWorkflow' || displayedFeature === 'rseprite' || displayedFeature === 'sheetPro' || displayedFeature === 'scatterSlice'
+    displayedFeature === 'customWorkflow' || displayedFeature === 'rseprite' || displayedFeature === 'sheetPro' || displayedFeature === 'scatterSlice' ||
+    displayedFeature === 'layerComposer' || displayedFeature === 'gifComposer'
       ? 'min(calc(100vw - 40px), 1920px)'
       : 1200
 
@@ -249,7 +287,7 @@ export default function RoninPro({
                           color: 'var(--ant-color-text)',
                         }}
                       >
-                        {t(titleKey)}
+                        {label(titleKey, 'title')}
                       </Typography.Text>
                       <Typography.Text
                         type="secondary"
@@ -262,7 +300,7 @@ export default function RoninPro({
                           overflow: 'hidden',
                         }}
                       >
-                        {t(descKey)}
+                        {label(descKey, 'desc')}
                       </Typography.Text>
                     </div>
                   </div>
@@ -299,6 +337,10 @@ export default function RoninPro({
         <RoninProNftClaim />
       ) : displayedFeature === 'rseprite' ? (
         <RoninProRseprite />
+      ) : displayedFeature === 'gifComposer' ? (
+        <GifFrameConverterLayers />
+      ) : displayedFeature === 'layerComposer' ? (
+        <SmartLayerComposer />
       ) : null}
     </div>
   )

@@ -25,7 +25,7 @@ import RoninLoginButton from './components/RoninLoginButton'
 import ImageExpandShrink from './components/ImageExpandShrink'
 import ImagePixelate from './components/ImagePixelate'
 import ImageSequenceStudio from './components/ImageSequenceStudio'
-import LayerComposer from './components/LayerComposer'
+import LayerComposerHub from './components/smartLayerComposer/LayerComposerHub'
 import ImageResizeStroke from './components/ImageResizeStroke'
 import ImageModuleEntry, { type ImageSubMode } from './components/ImageResizeStroke/ImageModuleEntry'
 import ImageFineProcess from './components/ImageResizeStroke/ImageFineProcess'
@@ -671,7 +671,7 @@ function App() {
           ) : mode === 'starterCharacter' ? (
             <StarterCharacter onBack={() => goHome()} onUseCandidate={(file, next) => { setSequenceReference(file); setMode(next) }} />
           ) : mode === 'layerComposer' ? (
-            <LayerComposer onBack={() => goHome()} />
+            <LayerComposerHub onBack={() => goHome()} />
           ) : mode === 'tileMap' || mode === 'tileAdjust' ? (
             <TileMapEditor onBack={goHome} initialRule={wallTiles ? 'wall16' : 'terrain16'} initialMode={mode === 'tileAdjust' ? 'adjust' : undefined} />
           ) : mode === 'modelOptimizer' ? (

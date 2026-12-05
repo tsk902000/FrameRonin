@@ -1,0 +1,189 @@
+import { rasterDimensions } from '../rasterDimensions'
+import { frameRefRect, gridCell, pickAsset, resolveTransform, sourceFrameIndex } from './geometry'
+import type { BrushStroke, ComposeInput, FrameRef, Grid, PixelRect, Placement, SheetImage } from './types'
+
+export const MAX_IMAGE_MB = 30
+const MAX_SIDE = 8192
+const MAX_PIXELS = 32_000_000
+const IMAGE_PATTERN = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
+
+export function blankCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.floor(width))
+  canvas.height = Math.max(1, Math.floor(height))
+  const ctx = canvas.getContext('2d')
+  if (ctx) ctx.imageSmoothingEnabled = false
+  return canvas
+}
+
+export function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D is unavailable')
+  ctx.imageSmoothingEnabled = false
+  return ctx
+}
+
+async function checkEncodedSize(file: File): Promise<void> {
+  try {
+    const encoded = rasterDimensions(await file.slice(0, 256 * 1024).arrayBuffer(), file.type)
+    if (encoded.width > MAX_SIDE || encoded.height > MAX_SIDE || encoded.width * encoded.height > MAX_PIXELS) throw new Error('ERR_IMAGE_SIZE')
+  } catch (error) {
+    // Unknown or truncated headers are checked again after decoding.
+    if (error instanceof Error && error.message === 'ERR_IMAGE_SIZE') throw error
+  }
+}
+
+/** Decodes an image file after checking type, byte size and pixel dimensions. */
+export async function loadSheetImage(file: File): Promise<SheetImage> {
+  if (!IMAGE_PATTERN.test(file.name) && !file.type.startsWith('image/')) throw new Error('ERR_IMAGE_TYPE')
+  if (!file.size || file.size > MAX_IMAGE_MB * 1024 * 1024) throw new Error('ERR_IMAGE_SIZE')
+  await checkEncodedSize(file)
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('ERR_IMAGE_DECODE') })
+  if (bitmap.width > MAX_SIDE || bitmap.height > MAX_SIDE || bitmap.width * bitmap.height > MAX_PIXELS) {
+    bitmap.close()
+    throw new Error('ERR_IMAGE_SIZE')
+  }
+  return { file, url: URL.createObjectURL(file), bitmap, width: bitmap.width, height: bitmap.height }
+}
+
+export function releaseSheetImage(image: SheetImage | null | undefined): void {
+  if (!image) return
+  URL.revokeObjectURL(image.url)
+  image.bitmap.close()
+}
+
+export function cropRect(sheet: SheetImage, rect: PixelRect, width = rect.w, height = rect.h): HTMLCanvasElement {
+  const canvas = blankCanvas(width, height)
+  context2d(canvas).drawImage(sheet.bitmap, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h)
+  return canvas
+}
+
+export function gridFrame(sheet: SheetImage, grid: Grid, index: number): HTMLCanvasElement {
+  return cropRect(sheet, gridCell(grid, index))
+}
+
+export function characterFrame(input: Pick<ComposeInput, 'character' | 'characterGrid' | 'frameW' | 'frameH'>, ref: FrameRef): HTMLCanvasElement {
+  const rect = frameRefRect(ref, input.characterGrid)
+  return rect ? cropRect(input.character, rect, input.frameW, input.frameH) : blankCanvas(input.frameW, input.frameH)
+}
+
+export function drawPlaced(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement,
+  placement: Placement, offsetX: number, offsetY: number, alpha = 1): void {
+  const t = resolveTransform(placement, image.width, image.height)
+  ctx.save()
+  ctx.globalAlpha *= Math.min(1, Math.max(0, alpha))
+  ctx.translate(t.x + t.pivotX + offsetX, t.y + t.pivotY + offsetY)
+  ctx.rotate(t.rotationRad)
+  ctx.scale(t.scale, t.scale)
+  ctx.drawImage(image, -t.pivotX, -t.pivotY)
+  ctx.restore()
+}
+
+export function strokePath(ctx: CanvasRenderingContext2D, stroke: BrushStroke, offsetX = 0, offsetY = 0): void {
+  const [first, ...rest] = stroke.points
+  if (!first) return
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = Math.max(1, stroke.size)
+  if (!rest.length) {
+    ctx.beginPath()
+    ctx.arc(first.x + offsetX, first.y + offsetY, Math.max(0.5, stroke.size / 2), 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+  ctx.beginPath()
+  ctx.moveTo(first.x + offsetX, first.y + offsetY)
+  for (const point of rest) ctx.lineTo(point.x + offsetX, point.y + offsetY)
+  ctx.stroke()
+}
+
+/** Character pixels that must cover the weapon: the whole frame when "behind", else rects and brush strokes. */
+export function occlusionMask(character: HTMLCanvasElement, placement: Placement): HTMLCanvasElement | null {
+  if (placement.behind) return character
+  if (!placement.rects.length && !placement.strokes.length) return null
+  const mask = blankCanvas(character.width, character.height)
+  const mctx = context2d(mask)
+  mctx.fillStyle = '#fff'
+  mctx.strokeStyle = '#fff'
+  for (const rect of placement.rects) mctx.fillRect(rect.x, rect.y, rect.w, rect.h)
+  for (const stroke of placement.strokes) strokePath(mctx, stroke)
+  const out = blankCanvas(character.width, character.height)
+  const octx = context2d(out)
+  octx.drawImage(character, 0, 0)
+  octx.globalCompositeOperation = 'destination-in'
+  octx.drawImage(mask, 0, 0)
+  return out
+}
+
+export interface FrameLayers {
+  character: HTMLCanvasElement
+  weapon: HTMLCanvasElement
+  effect: HTMLCanvasElement
+  occlusion: HTMLCanvasElement
+  composite: HTMLCanvasElement
+  weaponFrame: number | null
+  effectFrame: number | null
+}
+
+function placedLayer(input: ComposeInput, index: number, kind: 'weapon' | 'effect') {
+  const placement = (kind === 'weapon' ? input.placements : input.effectPlacements)[index]
+  const picked = pickAsset(placement, kind === 'weapon' ? input.weapons : input.effects)
+  const canvas = blankCanvas(input.viewport.width, input.viewport.height)
+  if (!picked || !placement) return { canvas, frame: null }
+  const frame = sourceFrameIndex(index, picked.grid.frameCount, picked.asset.frameMode)
+  const alpha = kind === 'effect' ? placement.opacity : 1
+  drawPlaced(context2d(canvas), gridFrame(picked.asset.sheet, picked.grid, frame), placement, -input.viewport.originX, -input.viewport.originY, alpha)
+  return { canvas, frame }
+}
+
+/** Renders the four layers and the composite (character → weapon → effect → occlusion) of one output frame. */
+export function composeFrame(input: ComposeInput, index: number): FrameLayers {
+  const { width, height, originX, originY } = input.viewport
+  const ref = input.frames[index] ?? { kind: 'grid', index: 0 }
+  const source = characterFrame(input, ref)
+  const character = blankCanvas(width, height)
+  context2d(character).drawImage(source, -originX, -originY)
+  const weapon = placedLayer(input, index, 'weapon')
+  const effect = placedLayer(input, index, 'effect')
+  const occlusion = blankCanvas(width, height)
+  const mask = input.placements[index] ? occlusionMask(source, input.placements[index]) : null
+  if (mask && weapon.frame !== null) context2d(occlusion).drawImage(mask, -originX, -originY)
+  const composite = blankCanvas(width, height)
+  const cctx = context2d(composite)
+  for (const layer of [character, weapon.canvas, effect.canvas, occlusion]) cctx.drawImage(layer, 0, 0)
+  return { character, weapon: weapon.canvas, effect: effect.canvas, occlusion, composite, weaponFrame: weapon.frame, effectFrame: effect.frame }
+}
+
+export function packSheet(frames: readonly HTMLCanvasElement[], columns: number, width: number, height: number): HTMLCanvasElement {
+  const cols = Math.max(1, Math.min(Math.floor(columns), Math.max(1, frames.length)))
+  const rows = Math.max(1, Math.ceil(frames.length / cols))
+  const sheet = blankCanvas(cols * width, rows * height)
+  const ctx = context2d(sheet)
+  frames.forEach((frame, i) => ctx.drawImage(frame, (i % cols) * width, Math.floor(i / cols) * height))
+  return sheet
+}
+
+export type LayerName = 'character' | 'weapon' | 'effect' | 'occlusion' | 'composite'
+
+export interface RenderedSheets {
+  frames: FrameLayers[]
+  sheets: Record<LayerName, HTMLCanvasElement>
+  columns: number
+  rows: number
+}
+
+export function renderAll(input: ComposeInput, columns: number): RenderedSheets {
+  const frames = input.frames.map((_, i) => composeFrame(input, i))
+  const cols = Math.max(1, Math.min(Math.floor(columns), Math.max(1, frames.length)))
+  const pack = (key: LayerName) => packSheet(frames.map(frame => frame[key]), cols, input.viewport.width, input.viewport.height)
+  return {
+    frames,
+    sheets: { character: pack('character'), weapon: pack('weapon'), effect: pack('effect'), occlusion: pack('occlusion'), composite: pack('composite') },
+    columns: cols,
+    rows: Math.max(1, Math.ceil(frames.length / cols)),
+  }
+}
+
+export function canvasPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('PNG encoding failed'))), 'image/png'))
+}

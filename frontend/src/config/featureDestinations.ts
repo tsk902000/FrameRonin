@@ -22,7 +22,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   50: { mode: 'cameraView' }, 51: { mode: 'wawaji' }, 52: { mode: 'videoTimeline' },
   53: { mode: 'skelForm' }, 54: { mode: 'skeletalAnimator' }, 55: { mode: 'tileMap' }, 56: { mode: 'tileMap', feature: 'wall16' },
   57: { mode: 'terrainEditor' }, 58: { mode: 'mapLayers' }, 59: { mode: 'tileAdjust' }, 60: { mode: 'controlTest' },
-  61: { mode: 'sceneDraw' }, 62: { mode: 'gifLayers' }, 63: { mode: 'roninPro', feature: 'sheetPro' },
+  61: { mode: 'sceneDraw' }, 62: { mode: 'roninPro', feature: 'gifComposer' }, 63: { mode: 'roninPro', feature: 'sheetPro' },
   64: { mode: 'roninPro', feature: 'duplicateFrames' }, 65: { mode: 'roninPro', feature: 'audioCompress' },
   66: { mode: 'roninPro', feature: 'customWorkflow' }, 67: { mode: 'roninPro', feature: 'rseprite' },
   68: { mode: 'roninPro', feature: 'scatterSlice' }, 69: { mode: 'roninPro', feature: 'customSlice' },
@@ -37,5 +37,5 @@ export const homeKeys: Record<string, Destination> = {
   KeyP: { mode: 'photoEditor' }, KeyH: { mode: 'reskin' }, KeyW: { mode: 'roninPro', feature: 'pixelAlignment' },
   KeyK: { mode: 'matte' }, KeyN: { mode: 'roninPro', feature: 'sheetPro' }, KeyT: { mode: 'roninPro', feature: 'customWorkflow' },
   KeyC: { mode: 'gif' }, KeyS: { mode: 'spriteadjust' }, KeyR: { mode: 'roninPro', feature: 'customScale' },
-  KeyG: { mode: 'geminiwatermark' }, KeyV: { mode: 'image' },
+  KeyG: { mode: 'roninPro', feature: 'gifComposer' }, KeyV: { mode: 'image' },
 }
