@@ -47,6 +47,28 @@ async function restyled(page: Page, reference: Buffer): Promise<Buffer> {
   return Buffer.from(data, 'base64')
 }
 
+/** Redraw a PNG onto a `width` × `height` canvas (white behind it) at `place`: a letterbox or a stretch, as some agents return. */
+async function reshaped(page: Page, image: Buffer, width: number, height: number, place: [number, number, number, number]): Promise<Buffer> {
+  const data = await page.evaluate(async ([b64, w, h, [x, y, dw, dh]]) => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(bitmap, x, y, dw, dh)
+    return canvas.toDataURL().split(',')[1]
+  }, [image.toString('base64'), width, height, place] as const)
+  return Buffer.from(data, 'base64')
+}
+
+const FLAT_ONLY = 'Flat sets only (skip the mountain, wall and decorations)'
+const NINE_FLAT_RELATIONS = [['blob', 'Grass', 'Path', 0], ['blob', 'Grass', 'Water', 48], ['blob', 'Stone', 'Grass', 96], ['blob', 'Sand', 'Water', 144]]
+const relationRows = (project: { relations: { kind: string; base: string; border: string; offset: number }[] }) =>
+  project.relations.map(relation => [relation.kind, relation.base, relation.border, relation.offset])
+
 const pixel = (page: Page, x: number, y: number) => page.getByLabel('Tile map canvas').evaluate((element, [px, py]) =>
   Array.from((element as HTMLCanvasElement).getContext('2d')!.getImageData(px, py, 1, 1).data), [x, y])
 
@@ -187,10 +209,85 @@ test('Wang pictures of the Tile16 reference hold every corner mask once and the 
       const size = layouts.themeReferenceSize(id)
       const plan = atlas.themePlan(id, names, (kind, index) => `${kind}${index}`)
       const tiles = atlas.themeTiles(new ImageData(size.width, size.height), id)
-      return [id, size.width / 16 * size.height / 16, plan.tiles, tiles.length, plan.sets.length, plan.props.length]
+      const flat = atlas.themePlan(id, names, (kind, index) => `${kind}${index}`, 'flat')
+      const flatTiles = atlas.themeTiles(new ImageData(size.width, size.height), id, 'flat')
+      return [id, size.width / 16 * size.height / 16, plan.tiles, tiles.length, plan.sets.length, plan.props.length,
+        flat.tiles, flatTiles.length, flat.sets.map(set => set.role), flat.props.length]
     })
-    return { masks, counts }
+    // Any scale of the reference's shape passes; fixed 1:1, 3:2 or 7:4 agent outputs of the 2:1 nine-grid do not.
+    const nine = [[1024, 512], [1034, 512], [1024, 1024], [1536, 1024], [1792, 1024]].map(([width, height]) => atlas.themeAspectFits({ width, height }, 'nine'))
+    const tile16 = [[1024, 576], [1024, 1024], [1536, 1024]].map(([width, height]) => atlas.themeAspectFits({ width, height }, 'tile16'))
+    return { masks, counts, nine, tile16 }
   })
   expect(result.masks).toEqual(Array.from({ length: 16 }, (_, i) => i))
-  expect(result.counts).toEqual([['nine', 128, 316, 316, 6, 8], ['tile16', 144, 188, 188, 6, 8]])
+  const flatRoles = ['flat', 'flat', 'flat', 'flat']
+  expect(result.counts).toEqual([['nine', 128, 316, 316, 6, 8, 192, 192, flatRoles, 0], ['tile16', 144, 188, 188, 6, 8, 64, 64, flatRoles, 0]])
+  expect(result.nine).toEqual([true, true, false, false, false])
+  expect(result.tile16).toEqual([true, false, false])
+})
+
+test('flat sets only on request, and a result that lost the reference shape is refused', async ({ page }) => {
+  test.setTimeout(120_000)
+  await openEditor(page)
+  const lab = await openLab(page)
+  const reference = await download(page, 'Download reference')
+  const result = await restyled(page, reference)
+  await lab.getByLabel(FLAT_ONLY).check()
+  const local = lab.getByLabel('Restyled reference image')
+
+  // A fixed 1:1 agent output that letterboxes the 2:1 layout would cut every tile off the grid: nothing is added.
+  await local.setInputFiles({ name: 'square.png', mimeType: 'image/png', buffer: await reshaped(page, result, 1024, 1024, [0, 256, 1024, 512]) })
+  await expect(page.getByText("The image (1024 × 1024 px) does not keep the reference's 256 × 128 shape", { exact: false })).toBeVisible()
+  await expect(page.getByText('No terrain sets yet. Build Borders adds one to the tile set.')).toBeVisible()
+
+  // A stretch of about 1 % is within tolerance; only the four flat sets (the old 192-tile sheet) are added.
+  await local.setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await reshaped(page, result, 1034, 512, [0, 0, 1034, 512]) })
+  await expect(page.getByText('Added 4 terrain sets.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Tile palette' }).getByRole('button')).toHaveCount(192)
+  await expect(page.getByRole('button', { name: /^Stamp prop / })).toHaveCount(0)
+  await expect.poll(async () => near(await pixel(page, 8, 8), PATH)).toBe(true)
+  const project = JSON.parse((await download(page, 'Save project')).toString())
+  expect(relationRows(project)).toEqual(NINE_FLAT_RELATIONS)
+  expect(project.props ?? []).toEqual([])
+})
+
+/** Where the full nine-grid sheet (316 tiles) is over the image limits, the lab falls back to its four flat sets (192 tiles). */
+async function expectFlatFallback(page: Page) {
+  const lab = await openLab(page)
+  await expect(lab.getByText('Only the four flat terrain sets (192 tiles) will be added; the full atlas does not fit.', { exact: false })).toBeVisible()
+  await expect(lab.getByLabel(FLAT_ONLY)).toBeChecked()
+  await expect(lab.getByLabel(FLAT_ONLY)).toBeDisabled()
+  await expect(lab.getByRole('button', { name: 'Generate themed atlas' })).toBeEnabled()
+  const reference = await download(page, 'Download reference')
+  await lab.getByLabel('Restyled reference image').setInputFiles({ name: 'restyled.png', mimeType: 'image/png', buffer: await restyled(page, reference) })
+  await expect(page.getByText('Added 4 terrain sets.', { exact: true })).toBeVisible()
+  const project = JSON.parse((await download(page, 'Save project')).toString())
+  expect(relationRows(project)).toEqual(NINE_FLAT_RELATIONS)
+  expect(project.props ?? []).toEqual([])
+}
+
+test('200 px tiles still get the four flat nine-grid sets when the full atlas is over the image limits', async ({ page }) => {
+  test.setTimeout(120_000)
+  await openEditor(page)
+  const fields = page.getByRole('region', { name: 'Tileset, relations & layers' })
+  for (const label of ['Tile width', 'Tile height']) {
+    await fields.getByLabel(label).fill('200')
+    await fields.getByLabel(label).blur()
+  }
+  await expectFlatFallback(page)
+  await expect.poll(async () => near(await pixel(page, 100, 100), PATH)).toBe(true)
+})
+
+test('256 × 128 isometric tiles still get the four flat nine-grid sets when the full atlas is over the image limits', async ({ page }) => {
+  test.setTimeout(120_000)
+  await openEditor(page)
+  await page.getByRole('button', { name: 'New isometric project' }).click()
+  await page.locator('.ant-popconfirm').getByRole('button', { name: 'OK' }).click()
+  await expect(page.getByText('Isometric', { exact: true })).toBeVisible()
+  await page.getByLabel('Tile size').click()
+  // The size list is virtual: scroll to its end, where the largest sizes are.
+  await page.locator('.ant-select-dropdown .rc-virtual-list-holder').hover()
+  await page.mouse.wheel(0, 2000)
+  await page.locator('.ant-select-item-option').filter({ hasText: '256 × 128' }).click()
+  await expectFlatFallback(page)
 })

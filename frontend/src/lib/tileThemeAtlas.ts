@@ -17,6 +17,7 @@ import {
  * - notches: a cave notch and an uphill (stairway) notch, 1 × 3 props stamped into a cliff face;
  * - wall: a Blob 47 wall-top set over the ground and a 3 × 3 wall face piece;
  * - decoration: four single-tile props standing on group 1's inside terrain.
+ * A 'flat' sheet holds only the four flat sets (the smaller sheet for large tiles or nearly full projects).
  */
 export const BLOB_SET_TILES = 48
 export const WANG_SET_TILES = 16
@@ -25,7 +26,11 @@ export const THEME_SET_COLUMNS = 8
 const THEME_COLUMN_CHOICES = [THEME_SET_COLUMNS, 16, 24, 48, 96]
 const NOTCH_DIVISOR = 4
 const FACE_SIDE = 3
+/** How far (relative) a restyled image's aspect ratio may drift from the reference's before its grid no longer lines up. */
+export const THEME_ASPECT_TOLERANCE = 0.03
 
+/** Which groups a themed sheet holds: everything, or only the four flat transition sets. */
+export type ThemeScope = 'full' | 'flat'
 export type ThemePropKind = 'cliffFace' | 'notch' | 'uphillNotch' | 'wallFace' | 'decoration'
 export type ThemeSetRole = 'flat' | 'cliff' | 'wall'
 
@@ -52,6 +57,7 @@ export interface ThemePropSpec {
 /** What one themed sheet adds: its tiles in order, the terrain sets and the props, all as sheet tile indices. */
 export interface ThemePlan {
   layout: ThemeLayoutId
+  scope: ThemeScope
   tiles: number
   sets: ThemeSetSpec[]
   props: ThemePropSpec[]
@@ -62,7 +68,8 @@ function range(from: number, count: number): number[] {
 }
 
 /** The sheet plan of a layout: sets and props in the order `buildThemeSheet` writes their tiles. */
-export function themePlan(id: ThemeLayoutId, names: ThemeNames, propName: (kind: ThemePropKind, index: number) => string): ThemePlan {
+export function themePlan(id: ThemeLayoutId, names: ThemeNames, propName: (kind: ThemePropKind, index: number) => string,
+  scope: ThemeScope = 'full'): ThemePlan {
   const kind = THEME_LAYOUTS[id].flat
   const span = kind === 'blob' ? BLOB_SET_TILES : WANG_SET_TILES
   const ground = names.groups[0]?.base ?? ''
@@ -70,6 +77,7 @@ export function themePlan(id: ThemeLayoutId, names: ThemeNames, propName: (kind:
     role: 'flat', relation: { kind, base: group.base, border: group.border }, local: index * span,
   }))
   let next = THEME_GROUPS * span
+  if (scope === 'flat') return { layout: id, scope, tiles: next, sets, props: [] }
   sets.push({ role: 'cliff', relation: { kind: 'blob', base: names.cliff, border: ground }, local: next })
   sets.push({ role: 'wall', relation: { kind: 'blob', base: names.wall, border: ground }, local: next + BLOB_SET_TILES })
   next += BLOB_SET_TILES * 2
@@ -86,7 +94,7 @@ export function themePlan(id: ThemeLayoutId, names: ThemeNames, propName: (kind:
     piece('cliffFace', FACE_SIDE, FACE_SIDE), piece('notch', 1, FACE_SIDE), piece('uphillNotch', 1, FACE_SIDE), piece('wallFace', FACE_SIDE, FACE_SIDE),
     ...range(0, THEME_FEATURES.decorations.count).map(index => piece('decoration', 1, 1, index, groundTile)),
   ]
-  return { layout: id, tiles: next, sets, props }
+  return { layout: id, scope, tiles: next, sets, props }
 }
 
 /** The plan's props as tile set props, once the sheet's first tile has landed at `first`. */
@@ -174,17 +182,21 @@ function wangSet(image: ImageData, origin: ThemeCell): ImageData[] {
   return tiles
 }
 
-/** Every tile of a layout in plan order, 16 px each. */
-export function themeTiles(image: ImageData, id: ThemeLayoutId): ImageData[] {
+/** Every tile of a layout's sheet in plan order, 16 px each. */
+export function themeTiles(image: ImageData, id: ThemeLayoutId, scope: ThemeScope = 'full'): ImageData[] {
   const layout = THEME_LAYOUTS[id]
-  const f = THEME_FEATURES
-  const at = (x: number, y: number): ThemeCell => ({ x: layout.features.x + x, y: layout.features.y + y })
   const flat = layout.flatOrigins.flatMap(origin => layout.flat === 'blob' ? blobSet(islandNine(image, origin, 3, 3)) : wangSet(image, origin))
+  return scope === 'flat' ? flat : [...flat, ...featureTiles(image, layout.features)]
+}
+
+/** Tiles of the feature block in plan order: cliff top and wall top sets, then the face, notch and decoration props. */
+function featureTiles(image: ImageData, block: ThemeCell): ImageData[] {
+  const f = THEME_FEATURES
+  const at = (x: number, y: number): ThemeCell => ({ x: block.x + x, y: block.y + y })
   const faceColumn = (column: number) => range(0, FACE_SIDE).map(row => cellPixels(image, at(f.cliffFace.x + column, f.cliffFace.y + row)))
   const cliffPiece = range(0, FACE_SIDE * FACE_SIDE).map(i => cellPixels(image, at(f.cliffFace.x + f.cliffPiece[i % FACE_SIDE], f.cliffFace.y + Math.floor(i / FACE_SIDE))))
   const wallPiece = range(0, FACE_SIDE * FACE_SIDE).map(i => cellPixels(image, at(f.wallFace.x + i % FACE_SIDE, f.wallFace.y + Math.floor(i / FACE_SIDE))))
   return [
-    ...flat,
     ...blobSet(islandNine(image, at(f.mesa.x, f.mesa.y), f.mesa.columns, f.mesa.rows)),
     ...blobSet(islandNine(image, at(f.wall.x, f.wall.y), f.wall.columns, f.wall.rows)),
     ...cliffPiece, ...faceColumn(f.notch), ...faceColumn(f.uphillNotch), ...wallPiece,
@@ -198,13 +210,37 @@ export interface ThemeSheetOptions {
   /** Isometric projects get the tiles projected into diamonds of the project's tile size (2:1, 3:1, 4:1 …). */
   isometric: boolean
   layout: ThemeLayoutId
+  scope: ThemeScope
 }
 
-/** Hard-scale an image to the layout's reference size (nearest neighbour) and read its pixels. */
+/**
+ * The restyled image does not keep the reference's aspect ratio (an agent cropped, padded or re-composed it), so its
+ * 16 px grid would not line up with the reference's once scaled back.
+ */
+export class ThemeAspectError extends Error {
+  readonly width: number
+  readonly height: number
+  constructor(width: number, height: number) {
+    super('THEME_ASPECT_MISMATCH')
+    this.name = 'ThemeAspectError'
+    this.width = width
+    this.height = height
+  }
+}
+
+/** Whether an image of this size keeps the layout reference's aspect ratio, within THEME_ASPECT_TOLERANCE. */
+export function themeAspectFits(size: { width: number; height: number }, id: ThemeLayoutId): boolean {
+  const reference = themeReferenceSize(id)
+  const ratio = (size.width * reference.height) / (size.height * reference.width)
+  return ratio <= 1 + THEME_ASPECT_TOLERANCE && ratio >= 1 / (1 + THEME_ASPECT_TOLERANCE)
+}
+
+/** Hard-scale an image to the layout's reference size (nearest neighbour) and read its pixels; refuses another aspect ratio. */
 async function referencePixels(image: Blob, id: ThemeLayoutId): Promise<ImageData> {
   const { width, height } = themeReferenceSize(id)
   const bitmap = await createImageBitmap(image)
   try {
+    if (!themeAspectFits(bitmap, id)) throw new ThemeAspectError(bitmap.width, bitmap.height)
     const canvas = new OffscreenCanvas(width, height)
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
@@ -229,7 +265,7 @@ export function themeSheetColumns(size: { tileWidth: number; tileHeight: number 
 
 /** Turn a restyled reference into one sheet at the project's tile size, `themeSheetColumns` wide, in plan order. */
 export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): Promise<File> {
-  const tiles = themeTiles(await referencePixels(image, options.layout), options.layout)
+  const tiles = themeTiles(await referencePixels(image, options.layout), options.layout, options.scope)
   const columns = themeSheetColumns(options, tiles.length)
   if (!columns) throw new Error('THEME_SHEET_TOO_LARGE')
   const sets = new OffscreenCanvas(columns * THEME_CELL, Math.ceil(tiles.length / columns) * THEME_CELL)

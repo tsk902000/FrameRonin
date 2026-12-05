@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { App, Button, Flex, Input, Segmented, Typography } from 'antd'
+import { App, Button, Checkbox, Flex, Input, Segmented, Typography } from 'antd'
 import { useAgentImageGenerator } from '../../agentImage/context'
 import { useLanguage } from '../../i18n/context'
 import type { TileMapShape } from '../../lib/tileIsometric'
 import { TILE_MAP_MAX_ATLAS_BYTES } from '../../lib/tileMapLimits'
 import type { TileMapGrid } from '../../lib/tileMapProject'
-import { buildThemeSheet, themePlan, themeReferenceFile, themeSheetColumns, type ThemePlan, type ThemePropKind } from '../../lib/tileThemeAtlas'
+import {
+  buildThemeSheet, ThemeAspectError, themePlan, themeReferenceFile, themeSheetColumns, type ThemePlan, type ThemePropKind, type ThemeScope,
+} from '../../lib/tileThemeAtlas'
 import { themePrompt, themeReferenceSize, type ThemeGroup, type ThemeLayoutId, type ThemeNames } from '../../lib/tileThemeLayouts'
 
 const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 12px 12px'
@@ -22,8 +24,11 @@ const COPY = {
     cliff: 'Mountain top terrain', wall: 'Wall top terrain', cliffDefault: 'Cliff top', wallDefault: 'Wall top',
     reference: 'Layout reference', download: 'Download reference', generate: 'Generate themed atlas',
     local: 'Use a local image', localLabel: 'Restyled reference image',
-    failed: 'The image could not be turned into terrain sets.', added: 'Added {n} terrain sets and {p} props.',
-    tooLarge: 'Tiles of this size are too large for a themed atlas: all {n} tiles must fit in one 4096 × 4096 px sheet.',
+    failed: 'The image could not be turned into terrain sets.', added: 'Added {n} terrain sets and {p} props.', addedFlat: 'Added {n} terrain sets.',
+    aspect: 'The image ({w} × {h} px) does not keep the reference\'s {rw} × {rh} shape, so its tiles would be cut off the grid. Use a result with the same aspect ratio (any scale), not cropped or padded.',
+    tooLarge: 'Tiles of this size are too large: all {n} tiles must fit in one sheet within the 4096 px side and 8 MP image limits.',
+    flatOnly: 'Flat sets only (skip the mountain, wall and decorations)',
+    flatFallback: 'Only the four flat terrain sets ({n} tiles) will be added; the full atlas does not fit.',
     props: { cliffFace: 'Cliff face', notch: 'Cave notch', uphillNotch: 'Uphill notch', wallFace: 'Wall face', decoration: 'Decoration' },
     defaults: [['Grass', 'Path'], ['Grass', 'Water'], ['Stone', 'Grass'], ['Sand', 'Water']] as const,
   },
@@ -36,8 +41,11 @@ const COPY = {
     cliff: '山顶地形', wall: '墙顶地形', cliffDefault: '山顶', wallDefault: '墙顶',
     reference: '布局参考图', download: '下载参考图', generate: '生成主题图集',
     local: '使用本地图片', localLabel: '换好风格的参考图',
-    failed: '无法把这张图片转换为地形组。', added: '已添加 {n} 组地形和 {p} 个物件。',
-    tooLarge: '当前图块尺寸过大，无法生成主题图集：全部 {n} 个图块必须放进一张 4096 × 4096 像素的图中。',
+    failed: '无法把这张图片转换为地形组。', added: '已添加 {n} 组地形和 {p} 个物件。', addedFlat: '已添加 {n} 组地形。',
+    aspect: '这张图片（{w} × {h} 像素）没有保持参考图 {rw} × {rh} 的宽高比，图块会偏离网格。请使用宽高比相同（可任意缩放）、未裁切也未加边的结果。',
+    tooLarge: '当前图块尺寸过大：全部 {n} 个图块必须放进一张边长不超过 4096 像素、总像素不超过 8 MP 的图中。',
+    flatOnly: '仅平地地形组（跳过山体、墙体和装饰物件）',
+    flatFallback: '完整图集放不下，只会添加四组平地地形（{n} 个图块）。',
     props: { cliffFace: '山体立面', notch: '凹口', uphillNotch: '上山凹口', wallFace: '墙体立面', decoration: '装饰物件' },
     defaults: [['草地', '小路'], ['草地', '水'], ['石地', '草地'], ['沙地', '水']] as const,
   },
@@ -50,8 +58,11 @@ const COPY = {
     cliff: '山頂の地形', wall: '壁上面の地形', cliffDefault: '山頂', wallDefault: '壁上面',
     reference: 'レイアウト参照画像', download: '参照画像をダウンロード', generate: 'テーマアトラスを生成',
     local: 'ローカル画像を使う', localLabel: '描き直した参照画像',
-    failed: 'この画像を地形セットに変換できませんでした。', added: '{n} 個の地形セットと {p} 個のオブジェクトを追加しました。',
-    tooLarge: 'このタイルサイズではテーマアトラスを作れません。{n} 枚のタイルすべてが 4096 × 4096 px の 1 枚に収まる必要があります。',
+    failed: 'この画像を地形セットに変換できませんでした。', added: '{n} 個の地形セットと {p} 個のオブジェクトを追加しました。', addedFlat: '{n} 個の地形セットを追加しました。',
+    aspect: 'この画像（{w} × {h} px）は参照画像 {rw} × {rh} の縦横比と異なるため、タイルがグリッドからずれます。同じ縦横比（拡大縮小は可）で、切り抜きや余白のない画像を使ってください。',
+    tooLarge: 'このタイルサイズは大きすぎます。{n} 枚のタイルすべてを、1 辺 4096 px 以内かつ 8 MP 以内の 1 枚に収める必要があります。',
+    flatOnly: '平地の地形セットのみ（山・壁・装飾は省略）',
+    flatFallback: '完全なアトラスは収まらないため、平地の地形セット 4 つ（{n} タイル）だけを追加します。',
     props: { cliffFace: '崖面', notch: '洞窟の切り欠き', uphillNotch: '登り口の切り欠き', wallFace: '壁面', decoration: '装飾' },
     defaults: [['草地', '小道'], ['草地', '水'], ['石', '草地'], ['砂', '水']] as const,
   },
@@ -107,6 +118,7 @@ export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet
   const [theme, setTheme] = useState('')
   const [groups, setGroups] = useState<ThemeGroup[]>(() => copy.defaults.map(([base, border]) => ({ base, border })))
   const [features, setFeatures] = useState({ cliff: '', wall: '' })
+  const [flatOnly, setFlatOnly] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
@@ -119,10 +131,17 @@ export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet
     wall: features.wall.trim().slice(0, NAME_LIMIT) || copy.wallDefault,
   })
   const propName = (kind: ThemePropKind, index: number) => kind === 'decoration' ? `${copy.props.decoration} ${index + 1}` : copy.props[kind]
-  const plan = themePlan(layout, named(), propName)
-  const columns = themeSheetColumns(grid, plan.tiles)
-  // Refused before the agent runs: the sheet would not fit the image limits, or the project has no room for it.
-  const blocked = !columns ? fill(copy.tooLarge, { n: plan.tiles }) : refusal(plan, columns)
+  const sheetFor = (scope: ThemeScope) => {
+    const plan = themePlan(layout, named(), propName, scope)
+    const columns = themeSheetColumns(grid, plan.tiles)
+    // Refused before the agent runs: the sheet would not fit the image limits, or the project has no room for it.
+    return { plan, columns, refused: columns ? refusal(plan, columns) : fill(copy.tooLarge, { n: plan.tiles }) }
+  }
+  const full = sheetFor('full'), flat = sheetFor('flat')
+  // When only the four flat sets fit (large tiles, or a nearly full project), the lab still offers those.
+  const fallback = !!full.refused && !flat.refused
+  const { plan, columns, refused: blocked } = flatOnly || fallback ? flat : full
+  const size = themeReferenceSize(layout)
 
   async function applyImage(file: File): Promise<boolean> {
     if (blocked || !columns) {
@@ -132,12 +151,16 @@ export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet
     setBusy(true)
     try {
       if (file.size > TILE_MAP_MAX_ATLAS_BYTES) throw new Error('THEME_IMAGE_TOO_LARGE')
-      const sheet = await buildThemeSheet(file, { tileWidth: grid.tileWidth, tileHeight: grid.tileHeight, isometric: shape === 'isometric', layout })
+      const sheet = await buildThemeSheet(file, {
+        tileWidth: grid.tileWidth, tileHeight: grid.tileHeight, isometric: shape === 'isometric', layout, scope: plan.scope,
+      })
       const added = await onSheet({ file: sheet, plan, columns })
-      if (added) void message.success(fill(copy.added, { n: added, p: plan.props.length }))
+      if (added) void message.success(plan.props.length ? fill(copy.added, { n: added, p: plan.props.length }) : fill(copy.addedFlat, { n: added }))
       return added > 0
-    } catch {
-      void message.error(copy.failed)
+    } catch (error) {
+      void message.error(error instanceof ThemeAspectError
+        ? fill(copy.aspect, { w: error.width, h: error.height, rw: size.width, rh: size.height })
+        : copy.failed)
       return false
     } finally {
       setBusy(false)
@@ -147,7 +170,6 @@ export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet
   const setGroup = (index: number, patch: Partial<ThemeGroup>) =>
     setGroups(current => current.map((group, at) => at === index ? { ...group, ...patch } : group))
   const off = disabled || busy || !reference
-  const size = themeReferenceSize(layout)
   return (
     <details>
       <summary>{copy.title}</summary>
@@ -171,6 +193,8 @@ export default function TileThemeAtlas({ grid, shape, disabled, refusal, onSheet
           <Input size="small" aria-label={copy.wall} placeholder={copy.wallDefault} value={features.wall} maxLength={NAME_LIMIT} style={{ flex: '1 1 120px' }}
             onChange={event => { const value = event.target.value; setFeatures(current => ({ ...current, wall: value })) }} />
         </Flex>
+        <Checkbox checked={flatOnly || fallback} disabled={busy || fallback} onChange={event => setFlatOnly(event.target.checked)}>{copy.flatOnly}</Checkbox>
+        {fallback && <Typography.Text type="secondary">{fill(copy.flatFallback, { n: flat.plan.tiles })} {full.refused}</Typography.Text>}
         <Flex gap={8} align="center" wrap="wrap">
           {reference && <img src={reference.url} alt={copy.reference} width={size.width / size.height * PREVIEW_HEIGHT} height={PREVIEW_HEIGHT}
             style={{ imageRendering: 'pixelated', background: CHECKERBOARD, border: '1px solid rgba(0,0,0,.2)', maxWidth: '100%', height: 'auto' }} />}

@@ -157,8 +157,12 @@ test('saving refuses a document the loader would reject, and themed sheets widen
   expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 192)).toBe(16)
   expect(themeSheetColumns({ tileWidth: 170, tileHeight: 256 }, 192)).toBe(16)
   expect(themeSheetColumns({ tileWidth: 256, tileHeight: 256 }, 192)).toBeUndefined()
-  // The nine-grid sheet (316 tiles) no longer fits at 200 px; the Tile16 sheet (188 tiles) still does.
+  // The full nine-grid sheet (316 tiles) does not fit at 200 px, 170 × 256 or 256 × 128 iso; its flat-only sheet
+  // (the old 192 tiles) still does, and so does the full Tile16 sheet (188 tiles).
   expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 170, tileHeight: 256 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 128 }, 316)).toBeUndefined()
+  expect(themeSheetColumns({ tileWidth: 256, tileHeight: 128 }, 192)).toBe(8)
   expect(themeSheetColumns({ tileWidth: 200, tileHeight: 200 }, 188)).toBe(16)
 })
 
