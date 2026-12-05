@@ -19,33 +19,75 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0
 }
 
-/** zlib stream made of stored (uncompressed) deflate blocks; the surrounding ZIP compresses it. */
-function zlibStored(data: Uint8Array): Uint8Array {
-  const blocks = Math.max(1, Math.ceil(data.length / 65535))
-  const out = new Uint8Array(2 + blocks * 5 + data.length + 4)
-  out[0] = 0x78; out[1] = 0x01
-  let offset = 2
-  for (let b = 0; b < blocks; b++) {
-    const start = b * 65535, length = Math.min(65535, data.length - start)
-    out[offset] = b === blocks - 1 ? 1 : 0
-    out[offset + 1] = length & 0xff; out[offset + 2] = length >>> 8
-    out[offset + 3] = ~length & 0xff; out[offset + 4] = (~length >>> 8) & 0xff
-    out.set(data.subarray(start, start + length), offset + 5)
-    offset += 5 + length
-  }
-  let a = 1, s = 0
-  for (let i = 0; i < data.length; i++) { a = (a + data[i]) % 65521; s = (s + a) % 65521 }
-  new DataView(out.buffer).setUint32(offset, ((s << 16) | a) >>> 0)
-  return out
+function chunkHeader(view: DataView, offset: number, type: string, length: number): void {
+  view.setUint32(offset, length)
+  for (let i = 0; i < 4; i++) view.setUint8(offset + 4 + i, type.charCodeAt(i))
 }
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length)
+function closeChunk(out: Uint8Array, view: DataView, offset: number, length: number): void {
+  view.setUint32(offset + 8 + length, crc32(out.subarray(offset + 4, offset + 8 + length)))
+}
+
+const STORED_BLOCK = 65535
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
+/** Bytes that can be summed before the Adler-32 sums must be reduced (zlib's NMAX). */
+const ADLER_RUN = 5552
+
+function adler32(): { update: (bytes: Uint8Array) => void; value: () => number } {
+  let a = 1, b = 0
+  return {
+    update(bytes) {
+      for (let i = 0; i < bytes.length;) {
+        const end = Math.min(bytes.length, i + ADLER_RUN)
+        for (; i < end; i++) { a += bytes[i]; b += a }
+        a %= 65521
+        b %= 65521
+      }
+    },
+    value: () => ((b << 16) | a) >>> 0,
+  }
+}
+
+/**
+ * Encodes a PNG (filter type 0 on every row) straight into one buffer, asking `fillRow` for each row's
+ * samples (big-endian for 16-bit). The image data is a zlib stream of stored deflate blocks, so no
+ * full-size intermediate copy is made; the surrounding ZIP compresses it.
+ */
+export function encodePngRows(width: number, height: number, colorType: 0 | 6, bitDepth: 8 | 16, fillRow: (y: number, row: Uint8Array) => void): Uint8Array {
+  const rowBytes = width * (colorType === 6 ? 4 : 1) * bitDepth / 8
+  const rawLength = (rowBytes + 1) * height
+  const zlibLength = 2 + Math.max(1, Math.ceil(rawLength / STORED_BLOCK)) * 5 + rawLength + 4
+  const idat = 33, iend = idat + 12 + zlibLength
+  const out = new Uint8Array(iend + 12)
   const view = new DataView(out.buffer)
-  view.setUint32(0, data.length)
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i)
-  out.set(data, 8)
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)))
+  out.set(PNG_SIGNATURE)
+  chunkHeader(view, 8, 'IHDR', 13)
+  view.setUint32(16, width); view.setUint32(20, height)
+  out[24] = bitDepth; out[25] = colorType
+  closeChunk(out, view, 8, 13)
+  chunkHeader(view, idat, 'IDAT', zlibLength)
+  let cursor = idat + 8, written = 0, blockLeft = 0
+  out[cursor++] = 0x78; out[cursor++] = 0x01
+  const adler = adler32()
+  const row = new Uint8Array(rowBytes + 1)
+  for (let y = 0; y < height; y++) {
+    fillRow(y, row.subarray(1))
+    adler.update(row)
+    for (let k = 0; k < row.length;) {
+      if (!blockLeft) {
+        blockLeft = Math.min(STORED_BLOCK, rawLength - written)
+        out.set([written + blockLeft === rawLength ? 1 : 0, blockLeft & 0xff, blockLeft >>> 8, ~blockLeft & 0xff, (~blockLeft >>> 8) & 0xff], cursor)
+        cursor += 5
+      }
+      const n = Math.min(blockLeft, row.length - k)
+      out.set(row.subarray(k, k + n), cursor)
+      cursor += n; k += n; written += n; blockLeft -= n
+    }
+  }
+  view.setUint32(cursor, adler.value())
+  closeChunk(out, view, idat, zlibLength)
+  chunkHeader(view, iend, 'IEND', 0)
+  closeChunk(out, view, iend, 0)
   return out
 }
 
@@ -53,46 +95,53 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 export function encodePng(width: number, height: number, colorType: 0 | 6, bitDepth: 8 | 16, samples: Uint8Array): Uint8Array {
   const rowBytes = width * (colorType === 6 ? 4 : 1) * bitDepth / 8
   if (samples.length !== rowBytes * height) throw new Error('PNG sample count mismatch')
-  const raw = new Uint8Array((rowBytes + 1) * height)
-  for (let y = 0; y < height; y++) raw.set(samples.subarray(y * rowBytes, (y + 1) * rowBytes), y * (rowBytes + 1) + 1)
-  const header = new Uint8Array(13)
-  const view = new DataView(header.buffer)
-  view.setUint32(0, width); view.setUint32(4, height)
-  header[8] = bitDepth; header[9] = colorType
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', zlibStored(raw)), chunk('IEND', new Uint8Array(0))]
-  const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0))
-  let offset = 0
-  for (const p of parts) { out.set(p, offset); offset += p.length }
-  return out
+  return encodePngRows(width, height, colorType, bitDepth, (y, row) => row.set(samples.subarray(y * rowBytes, (y + 1) * rowBytes)))
+}
+
+/** Bilinear sampler of a square grid at an output resolution of size × size, values in [0, 1]. */
+function gridSampler(heights: Float32Array, side: number, size: number): (x: number, z: number) => number {
+  if (size === side) return (x, z) => heights[z * side + x]
+  const scale = (side - 1) / (size - 1)
+  return (x, z) => {
+    const gz = z * scale, iz = Math.min(side - 2, Math.floor(gz)), fz = gz - iz
+    const gx = x * scale, ix = Math.min(side - 2, Math.floor(gx)), fx = gx - ix, i = iz * side + ix
+    const top = heights[i] * (1 - fx) + heights[i + 1] * fx
+    const bottom = heights[i + side] * (1 - fx) + heights[i + side + 1] * fx
+    return top * (1 - fz) + bottom * fz
+  }
 }
 
 /** Bilinear resample of a square grid to size × size, values in [0, 1]. */
 export function resampleHeights(heights: Float32Array, side: number, size: number): Float32Array {
-  if (size === side) return heights.slice()
+  const sample = gridSampler(heights, side, size)
   const out = new Float32Array(size * size)
-  const scale = (side - 1) / (size - 1)
-  for (let z = 0; z < size; z++) {
-    const gz = z * scale, iz = Math.min(side - 2, Math.floor(gz)), fz = gz - iz
-    for (let x = 0; x < size; x++) {
-      const gx = x * scale, ix = Math.min(side - 2, Math.floor(gx)), fx = gx - ix, i = iz * side + ix
-      const top = heights[i] * (1 - fx) + heights[i + 1] * fx
-      const bottom = heights[i + side] * (1 - fx) + heights[i + side + 1] * fx
-      out[z * size + x] = top * (1 - fz) + bottom * fz
-    }
-  }
+  for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) out[z * size + x] = sample(x, z)
   return out
 }
 
-export interface Heightmap16 { size: number; values: Uint16Array; r16: Uint8Array; png: Uint8Array }
+export interface Heightmap16 { size: number; r16: Uint8Array; png: Uint8Array }
 
+/** Heightmap sizes at or above this one get a memory warning before export. */
+export const LARGE_HEIGHTMAP = 4096
+
+/** Megabytes of R16 plus 16-bit PNG data a heightmap of this size adds to an export. */
+export const heightmapMegabytes = (size: number): number => Math.round(size * size * 4 / 1048576)
+
+/** Little-endian R16 and a 16-bit greyscale PNG, written row by row without full-size float copies. */
 export function heightmap16(heights: Float32Array, side: number, requested: number): Heightmap16 {
   const size = requested || side
-  const values = Uint16Array.from(resampleHeights(heights, side, size), h => Math.round(clamp01(h) * 65535))
-  const r16 = new Uint8Array(values.length * 2)
-  const big = new Uint8Array(values.length * 2)
-  const little = new DataView(r16.buffer), network = new DataView(big.buffer)
-  values.forEach((v, i) => { little.setUint16(i * 2, v, true); network.setUint16(i * 2, v, false) })
-  return { size, values, r16, png: encodePng(size, size, 0, 16, big) }
+  const sample = gridSampler(heights, side, size)
+  const r16 = new Uint8Array(size * size * 2)
+  const little = new DataView(r16.buffer)
+  const png = encodePngRows(size, size, 0, 16, (z, row) => {
+    for (let x = 0; x < size; x++) {
+      const v = Math.round(clamp01(sample(x, z)) * 65535)
+      little.setUint16((z * size + x) * 2, v, true)
+      row[x * 2] = v >>> 8
+      row[x * 2 + 1] = v & 0xff
+    }
+  })
+  return { size, r16, png }
 }
 
 const SPLAT: Readonly<Record<typeof BIOMES[number], readonly [number, number, number, number]>> = {
@@ -116,10 +165,6 @@ export function controlMap(world: GeneratedWorld): Uint8Array {
     out.set(bytes, i * 4)
   }
   return out
-}
-
-export function controlPng(world: GeneratedWorld): Uint8Array {
-  return encodePng(world.terrain.side, world.terrain.side, 6, 8, controlMap(world))
 }
 
 export function biomePng(world: GeneratedWorld): Uint8Array {

@@ -4,15 +4,32 @@ import { surfaceColors } from './worldClimate'
 import { ENVIRONMENT_GD, TERRAIN_DATA_GD, WATER_SHADER, WORLD_GD, worldReadme } from './worldGodotScripts'
 import { environmentScene, overviewScene, worldScene } from './worldGodotScene'
 import { lakeMesh, partsGLB, riverMesh, roadMesh } from './worldMeshes'
-import { biomePng, controlPng, heightmap16 } from './worldRasters'
+import { biomePng, controlMap, heightmap16 } from './worldRasters'
 import { scaleWorld, worldField } from './worldSample'
 import { terrainGLB } from './terrain'
+import { terrainProjectJson } from './terrainProject'
+import { nameSeed, noiseTexture, writeSplat, type SplatSlot } from './terrainSplat'
 import { BIOMES, BIOME_COLORS, VEGETATION_KINDS, type GeneratedWorld } from './worldTypes'
 
 export const WORLD_DATA_FORMAT = 'frameronin-world-2'
 
+/** The four control.png slots (R grass, G rock, B snow, A sand) of the world material library. */
+const WORLD_SLOTS: readonly { name: string; color: readonly [number, number, number] }[] = [
+  { name: 'Grass', color: [108, 140, 76] }, { name: 'Rock', color: [128, 122, 112] },
+  { name: 'Snow', color: [236, 240, 246] }, { name: 'Sand', color: [214, 198, 150] },
+]
+/** Share of the biome vertex colour mixed into the splat albedo so forests, plateaus and volcanoes stay distinct. */
+const WORLD_BIOME_MIX = 0.5
+const WORLD_TILE_METRES = 8
+
+/** Material library slots with procedural tileable textures; tiling follows the export scale. */
+export function worldSplatSlots(exportScale: number): SplatSlot[] {
+  return WORLD_SLOTS.map(slot => ({ ...slot, tile: WORLD_TILE_METRES * exportScale, texture: noiseTexture(slot.color, nameSeed(slot.name)) }))
+}
+
+/** The Terrain Editor project file for a world (same format the editor saves). */
 export function worldTerrainJson({ terrain }: GeneratedWorld): string {
-  return JSON.stringify({ ...terrain, format: 'frameronin-terrain-1', heights: Array.from(terrain.heights) })
+  return terrainProjectJson(terrain)
 }
 
 /** Typed world data for game code and later workbenches (heights live in terrain.project.json). */
@@ -50,7 +67,9 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promi
   zip.file('world/settings.json', JSON.stringify({ version: 2, ...world.options, sites: world.sites, biomes: BIOMES }, null, 2))
   zip.file('world/heightmap.r16', heightmap.r16)
   zip.file('world/heightmap16.png', heightmap.png)
-  zip.file('world/control.png', controlPng(world))
+  writeSplat(zip, {
+    dir: 'world', side: terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: [controlMap(world)], vertexColorMix: WORLD_BIOME_MIX,
+  })
   zip.file('world/biome_map.png', biomePng(world))
   zip.file('world/world.gd', WORLD_GD)
   zip.file('world/terrain_data.gd', TERRAIN_DATA_GD)
@@ -66,5 +85,5 @@ export async function worldProject(world: GeneratedWorld): Promise<Blob> {
   await writeGodotWorld(zip, world)
   zip.file('project.godot', 'config_version=5\n[application]\nconfig/name="FrameRonin World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
   zip.file('overview.tscn', overviewScene(scaleWorld(world, world.options.exportScale)))
-  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', streamFiles: true })
 }

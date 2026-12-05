@@ -5,7 +5,7 @@ export const WORLD_SHAPES = ['island', 'mainland', 'archipelago', 'peninsula'] a
 export const WORLD_CLIMATES = ['temperate', 'arid', 'cold', 'volcanic'] as const
 export const WORLD_WEATHER = ['clear', 'rain', 'snow'] as const
 export const WORLD_SIDES = [65, 129, 257] as const
-export const HEIGHTMAP_SIZES = [0, 512, 1024, 2048] as const
+export const HEIGHTMAP_SIZES = [0, 512, 1024, 2048, 4096] as const
 export const PAD_SHAPES = ['circle', 'rect'] as const
 
 export type WorldShape = typeof WORLD_SHAPES[number]

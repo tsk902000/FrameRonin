@@ -9,7 +9,7 @@ interface WorldCopy {
   seed: string; surprise: string; shape: string; climate: string; samples: string; span: string; sea: string
   sites: string; density: string; ridges: string; terraces: string; erosion: string; rivers: string
   padRadius: string; padShape: string; circle: string; rect: string; padAspect: string
-  weather: string; exportScale: string; heightmapSize: string; nativeGrid: string
+  weather: string; exportScale: string; heightmapSize: string; nativeGrid: string; largeHeightmap: (mb: number) => string
   baseMap: string; relief: string; height: string; biomeMap: string; temperature: string; moisture: string
   water: string; roads: string; ecology: string; hotspots: string; pads: string; legend: string
   mapLabel: string; preview3dLabel: string; webgl: string
@@ -30,6 +30,7 @@ const en: WorldCopy = {
   erosion: 'Erosion (%)', rivers: 'Rivers (%)', padRadius: 'Town pad half-size (m)', padShape: 'Town pad shape', circle: 'Circle',
   rect: 'Rectangle along the slope', padAspect: 'Rectangle depth ratio', weather: 'Weather', exportScale: 'Export scale',
   heightmapSize: '16-bit heightmap size', nativeGrid: 'Generator grid',
+  largeHeightmap: mb => `4096 × 4096 adds about ${mb} MB of R16 and 16-bit PNG data. The browser needs several hundred MB of free memory while it writes the ZIP; close other heavy tabs first.`,
   baseMap: 'Base map', relief: 'Relief', height: 'Heightmap', biomeMap: 'Biome regions', temperature: 'Temperature', moisture: 'Moisture',
   water: 'Water', roads: 'Roads', ecology: 'Vegetation', hotspots: 'Hotspots', pads: 'Town pads', legend: 'Legend',
   mapLabel: 'World overview', preview3dLabel: 'World 3D preview', webgl: 'WebGL is unavailable in this browser.',
@@ -56,6 +57,7 @@ const zh: WorldCopy = {
   erosion: '侵蚀（%）', rivers: '河流（%）', padRadius: '城镇平台半宽（米）', padShape: '城镇平台形状', circle: '圆形',
   rect: '沿等高线的矩形', padAspect: '矩形进深比例', weather: '天气', exportScale: '导出比例',
   heightmapSize: '16 位高度图尺寸', nativeGrid: '生成网格',
+  largeHeightmap: mb => `4096 × 4096 会增加约 ${mb} MB 的 R16 和 16 位 PNG 数据。写入 ZIP 时浏览器需要数百 MB 空闲内存，请先关闭其他占用内存的标签页。`,
   baseMap: '底图', relief: '地形晕渲', height: '高度图', biomeMap: '生态区域', temperature: '温度', moisture: '湿度',
   water: '水系', roads: '道路', ecology: '植被', hotspots: '热点', pads: '城镇平台', legend: '图例',
   mapLabel: '世界总览', preview3dLabel: '世界 3D 预览', webgl: '此浏览器无法使用 WebGL。',
@@ -82,6 +84,7 @@ const ja: WorldCopy = {
   erosion: '侵食 (%)', rivers: '川 (%)', padRadius: '町の造成地の半幅 (m)', padShape: '造成地の形', circle: '円形',
   rect: '等高線に沿った長方形', padAspect: '長方形の奥行き比', weather: '天気', exportScale: '書き出し倍率',
   heightmapSize: '16 ビット高さマップのサイズ', nativeGrid: '生成グリッド',
+  largeHeightmap: mb => `4096 × 4096 では R16 と 16 ビット PNG が約 ${mb} MB 増えます。ZIP の書き出し中はブラウザに数百 MB の空きメモリが必要です。重いタブは先に閉じてください。`,
   baseMap: 'ベースマップ', relief: '陰影起伏', height: '高さマップ', biomeMap: 'バイオーム区分', temperature: '気温', moisture: '湿度',
   water: '水系', roads: '道', ecology: '植生', hotspots: 'スポット', pads: '町の造成地', legend: '凡例',
   mapLabel: 'ワールド全体図', preview3dLabel: 'ワールド 3D プレビュー', webgl: 'このブラウザーでは WebGL を利用できません。',

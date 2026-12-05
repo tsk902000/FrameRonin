@@ -1,0 +1,232 @@
+// Godot 4 splat material shared by the Terrain Editor and World Generator exports: a generated shader that
+// blends material slots by RGBA control maps (control.png holds slots 1-4, control2.png slots 5-8, ...),
+// optional tint and wetness maps, and a material library folder with each slot's texture.
+import type JSZip from 'jszip'
+import { WET_DARKEN } from './terrainPaint'
+import { encodePng } from './worldRasters'
+
+export interface SplatSlot {
+  name: string
+  /** sRGB 0-255; the albedo of a slot without a texture. */
+  color: readonly [number, number, number]
+  /** Metres covered by one texture repeat. */
+  tile: number
+  /** PNG bytes of a tileable texture. */
+  texture?: Uint8Array
+}
+
+export interface SplatInput {
+  /** Folder inside the Godot project, for example 'terrain' or 'world'. */
+  dir: string
+  side: number
+  slots: readonly SplatSlot[]
+  /** RGBA weight maps (side × side × 4); slot s uses channel s % 4 of map floor(s / 4). */
+  controls: readonly Uint8Array[]
+  /** RGB tint plus amount per sample. */
+  tint?: Uint8Array
+  /** Wetness per sample. */
+  wetness?: Uint8Array
+  /** 0-1 blend towards the mesh vertex colour (the World Generator keeps some biome colour this way). */
+  vertexColorMix: number
+}
+
+export const SPLAT_SHADER_FILE = 'terrain_splat.gdshader'
+export const SPLAT_MATERIAL_FILE = 'terrain_splat.tres'
+export const MATERIAL_SCRIPT_FILE = 'terrain_material.gd'
+export const LIBRARY_FORMAT = 'frameronin-material-library-1'
+const CHANNELS = 'rgba'
+
+export const controlFileName = (map: number): string => map ? `control${map + 1}.png` : 'control.png'
+
+/** materials/NN_slug.png; names without ASCII letters or digits become "slot". */
+export function slotFileName(index: number, name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'slot'
+  return `${String(index).padStart(2, '0')}_${slug}.png`
+}
+
+/** Blends the per-sample slot index over a 3 × 3 neighbourhood into RGBA weights that sum to 255. */
+export function controlMapsFromMaterials(material: Uint8Array, side: number, slotCount: number): Uint8Array[] {
+  const maps = Array.from({ length: Math.ceil(slotCount / 4) }, () => new Uint8Array(side * side * 4))
+  const weights = new Float32Array(slotCount)
+  for (let z = 0; z < side; z++) for (let x = 0; x < side; x++) {
+    weights.fill(0)
+    let total = 0
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, nz = z + dz
+      if (nx < 0 || nz < 0 || nx >= side || nz >= side) continue
+      const w = 4 >> (Math.abs(dx) + Math.abs(dz))
+      weights[Math.min(slotCount - 1, material[nz * side + nx])] += w
+      total += w
+    }
+    const bytes = Array.from(weights, w => Math.round(w / total * 255))
+    const largest = bytes.indexOf(Math.max(...bytes))
+    bytes[largest] += 255 - bytes.reduce((sum, b) => sum + b, 0)
+    const i = z * side + x
+    bytes.forEach((b, s) => { maps[s >> 2][i * 4 + (s & 3)] = b })
+  }
+  return maps
+}
+
+const glslFloat = (n: number) => Number.isInteger(n) ? n.toFixed(1) : String(Math.round(n * 10000) / 10000)
+const srgb = (c: readonly number[]) => c.map(v => glslFloat(v / 255)).join(', ')
+
+/** The generated spatial shader; only textured slots, tint and wetness add samplers. */
+export function splatShader(input: Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness'>): string {
+  const { slots, controls } = input
+  const uniforms = [
+    'uniform float grid_side = 2.0;',
+    'uniform float vertex_color_mix : hint_range(0.0, 1.0) = 0.0;',
+    ...controls.map((_, k) => `uniform sampler2D control_map_${k} : hint_default_black, filter_linear, repeat_disable;`),
+    ...(input.tint ? ['uniform sampler2D tint_map : source_color, hint_default_transparent, filter_linear, repeat_disable;'] : []),
+    ...(input.wetness ? ['uniform sampler2D wetness_map : hint_default_black, filter_linear, repeat_disable;'] : []),
+    ...slots.flatMap((slot, s) => slot.texture
+      ? [`uniform sampler2D slot_${s}_texture : source_color, filter_linear_mipmap, repeat_enable;`, `uniform float slot_${s}_tile = ${glslFloat(slot.tile)};`]
+      : [`uniform vec4 slot_${s}_color : source_color = vec4(${srgb(slot.color)}, 1.0);`]),
+  ]
+  const weight = (s: number) => `w${s >> 2}.${CHANNELS[s & 3]}`
+  const albedo = (s: number) => slots[s].texture ? `texture(slot_${s}_texture, local_xz / slot_${s}_tile).rgb` : `slot_${s}_color.rgb`
+  const body = [
+    '\tvec2 grid_uv = (UV * (grid_side - 1.0) + 0.5) / grid_side;',
+    ...controls.map((_, k) => `\tvec4 w${k} = texture(control_map_${k}, grid_uv);`),
+    '\tvec3 albedo = vec3(0.0);',
+    ...slots.map((_, s) => `\talbedo += ${weight(s)} * ${albedo(s)};`),
+    `\talbedo /= max(${slots.map((_, s) => weight(s)).join(' + ')}, 0.0001);`,
+    '\talbedo = mix(albedo, COLOR.rgb, vertex_color_mix);',
+    ...(input.tint ? ['\tvec4 tint = texture(tint_map, grid_uv);', '\talbedo = mix(albedo, tint.rgb, tint.a);'] : []),
+    input.wetness ? '\tfloat wet = texture(wetness_map, grid_uv).r;' : '\tfloat wet = 0.0;',
+    `\tALBEDO = albedo * (1.0 - ${glslFloat(WET_DARKEN)} * wet);`,
+    '\tROUGHNESS = mix(0.92, 0.3, wet);',
+  ]
+  return [
+    'shader_type spatial;',
+    'render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;',
+    '',
+    `// FrameRonin terrain splat: ${slots.length} material slots blended by ${controls.length} control map(s).`,
+    ...uniforms,
+    '',
+    'varying vec2 local_xz;',
+    '',
+    'void vertex() {',
+    '\tlocal_xz = VERTEX.xz;',
+    '}',
+    '',
+    'void fragment() {',
+    ...body,
+    '}',
+    '',
+  ].join('\n')
+}
+
+const color = (c: readonly number[]) => `Color(${c.map(v => glslFloat(v / 255)).join(', ')}, 1)`
+
+/** terrain_splat.tres: the ShaderMaterial with every map and slot parameter set. */
+export function splatMaterial(input: SplatInput): string {
+  const externals: string[] = [], params: string[] = []
+  const ext = (type: string, file: string) => {
+    externals.push(`[ext_resource type="${type}" path="res://${input.dir}/${file}" id="${externals.length + 1}"]`)
+    return `ExtResource("${externals.length}")`
+  }
+  const shader = ext('Shader', SPLAT_SHADER_FILE)
+  params.push(`shader_parameter/grid_side = ${glslFloat(input.side)}`, `shader_parameter/vertex_color_mix = ${glslFloat(input.vertexColorMix)}`)
+  input.controls.forEach((_, k) => params.push(`shader_parameter/control_map_${k} = ${ext('Texture2D', controlFileName(k))}`))
+  if (input.tint) params.push(`shader_parameter/tint_map = ${ext('Texture2D', 'tint.png')}`)
+  if (input.wetness) params.push(`shader_parameter/wetness_map = ${ext('Texture2D', 'wetness.png')}`)
+  input.slots.forEach((slot, s) => params.push(...(slot.texture
+    ? [`shader_parameter/slot_${s}_texture = ${ext('Texture2D', 'materials/' + slotFileName(s, slot.name))}`, `shader_parameter/slot_${s}_tile = ${glslFloat(slot.tile)}`]
+    : [`shader_parameter/slot_${s}_color = ${color(slot.color)}`])))
+  return [
+    `[gd_resource type="ShaderMaterial" load_steps=${externals.length + 1} format=3]`, '', ...externals, '',
+    '[resource]', 'render_priority = 0', `shader = ${shader}`, ...params, '',
+  ].join('\n')
+}
+
+/** materials/library.json: every slot with its colour, tiling, texture file and control channel. */
+export function libraryJson(input: SplatInput): string {
+  const hex = (c: readonly number[]) => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')
+  return JSON.stringify({
+    format: LIBRARY_FORMAT,
+    slots: input.slots.map((slot, s) => ({
+      index: s, name: slot.name, color: hex(slot.color), tile: slot.tile,
+      texture: slot.texture ? 'materials/' + slotFileName(s, slot.name) : null, control: controlFileName(s >> 2), channel: CHANNELS[s & 3],
+    })),
+  }, null, 2)
+}
+
+/** Applies the splat material to every MeshInstance3D imported from the terrain GLB (also in the editor). */
+export const TERRAIN_MATERIAL_GD = `@tool
+extends Node3D
+## Applies a FrameRonin terrain material to every mesh imported from the terrain GLB.
+## The GLB keeps baked vertex colours for other tools; in Godot the splat material replaces them.
+
+@export var material: Material:
+\tset(value):
+\t\tmaterial = value
+\t\tif is_inside_tree():
+\t\t\tapply_material()
+
+func _ready() -> void:
+\tapply_material()
+
+func apply_material() -> void:
+\tfor child in find_children("*", "MeshInstance3D", true, false):
+\t\t(child as MeshInstance3D).material_override = material
+`
+
+/**
+ * Import settings for data maps: Godot would otherwise bleed colour into transparent texels (fix_alpha_border)
+ * and switch the maps to lossy VRAM compression once a 3D material uses them, both of which change the weights.
+ */
+export const DATA_MAP_IMPORT = [
+  '[remap]', '', 'importer="texture"', 'type="CompressedTexture2D"', '', '[params]', '',
+  'compress/mode=0', 'mipmaps/generate=false', 'process/fix_alpha_border=false', 'detect_3d/compress_to=0', '',
+].join('\n')
+
+function dataMap(zip: JSZip, path: string, png: Uint8Array): void {
+  zip.file(path, png)
+  zip.file(path + '.import', DATA_MAP_IMPORT)
+}
+
+/** Writes the shader, material, script, maps and material library into `dir`. */
+export function writeSplat(zip: JSZip, input: SplatInput): void {
+  const { dir, side, slots } = input
+  if (!slots.length || input.controls.length !== Math.ceil(slots.length / 4)) throw new Error('Control maps do not match the material slots')
+  input.controls.forEach((map, k) => dataMap(zip, `${dir}/${controlFileName(k)}`, encodePng(side, side, 6, 8, map)))
+  if (input.tint) dataMap(zip, `${dir}/tint.png`, encodePng(side, side, 6, 8, input.tint))
+  if (input.wetness) dataMap(zip, `${dir}/wetness.png`, encodePng(side, side, 0, 8, input.wetness))
+  slots.forEach((slot, s) => { if (slot.texture) zip.file(`${dir}/materials/${slotFileName(s, slot.name)}`, slot.texture) })
+  zip.file(`${dir}/materials/library.json`, libraryJson(input))
+  zip.file(`${dir}/${SPLAT_SHADER_FILE}`, splatShader(input))
+  zip.file(`${dir}/${SPLAT_MATERIAL_FILE}`, splatMaterial(input))
+  zip.file(`${dir}/${MATERIAL_SCRIPT_FILE}`, TERRAIN_MATERIAL_GD)
+}
+
+function hash(seed: number, x: number, z: number): number {
+  let n = seed ^ Math.imul(x, 374761393) ^ Math.imul(z, 668265263)
+  n = Math.imul(n ^ (n >>> 13), 1274126177)
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295
+}
+
+/** Smooth value noise that repeats every `period` lattice cells, so the texture tiles without seams. */
+function periodicNoise(seed: number, u: number, v: number, period: number): number {
+  const x = Math.floor(u), z = Math.floor(v), fx = u - x, fz = v - z
+  const a = fx * fx * (3 - 2 * fx), b = fz * fz * (3 - 2 * fz)
+  const at = (i: number, j: number) => hash(seed, (x + i) % period, (z + j) % period)
+  return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b
+}
+
+export function nameSeed(name: string): number {
+  let h = 2166136261
+  for (const char of name) h = Math.imul(h ^ char.charCodeAt(0), 16777619)
+  return h
+}
+
+/** Tileable RGBA PNG around `rgb`: two octaves of periodic value noise plus fine grain. */
+export function noiseTexture(rgb: readonly number[], seed: number, size = 128): Uint8Array {
+  const pixels = new Uint8Array(size * size * 4)
+  for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
+    const coarse = periodicNoise(seed, x / size * 6, z / size * 6, 6), fine = periodicNoise(seed + 1, x / size * 24, z / size * 24, 24)
+    const shade = 1 + (coarse - 0.5) * 0.3 + (fine - 0.5) * 0.16 + (hash(seed + 2, x, z) - 0.5) * 0.08
+    pixels.set([...rgb.map(c => Math.max(0, Math.min(255, Math.round(c * shade)))), 255], (z * size + x) * 4)
+  }
+  return encodePng(size, size, 6, 8, pixels)
+}
