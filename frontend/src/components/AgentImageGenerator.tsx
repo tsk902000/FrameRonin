@@ -71,6 +71,7 @@ export default function AgentImageGenerator({
   const [stopping, setStopping] = useState(false)
   const stopAfterDraw = useRef(false)
   const batchInserting = useRef(false)
+  const batchPrompt = useRef('')
   const [using, setUsing] = useState(false)
   const [localError, setLocalError] = useState('')
   const [importError, setImportError] = useState('')
@@ -78,8 +79,11 @@ export default function AgentImageGenerator({
   const [preview, setPreview] = useState<ImagePreview | null>(null)
   const [manualReferences, setManualReferences] = useState<File[]>([])
   const [invalidReferences, setInvalidReferences] = useState(false)
+  const [lastBatchImage, setLastBatchImage] = useState<File>()
 
   const batchFull = !!batch && completed >= batch.count
+  const repaintAllowed = !batch || !!batch.repaint
+  const batchRun = !!batch && !repaint
   const stopLabel = { en: 'Stop after current image', zh: '当前图完成后停止', ja: '現在の画像の完了後に停止' }[lang]
   const name = AGENT_NAMES[provider]
   const description = prompt.trim()
@@ -131,6 +135,14 @@ export default function AgentImageGenerator({
     }
   }
 
+  /** In a batch the prompt is unlocked for the repaint instruction and restored when repaint is turned off. */
+  function toggleRepaint(checked: boolean) {
+    if (batch && checked) batchPrompt.current = prompt
+    if (batch && !checked) setPrompt(batchPrompt.current)
+    setRepaint(checked)
+    setArea(null)
+  }
+
   function showImage(blob: Blob, filename: string) {
     setImportError('')
     setPreview({ blob, filename, url: URL.createObjectURL(blob), ready: false })
@@ -151,29 +163,31 @@ export default function AgentImageGenerator({
         if (!request.signal.aborted) {
           setConnection((current) => current.token.trim() === requestToken ? { ...current, agents: available } : current)
         }
-      } else if (batch) {
-        stopAfterDraw.current = false
-        setStopping(false)
-        for (let index = completed; index < batch.count && !stopAfterDraw.current; index++) {
-          const drawPrompt = batch.promptForDraw?.(index) ?? description
-          const image = await generateAgentImage(provider, drawPrompt, requestToken, request.signal, references)
-          request.signal.throwIfAborted()
-          const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
-          const draw: AgentImageDraw = { index, prompt: drawPrompt, source: 'agent' }
-          try {
-            await batch.onImage(file, draw)
-          } catch (error) {
-            retainOriginal(file, draw)
-            throw error
-          }
-          setCompleted(index + 1)
-        }
       } else if (repaint && area) {
         const ref = await cropReference(area)
         const instructions = REPAINT_PREFIX + description
         const result = await generateAgentImage(provider, instructions, requestToken, request.signal, ref,
           patch => compositeRepaint(area, patch))
         if (!request.signal.aborted) showImage(result, `frameronin-${provider}-repaint.png`)
+      } else if (batch) {
+        stopAfterDraw.current = false
+        setStopping(false)
+        for (let index = completed; index < batch.count && !stopAfterDraw.current; index++) {
+          const drawRequest = batch.promptForDraw?.(index)
+          const drawPrompt = drawRequest?.prompt ?? description
+          const image = await generateAgentImage(provider, drawPrompt, requestToken, request.signal, references)
+          request.signal.throwIfAborted()
+          const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
+          const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: 'agent' }
+          try {
+            await batch.onImage(file, draw)
+          } catch (error) {
+            retainOriginal(file, draw)
+            throw error
+          }
+          setLastBatchImage(file)
+          setCompleted(index + 1)
+        }
       } else {
         const png = await generateAgentImage(provider, description, requestToken, request.signal, references)
         if (!request.signal.aborted) showImage(png, `frameronin-${provider}.png`)
@@ -260,7 +274,7 @@ export default function AgentImageGenerator({
             maxLength={repaint ? 4000 - REPAINT_PREFIX.length : 4000} showCount={repaint}
             value={prompt}
             placeholder={t('agentImagePromptPlaceholder')}
-            disabled={busy === 'generate' || using || completed > 0 || !!pending}
+            disabled={busy === 'generate' || using || (!repaint && completed > 0) || !!pending}
             onChange={(event) => setPrompt(event.target.value)}
           />
         </Flex>
@@ -324,19 +338,19 @@ export default function AgentImageGenerator({
                       : t('agentImageUnavailable', { name })}
                   </Text>
                 )}
-                {!batch && <Checkbox checked={repaint} disabled={busy !== null || using} onChange={event => { setRepaint(event.target.checked); setArea(null) }}>{repaintLabels[lang].mode}</Checkbox>}
-                {repaint && <AreaRepaintEditor area={area} onChange={setArea} preview={preview?.ready ? preview.blob : undefined} disabled={busy !== null || using} />}
+                {repaintAllowed && <Checkbox checked={repaint} disabled={busy !== null || using} onChange={event => toggleRepaint(event.target.checked)}>{repaintLabels[lang].mode}</Checkbox>}
+                {repaint && <AreaRepaintEditor area={area} onChange={setArea} preview={preview?.ready ? preview.blob : lastBatchImage} disabled={busy !== null || using} />}
 
                 <div>
                   <Button
                     type="primary"
                     loading={busy === 'generate'}
-                    disabled={!!pending || batchFull || !agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
+                    disabled={!!pending || (batchRun && batchFull) || !agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
                     onClick={() => void runLocalAction('generate')}
                   >
-                    {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}{batch && ` (${completed}/${batch.count})`}
+                    {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}{batchRun && ` (${completed}/${batch.count})`}
                   </Button>
-                  {batch && busy === 'generate' && <Button disabled={stopping} onClick={() => {
+                  {batchRun && busy === 'generate' && <Button disabled={stopping} onClick={() => {
                     stopAfterDraw.current = true
                     setStopping(true)
                   }}>{stopLabel}</Button>}

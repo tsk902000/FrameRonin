@@ -44,8 +44,8 @@ export interface ReferencePlan {
   hasRole: boolean
 }
 
+/** Publisher samples are opt-in: opening a template never contacts frameronin.com until the user selects them. */
 export function defaultTemplateSettings(template: ApiTemplate): TemplateSettings {
-  const hasSamples = Boolean(template.publisherSamples?.length || template.variants?.options.some(o => o.publisherSamples.length))
   return {
     description: '',
     aspectRatio: template.defaultAspectRatio ?? 'auto',
@@ -55,7 +55,7 @@ export function defaultTemplateSettings(template: ApiTemplate): TemplateSettings
     style: 'default',
     hasItems: false,
     variant: template.variants?.options[0]?.id ?? '',
-    layoutSource: hasSamples ? 'publisher' : template.guide ? 'local' : 'none',
+    layoutSource: template.guide ? 'local' : 'none',
     autoProcess: template.workflow?.autoRun ?? false,
     randomEachDraw: false,
   }

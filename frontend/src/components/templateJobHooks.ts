@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ImageAgent } from '../api'
+import { useAgentImageSession, type AgentImageBatch, type AgentImageDraw } from '../agentImage/context'
 import { saveTemplateHistory, type TemplateHistoryEntry } from '../agentImage/templateHistory'
 import type { Lang } from '../i18n/locales'
-import { loadDesign, saveDesign, type CharacterDesign } from '../lib/randomCharacter'
+import { drawRandomDescription, loadDesign, saveDesign, type CharacterDesign } from '../lib/randomCharacter'
 import type { ApiTemplate } from '../lib/templateCatalog'
 import { prepareTemplateReferences, type PreparedReferences } from '../lib/templateReferences'
-import type { LayoutSource, TemplateSettings } from '../lib/templateSettings'
+import { composeTemplatePrompt, type LayoutSource, type ReferencePlan, type TemplateSettings } from '../lib/templateSettings'
 import { runTemplateProcessor } from '../lib/templateWorkflows'
 import type { TemplateResult } from './TemplateResultList'
 
@@ -39,7 +40,8 @@ function restoredResults(restore: TemplateHistoryEntry | undefined): TemplateRes
 export interface TemplateResultsApi {
   results: readonly TemplateResult[]
   add: (entry: TemplateHistoryEntry, processorId?: string) => void
-  process: (entry: TemplateHistoryEntry, processorId: string) => Promise<void>
+  /** Processes a result; `partnerId` names the result whose sheet feeds image 2 of a two-sheet preset. */
+  processById: (id: string, processorId: string, partnerId?: string) => void
   retrySave: (id: string) => void
 }
 
@@ -56,10 +58,11 @@ export function useTemplateResults(restore: TemplateHistoryEntry | undefined): T
       () => update(entry.id, result => ({ ...result, saved: 'failed' })),
     )
   }, [update])
-  const process = useCallback(async (entry: TemplateHistoryEntry, processorId: string) => {
+  const process = useCallback(async (entry: TemplateHistoryEntry, processorId: string, partner?: TemplateHistoryEntry) => {
     update(entry.id, result => ({ ...result, status: 'processing', error: undefined }))
     try {
-      const processed = await runTemplateProcessor(processorId, entry.original.blob, entry.original.name)
+      const sheets = partner ? [entry.original.blob, partner.original.blob] : [entry.original.blob]
+      const processed = await runTemplateProcessor(processorId, sheets, entry.original.name)
       const next: TemplateHistoryEntry = { ...entry, processorId, processed }
       update(entry.id, result => ({ ...result, entry: next, status: 'done' }))
       persist(next)
@@ -72,11 +75,16 @@ export function useTemplateResults(restore: TemplateHistoryEntry | undefined): T
     persist(entry)
     if (processorId) void process(entry, processorId)
   }, [persist, process])
+  const processById = useCallback((id: string, processorId: string, partnerId?: string) => {
+    const found = results.find(result => result.entry.id === id)
+    const partner = partnerId ? results.find(result => result.entry.id === partnerId) : undefined
+    if (found) void process(found.entry, processorId, partner?.entry)
+  }, [process, results])
   const retrySave = useCallback((id: string) => {
     const found = results.find(result => result.entry.id === id)
     if (found) persist(found.entry)
   }, [persist, results])
-  return { results, add, process, retrySave }
+  return { results, add, processById, retrySave }
 }
 
 function timestamp(ms: number): string {
@@ -125,4 +133,38 @@ export function useCharacterDesigner(): CharacterDesignerState {
     saveDesign(next)
   }, [])
   return { design, changeDesign, open, setOpen, autoFill, setAutoFill }
+}
+
+export interface TemplateDrawsInput {
+  template: ApiTemplate
+  lang: Lang
+  settings: TemplateSettings
+  plan: ReferencePlan
+  prompt: string
+  design: CharacterDesign
+  onEntry: (entry: TemplateHistoryEntry, processorId?: string) => void
+}
+
+export type TemplateDraws = Pick<AgentImageBatch, 'onImage' | 'promptForDraw'>
+
+/**
+ * Builds each draw's request (a fresh random character when enabled) and turns every generated or imported
+ * sheet into a history entry. The per-draw description travels on the draw itself, so it can never leak
+ * into a later round or an imported image.
+ */
+export function useTemplateDraws({ template, lang, settings, plan, prompt, design, onEntry }: TemplateDrawsInput): TemplateDraws {
+  const { provider } = useAgentImageSession()
+  const promptForDraw = settings.randomEachDraw && !template.promptOnly ? () => {
+    const description = drawRandomDescription(design, lang)
+    return { prompt: composeTemplatePrompt(template, settings, plan, description), description }
+  } : undefined
+  const onImage = async (file: File, draw?: AgentImageDraw) => {
+    const entry = createTemplateEntry({
+      template, lang, settings, file, drawIndex: draw?.index ?? 0,
+      provider: draw?.source === 'import' ? 'import' : provider, prompt: draw?.prompt ?? prompt,
+      description: draw?.description ?? settings.description,
+    })
+    onEntry(entry, settings.autoProcess ? template.workflow?.presetId : undefined)
+  }
+  return { onImage, promptForDraw }
 }

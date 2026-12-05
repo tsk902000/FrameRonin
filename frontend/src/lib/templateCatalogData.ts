@@ -186,9 +186,10 @@ const FULL_CHARACTER: ApiTemplate[] = [
   {
     id: 'one-image-all-actions-2', group: 'fullChar', title: t('One image, all actions 2', '一图全动作2 / 全人物类', '1枚で全アクション 2'), geminiUrl: GEM_ONE_IMAGE_ALL_ACTIONS_2_URL,
     subject: 'an original side-view martial artist',
-    layout: 'A square action atlas of 6 columns × 8 rows: front and back idle, walk, run, dodge, punches and kicks, guard, hit and a knock-down at the end. Keep facing, palette and anchor point consistent.',
-    guide: grid(6, 8, 42, 32), publisherSamples: ['一图全人物2.png'],
-    workflow: { presetId: 'Dfinal', autoRun: false },
+    layout: 'A square action atlas of 6 columns × 8 rows of equal cells with six frames per row, read left to right: row 1 front-facing idle, row 2 back-facing idle, row 3 walk, row 4 run, row 5 dodge, row 6 punches and kicks, row 7 guard, row 8 hit and knock-down. Keep facing, palette and anchor point consistent, and keep every pose inside its own cell.',
+    guide: grid(6, 8, 42, 32, ['IDLE F', 'IDLE B', 'WALK', 'RUN', 'DODGE', 'STRIKE', 'GUARD', 'HIT/KO']), publisherSamples: ['一图全人物2.png'],
+    // One generated 6 × 8 atlas; the two-sheet Dfinal blueprint expects a 4 × 4 and a 6 × 4 sheet instead.
+    workflow: { presetId: 'direct-yituquandongzuo2', autoRun: false },
   },
   {
     id: 'xianxia-dazuo', group: 'fullChar', title: t('Xianxia meditation', 'AI生成一图修仙 · 打坐', '修仙・瞑想'),

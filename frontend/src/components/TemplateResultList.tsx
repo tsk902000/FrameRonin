@@ -4,7 +4,7 @@ import { DownloadOutlined, PlusOutlined } from '@ant-design/icons'
 import type { TemplateHistoryAsset, TemplateHistoryEntry } from '../agentImage/templateHistory'
 import { useLanguage } from '../i18n/context'
 import type { ApiTemplate } from '../lib/templateCatalog'
-import { TEMPLATE_PROCESSORS } from '../lib/templateWorkflows'
+import { TEMPLATE_PROCESSORS, processorInputCount } from '../lib/templateWorkflows'
 import { useImageStash } from '../stash/context'
 import { templateText, type TemplateText } from './templateUiText'
 
@@ -18,8 +18,14 @@ export interface TemplateResult {
 interface TemplateResultListProps {
   template: ApiTemplate
   results: readonly TemplateResult[]
-  onProcess: (id: string, processorId: string) => void
+  /** `partnerId` is the result whose sheet feeds image 2 of a two-sheet preset; omitted, this sheet fills both. */
+  onProcess: (id: string, processorId: string, partnerId?: string) => void
   onRetrySave: (id: string) => void
+}
+
+interface ResultChoice {
+  id: string
+  number: number
 }
 
 function AssetView({ asset, label, text, size }: { asset: TemplateHistoryAsset; label: string; text: TemplateText; size: number }) {
@@ -49,25 +55,66 @@ function AssetView({ asset, label, text, size }: { asset: TemplateHistoryAsset; 
   )
 }
 
-function ProcessControls({ result, template, onProcess, text }: { result: TemplateResult; template: ApiTemplate; onProcess: TemplateResultListProps['onProcess']; text: TemplateText }) {
-  const { lang, t } = useLanguage()
-  const [processorId, setProcessorId] = useState(result.entry.processorId ?? template.workflow?.presetId ?? '')
-  const busy = result.status === 'processing'
+/** Number of sheets the chosen preset reads; 1 until its definition has loaded. */
+function useProcessorInputCount(processorId: string): number {
+  const [known, setKnown] = useState<{ id: string; count: number }>()
+  useEffect(() => {
+    if (!processorId) return
+    const controller = new AbortController()
+    processorInputCount(processorId, controller.signal).then(
+      count => { if (!controller.signal.aborted) setKnown({ id: processorId, count }) },
+      // A preset that cannot be loaded reports its error when processing runs.
+      () => { if (!controller.signal.aborted) setKnown({ id: processorId, count: 1 }) },
+    )
+    return () => controller.abort()
+  }, [processorId])
+  return known?.id === processorId ? known.count : 1
+}
+
+function SecondSheetField({ value, onChange, choices, disabled, text }: {
+  value: string; onChange: (id: string) => void; choices: readonly ResultChoice[]; disabled: boolean; text: TemplateText
+}) {
   return (
-    <Flex gap={8} wrap align="center">
-      <label>{text.processWith} <select value={processorId} disabled={busy} onChange={e => setProcessorId(e.target.value)}>
-        {!template.workflow && <option value="">—</option>}
-        {TEMPLATE_PROCESSORS.map(processor => <option key={processor.id} value={processor.id}>{processor.label(lang, t)}</option>)}
+    <Flex vertical gap={4}>
+      <label>{text.secondSheet} <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+        <option value="">{text.sameSheet}</option>
+        {choices.map(choice => <option key={choice.id} value={choice.id}>#{choice.number}</option>)}
       </select></label>
-      <Button type={result.entry.processed.length ? 'default' : 'primary'} loading={busy} disabled={!processorId} onClick={() => onProcess(result.entry.id, processorId)}>
-        {result.entry.processed.length ? text.rerun : text.oneClick}
-      </Button>
-      {busy && <Typography.Text type="secondary" role="status">{text.processing}</Typography.Text>}
+      {!value && <Typography.Text type="warning">{text.sameSheetWarning}</Typography.Text>}
     </Flex>
   )
 }
 
-function ResultCard({ result, number, template, onProcess, onRetrySave, text }: Omit<TemplateResultListProps, 'results'> & { result: TemplateResult; number: number; text: TemplateText }) {
+function ProcessControls({ result, template, others, onProcess, text }: {
+  result: TemplateResult; template: ApiTemplate; others: readonly ResultChoice[]; onProcess: TemplateResultListProps['onProcess']; text: TemplateText
+}) {
+  const { lang, t } = useLanguage()
+  const [processorId, setProcessorId] = useState(result.entry.processorId ?? template.workflow?.presetId ?? '')
+  const [partnerId, setPartnerId] = useState('')
+  const sheets = useProcessorInputCount(processorId)
+  const partner = sheets > 1 && others.some(other => other.id === partnerId) ? partnerId : ''
+  const busy = result.status === 'processing'
+  return (
+    <Flex vertical gap={6}>
+      <Flex gap={8} wrap align="center">
+        <label>{text.processWith} <select value={processorId} disabled={busy} onChange={e => setProcessorId(e.target.value)}>
+          {!template.workflow && <option value="">—</option>}
+          {TEMPLATE_PROCESSORS.map(processor => <option key={processor.id} value={processor.id}>{processor.label(lang, t)}</option>)}
+        </select></label>
+        <Button type={result.entry.processed.length ? 'default' : 'primary'} loading={busy} disabled={!processorId}
+          onClick={() => onProcess(result.entry.id, processorId, partner || undefined)}>
+          {result.entry.processed.length ? text.rerun : text.oneClick}
+        </Button>
+        {busy && <Typography.Text type="secondary" role="status">{text.processing}</Typography.Text>}
+      </Flex>
+      {sheets > 1 && <SecondSheetField value={partner} onChange={setPartnerId} choices={others} disabled={busy} text={text} />}
+    </Flex>
+  )
+}
+
+function ResultCard({ result, number, others, template, onProcess, onRetrySave, text }: Omit<TemplateResultListProps, 'results'> & {
+  result: TemplateResult; number: number; others: readonly ResultChoice[]; text: TemplateText
+}) {
   const { lang } = useLanguage()
   const { entry } = result
   const processed = entry.processed
@@ -85,7 +132,7 @@ function ResultCard({ result, number, template, onProcess, onRetrySave, text }: 
       <Flex vertical gap={10}>
         {entry.description && entry.settings.randomEachDraw && <Typography.Text type="secondary">{text.drawCharacter}: {entry.description}</Typography.Text>}
         <Flex gap={16} wrap align="start">{processedFirst ? <>{outputs}{original}</> : <>{original}{outputs}</>}</Flex>
-        <ProcessControls result={result} template={template} onProcess={onProcess} text={text} />
+        <ProcessControls result={result} template={template} others={others} onProcess={onProcess} text={text} />
         {result.status === 'error' && <Alert type="error" showIcon title={text.processFailed + (result.error ?? '')} />}
         {result.saved === 'failed' && <Flex gap={8} align="center">
           <Typography.Text type="warning" role="alert">{text.saveFailed}</Typography.Text>
@@ -100,12 +147,13 @@ export default function TemplateResultList({ template, results, onProcess, onRet
   const { lang } = useLanguage()
   const text = templateText(lang)
   if (!results.length) return null
+  const choices: ResultChoice[] = results.map((result, index) => ({ id: result.entry.id, number: index + 1 }))
   return (
     <section aria-label={text.results} style={{ marginTop: 16 }}>
       <Typography.Title level={5}>{text.results}</Typography.Title>
       <Flex vertical gap={12}>
         {results.map((result, index) => <ResultCard key={result.entry.id} result={result} number={index + 1} template={template}
-          onProcess={onProcess} onRetrySave={onRetrySave} text={text} />)}
+          others={choices.filter(choice => choice.id !== result.entry.id)} onProcess={onProcess} onRetrySave={onRetrySave} text={text} />)}
       </Flex>
     </section>
   )

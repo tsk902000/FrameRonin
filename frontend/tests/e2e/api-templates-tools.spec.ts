@@ -69,6 +69,24 @@ test('the random designer keeps locked fields and every draw gets its own regula
   }
   expect(prompts[0]).not.toBe(prompts[1])
   await expect(dialog.getByText(/^Character for this draw:/)).toHaveCount(2)
+
+  await dialog.getByRole('checkbox', { name: 'New random character for each draw' }).uncheck()
+  await dialog.getByLabel('Character description').fill('Knight')
+  await dialog.getByLabel('Count').fill('1')
+  await dialog.getByRole('button', { name: 'Start a new round' }).click()
+  await dialog.getByRole('button', { name: /^Generate image/ }).click()
+  await expect(dialog.locator('[data-template-result]')).toHaveCount(3)
+  expect(prompts[2]).toContain('Character: Knight.')
+  await expect(dialog.getByText(/^Character for this draw:/)).toHaveCount(2)
+  const savedDescriptions = () => page.evaluate(async () => {
+    const modulePath = '/src/agentImage/templateHistory.ts'
+    const history: typeof import('../../src/agentImage/templateHistory') = await import(modulePath)
+    return (await history.listTemplateHistory()).sort((a, b) => a.createdAt - b.createdAt).map(entry => entry.description)
+  })
+  await expect.poll(async () => (await savedDescriptions()).length).toBe(3)
+  const saved = await savedDescriptions()
+  expect(saved[2]).toBe('Knight')
+  expect(saved.slice(0, 2)).toEqual([expect.stringContaining('Hair colour: teal ribbon braid'), expect.stringContaining('Hair colour: teal ribbon braid')])
 })
 
 test('scene templates join the expert prefix with the scene prompt and default to 16:9 without references', async ({ page }) => {
@@ -183,9 +201,50 @@ test('original local presets run on synthetic sheets and appear in the blueprint
   await page.getByRole('button', { name: 'Load finished presets' }).click()
   await expect(page.getByRole('button', { name: 'RPG N', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Load & run preset (no canvas)' }).click()
-  for (const name of ['XX2 (V2 + mirrored left walk)', 'All actions one-click (一键全动作)', 'FEAVATA portrait crop', 'Shooter frames (一图射击)']) {
+  for (const name of ['XX2 (V2 + mirrored left walk)', 'All actions one-click (一键全动作)', 'All actions 2 frames (6 × 8, 一图全动作2)', 'FEAVATA portrait crop', 'Shooter frames (一图射击)']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
+})
+
+test('the all actions 2 atlas keeps every one of its 6 × 8 frames inside its own padded cell', async ({ page }) => {
+  await page.goto('/')
+  const report = await page.evaluate(async () => {
+    const workflowsPath = '/src/lib/templateWorkflows.ts'
+    const catalogPath = '/src/lib/templateCatalog.ts'
+    const workflows: typeof import('../../src/lib/templateWorkflows') = await import(workflowsPath)
+    const catalog: typeof import('../../src/lib/templateCatalog') = await import(catalogPath)
+    const colours = [[255, 0, 0], [0, 170, 0], [0, 0, 255], [170, 85, 0], [170, 0, 170], [0, 136, 136], [128, 0, 0], [0, 64, 128]]
+    const sheet = new OffscreenCanvas(504, 512)
+    const draw = sheet.getContext('2d')!
+    draw.fillStyle = '#ffffff'
+    draw.fillRect(0, 0, 504, 512)
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
+      draw.fillStyle = `rgb(${colours[row].join(',')})`
+      draw.fillRect(col * 84 + 4, row * 64 + 4, 76, 56)
+    }
+    const presetId = catalog.findTemplate('one-image-all-actions-2')!.workflow!.presetId
+    const [output] = await workflows.runTemplateProcessor(presetId, await sheet.convertToBlob({ type: 'image/png' }), 'atlas.png')
+    const bitmap = await createImageBitmap(output.blob)
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    const at = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data)
+    const mismatches: string[] = []
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
+      const [x0, y0] = [col * 128, row * 128]
+      for (const [x, y] of [[64, 64], [46, 51], [82, 77]]) {
+        if (at(x0 + x, y0 + y).join() !== [...colours[row], 255].join()) mismatches.push(`frame ${row},${col} at ${x},${y}`)
+      }
+      for (const [x, y] of [[44, 64], [84, 64], [64, 49], [64, 79], [10, 10]]) {
+        if (at(x0 + x, y0 + y)[3] !== 0) mismatches.push(`gap ${row},${col} at ${x},${y}`)
+      }
+    }
+    const inputs = await Promise.all(['direct-yituquandongzuo2', 'Dfinal', 'rpgmakerV3X'].map(id => workflows.processorInputCount(id)))
+    return { presetId, size: [bitmap.width, bitmap.height], mismatches, inputs }
+  })
+  expect(report.presetId).toBe('direct-yituquandongzuo2')
+  expect(report.size).toEqual([768, 1024])
+  expect(report.mismatches).toEqual([])
+  expect(report.inputs).toEqual([1, 2, 2])
 })
 
 test('entry pages open the new local templates', async ({ page }) => {

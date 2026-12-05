@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Divider, Flex, Spin, Typography } from 'antd'
-import { useAgentImageSession, type AgentImageDraw } from '../agentImage/context'
 import type { TemplateHistoryEntry } from '../agentImage/templateHistory'
 import { useLanguage } from '../i18n/context'
-import { drawRandomDescription } from '../lib/randomCharacter'
 import { findTemplate, type ApiTemplate } from '../lib/templateCatalog'
 import {
   MAX_DESCRIPTION_LENGTH, composeTemplatePrompt, loadTemplateSettings, sanitizeTemplateSettings, saveTemplateSettings,
@@ -14,7 +12,9 @@ import RandomCharacterDialog, { type DescriptionMode } from './RandomCharacterDi
 import TemplatePublisherPreview from './TemplatePublisherPreview'
 import TemplateResultList from './TemplateResultList'
 import TemplateSettingsPanel from './TemplateSettingsPanel'
-import { createTemplateEntry, useCharacterDesigner, useTemplateReferences, useTemplateResults, type ReferenceState } from './templateJobHooks'
+import {
+  useCharacterDesigner, useTemplateDraws, useTemplateReferences, useTemplateResults, type ReferenceState, type TemplateDraws,
+} from './templateJobHooks'
 import { templateText, type TemplateText } from './templateUiText'
 
 const EMPTY_PLAN: ReferencePlan = { layoutCount: 0, layoutKind: 'none', packed: false, hasRole: false }
@@ -59,20 +59,46 @@ function ReferenceSummary({ refs, text }: { refs: ReferenceState | undefined; te
   )
 }
 
+function appendDescription(current: TemplateSettings, value: string, mode: DescriptionMode): TemplateSettings {
+  const joined = mode === 'append' && current.description.trim() ? `${current.description.trim()}; ${value}` : value
+  return { ...current, description: joined.slice(0, MAX_DESCRIPTION_LENGTH) }
+}
+
+interface TemplateGeneratorSectionProps {
+  references: readonly File[] | undefined
+  prompt: string
+  count: number
+  draws: TemplateDraws
+  onBusyChange: (busy: boolean) => void
+  canStartRound: boolean
+  newRoundLabel: string
+}
+
+/** The batch generator for the current settings; a new round remounts it with a fresh draw counter. */
+function TemplateGeneratorSection({ references, prompt, count, draws, onBusyChange, canStartRound, newRoundLabel }: TemplateGeneratorSectionProps) {
+  const [round, setRound] = useState(0)
+  return (
+    <>
+      {references && <AgentImageGenerator key={`${round}|${prompt}|${references.map(f => f.name).join(',')}`}
+        initialPrompt={prompt} referenceImages={references} showTitle={false} onBusyChange={onBusyChange}
+        batch={{ count, onImage: draws.onImage, promptForDraw: draws.promptForDraw, repaint: true }} />}
+      {canStartRound && <Button style={{ alignSelf: 'start' }} onClick={() => setRound(value => value + 1)}>{newRoundLabel}</Button>}
+    </>
+  )
+}
+
 function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialogProps, 'templateId'> & { template: ApiTemplate }) {
   const { lang } = useLanguage()
   const text = templateText(lang)
-  const { provider } = useAgentImageSession()
   const [settings, setSettings] = useState<TemplateSettings>(() => restore ? sanitizeTemplateSettings(template, restore.settings) : loadTemplateSettings(template))
   const [role, setRole] = useState<File>()
   const [busy, setBusy] = useState(false)
-  const [round, setRound] = useState(0)
   const designer = useCharacterDesigner()
-  const drawDescriptions = useRef(new Map<number, string>())
   const refs = useTemplateReferences(template, settings.variant, settings.layoutSource, role)
-  const { results, add, process, retrySave } = useTemplateResults(restore)
+  const { results, add, processById, retrySave } = useTemplateResults(restore)
   const plan = refs?.prepared?.plan ?? EMPTY_PLAN
   const prompt = composeTemplatePrompt(template, settings, plan)
+  const draws = useTemplateDraws({ template, lang, settings, plan, prompt, design: designer.design, onEntry: add })
 
   useEffect(() => saveTemplateSettings(template, settings), [template, settings])
 
@@ -80,26 +106,6 @@ function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialog
     setBusy(next)
     onBusyChange(next)
   }, [onBusyChange])
-
-  const promptForDraw = settings.randomEachDraw && !template.promptOnly ? (index: number) => {
-    const description = drawRandomDescription(designer.design, lang)
-    drawDescriptions.current.set(index, description)
-    return composeTemplatePrompt(template, settings, plan, description)
-  } : undefined
-
-  const handleImage = async (file: File, draw?: AgentImageDraw) => {
-    const entry = createTemplateEntry({
-      template, lang, settings, file, drawIndex: draw?.index ?? 0,
-      provider: draw?.source === 'import' ? 'import' : provider, prompt: draw?.prompt ?? prompt,
-      description: (draw && drawDescriptions.current.get(draw.index)) ?? settings.description,
-    })
-    add(entry, settings.autoProcess ? template.workflow?.presetId : undefined)
-  }
-
-  const applyDescription = (value: string, mode: DescriptionMode) => setSettings(current => {
-    const joined = mode === 'append' && current.description.trim() ? `${current.description.trim()}; ${value}` : value
-    return { ...current, description: joined.slice(0, MAX_DESCRIPTION_LENGTH) }
-  })
 
   return (
     <Flex vertical gap={12} data-template-job={template.id}>
@@ -109,16 +115,11 @@ function TemplateJob({ template, restore, onBusyChange }: Omit<TemplateJobDialog
       {template.publisherPreview && <TemplatePublisherPreview path={template.publisherPreview} title={template.title[lang]} />}
       <ReferenceSummary refs={refs} text={text} />
       <Divider style={{ margin: '4px 0' }} />
-      {refs?.prepared && <AgentImageGenerator key={`${round}|${prompt}|${refs.prepared.files.map(f => f.name).join(',')}`}
-        initialPrompt={prompt} referenceImages={refs.prepared.files} showTitle={false} onBusyChange={changeBusy}
-        batch={{ count: settings.count, onImage: handleImage, promptForDraw }} />}
-      {results.length > 0 && !busy && <Button style={{ alignSelf: 'start' }} onClick={() => setRound(value => value + 1)}>{text.newRound}</Button>}
-      <TemplateResultList template={template} results={results} onRetrySave={retrySave}
-        onProcess={(id, processorId) => {
-          const found = results.find(result => result.entry.id === id)
-          if (found) void process(found.entry, processorId)
-        }} />
-      <RandomCharacterDialog open={designer.open} design={designer.design} onDesignChange={designer.changeDesign} onApply={applyDescription}
+      <TemplateGeneratorSection references={refs?.prepared?.files} prompt={prompt} count={settings.count} draws={draws}
+        onBusyChange={changeBusy} canStartRound={results.length > 0 && !busy} newRoundLabel={text.newRound} />
+      <TemplateResultList template={template} results={results} onRetrySave={retrySave} onProcess={processById} />
+      <RandomCharacterDialog open={designer.open} design={designer.design} onDesignChange={designer.changeDesign}
+        onApply={(value, mode) => setSettings(current => appendDescription(current, value, mode))}
         onClose={() => designer.setOpen(false)} autoFill={designer.autoFill} onAutoFillChange={designer.setAutoFill} />
     </Flex>
   )

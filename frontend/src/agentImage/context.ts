@@ -6,18 +6,25 @@ export class AgentImageImportError extends Error {}
 
 export type UseAgentImage = (file: File) => void | boolean | Promise<void | boolean>
 
-/** Which draw of a batch produced an image, and the exact request text sent for it. */
-export interface AgentImageDraw {
-  index: number
+/** Request text for one draw, plus the description it was built from when it differs per draw. */
+export interface AgentImageDrawRequest {
   prompt: string
+  description?: string
+}
+
+/** Which draw of a batch produced an image, and the exact request text sent for it. */
+export interface AgentImageDraw extends AgentImageDrawRequest {
+  index: number
   source: 'agent' | 'import'
 }
 
 export interface AgentImageBatch {
   count: number
   onImage: (file: File, draw?: AgentImageDraw) => Promise<void>
-  /** Optional per-draw request text, e.g. a new random character for every draw. */
-  promptForDraw?: (index: number) => string
+  /** Optional per-draw request, e.g. a new random character for every draw. */
+  promptForDraw?: (index: number) => AgentImageDrawRequest
+  /** Also offers region repaint; a repainted image is shown as a preview to download or stash, outside the batch. */
+  repaint?: boolean
 }
 
 export interface AgentImageGeneratorOptions {

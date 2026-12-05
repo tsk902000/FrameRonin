@@ -67,22 +67,29 @@ async function loadPresetText(url: string, signal?: AbortSignal): Promise<string
   return text
 }
 
-async function runGraph(nodes: GraphNode[], edges: WorkflowEdge[], input: Blob): Promise<Blob[]> {
+/** Picks the sheet for a 1-based image index; missing sheets repeat the last one, like the blueprint editor. */
+function sheetFor(inputs: readonly Blob[], imageIndex: number | undefined): Blob {
+  const index = Math.min(Math.max(1, Math.round(imageIndex ?? 1)), inputs.length)
+  return inputs[index - 1]!
+}
+
+async function runGraph(nodes: GraphNode[], edges: WorkflowEdge[], inputs: readonly Blob[]): Promise<Blob[]> {
   if (nodes.some(node => node.type === 'agentImageGenerate')) {
     throw new Error('This preset generates images itself and cannot post-process a result.')
   }
-  const result = computeWorkflowRunStrategy(nodes, edges, 1)
+  const result = computeWorkflowRunStrategy(nodes, edges, inputs.length)
   if (!result.ok) throw new Error(`The processing preset is not runnable (${result.reason}).`)
   const { strategy } = result
   switch (strategy.kind) {
     case 'all':
     case 'linear_once':
-      return [await runWorkflowOnBlob(input, strategy.order)]
+      return [await runWorkflowOnBlob(inputs[0], strategy.order)]
     case 'targeted':
-      return Promise.all(strategy.plans.map(plan => runWorkflowOnBlob(input, plan.steps)))
+      return Promise.all(strategy.plans.map(plan => runWorkflowOnBlob(sheetFor(inputs, plan.fileIndex0 + 1), plan.steps)))
     case 'dag_per_file':
     case 'dag_once':
-      return [await runDagExecution(strategy.topo, strategy.edges, strategy.sinkId, () => input)]
+      return [await runDagExecution(strategy.topo, strategy.edges, strategy.sinkId,
+        head => head.type === 'workflowInputImage' ? sheetFor(inputs, head.params.imageIndex) : inputs[0]!)]
   }
 }
 
@@ -91,21 +98,37 @@ function safeBase(name: string): string {
 }
 
 /**
- * Runs one processor on a generated sheet. Presets with several input-image heads receive the
- * same sheet for each head, matching the blueprint editor when one image is loaded.
+ * How many sheets a processor reads: the highest input-image index of its preset (1 for single-input presets).
+ * Presets such as the RPG Maker V3 battler stitch sheet 1 above sheet 2.
  */
-export async function runTemplateProcessor(processorId: string, input: Blob, baseName: string, signal?: AbortSignal): Promise<ProcessedOutput[]> {
+export async function processorInputCount(processorId: string, signal?: AbortSignal): Promise<number> {
+  const processor = findProcessor(processorId)
+  if (!processor?.url) return 1
+  const { nodes } = parseWorkflowGraph(await loadPresetText(processor.url, signal))
+  const indexes = nodes.filter(node => node.type === 'workflowInputImage').map(node => Math.round(node.params.imageIndex ?? 1))
+  return Math.max(1, ...indexes)
+}
+
+/**
+ * Runs one processor on generated sheets. Each input-image head receives the sheet at its image index;
+ * when fewer sheets are given, the last one fills the remaining heads, matching the blueprint editor.
+ */
+export async function runTemplateProcessor(
+  processorId: string, input: Blob | readonly Blob[], baseName: string, signal?: AbortSignal,
+): Promise<ProcessedOutput[]> {
   const processor = findProcessor(processorId)
   if (!processor) throw new Error(`Unknown processing preset: ${processorId}`)
+  const inputs: readonly Blob[] = input instanceof Blob ? [input] : input
+  if (!inputs.length) throw new Error('No sheet was given to the processing preset.')
   const base = safeBase(baseName)
   if (processor.id === V23OT_PROCESSOR_ID) {
-    const blob = await runWorkflowOnBlob(input, v23otNodes())
+    const blob = await runWorkflowOnBlob(inputs[0], v23otNodes())
     return [{ name: `${base}_256x256_connected-matte.png`, blob }]
   }
   const text = await loadPresetText(processor.url!, signal)
   signal?.throwIfAborted()
   const { nodes, edges } = parseWorkflowGraph(text)
-  const blobs = await runGraph(nodes, edges, input)
+  const blobs = await runGraph(nodes, edges, inputs)
   signal?.throwIfAborted()
   return blobs.map((blob, index) => ({
     name: `${base}_${safeBase(processor.id)}${blobs.length > 1 ? `_${index + 1}` : ''}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`,

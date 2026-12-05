@@ -125,6 +125,12 @@ export const WORKFLOW_BPSETI_DIRECT_PRESETS: WorkflowBpsetPresetMeta[] = [
     labels: { zh: '一键全动作', en: 'All actions one-click (一键全动作)', ja: '全アクション一括（一键全动作）' },
   },
   {
+    id: 'direct-yituquandongzuo2',
+    url: bpsetiUrl('一图全动作2.json'),
+    labelKey: 'roninProWorkflowBpseti_yituQuanDongzuo2',
+    labels: { zh: '一图全动作2 帧整理（6 × 8）', en: 'All actions 2 frames (6 × 8, 一图全动作2)', ja: '全アクション2 フレーム整理（6 × 8）' },
+  },
+  {
     id: 'direct-feavata',
     url: bpsetiUrl('FEAVATA.json'),
     labelKey: 'roninProWorkflowBpseti_feAvata',
