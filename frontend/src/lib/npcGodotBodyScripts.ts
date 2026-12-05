@@ -19,6 +19,8 @@ signal defeated
 ## Clip name -> Array of Vector3 grips (or null) overriding the default per frame.
 @export var weapon_frames := {}
 @export var weapon_swing := 0.0
+## Gameplay action (idle, walk, run, attack, hit) -> clip name in the SpriteFrames.
+@export var clip_map := {}
 
 var hp := 10
 var dead := false
@@ -58,23 +60,29 @@ func set_facing(left: bool) -> void:
 func has_clip(clip: String) -> bool:
     return sprite.sprite_frames != null and sprite.sprite_frames.has_animation(clip)
 
+## The clip mapped to a gameplay action, or the clip of that name.
+func resolve_clip(clip: String) -> String:
+    var mapped := str(clip_map.get(clip, clip))
+    return mapped if has_clip(mapped) else clip
+
 func play_loop(clip: String) -> void:
-    var chosen := clip
+    var chosen := resolve_clip(clip)
     if not has_clip(chosen) and clip == "run":
-        chosen = "walk"
+        chosen = resolve_clip("walk")
     if not has_clip(chosen):
-        chosen = "idle"
+        chosen = resolve_clip("idle")
     if not has_clip(chosen):
         chosen = String(sprite.sprite_frames.get_animation_names()[0])
     if String(sprite.animation) != chosen or not sprite.is_playing():
         sprite.play(chosen)
 
 func play_action(clip: String) -> bool:
-    if dead or not has_clip(clip):
+    var chosen := resolve_clip(clip)
+    if dead or not has_clip(chosen):
         return false
     action_playing = true
-    sprite.play(clip)
-    if sprite.sprite_frames.get_animation_loop(clip):
+    sprite.play(chosen)
+    if sprite.sprite_frames.get_animation_loop(chosen):
         get_tree().create_timer(0.6).timeout.connect(func(): action_playing = false)
     return true
 
@@ -94,7 +102,8 @@ func _choose_motion_clip(motion: Vector2) -> void:
 func portrait() -> Texture2D:
     if sprite.sprite_frames == null:
         return null
-    var clip := "idle" if has_clip("idle") else String(sprite.sprite_frames.get_animation_names()[0])
+    var idle := resolve_clip("idle")
+    var clip := idle if has_clip(idle) else String(sprite.sprite_frames.get_animation_names()[0])
     return sprite.sprite_frames.get_frame_texture(clip, 0)
 
 func take_damage(amount: int, _source = null) -> void:
@@ -128,8 +137,9 @@ func vanish() -> void:
 
 func lie_down() -> void:
     $Collision.set_deferred("disabled", true)
-    if has_clip("hit"):
-        sprite.play("hit")
+    var hit := resolve_clip("hit")
+    if has_clip(hit):
+        sprite.play(hit)
     sprite.modulate = Color(0.55, 0.55, 0.6, 0.85)
     if tag:
         tag.visible = false
@@ -148,7 +158,7 @@ func current_grip() -> Vector3:
         var list: Array = weapon_frames[clip]
         if frame < list.size() and list[frame] != null:
             return list[frame]
-    if clip == attack_clip and weapon_swing > 0.0:
+    if clip == resolve_clip(attack_clip) and weapon_swing > 0.0:
         var count: int = sprite.sprite_frames.get_frame_count(clip)
         if count > 1:
             var t := float(frame) / float(count - 1)
@@ -175,6 +185,8 @@ const BODY_3D = `extends CharacterBody3D
 ## FrameRonin NPC body (3D). Role behaviour lives in the child node "Role".
 ${SHARED.replace('WEAPON_PATH', 'Weapon').replace('PIVOT_Y', 'sprite_pivot.y - size.y')}
 const GRAVITY := 18.0
+## Metres the weapon sits in front of the billboard so the two quads never z-fight.
+const WEAPON_DEPTH := 0.01
 
 func planar_position() -> Vector2:
     return Vector2(global_position.x, global_position.z)
@@ -232,11 +244,13 @@ func _update_weapon() -> void:
         right = camera.global_transform.basis.x
         right.y = 0.0
         right = right.normalized() if right.length() > 0.001 else Vector3.RIGHT
+    # Toward the camera; taken before the flip, which would point it away.
+    var toward := right.cross(Vector3.UP)
     if sprite.flip_h:
         right = -right
     var px: float = sprite.pixel_size
     var b := Basis(right, Vector3.UP, right.cross(Vector3.UP)) * Basis(Vector3.BACK, deg_to_rad(-grip.z))
-    var origin: Vector3 = sprite.global_position + right * grip.x * px + Vector3.UP * (-grip.y) * px
+    var origin: Vector3 = sprite.global_position + right * grip.x * px + Vector3.UP * (-grip.y) * px + toward * WEAPON_DEPTH
     weapon.global_transform = Transform3D(b, origin)
 `
 

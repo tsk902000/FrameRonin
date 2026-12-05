@@ -10,6 +10,9 @@ export const PARTY_WEAPON_MODES = ['assigned', 'random'] as const
 export const VOICE_LANGS = ['', 'zh-CN', 'en-US', 'ja-JP'] as const
 
 export type NpcRole = typeof NPC_ROLES[number]
+export type NpcStandardClip = typeof NPC_STANDARD_CLIPS[number]
+/** Gameplay action -> clip that plays it, for sheets whose clips have other names. */
+export type NpcClipMap = Partial<Record<NpcStandardClip, string>>
 export type DefeatMode = typeof DEFEAT_MODES[number]
 export type PartyWeaponMode = typeof PARTY_WEAPON_MODES[number]
 
@@ -38,13 +41,14 @@ export interface NpcEntry {
   sheet: { width: number; height: number }
   pivot: { x: number; y: number }
   clips: Record<string, NpcClip>
+  clipMap?: NpcClipMap
   dialogue: { lines: string[]; voiceLang: string }
   weapon: NpcWeapon | null
   generation?: NpcGeneration
 }
 
 export type NpcIssueCode = 'json' | 'schema' | 'field' | 'id' | 'text' | 'number' | 'enum' | 'texture' | 'clip' | 'region'
-  | 'weapon' | 'duplicate-id' | 'folder' | 'missing-file' | 'png' | 'size'
+  | 'weapon' | 'duplicate-id' | 'folder' | 'missing-file' | 'png' | 'size' | 'exists'
 export interface NpcIssue { path: string; code: NpcIssueCode; detail?: string }
 export interface NpcValidation { entry: NpcEntry | null; issues: NpcIssue[] }
 
@@ -80,6 +84,12 @@ export function npcSlug(text: string): string {
   return NPC_ID_PATTERN.test(slug) ? slug : ''
 }
 
+/** A valid clip name from any source name: other characters become "_", so "奔跑 · 朝左" becomes "奔跑_朝左". */
+export function npcClipName(name: string, fallback: string): string {
+  const clean = Array.from(name.normalize('NFC').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '')).slice(0, 64).join('')
+  return NPC_CLIP_PATTERN.test(clean) ? clean : fallback
+}
+
 export function uniqueNpcId(base: string, taken: ReadonlySet<string>): string {
   const root = npcSlug(base) || 'npc'
   if (!taken.has(root)) return root
@@ -96,6 +106,7 @@ export interface NewNpcOptions {
   role: NpcRole
   sheet: { width: number; height: number }
   clips: Record<string, NpcClip>
+  clipMap?: NpcClipMap
   pivot?: { x: number; y: number }
   meta?: Partial<NpcMeta>
   generation?: NpcGeneration
@@ -106,14 +117,59 @@ export function newNpcEntry(options: NewNpcOptions): NpcEntry {
   const first = Object.values(options.clips)[0]?.frames[0]
   const pivot = options.pivot ?? { x: Math.round((first?.w ?? options.sheet.width) / 2), y: first?.h ?? options.sheet.height }
   const gameplay = defaultGameplay(options.role)
+  const clipMap = options.clipMap && Object.keys(options.clipMap).length ? options.clipMap : undefined
+  const attack = resolveClip({ clips: options.clips, clipMap }, 'attack')
   return {
     schema: NPC_SCHEMA, id: options.id,
     meta: { displayName: options.displayName, style: 'pixel', category: 'npc', tags: [], description: '', ...options.meta },
-    gameplay: gameplay.role === 'enemy' && !options.clips.attack ? { ...gameplay, attackClip: Object.keys(options.clips)[0] ?? 'idle' } : gameplay,
+    gameplay: gameplay.role === 'enemy' && !Object.hasOwn(options.clips, attack) ? { ...gameplay, attackClip: Object.keys(options.clips)[0] ?? 'idle' } : gameplay,
     textures: { sprite: 'sprite.png' }, sheet: options.sheet, pivot, clips: options.clips,
+    ...(clipMap ? { clipMap } : {}),
     dialogue: { lines: [], voiceLang: '' }, weapon: null,
     ...(options.generation ? { generation: options.generation } : {}),
   }
+}
+
+const STANDARD_CLIPS: ReadonlySet<string> = new Set(NPC_STANDARD_CLIPS)
+
+export function isStandardClip(name: string): name is NpcStandardClip {
+  return STANDARD_CLIPS.has(name)
+}
+
+/** The clip that plays a gameplay action: the mapped clip when it exists, otherwise the clip of that name. */
+export function resolveClip(entry: Pick<NpcEntry, 'clips' | 'clipMap'>, name: string): string {
+  const mapped = isStandardClip(name) ? entry.clipMap?.[name] : undefined
+  return mapped && Object.hasOwn(entry.clips, mapped) ? mapped : name
+}
+
+const ROLE_KEYWORDS: Record<NpcStandardClip, readonly string[]> = {
+  idle: ['idle', 'stand', '待机', '待機', '站立'],
+  walk: ['walk', '行走', '步行', '歩'],
+  run: ['run', '奔跑', '跑', '走る'],
+  attack: ['attack', 'slash', 'strike', '攻击', '攻撃'],
+  hit: ['hit', 'hurt', 'damage', '受伤', '受击', '被弾', 'ダメージ'],
+}
+// Bodies face right and flip for left, so side-facing clips fit best.
+const SIDE_HINTS = [/右|right|east/i, /左|left|west/i]
+
+function keywordRank(name: string, keywords: readonly string[]): number {
+  const lower = name.toLowerCase()
+  return keywords.findIndex(word => /^[a-z]+$/.test(word) ? new RegExp(`(^|[^a-z])${word}`).test(lower) : lower.includes(word))
+}
+
+/** Guesses which clip plays each gameplay action from clip names such as "奔跑_朝左" or "attack_east". */
+export function guessClipMap(names: readonly string[]): NpcClipMap {
+  const sideRank = (name: string) => {
+    const index = SIDE_HINTS.findIndex(hint => hint.test(name))
+    return index < 0 ? SIDE_HINTS.length : index
+  }
+  return Object.fromEntries(NPC_STANDARD_CLIPS.flatMap(role => {
+    if (names.includes(role)) return []
+    const ranked = names.map(name => ({ name, rank: keywordRank(name, ROLE_KEYWORDS[role]) }))
+      .filter(item => item.rank >= 0)
+      .sort((a, b) => a.rank - b.rank || sideRank(a.name) - sideRank(b.name))
+    return ranked.length ? [[role, ranked[0].name]] : []
+  }))
 }
 
 /** Splits a uniform grid into named clips, one per row. Attack and hit play once. */
@@ -132,8 +188,8 @@ export function gridClips(width: number, height: number, columns: number, rowNam
 }
 
 /** The clip a preview should start with. */
-export function previewClipName(entry: Pick<NpcEntry, 'clips'>, prefer: readonly string[] = ['idle', 'walk']): string {
-  return prefer.find(name => entry.clips[name]) ?? Object.keys(entry.clips)[0] ?? ''
+export function previewClipName(entry: Pick<NpcEntry, 'clips' | 'clipMap'>, prefer: readonly string[] = ['idle', 'walk']): string {
+  return prefer.map(name => resolveClip(entry, name)).find(name => Object.hasOwn(entry.clips, name)) ?? Object.keys(entry.clips)[0] ?? ''
 }
 
 export function frameDuration(clip: NpcClip, frame: NpcFrame): number {
@@ -148,8 +204,8 @@ export function defaultWeapon(entry: Pick<NpcEntry, 'clips'>, id: string): NpcWe
     grip: { x: Math.round(w * 0.62), y: Math.round(h * 0.58), angle: -30 }, frames: {} }
 }
 
-export function entryAttackClip(entry: Pick<NpcEntry, 'gameplay'>): string {
-  return entry.gameplay.role === 'enemy' ? entry.gameplay.attackClip : 'attack'
+export function entryAttackClip(entry: Pick<NpcEntry, 'gameplay' | 'clips' | 'clipMap'>): string {
+  return resolveClip(entry, entry.gameplay.role === 'enemy' ? entry.gameplay.attackClip : 'attack')
 }
 
 /** Grip for one frame; the attack clip swings the default grip unless the frame has its own. */

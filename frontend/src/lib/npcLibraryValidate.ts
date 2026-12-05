@@ -1,8 +1,8 @@
 // Strict reader for frameronin-npc/1 entries. Every problem is collected with its
 // JSON path so the library browser can show all of them on the card at once.
 import {
-  DEFEAT_MODES, NPC_CLIP_PATTERN, NPC_ID_PATTERN, NPC_LIMITS, NPC_ROLES, NPC_SCHEMA, NPC_TEXTURE_PATTERN, NPC_VOICE_PATTERN,
-  PARTY_WEAPON_MODES, type NpcClip, type NpcEntry, type NpcGameplay, type NpcGeneration, type NpcGrip, type NpcIssue,
+  DEFEAT_MODES, NPC_CLIP_PATTERN, NPC_ID_PATTERN, NPC_LIMITS, NPC_ROLES, NPC_SCHEMA, NPC_STANDARD_CLIPS, NPC_TEXTURE_PATTERN, NPC_VOICE_PATTERN,
+  PARTY_WEAPON_MODES, resolveClip, type NpcClip, type NpcClipMap, type NpcEntry, type NpcGameplay, type NpcGeneration, type NpcGrip, type NpcIssue,
   type NpcIssueCode, type NpcMeta, type NpcValidation, type NpcWeapon, type ShopItem,
 } from './npcLibrary'
 import { WEAPON_IDS } from './npcWeapons'
@@ -147,7 +147,7 @@ function readWeapon(c: Checker, value: unknown, clips: Record<string, NpcClip>):
   if (id && !WEAPON_IDS.has(id)) c.add('weapon.id', 'weapon', id)
   const perFrame = c.obj(w.frames, 'weapon.frames')
   const frames = Object.fromEntries(Object.entries(perFrame).map(([name, raw]) => {
-    const clip = clips[name]
+    const clip = Object.hasOwn(clips, name) ? clips[name] : undefined
     if (!clip) c.add(`weapon.frames.${name}`, 'clip', 'unknown clip')
     const list = c.list(raw, `weapon.frames.${name}`, NPC_LIMITS.framesPerClip)
     if (clip && list.length !== clip.frames.length) c.add(`weapon.frames.${name}`, 'clip', `${clip.frames.length} frames`)
@@ -155,6 +155,16 @@ function readWeapon(c: Checker, value: unknown, clips: Record<string, NpcClip>):
   }))
   return { id, scale: c.num(w.scale, 'weapon.scale', 0.25, 8), swing: c.num(w.swing, 'weapon.swing', 0, 360),
     grip: readGrip(c, w.grip, 'weapon.grip'), frames }
+}
+
+function readClipMap(c: Checker, value: unknown, clips: Record<string, NpcClip>): NpcClipMap | undefined {
+  if (value === undefined) return undefined
+  const raw = c.obj(value, 'clipMap', NPC_STANDARD_CLIPS)
+  return Object.fromEntries(Object.entries(raw).map(([action, clip]) => {
+    const name = c.str(clip, `clipMap.${action}`, 64, 1, NPC_CLIP_PATTERN)
+    if (name && !Object.hasOwn(clips, name)) c.add(`clipMap.${action}`, 'clip', name)
+    return [action, name]
+  }))
 }
 
 function readGeneration(c: Checker, value: unknown): NpcGeneration | undefined {
@@ -184,7 +194,7 @@ function readSprite(c: Checker, root: Obj): Pick<NpcEntry, 'sheet' | 'textures' 
     pivot: { x: c.num(pivotRaw.x, 'pivot.x', 0, NPC_LIMITS.side), y: c.num(pivotRaw.y, 'pivot.y', 0, NPC_LIMITS.side) } }
 }
 
-const TOP_FIELDS = ['schema', 'id', 'meta', 'gameplay', 'textures', 'sheet', 'pivot', 'clips', 'dialogue', 'weapon', 'generation']
+const TOP_FIELDS = ['schema', 'id', 'meta', 'gameplay', 'textures', 'sheet', 'pivot', 'clips', 'clipMap', 'dialogue', 'weapon', 'generation']
 
 export function validateNpcEntry(value: unknown): NpcValidation {
   const c = new Checker()
@@ -194,10 +204,13 @@ export function validateNpcEntry(value: unknown): NpcValidation {
   if (!id) c.add('id', 'id')
   const sprite = readSprite(c, root)
   const clips = readClips(c, root.clips, sprite.sheet)
+  const clipMap = readClipMap(c, root.clipMap, clips)
   const gameplay = readGameplay(c, root.gameplay)
-  if (gameplay.role === 'enemy' && gameplay.attackClip && !clips[gameplay.attackClip]) c.add('gameplay.attackClip', 'clip', gameplay.attackClip)
+  if (gameplay.role === 'enemy' && gameplay.attackClip && !Object.hasOwn(clips, resolveClip({ clips, clipMap }, gameplay.attackClip))) {
+    c.add('gameplay.attackClip', 'clip', gameplay.attackClip)
+  }
   if (root.weapon === undefined) c.add('weapon', 'field', 'null or object')
-  const entry: NpcEntry = { schema: NPC_SCHEMA, id, meta: readMeta(c, root.meta), gameplay, ...sprite, clips,
+  const entry: NpcEntry = { schema: NPC_SCHEMA, id, meta: readMeta(c, root.meta), gameplay, ...sprite, clips, ...(clipMap ? { clipMap } : {}),
     dialogue: readDialogue(c, root.dialogue), weapon: readWeapon(c, root.weapon ?? null, clips) }
   const generation = readGeneration(c, root.generation)
   return { entry: c.issues.length ? null : generation ? { ...entry, generation } : entry, issues: c.issues }

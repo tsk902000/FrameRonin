@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 export interface SpriteImage {
   image: HTMLImageElement | null
@@ -6,6 +6,8 @@ export interface SpriteImage {
 }
 
 interface Loaded extends SpriteImage { blob: Blob }
+
+const NEAR_VIEWPORT = '240px'
 
 /** Loads a sprite blob into an image element and revokes its object URL on change. */
 export function useSpriteImage(blob: Blob | undefined): SpriteImage {
@@ -24,4 +26,20 @@ export function useSpriteImage(blob: Blob | undefined): SpriteImage {
     }
   }, [blob])
   return loaded && loaded.blob === blob ? { image: loaded.image, url: loaded.url } : { image: null, url: '' }
+}
+
+/** True once the element has come near the viewport; it stays true afterwards. */
+export function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null)
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const node = ref.current
+    if (seen || !node) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setSeen(true)
+    }, { rootMargin: NEAR_VIEWPORT })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [seen])
+  return [ref, seen]
 }

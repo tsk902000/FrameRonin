@@ -1,9 +1,9 @@
 import { Checkbox, Tag } from 'antd'
-import { previewClipName } from '../../lib/npcLibrary'
+import { entryAttackClip, previewClipName } from '../../lib/npcLibrary'
 import type { NpcRecord } from '../../lib/npcLibraryArchive'
 import { ROLE_COLORS, type NpcCopy } from './npcCopy'
 import NpcClipPreview from './NpcClipPreview'
-import { useSpriteImage } from './useSpriteImage'
+import { useSeen, useSpriteImage } from './useSpriteImage'
 
 interface Props {
   record: NpcRecord
@@ -16,12 +16,14 @@ interface Props {
 
 export default function NpcCard({ record, copy, checked, active, onToggle, onOpen }: Props) {
   const { npc } = record
-  const sprite = useSpriteImage(record.sprite)
+  // Decode the sprite only once the card nears the viewport.
+  const [card, seen] = useSeen<HTMLElement>()
+  const sprite = useSpriteImage(seen ? record.sprite : undefined)
   const clipName = previewClipName(npc)
-  return <article className={`npc-lib-card${active ? ' is-active' : ''}`} aria-label={npc.meta.displayName}>
+  return <article ref={card} className={`npc-lib-card${active ? ' is-active' : ''}`} aria-label={npc.meta.displayName}>
     <button type="button" className="npc-lib-card-stage" onClick={onOpen} aria-label={copy.open(npc.meta.displayName)}>
       <NpcClipPreview image={sprite.image} clip={npc.clips[clipName]} size={112} label={`${npc.meta.displayName} ${clipName}`}
-        overlay={npc.weapon ? { weapon: npc.weapon, clipName, attackClip: 'attack' } : null} />
+        overlay={npc.weapon ? { weapon: npc.weapon, clipName, attackClip: entryAttackClip(npc) } : null} />
     </button>
     <div className="npc-lib-card-body">
       <strong>{npc.meta.displayName}</strong>

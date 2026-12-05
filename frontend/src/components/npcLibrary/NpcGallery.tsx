@@ -6,7 +6,8 @@ import type { NpcRecord } from '../../lib/npcLibraryArchive'
 import { drawTen, speakLine, type DrawResult } from '../../lib/npcGallery'
 import { npcCopy, ROLE_COLORS, type NpcCopy } from './npcCopy'
 import NpcClipPreview from './NpcClipPreview'
-import { useSpriteImage } from './useSpriteImage'
+import NpcPagedGrid from './NpcPagedGrid'
+import { useSeen, useSpriteImage } from './useSpriteImage'
 
 const SPEECH_LANG = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' } as const
 
@@ -17,9 +18,11 @@ function say(record: NpcRecord, uiLang: keyof typeof SPEECH_LANG, copy: NpcCopy)
 
 function GalleryCard({ record, copy, onSpeak }: { record: NpcRecord; copy: NpcCopy; onSpeak: () => void }) {
   const { npc } = record
-  const sprite = useSpriteImage(record.sprite)
+  // Decode the sprite only once the card nears the viewport.
+  const [card, seen] = useSeen<HTMLElement>()
+  const sprite = useSpriteImage(seen ? record.sprite : undefined)
   const walk = previewClipName(npc, ['walk', 'run', 'idle'])
-  return <article className="npc-lib-card npc-lib-gallery-card" aria-label={npc.meta.displayName}>
+  return <article ref={card} className="npc-lib-card npc-lib-gallery-card" aria-label={npc.meta.displayName}>
     <div className="npc-lib-wander" role="img" aria-label={copy.wanderPreview(npc.meta.displayName)}>
       <div className="npc-lib-wander-mover"><div className="npc-lib-wander-face">
         <NpcClipPreview image={sprite.image} clip={npc.clips[walk]} size={88} label={`${npc.meta.displayName} ${walk}`} />
@@ -86,8 +89,7 @@ export default function NpcGallery({ records }: { records: readonly NpcRecord[] 
     {results.length > 0 && <section aria-label={copy.results} className="npc-lib-draw-row">
       {results.map((result, index) => <DrawCard key={`${index}-${result.item.npc.id}`} result={result} copy={copy} index={index} />)}
     </section>}
-    <div className="npc-lib-grid">
-      {records.map(record => <GalleryCard key={record.npc.id} record={record} copy={copy} onSpeak={() => say(record, lang, copy)} />)}
-    </div>
+    <NpcPagedGrid items={records} label={copy.tabGallery} render={record =>
+      <GalleryCard key={record.npc.id} record={record} copy={copy} onSpeak={() => say(record, lang, copy)} />} />
   </Flex>
 }

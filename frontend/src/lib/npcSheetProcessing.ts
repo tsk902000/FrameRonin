@@ -3,7 +3,7 @@
 import { keySequenceSheet } from './sequenceColorKey'
 import { decodeBoundedRaster } from './rasterDimensions'
 import type { MotionData } from './npcMotion'
-import { NPC_CLIP_PATTERN, type NpcClip } from './npcLibrary'
+import { npcClipName, type NpcClip } from './npcLibrary'
 
 export interface PreparedSheet {
   sprite: File
@@ -83,12 +83,12 @@ export async function prepareNpcSheet(source: File, options: SheetOptions, signa
   return { sprite, width, height, pivot: await footPivot(sprite, options.columns, options.rows) }
 }
 
-/** Converts Full Action 2000 / grid MotionData to library clips, renaming invalid clip names. */
+/** Converts Full Action 2000 / grid MotionData to library clips, sanitising clip names. */
 export function clipsFromMotion(data: MotionData): Record<string, NpcClip> {
   const used = new Set<string>()
   return Object.fromEntries(data.animations.slice(0, 64).map((clip, index) => {
-    const base = NPC_CLIP_PATTERN.test(clip.name) ? clip.name : `clip_${index + 1}`
-    const name = used.has(base) ? `${base}_${index + 1}` : base
+    const base = npcClipName(clip.name, `clip_${index + 1}`)
+    const name = used.has(base) ? `${Array.from(base).slice(0, 56).join('')}_${index + 1}` : base
     used.add(name)
     const fps = Math.min(60, Math.max(1, Math.round(clip.fps)))
     return [name, { fps, loop: clip.loop, frames: clip.frames.slice(0, 256).map(frame => ({

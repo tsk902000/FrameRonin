@@ -65,9 +65,17 @@ func _ready() -> void:
     super._ready()
     body.attach_camera.call_deferred(camera_distance)
     body.defeated.connect(_on_defeated)
-    if hud() == null:
-        var scene: PackedScene = load("${base}/npc_hud.tscn")
-        get_tree().root.add_child.call_deferred(scene.instantiate())
+    _ensure_hud.call_deferred()
+
+## Adds a HUD only when the level has none. It goes into the current scene so a
+## reload frees it together with the level.
+func _ensure_hud() -> void:
+    if hud() != null:
+        return
+    var scene: PackedScene = load("${base}/npc_hud.tscn")
+    var level: Node = get_tree().current_scene
+    var parent: Node = level if level != null else get_tree().root
+    parent.add_child(scene.instantiate())
 
 func _unhandled_input(event: InputEvent) -> void:
     var key_event := event as InputEventKey

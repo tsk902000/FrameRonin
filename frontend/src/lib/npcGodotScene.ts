@@ -4,7 +4,7 @@
 import type JSZip from 'jszip'
 import { spriteFramesResource } from './hd2dGodotProject'
 import type { MotionData } from './npcMotion'
-import { defaultWeapon, entryAttackClip, frameDuration, NPC_STANDARD_CLIPS, type NpcEntry, type NpcGameplay, type NpcGrip, type NpcRole } from './npcLibrary'
+import { defaultWeapon, entryAttackClip, frameDuration, NPC_STANDARD_CLIPS, resolveClip, type NpcEntry, type NpcGameplay, type NpcGrip, type NpcRole } from './npcLibrary'
 import { npcJsonText, type NpcRecord } from './npcLibraryArchive'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
 import { findWeapon, weaponPng, WEAPONS } from './npcWeapons'
@@ -100,12 +100,17 @@ function bodyProperties(entry: NpcEntry): string[] {
   const weapon = entry.weapon ?? defaultWeapon(entry, '')
   const frames = Object.entries(weapon.frames).map(([clip, list]) =>
     `${s(clip)}: [${list.map(grip => grip ? gripVector(grip, entry.pivot) : 'null').join(', ')}]`)
+  const clipMap = NPC_STANDARD_CLIPS.flatMap(action => {
+    const clip = resolveClip(entry, action)
+    return clip !== action ? [`${s(action)}: ${s(clip)}`] : []
+  })
   return [
     `npc_id = ${s(entry.id)}`, `display_name = ${s(entry.meta.displayName)}`,
     `max_hp = ${i('hp' in g ? g.hp : 10)}`, `dialogue_lines = ${strings(entry.dialogue.lines)}`,
     `voice_lang = ${s(entry.dialogue.voiceLang)}`, `sprite_pivot = ${vec2(entry.pivot.x, entry.pivot.y)}`,
     `attack_clip = ${s(entryAttackClip(entry))}`, `weapon_grip = ${gripVector(weapon.grip, entry.pivot)}`,
     `weapon_frames = {${frames.join(', ')}}`, `weapon_swing = ${f(weapon.swing)}`,
+    ...(clipMap.length ? [`clip_map = {${clipMap.join(', ')}}`] : []),
   ]
 }
 
@@ -148,12 +153,7 @@ function roleNode(parts: SceneParts): string {
   return `[node name="Role" type="Node" parent="."]\nscript = ExtResource("2_role")\n${props}\n`
 }
 
-function scene3d(parts: SceneParts): string {
-  const { entry, weaponId, frameHeight, firstClip } = parts
-  const px = NPC_3D_HEIGHT / frameHeight
-  const weaponScale = entry.weapon?.scale ?? defaultWeapon(entry, '').scale
-  return `${header(resourceLines(parts, 'npc_body_3d.gd'), 5)}
-[sub_resource type="CapsuleShape3D" id="Capsule"]
+const SUB_RESOURCES_3D = `[sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.35
 height = 1.7
 
@@ -166,9 +166,10 @@ albedo_texture = SubResource("ShadowTexture")
 
 [sub_resource type="PlaneMesh" id="ShadowMesh"]
 material = SubResource("ShadowMaterial")
-size = Vector2(1.1, 0.7)
+size = Vector2(1.1, 0.7)`
 
-[node name=${s(entry.id)} type="CharacterBody3D"]
+function bodyNodes3d(entry: NpcEntry): string {
+  return `[node name=${s(entry.id)} type="CharacterBody3D"]
 script = ExtResource("1_body")
 ${bodyProperties(entry).join('\n')}
 
@@ -179,9 +180,14 @@ shape = SubResource("Capsule")
 [node name="Shadow" type="MeshInstance3D" parent="."]
 transform = ${godotOrigin(0, 0.02, 0)}
 cast_shadow = 0
-mesh = SubResource("ShadowMesh")
+mesh = SubResource("ShadowMesh")`
+}
 
-[node name="Sprite" type="AnimatedSprite3D" parent="."]
+function spriteNodes3d(parts: SceneParts): string {
+  const { entry, weaponId, frameHeight, firstClip } = parts
+  const px = NPC_3D_HEIGHT / frameHeight
+  const weaponScale = entry.weapon?.scale ?? defaultWeapon(entry, '').scale
+  return `[node name="Sprite" type="AnimatedSprite3D" parent="."]
 centered = false
 offset = ${vec2(-entry.pivot.x, entry.pivot.y - frameHeight)}
 pixel_size = ${f(px)}
@@ -197,15 +203,28 @@ visible = ${weaponId ? 'true' : 'false'}
 pixel_size = ${f(px * weaponScale)}
 alpha_cut = 1
 texture_filter = 0
-${weaponId ? 'texture = ExtResource("4_weapon")\n' : ''}
-[node name="Tag" type="Label3D" parent="."]
+${weaponId ? 'texture = ExtResource("4_weapon")\n' : ''}`
+}
+
+function tagNode3d(entry: NpcEntry): string {
+  return `[node name="Tag" type="Label3D" parent="."]
 transform = ${godotOrigin(0, NPC_3D_HEIGHT + 0.3, 0)}
 billboard = 1
 no_depth_test = true
 pixel_size = 0.004
 font_size = 40
 outline_size = 10
-text = ${s(entry.meta.displayName)}
+text = ${s(entry.meta.displayName)}`
+}
+
+function scene3d(parts: SceneParts): string {
+  return `${header(resourceLines(parts, 'npc_body_3d.gd'), 5)}
+${SUB_RESOURCES_3D}
+
+${bodyNodes3d(parts.entry)}
+
+${spriteNodes3d(parts)}
+${tagNode3d(parts.entry)}
 
 ${roleNode(parts)}`
 }

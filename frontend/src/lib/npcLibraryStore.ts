@@ -48,6 +48,14 @@ export async function listNpcRecords(): Promise<NpcRecord[]> {
   })
 }
 
+/** IDs of the stored NPCs, without reading their sprites. */
+export async function listNpcIds(): Promise<Set<string>> {
+  return transact<Set<string>>('readonly', (store, done) => {
+    const request = store.getAllKeys()
+    request.onsuccess = () => done(new Set(request.result.map(String)))
+  })
+}
+
 async function checkRecord(record: NpcRecord): Promise<void> {
   const { issues } = validateNpcEntry(record.npc)
   if (issues.length) throw new Error(`${record.npc.id || 'NPC'}: ${issues[0].path} ${issues[0].code}`)
@@ -60,10 +68,7 @@ async function checkRecord(record: NpcRecord): Promise<void> {
 /** Validates and stores the records, replacing any with the same id. */
 export async function saveNpcRecords(records: readonly NpcRecord[]): Promise<void> {
   for (const record of records) await checkRecord(record)
-  const keys = await transact<Set<string>>('readonly', (store, done) => {
-    const request = store.getAllKeys()
-    request.onsuccess = () => done(new Set(request.result.map(String)))
-  })
+  const keys = await listNpcIds()
   const added = new Set(records.map(record => record.npc.id).filter(id => !keys.has(id))).size
   if (keys.size + added > MAX_RECORDS) throw new Error(`The library holds at most ${MAX_RECORDS} NPCs`)
   await transact<void>('readwrite', (store, done) => {

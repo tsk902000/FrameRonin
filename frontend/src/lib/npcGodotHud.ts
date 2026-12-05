@@ -15,8 +15,11 @@ const HUD_TEXT = `const TEXT := {
 }`
 
 const HUD_BUILD = `
-func _ready() -> void:
+## Joins the group before any sibling _ready runs, so roles never add a second HUD.
+func _enter_tree() -> void:
     add_to_group("npc_hud")
+
+func _ready() -> void:
     layer = 10
     var locale := OS.get_locale_language()
     lang = locale if TEXT.has(locale) else "en"

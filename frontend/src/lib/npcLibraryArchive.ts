@@ -27,10 +27,66 @@ export interface NpcFileSource {
 }
 
 export const NPC_LIBRARY_ROOT = 'FrameRonin-NPC-Library'
-const MAX_ARCHIVE = 256 * 1024 * 1024
-const MAX_JSON = 1024 * 1024
-const MAX_PNG = 32 * 1024 * 1024
+const MIB = 1024 * 1024
+const MAX_ARCHIVE = 256 * MIB
+const MAX_UNCOMPRESSED = 1024 * MIB
+const MAX_JSON = MIB
+const MAX_PNG = 32 * MIB
 const PACK_PATTERN = /^[\p{L}\p{N}_ .-]{1,64}$/u
+
+/** A file ('file') or the whole scan ('archive') went over its byte limit. */
+export class NpcSizeLimitError extends Error {
+  readonly scope: 'file' | 'archive'
+  constructor(message: string, scope: 'file' | 'archive') {
+    super(message)
+    this.name = 'NpcSizeLimitError'
+    this.scope = scope
+  }
+}
+
+const isArchiveLimit = (error: unknown) => error instanceof NpcSizeLimitError && error.scope === 'archive'
+const errorDetail = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 120)
+
+type StreamableEntry = JSZip.JSZipObject & {
+  _data?: { uncompressedSize?: number }
+  internalStream(kind: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array>
+}
+
+/**
+ * Inflates one entry without ever holding more than `limit` bytes: the declared
+ * size rejects it up front, and the streamed byte count stops a ZIP that lies.
+ */
+function inflateBounded(entry: JSZip.JSZipObject, limit: number, failure: () => NpcSizeLimitError): Promise<Uint8Array> {
+  const streamable = entry as StreamableEntry
+  if ((streamable._data?.uncompressedSize ?? 0) > limit) return Promise.reject(failure())
+  const stream = streamable.internalStream('uint8array')
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = []
+    let length = 0
+    let stopped = false
+    stream.on('data', chunk => {
+      if (stopped) return
+      if (chunk.byteLength > limit - length) {
+        stopped = true
+        stream.pause()
+        chunks.length = 0
+        reject(failure())
+        return
+      }
+      length += chunk.byteLength
+      chunks.push(chunk)
+    }).on('error', error => {
+      stopped = true
+      reject(error)
+    }).on('end', () => {
+      if (stopped) return
+      const bytes = new Uint8Array(length)
+      let offset = 0
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+      resolve(bytes)
+    }).resume()
+  })
+}
 
 export function npcPackName(text: string, fallback = 'local'): string {
   const trimmed = text.trim().slice(0, 64)
@@ -56,13 +112,17 @@ export async function zipSource(file: Blob | Uint8Array): Promise<NpcFileSource>
   const entries = Object.values(zip.files).filter(entry => !entry.dir)
   if (entries.length > 8192) throw new Error('ZIP exceeds 8192 files')
   if (entries.some(entry => entry.unsafeOriginalName !== entry.name || !safePath(entry.name))) throw new Error('Unsafe ZIP path')
+  let inflated = 0
   return {
     paths: entries.map(entry => entry.name),
     async read(path, limit) {
       const entry = zip.file(path)
       if (!entry) throw new Error(`Missing ${path}`)
-      const bytes = await entry.async('uint8array')
-      if (bytes.byteLength > limit) throw new Error(`${path} is too large`)
+      const budget = MAX_UNCOMPRESSED - inflated
+      const bytes = await inflateBounded(entry, Math.min(limit, budget), () => limit > budget
+        ? new NpcSizeLimitError(`The ZIP expands to more than ${MAX_UNCOMPRESSED / MIB} MiB`, 'archive')
+        : new NpcSizeLimitError(`${path} is larger than ${limit / MIB} MiB`, 'file'))
+      inflated += bytes.byteLength
       return new Blob([bytes as BlobPart])
     },
   }
@@ -76,7 +136,7 @@ export function folderSource(files: readonly File[]): NpcFileSource {
     async read(path, limit) {
       const file = byPath.get(path)
       if (!file) throw new Error(`Missing ${path}`)
-      if (file.size > limit) throw new Error(`${path} is too large`)
+      if (file.size > limit) throw new NpcSizeLimitError(`${path} is larger than ${limit / MIB} MiB`, 'file')
       return file
     },
   }
@@ -86,7 +146,8 @@ async function readJson(source: NpcFileSource, path: string, issues: NpcIssue[])
   try {
     return JSON.parse(await (await source.read(path, MAX_JSON)).text())
   } catch (error) {
-    issues.push({ path: 'npc.json', code: 'json', detail: error instanceof Error ? error.message.slice(0, 120) : 'parse' })
+    if (isArchiveLimit(error)) throw error
+    issues.push({ path: 'npc.json', code: 'json', detail: errorDetail(error) })
     return undefined
   }
 }
@@ -97,7 +158,14 @@ async function readTexture(source: NpcFileSource, folder: string, name: string, 
     issues.push({ path: key, code: 'missing-file', detail: name })
     return null
   }
-  const blob = (await source.read(path, MAX_PNG)).slice(0, undefined, 'image/png')
+  let blob: Blob
+  try {
+    blob = (await source.read(path, MAX_PNG)).slice(0, undefined, 'image/png')
+  } catch (error) {
+    if (isArchiveLimit(error)) throw error
+    issues.push({ path: key, code: error instanceof NpcSizeLimitError ? 'size' : 'png', detail: `${name}: ${errorDetail(error)}` })
+    return null
+  }
   const size = await pngSize(blob)
   if (!size) issues.push({ path: key, code: 'png', detail: name })
   return size ? { blob, size } : null
@@ -129,17 +197,36 @@ async function scanEntry(source: NpcFileSource, path: string): Promise<ScannedNp
   return { path, pack, id: entry?.id ?? id, displayName, issues, record }
 }
 
+/** One entry's scan; an unexpected failure becomes a problem on that entry instead of ending the import. */
+async function scanEntrySafely(source: NpcFileSource, path: string): Promise<ScannedNpc> {
+  try {
+    return await scanEntry(source, path)
+  } catch (error) {
+    if (isArchiveLimit(error)) throw error
+    const parts = path.split('/').slice(0, -1)
+    const id = parts.at(-1) ?? ''
+    return { path, pack: parts.at(-2) ?? '', id, displayName: id, issues: [{ path: 'npc.json', code: 'json', detail: errorDetail(error) }], record: null }
+  }
+}
+
 /** Validates every npc.json in the source, including duplicate ids across packs. */
 export async function scanNpcLibrary(source: NpcFileSource): Promise<ScannedNpc[]> {
   const paths = source.paths.filter(path => path === 'npc.json' || path.endsWith('/npc.json')).sort()
   if (!paths.length) throw new Error('No npc.json files found')
   if (paths.length > 2048) throw new Error('More than 2048 NPC entries')
   const scanned: ScannedNpc[] = []
-  for (const path of paths) scanned.push(await scanEntry(source, path))
+  for (const path of paths) scanned.push(await scanEntrySafely(source, path))
   const counts = new Map<string, number>()
   scanned.forEach(item => counts.set(item.id, (counts.get(item.id) ?? 0) + 1))
   return scanned.map(item => (counts.get(item.id) ?? 0) > 1
     ? { ...item, record: null, issues: [...item.issues, { path: 'id', code: 'duplicate-id', detail: item.id }] }
+    : item)
+}
+
+/** Keeps NPCs already in the library: valid entries with a taken id are reported as skipped instead of saved. */
+export function skipExisting(scanned: readonly ScannedNpc[], existing: ReadonlySet<string>): ScannedNpc[] {
+  return scanned.map(item => item.record && existing.has(item.record.npc.id)
+    ? { ...item, record: null, issues: [...item.issues, { path: 'id', code: 'exists', detail: item.record.npc.id }] }
     : item)
 }
 

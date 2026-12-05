@@ -18,7 +18,7 @@ export default function Hd2dGodotExport({ file, columns, rows, preview, manifest
   const [playing, setPlaying] = useState(false)
   let animations = new Map<string, number[]>()
   let rangeError = ''
-  if (preview) {
+  if (preview || manifest) {
     try { animations = parseClipRanges(ranges, columns * rows.length) }
     catch (error) { rangeError = String(error) }
   }
@@ -83,8 +83,11 @@ export default function Hd2dGodotExport({ file, columns, rows, preview, manifest
       }}>{npc2000Copy[lang].saveJson}</Button>}
       <Button icon={<DownloadOutlined />} loading={busy} disabled={!!rangeError} onClick={download}>{t('hd2dGodotExport')}</Button>
     </Flex>
-    {manifest && preview && !rangeError && <div style={{ marginTop: 8 }}>
-      <NpcRegisterButton file={file} data={gridMotionData(preview.width, preview.height, columns, rows.length, animations, fps)} />
+    {!preview && rangeError && <span role="alert">{rangeError}</span>}
+    {manifest && !rangeError && <div style={{ marginTop: 8 }}>
+      <NpcRegisterButton file={file} data={preview
+        ? gridMotionData(preview.width, preview.height, columns, rows.length, animations, fps)
+        : (width, height) => gridMotionData(width, height, columns, rows.length, animations, fps)} />
     </div>}
   </div>
 }
