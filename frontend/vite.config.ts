@@ -80,7 +80,9 @@ if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
 
 // The editor runs in an opaque-origin frame. Only its immutable public assets need anonymous CORS.
 function editorAssets(req: IncomingMessage, res: ServerResponse, next: () => void) {
-  if (/^\/(?:FrameRonin\/)?photocraft-0\.10\.0\/(?:photocraft-web-boot-a223668ac1e11b19(?:\.js|_bg\.wasm)|app\/(?:parts\.txt|photocraft-web\.js|photocraft-web-6020ded28f149c6b\.part-aa))$/.test(req.url ?? '')) {
+  const url = req.url ?? ''
+  const skelform = /^\/(?:FrameRonin\/)?skelform-0\.9\.1\/(?:SkelForm(?:_bg\.wasm|\.js)|_skell(?:ina|ington)\.skf|en\.json|ffmpeg-wasm\/(?:814\.ffmpeg\.js|ffmpeg-core\.(?:js|wasm)|ffmpeg\.js))$/.test(url)
+  if (skelform || /^\/(?:FrameRonin\/)?photocraft-0\.10\.0\/(?:photocraft-web-boot-a223668ac1e11b19(?:\.js|_bg\.wasm)|app\/(?:parts\.txt|photocraft-web\.js|photocraft-web-6020ded28f149c6b\.part-aa))$/.test(req.url ?? '')) {
     res.setHeader('Access-Control-Allow-Origin', '*')
   }
   next()

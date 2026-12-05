@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import OfficialEffects from './OfficialEffects'
 import { Alert, Button, Card, Checkbox, Flex, Select } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { effectBackdrop, godotEffect, renderLibraryEffect, type EffectTemplateHandoff, type LibraryEffect } from '../lib/effectLibrary'
@@ -132,6 +133,7 @@ export function EffectsLibrary({ onOpenEffectTemplate }: { onOpenEffectTemplate?
   }
   return <Card size="small" title={copy.library}>
     <Flex vertical gap={12} align="start">
+      <OfficialEffects />
       <Select aria-label={copy.choose} value={effect} virtual={false} options={effects.map(value => ({ value, label: copy[value] }))}
         onChange={value => { setEffect(value); setFrames(renderLibraryEffect(value)) }} />
       {onOpenEffectTemplate && <Flex gap={8} align="center"><Checkbox checked={variation} onChange={e => setVariation(e.target.checked)}>{effectText[lang][1]}</Checkbox>

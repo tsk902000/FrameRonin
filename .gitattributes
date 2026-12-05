@@ -1,2 +1,3 @@
 # Keep the upstream web distribution byte-for-byte intact, including its SRI-checked modules.
 frontend/public/photocraft-0.10.0/** -text -whitespace linguist-vendored
+frontend/public/skelform-0.9.1/** -text -whitespace linguist-vendored

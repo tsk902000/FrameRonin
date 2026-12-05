@@ -1,4 +1,6 @@
 import JSZip from 'jszip'
+import { MapArchiveReader } from './mapRegionArchive'
+import { validateRegionPolygon, type RegionPolygon } from './mapRegionPolygons'
 import { decodeBoundedRaster } from './rasterDimensions'
 
 export const mapLayers = ['ground', 'foreground', 'black', 'white'] as const
@@ -8,6 +10,7 @@ export interface MapRegion {
   y: number
   hidden: boolean
   cached: boolean
+  polygons: RegionPolygon[]
   files: Partial<Record<MapLayer, File>>
 }
 export interface RegionMap {
@@ -15,7 +18,7 @@ export interface RegionMap {
   height: number
   regions: MapRegion[]
 }
-export const newRegion = (x: number, y: number): MapRegion => ({ x, y, hidden: false, cached: false, files: {} })
+export const newRegion = (x: number, y: number): MapRegion => ({ x, y, hidden: false, cached: false, polygons: [], files: {} })
 export const emptyMap = (): RegionMap => ({ width: 0, height: 0, regions: [newRegion(0, 0)] })
 const maxBytes = 128 * 1024 * 1024
 const manifestName = 'frameronin-map.json'
@@ -55,8 +58,8 @@ async function drawFile(ctx: CanvasRenderingContext2D, file: File) {
   }
 }
 export async function renderRegion(
-  map: RegionMap,
-  region: MapRegion,
+  map: Pick<RegionMap, 'width' | 'height'>,
+  region: Pick<MapRegion, 'files'>,
   part: 'composite' | 'ground' | 'foreground' = 'composite',
 ) {
   const stage = mapCanvas(map.width, map.height)
@@ -112,15 +115,12 @@ export async function mapProjectZip(map: RegionMap) {
   zip.file(manifestName, JSON.stringify({ version: 1, width: map.width, height: map.height, regions }))
   return zip
 }
-function entryBytes(entry: JSZip.JSZipObject) {
-  const size = (entry as JSZip.JSZipObject & { _data?: { uncompressedSize: number } })._data?.uncompressedSize
-  if (size === undefined || !Number.isSafeInteger(size) || size < 0) throw Error('Invalid ZIP entry')
-  return size
-}
-async function openLegacyGodotMap(zip: JSZip): Promise<RegionMap> {
+const layerLimit = 32 * 1024 * 1024
+
+async function openLegacyGodotMap(zip: JSZip, reader: MapArchiveReader): Promise<RegionMap> {
   const entry = zip.file('map_stitch_godot.json')
-  if (!entry || entryBytes(entry) > 1024 * 1024) throw Error('Missing FrameRonin map manifest')
-  const manifest = JSON.parse(await entry.async('text'))
+  if (!entry) throw Error('Missing FrameRonin map manifest')
+  const manifest = JSON.parse(await (await reader.read(entry, 1024 * 1024)).text())
   const w = manifest.source?.width,
     h = manifest.source?.height
   const width = manifest.canvas?.width,
@@ -138,7 +138,6 @@ async function openLegacyGodotMap(zip: JSZip): Promise<RegionMap> {
     throw Error('Invalid Godot tile manifest')
   const combined = mapCanvas(width, height)
   const ctx = combined.getContext('2d')!
-  let total = 0
   for (const tile of manifest.tiles) {
     if (typeof tile.image !== 'string' || !/^images\/[\w.,-]+\.png$/.test(tile.image))
       throw Error('Invalid Godot texture')
@@ -146,8 +145,6 @@ async function openLegacyGodotMap(zip: JSZip): Promise<RegionMap> {
     const rect = tile.pixel
     if (
       !item ||
-      entryBytes(item) > 32 * 1024 * 1024 ||
-      (total += entryBytes(item)) > maxBytes ||
       !rect ||
       ![rect.x, rect.y, rect.width, rect.height].every(Number.isInteger) ||
       rect.x < 0 ||
@@ -159,7 +156,7 @@ async function openLegacyGodotMap(zip: JSZip): Promise<RegionMap> {
     )
       throw Error('Invalid Godot texture bounds')
     const bitmap = await decodeBoundedRaster(
-      new File([await item.async('arraybuffer')], 'tile.png', { type: 'image/png' }),
+      new File([await reader.read(item, layerLimit)], 'tile.png', { type: 'image/png' }),
       32 * 1024 * 1024,
       16_000_000,
     )
@@ -173,12 +170,17 @@ async function openLegacyGodotMap(zip: JSZip): Promise<RegionMap> {
   // Earlier Map Stitch scenes permit overlapping rectangles. Bake their original draw order
   // before cutting into editable ground regions so append and neighbor expansion share a grid.
   const regions: MapRegion[] = []
+  let outputBytes = 0
   for (let y = 0; y < Math.ceil(height / h); y++)
     for (let x = 0; x < Math.ceil(width / w); x++) {
       const cell = mapCanvas(w, h)
       cell.getContext('2d')!.drawImage(combined, -x * w, -y * h)
       const region = newRegion(x, y)
-      region.files.ground = new File([await canvasPng(cell)], 'ground.png', { type: 'image/png' })
+      const png = await canvasPng(cell)
+      cell.width = cell.height = 1
+      outputBytes += png.size
+      if (png.size > layerLimit || outputBytes > maxBytes) throw Error('Layer archive limit')
+      region.files.ground = new File([png], 'ground.png', { type: 'image/png' })
       regions.push(region)
     }
   return { width: w, height: h, regions }
@@ -187,9 +189,9 @@ export async function openRegionMap(file: File): Promise<RegionMap> {
   if (file.size > maxBytes) throw Error('128 MiB archive limit')
   const zip = await JSZip.loadAsync(file)
   const manifest = zip.file(manifestName)
-  if (!manifest) return openLegacyGodotMap(zip)
-  if (!manifest || entryBytes(manifest) > 1024 * 1024) throw Error('Missing FrameRonin map manifest')
-  const data = JSON.parse(await manifest.async('text'))
+  const reader = new MapArchiveReader(maxBytes)
+  if (!manifest) return openLegacyGodotMap(zip, reader)
+  const data = JSON.parse(await (await reader.read(manifest, 8 * 1024 * 1024)).text())
   if (
     data.version !== 1 ||
     !Number.isInteger(data.width) ||
@@ -206,7 +208,8 @@ export async function openRegionMap(file: File): Promise<RegionMap> {
     throw Error('Invalid region map')
   const regions: MapRegion[] = []
   const positions = new Set<string>()
-  let total = 0
+  const decodedFiles = new Map<string, File>()
+  let layerBytes = 0
   for (const item of data.regions) {
     const position = item.x + ',' + item.y
     if (
@@ -221,18 +224,27 @@ export async function openRegionMap(file: File): Promise<RegionMap> {
       throw Error('Invalid region position or layers')
     positions.add(position)
     const region = { ...newRegion(item.x, item.y), hidden: item.hidden === true, cached: item.cached === true }
+    if (item.polygons !== undefined) {
+      if (!Array.isArray(item.polygons) || item.polygons.length > 32) throw Error('Maximum 32 polygons per region.')
+      region.polygons = item.polygons.map((p: unknown) => validateRegionPolygon(p, data.width, data.height))
+    }
     for (const layer of mapLayers) {
       const path = item.files[layer]
       if (path === undefined) continue
       if (typeof path !== 'string' || !/^sources\/[\w-]+\.png$/.test(path)) throw Error('Invalid layer path')
-      const entry = zip.file(path)
-      if (!entry || entryBytes(entry) > 32 * 1024 * 1024 || (total += entryBytes(entry)) > maxBytes)
-        throw Error('Layer archive limit')
-      const layerFile = new File([await entry.async('arraybuffer')], layer + '.png', { type: 'image/png' })
-      const bitmap = await decodeBoundedRaster(layerFile, 32 * 1024 * 1024, 16_000_000)
-      const valid = bitmap.width === data.width && bitmap.height === data.height
-      bitmap.close()
-      if (!valid) throw Error('Mixed region dimensions')
+      let layerFile = decodedFiles.get(path)
+      if (!layerFile) {
+        const entry = zip.file(path)
+        if (!entry) throw Error('Missing layer')
+        layerFile = new File([await reader.read(entry, layerLimit)], layer + '.png', { type: 'image/png' })
+        const bitmap = await decodeBoundedRaster(layerFile, layerLimit, 16_000_000)
+        const valid = bitmap.width === data.width && bitmap.height === data.height
+        bitmap.close()
+        if (!valid) throw Error('Mixed region dimensions')
+        decodedFiles.set(path, layerFile)
+      }
+      layerBytes += layerFile.size
+      if (layerBytes > maxBytes) throw Error('Layer archive limit')
       region.files[layer] = layerFile
     }
     regions.push(region)
@@ -244,17 +256,20 @@ export function appendRegionMap(current: RegionMap, incoming: RegionMap, x: numb
   if (current.width !== incoming.width || current.height !== incoming.height)
     throw Error('Region dimensions must match')
   const moved = incoming.regions.map((r) => ({ ...r, x: r.x + x, y: r.y + y }))
-  const occupied = new Set(current.regions.filter((r) => Object.keys(r.files).length).map((r) => r.x + ',' + r.y))
+  const occupied = new Set(current.regions.filter((r) => r.polygons.length || Object.keys(r.files).length).map((r) => r.x + ',' + r.y))
   if (moved.some((r) => Math.abs(r.x) > 4096 || Math.abs(r.y) > 4096 || occupied.has(r.x + ',' + r.y)))
     throw Error('Append destination overlaps or exceeds map bounds')
   const keys = new Set(moved.map((r) => r.x + ',' + r.y))
   const regions = [...current.regions.filter((r) => !keys.has(r.x + ',' + r.y)), ...moved]
   if (regions.length > 256) throw Error('256 region limit')
+  const bytes = regions.reduce((total, region) => total + Object.values(region.files).reduce((n, f) => n + f.size, 0), 0)
+  if (bytes > maxBytes) throw Error('Layer archive limit')
   return { ...current, regions }
 }
 export async function godotRegionMap(map: RegionMap) {
   const zip = await mapProjectZip(map)
   const resources: string[] = []
+  const shapes: string[] = []
   const nodes: string[] = ['[node name="Map" type="Node2D"]', 'texture_filter = 1', '']
   for (const [i, region] of map.regions.entries()) {
     for (const [z, layer] of (['ground', 'foreground'] as const).entries()) {
@@ -274,10 +289,24 @@ export async function godotRegionMap(map: RegionMap) {
         '',
       )
     }
+    for (const [index, polygon] of region.polygons.entries()) {
+      const id = `r${i}_${polygon.kind}_${index}`
+      const position = `position = Vector2(${region.x * map.width}, ${region.y * map.height})`
+      const vertices = 'PackedVector2Array(' + polygon.points.flat().join(', ') + ')'
+      if (polygon.kind === 'collision') {
+        nodes.push(`[node name="${id}" type="StaticBody2D" parent="."]`, position, '',
+          `[node name="Shape" type="CollisionPolygon2D" parent="${id}"]`, 'polygon = ' + vertices,
+          'disabled = ' + String(region.hidden), '')
+      } else {
+        shapes.push([`[sub_resource type="OccluderPolygon2D" id="${id}"]`, 'polygon = ' + vertices, ''].join('\n'))
+        nodes.push(`[node name="${id}" type="LightOccluder2D" parent="."]`, position,
+          `occluder = SubResource("${id}")`, 'visible = ' + String(!region.hidden), '')
+      }
+    }
   }
   zip.file(
     'Map.tscn',
-    ['[gd_scene load_steps=' + String(resources.length + 1) + ' format=3]', '', ...resources, '', ...nodes].join('\n'),
+    ['[gd_scene load_steps=' + String(resources.length + shapes.length + 1) + ' format=3]', '', ...resources, '', ...shapes, ...nodes].join('\n'),
   )
   zip.file(
     'project.godot',

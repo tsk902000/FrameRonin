@@ -63,6 +63,12 @@ export default function TerrainEditor({onBack}: {onBack: () => void}) {
   return <main style={{maxWidth:1080,margin:'0 auto',padding:20}}>
     <Button onClick={onBack}>{l('Back','返回','戻る')}</Button>
     <Typography.Title level={2}>{l('Terrain Editor','地形编辑器','地形エディター')}</Typography.Title>
+    {['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && <details style={{ marginBottom: 12 }}>
+      <summary>{l('Full OpenTerrain studio', '完整 OpenTerrain 工作室', 'OpenTerrain フルエディター')}</summary>
+      <p>{l('Start the studio from the checkout with', '在本地项目中运行', 'リポジトリで起動するコマンド')} <code>npm run terrain:studio</code>.
+        {' '}{l('The first launch installs the upstream editor and its terrain assets.', '首次运行会安装上游编辑器和地形素材。', '初回起動時にエディターと地形素材をインストールします。')}</p>
+      <a href="http://127.0.0.1:6061/" target="_blank" rel="noreferrer">{l('Open local terrain studio', '打开本机地形工作室', 'ローカル地形エディターを開く')}</a>
+    </details>}
     <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}><Flex vertical gap={14}>
       <Card size="small"><Flex gap={12} wrap align="center">
         <label>{l('Seed','种子','シード')} <input value={seed} maxLength={128} onChange={e=>setSeed(e.target.value)}/></label>

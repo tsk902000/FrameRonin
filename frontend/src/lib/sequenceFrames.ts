@@ -24,8 +24,21 @@ function canvas(width: number, height: number) {
 }
 
 export async function readMotionGif(file: File, maxFrames = 1000): Promise<SequenceFrame[]> {
+  return (await readMotionGifWithMetadata(file, maxFrames)).frames
+}
+
+export async function readMotionGifWithMetadata(file: File, maxFrames = 1000, bytes?: ArrayBuffer) {
   if (file.size > 20 * 1024 * 1024) throw new Error('20 MB')
-  const gif = parseGIF(await file.arrayBuffer())
+  const gif = parseGIF(bytes ?? await file.arrayBuffer())
+  let loopCount: number | null = null
+  for (const frame of gif.frames) {
+    if (!('application' in frame)) continue
+    const { id, blocks } = frame.application
+    if ((id === 'NETSCAPE2.0' || id === 'ANIMEXTS1.0') && blocks.length >= 3 && blocks[0] === 1) {
+      loopCount = blocks[1] | (blocks[2] << 8)
+      break
+    }
+  }
   const { width, height, backgroundColorIndex } = gif.lsd
   const images = gif.frames.filter(frame => 'image' in frame)
   if (gif.header.signature !== 'GIF' || !images.length || !width || !height) throw new Error('GIF')
@@ -42,7 +55,7 @@ export async function readMotionGif(file: File, maxFrames = 1000): Promise<Seque
     }
   }
   restoreBackground(0, 0, width, height, Boolean(images[0].gce?.extras.transparentColorGiven))
-  return images.map(image => {
+  const frames = images.map(image => {
     const d = image.image.descriptor
     if (!d.width || !d.height || d.left + d.width > width || d.top + d.height > height) throw new Error('GIF')
     const frame = decompressFrame(image, gif.gct, true)
@@ -59,6 +72,7 @@ export async function readMotionGif(file: File, maxFrames = 1000): Promise<Seque
     if (frame.disposalType === 2) restoreBackground(d.left, d.top, d.width, d.height, frame.transparentIndex !== undefined)
     return { canvas: output, delay: frame.delay || 100 }
   })
+  return { frames, loopCount }
 }
 
 export async function readSequenceSheet(file: File, cols: number, rows: number) {
@@ -117,7 +131,7 @@ export function sequenceGif(frames: SequenceFrame[], repeat = 0) {
   return new Blob([encoder.bytes()], { type: 'image/gif' })
 }
 
-export async function sequenceArchive(frames: SequenceFrame[], columns: number) {
+export async function sequenceArchive(frames: SequenceFrame[], columns: number, gifLoopCount?: number | null) {
   const zip = new JSZip()
   zip.file('sequence.png', await sequenceAtlas(frames, columns))
   const timing = []
@@ -127,6 +141,6 @@ export async function sequenceArchive(frames: SequenceFrame[], columns: number) 
     zip.file(name, png)
     timing.push({ file: name, durationMs: frame.delay })
   }
-  zip.file('sequence.json', JSON.stringify({ columns, rows: Math.ceil(frames.length / columns), frames: timing }, null, 2))
+  zip.file('sequence.json', JSON.stringify({ columns, rows: Math.ceil(frames.length / columns), gifLoopCount, frames: timing }, null, 2))
   return zip.generateAsync({ type: 'blob' })
 }

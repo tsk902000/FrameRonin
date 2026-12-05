@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import HomeLayout from './HomeLayout'
 import { Button, Flex, Modal, Select } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
@@ -32,7 +33,8 @@ function readPins(): number[] {
 }
 export type HomeTheme = 'wasteland' | 'forest' | 'ocean'
 
-export default function FeatureIndex({ onSelect, onStash, theme, onTheme }: {
+export default function FeatureIndex({ onSelect, onStash, theme, onTheme, children }: {
+  children?: ReactNode;
   onSelect: (mode: AppMode, feature?: string) => void; onStash: () => void; theme: HomeTheme; onTheme: (value: HomeTheme) => void
 }) {
   const { lang, t } = useLanguage()
@@ -90,6 +92,7 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme }: {
           }} onClick={() => launch(destinations[id]!)}>{row[lang]}</Button>
       })}
     </Flex>
+    <HomeLayout launch={id => launch(destinations[id]!)}>{children}</HomeLayout>
     <Modal title={l('Feature index','功能周期表','機能一覧')} open={open} onCancel={() => setOpen(false)} footer={null} width={880}>
       <Flex gap={8} wrap="wrap"><input type="search" aria-label={l('Search features','搜索功能','機能を検索')} value={search} onChange={e => setSearch(e.target.value)}
         placeholder={l('Name, symbol or number','名称、符号或编号','名前・記号・番号')} />

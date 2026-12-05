@@ -19,6 +19,7 @@ import {
   type MapRegion,
   type RegionMap,
 } from '../lib/mapRegionLayers'
+import { MapRegionPolygonEditor } from './mapRegionPolygonEditor'
 import { unityRegionMap } from '../lib/mapRegionUnity'
 
 const directions = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] } as const
@@ -355,6 +356,15 @@ export default function MapStitchLayers({ onBack }: { onBack: () => void }) {
             {l('Clear layer', '清空图层', 'レイヤーを消去')}
           </Button>
         </Flex>
+        {map.width > 0 && <MapRegionPolygonEditor key={revision.current + ':' + selected.x + ',' + selected.y}
+          map={map} region={selected} busy={busy} change={polygons => editRegion(selected, { polygons })}
+          move={(x,y) => {
+            if (![x,y].every(v => Number.isInteger(v) && Math.abs(v) <= 4096)) throw Error('Region grid: ±4096')
+            if (map.regions.some(r => r.x === x && r.y === y)) throw Error(l('Destination occupied', '目标区域已占用', '移動先に領域があります'))
+            revision.current++
+            editRegion(selected, {x,y})
+            setPoint([x,y])
+          }} />}
         <Typography.Text type="secondary">
           {l(
             'Black mask pixels hide foreground. White mask pixels restore it.',

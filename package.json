@@ -2,6 +2,7 @@
   "name": "pixelwork",
   "private": true,
   "scripts": {
+    "terrain:studio": "python tools/terrain_studio.py",
     "deploy:ronin": "cd contracts && npm run deploy:ronin",
     "dev:api": "uvicorn backend.app.main:app --reload --port 8000",
     "dev:worker": "rq worker pixelwork --url redis://localhost:6379/0",

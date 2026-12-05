@@ -48,6 +48,73 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(atlas.size, (8, 8))
             self.assertEqual(atlas.getpixel((7, 7))[3], 0)
 
+    def test_reskin_preserves_absent_infinite_and_finite_gif_repeat_counts(self):
+        sequences = []
+        for name, repeat in (("once", None), ("forever", 0), ("finite", 513)):
+            filename = name + ".gif"
+            Image.new("RGB", (2, 2), "red").save(
+                self.root / filename, save_all=True,
+                append_images=[Image.new("RGB", (2, 2), "green")], duration=[60, 80],
+                **({"loop": repeat} if repeat is not None else {}),
+            )
+            sequences.append({"id": name, "source": filename})
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            (work / "original.png").write_bytes(refs[0].read_bytes())
+
+        self.execute("quick-reskin", {"sequences": sequences}, render)
+        for name, repeat in (("once", None), ("forever", 0), ("finite", 513)):
+            with self.subTest(name=name):
+                folder = self.out / "reskin" / name
+                with Image.open(folder / "animation.gif") as gif:
+                    self.assertEqual(gif.info.get("loop"), repeat)
+                    self.assertEqual(gif.n_frames, 2)
+                info = json.loads((folder / "animation.json").read_text())
+                self.assertIs(info["loop"], repeat is not None)
+                self.assertEqual(info["gifLoopCount"], repeat)
+
+    def test_reskin_auto_backdrop_cutout_is_before_overlay_and_keep_preserves_color(self):
+        src = self.root / "motion.png"
+        Image.new("RGBA", (3, 1), "white").save(src)
+        Image.new("RGBA", (1, 1), (0, 255, 0, 255)).save(self.root / "appearance.png")
+        overlay = Image.new("RGBA", (3, 1))
+        overlay.putpixel((2, 0), (0, 0, 255, 255))
+        overlay.save(self.root / "overlay.png")
+        raw = self.root / "raw.png"
+        generated = Image.new("RGBA", (3, 1), (0, 0, 255, 255))
+        generated.putpixel((1, 0), (0, 0, 254, 255))
+        generated.save(raw)
+        unchanged = raw.read_bytes()
+        plan = {"backgroundColor": "auto", "references": ["appearance.png"], "effect": "overlay.png",
+                "sequences": [{"id": "action", "source": src.name, "columns": 1, "rows": 1}]}
+        for keep in [False, True]:
+            with self.subTest(keep=keep):
+                plan["removeBackground"] = not keep
+                out = self.root / str(keep)
+                _, prompt, _, export = next(production.jobs_for("quick-reskin", plan, self.root, self.root))
+                self.assertIn("blue (#0000FF)", prompt)
+                export(raw, out)
+                with Image.open(out / "action" / "atlas.png") as image:
+                    self.assertEqual(image.getpixel((0, 0))[3], 255 if keep else 0)
+                    self.assertEqual(image.getpixel((1, 0)), (0, 0, 254, 255))
+                    self.assertEqual(image.getpixel((2, 0)), (0, 0, 255, 255))
+                self.assertEqual(raw.read_bytes(), unchanged)
+
+    def test_reskin_rejects_visible_trailing_cells_and_allows_transparent_padding(self):
+        sheet = Image.new("RGBA", (4, 4))
+        sheet.putpixel((1, 1), (255, 255, 255, 255))
+        sheet.putpixel((3, 3), (2, 4, 6, 1))
+        source = self.root / "sheet.png"
+        sheet.save(source)
+        plan = {"sequences": [{"id": "trim", "source": source.name, "columns": 2, "rows": 2, "frames": 2}]}
+        with self.assertRaisesRegex(ValueError, "trailing cell 4"):
+            list(production.jobs_for("quick-reskin", plan, self.root, self.root))
+        sheet.putpixel((3, 3), (2, 4, 6, 0))
+        sheet.save(source)
+        jobs = list(production.jobs_for("quick-reskin", plan, self.root, self.root))
+        self.assertEqual(len(jobs), 1)
+
     def test_reskin_restores_multiple_sequences_with_original_timing(self):
         src = Image.new("RGB", (4, 3), "red")
         src.save(
@@ -240,8 +307,8 @@ class ProductionTests(unittest.TestCase):
         Image.new("RGB", (3, 3), "red").save(ref)
         original_jobs_for = production.jobs_for
 
-        def changing_input(kind, plan, base, prep):
-            yield from original_jobs_for(kind, plan, base, prep)
+        def changing_input(kind, plan, base, prep, *, frozen_inputs=False):
+            yield from original_jobs_for(kind, plan, base, prep, frozen_inputs=frozen_inputs)
             if base == self.root:
                 Image.new("RGB", (3, 3), "blue").save(ref)
 
@@ -497,3 +564,64 @@ class ProductionTests(unittest.TestCase):
             renderer=dispatch,
         )
         self.assertEqual(dispatch.call_count, 1)
+
+    def test_reskin_overlay_and_multiple_variants(self):
+        Image.new("RGBA", (8, 4), "blue").save(self.root / "walk.png")
+        overlay = Image.new("RGBA", (8, 4))
+        overlay.putpixel((5, 1), (255, 0, 0, 128))
+        overlay.save(self.root / "glow.png")
+        plan = {
+            "sequences": [{"id": "walk", "source": "walk.png", "columns": 2, "rows": 1}],
+            "effect": "glow.png", "noHeldItems": True, "drawCount": 2,
+        }
+        def render(agent, repo, prompt, refs, work):
+            self.assertIn("empty hands", prompt)
+            self.assertEqual(len(refs), 1)
+            work.mkdir()
+            with Image.open(refs[0]) as ref:
+                ref.save(work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        self.execute("quick-reskin", plan, dispatch)
+        for job in ("reskin-01", "reskin-02"):
+            with Image.open(self.out / job / "walk/frame_0002.png") as frame:
+                self.assertEqual(frame.getpixel((1, 1)), (128, 0, 127, 255))
+            with Image.open(self.out / job / "attempt-1/original.png") as raw:
+                self.assertEqual(raw.getpixel((5, 1)), (0, 0, 255, 255))
+        (self.root / "glow.png").unlink()
+        restored = self.out / "reskin-02/walk/frame_0002.png"
+        restored.unlink()
+        production.run("quick-reskin", None, self.out, "codex", self.root, resume=True, renderer=dispatch)
+        with Image.open(restored) as frame:
+            self.assertEqual(frame.getpixel((1, 1)), (128, 0, 127, 255))
+        self.assertEqual(dispatch.call_count, 2)
+
+    def test_recovery_rejects_changed_gif_loop_in_frozen_source(self):
+        from shutil import copyfile
+        frames = [Image.new("RGB", (4, 4), color) for color in ("red", "blue")]
+        def save_gif(path, repeat):
+            frames[0].save(path, save_all=True, append_images=frames[1:], duration=80, loop=repeat)
+
+        save_gif(self.root / "walk.gif", 1)
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            copyfile(refs[0], work / "original.png")
+
+        dispatch = Mock(side_effect=render)
+        self.execute("quick-reskin", {"sequences": [{"id": "walk", "source": "walk.gif"}]}, dispatch)
+        frozen_gif = next((self.out / "inputs").glob("*.gif"))
+        save_gif(frozen_gif, 2)
+        with self.assertRaisesRegex(ValueError, "Saved input changed"):
+            production.run("quick-reskin", None, self.out, "codex", self.root, resume=True, renderer=dispatch)
+        self.assertEqual(dispatch.call_count, 1)
+
+    def test_mismatched_reskin_overlay_rejected_before_generation(self):
+        Image.new("RGBA", (8, 4), "blue").save(self.root / "walk.png")
+        Image.new("RGBA", (4, 4), "red").save(self.root / "glow.png")
+        dispatch = Mock()
+        with self.assertRaisesRegex(ValueError, "packed motion atlas"):
+            self.execute("quick-reskin", {
+                "sequences": [{"id": "walk", "source": "walk.png", "columns": 2, "rows": 1}],
+                "effect": "glow.png",
+            }, dispatch)
+        dispatch.assert_not_called()

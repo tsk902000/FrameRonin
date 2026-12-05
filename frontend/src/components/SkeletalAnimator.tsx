@@ -15,7 +15,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
+export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: () => void; onOpenSkelForm?: () => void }) {
   const { lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
   const { openGenerator } = useAgentImageGenerator()
@@ -108,6 +108,7 @@ export default function SkeletalAnimator({ onBack }: { onBack: () => void }) {
   const restLabel = l('Rest pose', '静止姿势', 'セットアップ')
   return <main style={{ maxWidth: 1180, margin: 'auto', padding: 18 }}>
     <Button onClick={onBack}>← {l('Back', '返回', '戻る')}</Button>
+    {onOpenSkelForm && <Button onClick={onOpenSkelForm}>{l('Open SkelForm', '打开 SkelForm', 'SkelForm を開く')}</Button>}
     <h1>{l('Skeletal Animator', '骨骼动画', 'スケルタルアニメーター')}</h1>
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={busy} style={{ border: 0, padding: 0 }}>

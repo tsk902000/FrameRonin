@@ -1,3 +1,4 @@
+import { appendGraph, selectionPreviewSources } from '../lib/workflowEditorOperations'
 import {BLUEPRINT_INPUT_IMAGE_NODE_WIDTH,getBlueprintNodeWidth,getCustomRearrangeInputWidth} from '../lib/workflowNodeLayout'
 import WorkflowSelectionEditor from './WorkflowSelectionEditor'
 import {planWorkflowBatch, renderWorkflowBatchOutput} from '../lib/workflowBatchStages'
@@ -213,6 +214,9 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const [results, setResults] = useState<{ name: string; url: string }[]>([])
   const [failedBatch, setFailedBatch] = useState<{
     configuration: string; edges: WorkflowEdge[]; files: WorkflowInputFile[]; uploads: Map<string, File>; rows: BatchRow[]
+  } | null>(null)
+  const generatedPreview = useRef<{
+    key: string; edges: WorkflowEdge[]; files: WorkflowInputFile[]; uploads: Map<string, File>; images: Map<string, Blob | null>
   } | null>(null)
   const [running, setRunning] = useState(false)
   const activeRun = useRef<AbortController | null>(null)
@@ -480,6 +484,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
 
       const controller = new AbortController()
       activeRun.current = controller
+      const previewCache = { key: batchConfigurationKey(nodes, edges), edges, files: fileItems, uploads, images: new Map<string, Blob | null>() }
+      generatedPreview.current = previewCache
       const generateImage: WorkflowImageGenerator | undefined = agentSettings.length > 0
         ? async (settings, reference, nodeId) => {
           if (settings.uploadReference && nodeId) reference = uploads.get(nodeId)
@@ -488,7 +494,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
             [reference], 'blueprint-reference.png', { type: reference.type }
           )
           try {
-            return await generateAgentImage(settings.provider, settings.prompt.trim(), connection.token.trim(), controller.signal, file)
+            const blob = await generateAgentImage(settings.provider, settings.prompt.trim(), connection.token.trim(), controller.signal, file)
+            if (nodeId) {
+              const ambiguous = previewCache.images.has(nodeId) || retry || (batchPlan && batchPlan.outputs.length > 1) ||
+                ((strategy.kind === 'all' || strategy.kind === 'dag_per_file') && fileItems.length > 1)
+              previewCache.images.set(nodeId, ambiguous ? null : blob)
+            }
+            return blob
           } catch (error) {
             throw new WorkflowAgentError(error instanceof Error ? error.message : String(error))
           }
@@ -643,6 +655,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       const json = serializeWorkflowGraph(graphNodes, graphEdges, {
         presetName: presetName.trim() || undefined, groups,
       })
+      if (graphNodes.some(node => node.agentImage?.hosted)) parseWorkflowGraph(json)
       const blob = new Blob([json], { type: 'application/json' })
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
@@ -656,8 +669,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       } catch {
         /* ignore quota */
       }
-    } catch {
-      message.error(t('roninProWorkflowFailed'))
+    } catch (error) {
+      message.error(t(workflowImportErrorKey(error, 'roninProWorkflowFailed')))
     }
   }
 
@@ -715,7 +728,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     }
   }
 
-  const onPickJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPickJsonFile = (e: React.ChangeEvent<HTMLInputElement>, append = false) => {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
@@ -723,16 +736,22 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     reader.onload = () => {
       try {
         const { nodes, edges, presetName: loadedName, groups: importedGroups } = parseWorkflowGraph(String(reader.result))
-        setUploads(new Map())
-        setGraphNodes(nodes)
-        setGraphEdges(edges)
-        setGroups(importedGroups ?? [])
-        setPresetName(loadedName ?? '')
-        try {
-          localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(nodes, edges, { presetName: loadedName, groups: importedGroups }))
-        } catch {
-          /* ignore */
+        const next = append ? appendGraph(
+          { nodes: graphNodes, edges: graphEdges, groups },
+          { nodes, edges, groups: importedGroups }, loadedName || f.name.replace(/\.json$/i, ''),
+        ) : { nodes, edges, groups: importedGroups ?? [] }
+        if (!append) {
+          setUploads(new Map())
+          setPresetName(loadedName ?? '')
         }
+        setGraphNodes(next.nodes)
+        setGraphEdges(next.edges)
+        setGroups(next.groups)
+        try {
+          localStorage.setItem(STORAGE_KEY, serializeWorkflowGraph(next.nodes, next.edges, {
+            presetName: append ? presetName : loadedName, groups: next.groups,
+          }))
+        } catch { /* Storage is optional. */ }
         message.success(t('roninProWorkflowLoadSuccess'))
       } catch (error) {
         message.error(t(workflowImportErrorKey(error, 'roninProWorkflowLoadFailed')))
@@ -767,7 +786,20 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
             {Object.entries(p).map(([key, value]) => <Fragment key={key}>
               {numeric(key, key, ...advancedRange(n.type, key), value)}
             </Fragment>)}
-            {n.type==='complexRegionCopy' && <WorkflowSelectionEditor value={n.complexSelection} images={fileItems}
+            {n.type==='complexRegionCopy' && <WorkflowSelectionEditor value={n.complexSelection} images={selectionPreviewSources(
+              id, graphNodes, graphEdges, fileItems.map(item => item.file),
+              async nodeId => {
+                const cached = generatedPreview.current
+                const blob = cached?.edges === graphEdges && cached.files === fileItems && cached.uploads === uploads &&
+                  cached.key === batchConfigurationKey(graphNodes, graphEdges) && nodeId && cached.images.get(nodeId)
+                if (!blob) throw new Error({
+                  en: 'A single saved result from this generation stage is required. Import its exported image as a blueprint input to preview it.',
+                  zh: '需要此生图阶段的单张已有结果。请将导出的图像作为蓝图输入后预览。',
+                  ja: '生成ステージの保存済み画像が必要です。書き出した画像を入力ノードに読み込んでください。',
+                }[lang])
+                return blob
+              }, { en: 'Processed input', zh: '处理后的输入', ja: '処理後の入力' }[lang],
+            )}
               onSave={selection=>setGraphNodes(list=>list.map(node=>node.id===id?{...node,complexSelection:selection}:node))}/>}
             {n.type !== 'perfectMatte' && <label>{nodeLabel(n.type === 'complexRegionCopy' ? '选区及偏移 JSON' : '种子坐标 JSON')}
               <Input.TextArea key={JSON.stringify(extras)} defaultValue={JSON.stringify(extras)} autoSize
@@ -1624,7 +1656,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, lang, labels, nodeLabel, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
+    [t, lang, labels, nodeLabel, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems, graphNodes, graphEdges]
   )
 
   const batchSettings = graphNodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage
@@ -1642,6 +1674,15 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
       <WorkflowBlueprintCanvas
         nodes={graphNodes}
         groups={groups}
+        setGroups={setGroups}
+        onNodesCopied={nodeIds => setUploads(previous => {
+          const next = new Map(previous)
+          for (const [source, copy] of nodeIds) {
+            const file = previous.get(source)
+            if (file) next.set(copy, file)
+          }
+          return next
+        })}
         edges={graphEdges}
         setNodes={setGraphNodes}
         setEdges={setGraphEdges}
@@ -1682,6 +1723,11 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
             style={{ display: 'none' }}
             onChange={onPickJsonFile}
           />
+          <Button onClick={() => document.getElementById('ronin-workflow-append-json-input')?.click()}>
+            {{ en: 'Append workflow JSON', zh: '附加导入 JSON', ja: 'JSON を追加インポート' }[lang]}
+          </Button>
+          <input id="ronin-workflow-append-json-input" type="file" accept=".json,application/json"
+            hidden onChange={e => onPickJsonFile(e, true)} />
           <Button onClick={loadJsonFromStorage}>{t('roninProWorkflowLoadLast')}</Button>
           <Button
             type={finishedPresetsOpen ? 'primary' : 'default'}

@@ -1,0 +1,2662 @@
+[
+  {
+    "name": "火焰命中",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/a5cf9df57fd8.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/a5cf9df57fd8-black.gif",
+      "blackSheet": "https://frameronin.com/effects/a5cf9df57fd8-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/a5cf9df57fd8.gif",
+      "transparentSheet": "https://frameronin.com/effects/a5cf9df57fd8-sequence.png",
+      "godot": "https://frameronin.com/effects/a5cf9df57fd8-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火舌数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "双层水纹",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/fc302fe3b2b4.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/fc302fe3b2b4-black.gif",
+      "blackSheet": "https://frameronin.com/effects/fc302fe3b2b4-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/fc302fe3b2b4.gif",
+      "transparentSheet": "https://frameronin.com/effects/fc302fe3b2b4-sequence.png",
+      "godot": "https://frameronin.com/effects/fc302fe3b2b4-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水纹圈数"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "冰块掉落砸击",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/31f60dcac636.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/31f60dcac636-black.gif",
+      "blackSheet": "https://frameronin.com/effects/31f60dcac636-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/31f60dcac636.gif",
+      "transparentSheet": "https://frameronin.com/effects/31f60dcac636-sequence.png",
+      "godot": "https://frameronin.com/effects/31f60dcac636-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "落冰数量"
+    ],
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "冰墙",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/e51b4f127e4a.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/e51b4f127e4a-black.gif",
+      "blackSheet": "https://frameronin.com/effects/e51b4f127e4a-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/e51b4f127e4a.gif",
+      "transparentSheet": "https://frameronin.com/effects/e51b4f127e4a-sequence.png",
+      "godot": "https://frameronin.com/effects/e51b4f127e4a-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "冰柱数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "冰晶脉冲",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/0172877cb5ad.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/0172877cb5ad-black.gif",
+      "blackSheet": "https://frameronin.com/effects/0172877cb5ad-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/0172877cb5ad.gif",
+      "transparentSheet": "https://frameronin.com/effects/0172877cb5ad-sequence.png",
+      "godot": "https://frameronin.com/effects/0172877cb5ad-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "脉冲次数"
+    ],
+    "uses": [
+      "蓄力",
+      "爆发"
+    ]
+  },
+  {
+    "name": "冰冻地裂",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/17b77c229802.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/17b77c229802-black.gif",
+      "blackSheet": "https://frameronin.com/effects/17b77c229802-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/17b77c229802.gif",
+      "transparentSheet": "https://frameronin.com/effects/17b77c229802-sequence.png",
+      "godot": "https://frameronin.com/effects/17b77c229802-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "冰裂分支数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "六向冰晶爆裂",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/e4e24d303210.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/e4e24d303210-black.gif",
+      "blackSheet": "https://frameronin.com/effects/e4e24d303210-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/e4e24d303210.gif",
+      "transparentSheet": "https://frameronin.com/effects/e4e24d303210-sequence.png",
+      "godot": "https://frameronin.com/effects/e4e24d303210-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "爆裂方向数量"
+    ],
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "烟团消散",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/03639946c3c8.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/03639946c3c8-black.gif",
+      "blackSheet": "https://frameronin.com/effects/03639946c3c8-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/03639946c3c8.gif",
+      "transparentSheet": "https://frameronin.com/effects/03639946c3c8-sequence.png",
+      "godot": "https://frameronin.com/effects/03639946c3c8-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "烟团数量"
+    ],
+    "uses": [
+      "爆发",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "冰盾碎裂",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/9185bb8097e2.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/9185bb8097e2-black.gif",
+      "blackSheet": "https://frameronin.com/effects/9185bb8097e2-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/9185bb8097e2.gif",
+      "transparentSheet": "https://frameronin.com/effects/9185bb8097e2-sequence.png",
+      "godot": "https://frameronin.com/effects/9185bb8097e2-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "碎冰数量"
+    ],
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "三道寒冰爪痕",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/9dcb2cecafb6.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/9dcb2cecafb6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/9dcb2cecafb6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/9dcb2cecafb6.gif",
+      "transparentSheet": "https://frameronin.com/effects/9dcb2cecafb6-sequence.png",
+      "godot": "https://frameronin.com/effects/9dcb2cecafb6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "爪痕数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "五枚碎冰短落",
+    "element": "冰霜",
+    "preview": "https://frameronin.com/effects/8d1954572abd.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/8d1954572abd-black.gif",
+      "blackSheet": "https://frameronin.com/effects/8d1954572abd-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/8d1954572abd.gif",
+      "transparentSheet": "https://frameronin.com/effects/8d1954572abd-sequence.png",
+      "godot": "https://frameronin.com/effects/8d1954572abd-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "碎冰数量"
+    ],
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "火球凝聚发射 V7",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/8689927149ee.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/8689927149ee-black.gif",
+      "blackSheet": "https://frameronin.com/effects/8689927149ee-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/8689927149ee.gif",
+      "transparentSheet": "https://frameronin.com/effects/8689927149ee-sequence.png",
+      "godot": "https://frameronin.com/effects/8689927149ee-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "火球凝聚发射 V22",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/d556cae4855d.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/d556cae4855d-black.gif",
+      "blackSheet": "https://frameronin.com/effects/d556cae4855d-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/d556cae4855d.gif",
+      "transparentSheet": "https://frameronin.com/effects/d556cae4855d-sequence.png",
+      "godot": "https://frameronin.com/effects/d556cae4855d-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "火焰能量聚集",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/36bdb4938b7b.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/36bdb4938b7b-black.gif",
+      "blackSheet": "https://frameronin.com/effects/36bdb4938b7b-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/36bdb4938b7b.gif",
+      "transparentSheet": "https://frameronin.com/effects/36bdb4938b7b-sequence.png",
+      "godot": "https://frameronin.com/effects/36bdb4938b7b-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "聚能火流数量"
+    ],
+    "uses": [
+      "蓄力"
+    ]
+  },
+  {
+    "name": "火墙升起消退",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/6eeef9aa3363.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/6eeef9aa3363-black.gif",
+      "blackSheet": "https://frameronin.com/effects/6eeef9aa3363-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/6eeef9aa3363.gif",
+      "transparentSheet": "https://frameronin.com/effects/6eeef9aa3363-sequence.png",
+      "godot": "https://frameronin.com/effects/6eeef9aa3363-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火柱数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "陨火砸落 V4",
+    "element": "火焰",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/187d961d3d9c-black.gif",
+      "blackSheet": "https://frameronin.com/effects/187d961d3d9c-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/187d961d3d9c.gif",
+      "transparentSheet": "https://frameronin.com/effects/187d961d3d9c-sequence.png",
+      "godot": "https://frameronin.com/effects/187d961d3d9c-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "陨火数量"
+    ],
+    "preview": "https://frameronin.com/effects/187d961d3d9c.gif",
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "陨火砸落 V5",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/045b13a0f8a2.gif",
+    "sizes": [
+      64,
+      128,
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/045b13a0f8a2-black.gif",
+      "blackSheet": "https://frameronin.com/effects/045b13a0f8a2-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/045b13a0f8a2.gif",
+      "transparentSheet": "https://frameronin.com/effects/045b13a0f8a2-sequence.png",
+      "godot": "https://frameronin.com/effects/045b13a0f8a2-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "陨火数量"
+    ],
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "定点落雷 V2",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/6ff29725cd36.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/6ff29725cd36-black.gif",
+      "blackSheet": "https://frameronin.com/effects/6ff29725cd36-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/6ff29725cd36.gif",
+      "transparentSheet": "https://frameronin.com/effects/6ff29725cd36-sequence.png",
+      "godot": "https://frameronin.com/effects/6ff29725cd36-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "雷击数量"
+    ],
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "定点落雷 V9",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/1b332677f923-black.gif",
+      "blackSheet": "https://frameronin.com/effects/1b332677f923-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/1b332677f923.gif",
+      "transparentSheet": "https://frameronin.com/effects/1b332677f923-sequence.png",
+      "godot": "https://frameronin.com/effects/1b332677f923-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "雷击数量"
+    ],
+    "preview": "https://frameronin.com/effects/1b332677f923.gif",
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "电弧命中 V18",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/1599885e111a.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/1599885e111a-black.gif",
+      "blackSheet": "https://frameronin.com/effects/1599885e111a-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/1599885e111a.gif",
+      "transparentSheet": "https://frameronin.com/effects/1599885e111a-sequence.png",
+      "godot": "https://frameronin.com/effects/1599885e111a-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "电弧数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "电弧命中 V17",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/d9d242033ede-black.gif",
+      "blackSheet": "https://frameronin.com/effects/d9d242033ede-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/d9d242033ede.gif",
+      "transparentSheet": "https://frameronin.com/effects/d9d242033ede-sequence.png",
+      "godot": "https://frameronin.com/effects/d9d242033ede-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "电弧数量"
+    ],
+    "preview": "https://frameronin.com/effects/d9d242033ede.gif",
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "电弧命中 V5",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/d30f0aa8ce4c.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/d30f0aa8ce4c-black.gif",
+      "blackSheet": "https://frameronin.com/effects/d30f0aa8ce4c-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/d30f0aa8ce4c.gif",
+      "transparentSheet": "https://frameronin.com/effects/d30f0aa8ce4c-sequence.png",
+      "godot": "https://frameronin.com/effects/d30f0aa8ce4c-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "电弧数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "电光冲刺拖尾 V38",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/097d39245713.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/097d39245713-black.gif",
+      "blackSheet": "https://frameronin.com/effects/097d39245713-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/097d39245713.gif",
+      "transparentSheet": "https://frameronin.com/effects/097d39245713-sequence.png",
+      "godot": "https://frameronin.com/effects/097d39245713-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "拖尾电弧数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "电光冲刺拖尾 V30",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/a52c4802f0a6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/a52c4802f0a6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/a52c4802f0a6.gif",
+      "transparentSheet": "https://frameronin.com/effects/a52c4802f0a6-sequence.png",
+      "godot": "https://frameronin.com/effects/a52c4802f0a6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "拖尾电弧数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/a52c4802f0a6.gif",
+    "uses": [
+      "投射",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "电光冲刺拖尾 V3",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/c06951d0c7e2.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/c06951d0c7e2-black.gif",
+      "blackSheet": "https://frameronin.com/effects/c06951d0c7e2-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/c06951d0c7e2.gif",
+      "transparentSheet": "https://frameronin.com/effects/c06951d0c7e2-sequence.png",
+      "godot": "https://frameronin.com/effects/c06951d0c7e2-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "拖尾电弧数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "电光冲刺拖尾 V2",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/cb8e7c47ad09.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/cb8e7c47ad09-black.gif",
+      "blackSheet": "https://frameronin.com/effects/cb8e7c47ad09-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/cb8e7c47ad09.gif",
+      "transparentSheet": "https://frameronin.com/effects/cb8e7c47ad09-sequence.png",
+      "godot": "https://frameronin.com/effects/cb8e7c47ad09-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "拖尾电弧数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "地面静电跳弧 V26",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/3d92c45c9532-black.gif",
+      "blackSheet": "https://frameronin.com/effects/3d92c45c9532-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/3d92c45c9532.gif",
+      "transparentSheet": "https://frameronin.com/effects/3d92c45c9532-sequence.png",
+      "godot": "https://frameronin.com/effects/3d92c45c9532-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地面电弧数量"
+    ],
+    "preview": "https://frameronin.com/effects/3d92c45c9532.gif",
+    "uses": [
+      "地面",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "地面静电跳弧 V3 · A",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/19b373ebb67f.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/19b373ebb67f-black.gif",
+      "blackSheet": "https://frameronin.com/effects/19b373ebb67f-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/19b373ebb67f.gif",
+      "transparentSheet": "https://frameronin.com/effects/19b373ebb67f-sequence.png",
+      "godot": "https://frameronin.com/effects/19b373ebb67f-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地面电弧数量"
+    ],
+    "uses": [
+      "地面",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "地面静电跳弧 V8",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/5690f7d2e5ef.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/5690f7d2e5ef-black.gif",
+      "blackSheet": "https://frameronin.com/effects/5690f7d2e5ef-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/5690f7d2e5ef.gif",
+      "transparentSheet": "https://frameronin.com/effects/5690f7d2e5ef-sequence.png",
+      "godot": "https://frameronin.com/effects/5690f7d2e5ef-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地面电弧数量"
+    ],
+    "uses": [
+      "地面",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "地面静电跳弧 V3 · B",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/e855cfc79935.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/e855cfc79935-black.gif",
+      "blackSheet": "https://frameronin.com/effects/e855cfc79935-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/e855cfc79935.gif",
+      "transparentSheet": "https://frameronin.com/effects/e855cfc79935-sequence.png",
+      "godot": "https://frameronin.com/effects/e855cfc79935-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地面电弧数量"
+    ],
+    "uses": [
+      "地面",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "地面静电跳弧 V1",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/4935913d9add-black.gif",
+      "blackSheet": "https://frameronin.com/effects/4935913d9add-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/4935913d9add.gif",
+      "transparentSheet": "https://frameronin.com/effects/4935913d9add-sequence.png",
+      "godot": "https://frameronin.com/effects/4935913d9add-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地面电弧数量"
+    ],
+    "preview": "https://frameronin.com/effects/4935913d9add.gif",
+    "uses": [
+      "地面",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "雷电蓄能球",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/b096b9da5d66.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/b096b9da5d66-black.gif",
+      "blackSheet": "https://frameronin.com/effects/b096b9da5d66-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/b096b9da5d66.gif",
+      "transparentSheet": "https://frameronin.com/effects/b096b9da5d66-sequence.png",
+      "godot": "https://frameronin.com/effects/b096b9da5d66-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "环绕电弧数量"
+    ],
+    "uses": [
+      "蓄力"
+    ]
+  },
+  {
+    "name": "环身电流缠绕 V25",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/a1079eb8a953-black.gif",
+      "blackSheet": "https://frameronin.com/effects/a1079eb8a953-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/a1079eb8a953.gif",
+      "transparentSheet": "https://frameronin.com/effects/a1079eb8a953-sequence.png",
+      "godot": "https://frameronin.com/effects/a1079eb8a953-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "环绕电流数量"
+    ],
+    "preview": "https://frameronin.com/effects/a1079eb8a953.gif",
+    "uses": [
+      "蓄力",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "环身电流缠绕 V2",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/1e53c3bd60eb.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/1e53c3bd60eb-black.gif",
+      "blackSheet": "https://frameronin.com/effects/1e53c3bd60eb-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/1e53c3bd60eb.gif",
+      "transparentSheet": "https://frameronin.com/effects/1e53c3bd60eb-sequence.png",
+      "godot": "https://frameronin.com/effects/1e53c3bd60eb-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "环绕电流数量"
+    ],
+    "uses": [
+      "蓄力",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "雷暴电柱冲击环",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/280921953cbd-black.gif",
+      "blackSheet": "https://frameronin.com/effects/280921953cbd-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/280921953cbd.gif",
+      "transparentSheet": "https://frameronin.com/effects/280921953cbd-sequence.png",
+      "godot": "https://frameronin.com/effects/280921953cbd-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "雷柱数量"
+    ],
+    "preview": "https://frameronin.com/effects/280921953cbd.gif",
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "电磁炮贯穿光束",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/da7cb2f98256.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/da7cb2f98256-black.gif",
+      "blackSheet": "https://frameronin.com/effects/da7cb2f98256-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/da7cb2f98256.gif",
+      "transparentSheet": "https://frameronin.com/effects/da7cb2f98256-sequence.png",
+      "godot": "https://frameronin.com/effects/da7cb2f98256-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "光束数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "雷系黑洞聚能",
+    "element": "雷电",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/0e24a9bcb058-black.gif",
+      "blackSheet": "https://frameronin.com/effects/0e24a9bcb058-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/0e24a9bcb058.gif",
+      "transparentSheet": "https://frameronin.com/effects/0e24a9bcb058-sequence.png",
+      "godot": "https://frameronin.com/effects/0e24a9bcb058-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "能量旋臂数量"
+    ],
+    "preview": "https://frameronin.com/effects/0e24a9bcb058.gif",
+    "uses": [
+      "蓄力",
+      "爆发"
+    ]
+  },
+  {
+    "name": "水花命中",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/35ab2cc246d6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/35ab2cc246d6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/35ab2cc246d6.gif",
+      "transparentSheet": "https://frameronin.com/effects/35ab2cc246d6-sequence.png",
+      "godot": "https://frameronin.com/effects/35ab2cc246d6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "飞散水滴数量"
+    ],
+    "preview": "https://frameronin.com/effects/35ab2cc246d6.gif",
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "皇冠水花",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/c74e4ed37f2e-black.gif",
+      "blackSheet": "https://frameronin.com/effects/c74e4ed37f2e-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/c74e4ed37f2e.gif",
+      "transparentSheet": "https://frameronin.com/effects/c74e4ed37f2e-sequence.png",
+      "godot": "https://frameronin.com/effects/c74e4ed37f2e-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水花尖冠数量"
+    ],
+    "preview": "https://frameronin.com/effects/c74e4ed37f2e.gif",
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "水柱冲起炸散",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/938da8b9e0cd-black.gif",
+      "blackSheet": "https://frameronin.com/effects/938da8b9e0cd-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/938da8b9e0cd.gif",
+      "transparentSheet": "https://frameronin.com/effects/938da8b9e0cd-sequence.png",
+      "godot": "https://frameronin.com/effects/938da8b9e0cd-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水柱数量"
+    ],
+    "preview": "https://frameronin.com/effects/938da8b9e0cd.gif",
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "海浪冲击",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/28253bf2e599.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/28253bf2e599-black.gif",
+      "blackSheet": "https://frameronin.com/effects/28253bf2e599-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/28253bf2e599.gif",
+      "transparentSheet": "https://frameronin.com/effects/28253bf2e599-sequence.png",
+      "godot": "https://frameronin.com/effects/28253bf2e599-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "浪头数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "水系黑洞聚能",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/06c7bde428f9.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/06c7bde428f9-black.gif",
+      "blackSheet": "https://frameronin.com/effects/06c7bde428f9-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/06c7bde428f9.gif",
+      "transparentSheet": "https://frameronin.com/effects/06c7bde428f9-sequence.png",
+      "godot": "https://frameronin.com/effects/06c7bde428f9-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水流旋臂数量"
+    ],
+    "uses": [
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水箭射出消散",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/c746807d3473.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/c746807d3473-black.gif",
+      "blackSheet": "https://frameronin.com/effects/c746807d3473-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/c746807d3473.gif",
+      "transparentSheet": "https://frameronin.com/effects/c746807d3473-sequence.png",
+      "godot": "https://frameronin.com/effects/c746807d3473-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水箭数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射"
+    ]
+  },
+  {
+    "name": "水球魔法 V1",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/f33f7b9c26fa.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/f33f7b9c26fa-black.gif",
+      "blackSheet": "https://frameronin.com/effects/f33f7b9c26fa-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/f33f7b9c26fa.gif",
+      "transparentSheet": "https://frameronin.com/effects/f33f7b9c26fa-sequence.png",
+      "godot": "https://frameronin.com/effects/f33f7b9c26fa-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水球魔法 V2",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/8405f256ef4d.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/8405f256ef4d-black.gif",
+      "blackSheet": "https://frameronin.com/effects/8405f256ef4d-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/8405f256ef4d.gif",
+      "transparentSheet": "https://frameronin.com/effects/8405f256ef4d-sequence.png",
+      "godot": "https://frameronin.com/effects/8405f256ef4d-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水球魔法 V3",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/25405d86dcef-black.gif",
+      "blackSheet": "https://frameronin.com/effects/25405d86dcef-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/25405d86dcef.gif",
+      "transparentSheet": "https://frameronin.com/effects/25405d86dcef-sequence.png",
+      "godot": "https://frameronin.com/effects/25405d86dcef-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/25405d86dcef.gif",
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水球魔法 V4",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/bc4d5ff755b5.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/bc4d5ff755b5-black.gif",
+      "blackSheet": "https://frameronin.com/effects/bc4d5ff755b5-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/bc4d5ff755b5.gif",
+      "transparentSheet": "https://frameronin.com/effects/bc4d5ff755b5-sequence.png",
+      "godot": "https://frameronin.com/effects/bc4d5ff755b5-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水球魔法 V5",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/70b1cf476054.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/70b1cf476054-black.gif",
+      "blackSheet": "https://frameronin.com/effects/70b1cf476054-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/70b1cf476054.gif",
+      "transparentSheet": "https://frameronin.com/effects/70b1cf476054-sequence.png",
+      "godot": "https://frameronin.com/effects/70b1cf476054-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "水球魔法 V6",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/ca8720839b5f.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/ca8720839b5f-black.gif",
+      "blackSheet": "https://frameronin.com/effects/ca8720839b5f-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/ca8720839b5f.gif",
+      "transparentSheet": "https://frameronin.com/effects/ca8720839b5f-sequence.png",
+      "godot": "https://frameronin.com/effects/ca8720839b5f-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "水球数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "地面水流喷发",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/adedd6b7380f-black.gif",
+      "blackSheet": "https://frameronin.com/effects/adedd6b7380f-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/adedd6b7380f.gif",
+      "transparentSheet": "https://frameronin.com/effects/adedd6b7380f-sequence.png",
+      "godot": "https://frameronin.com/effects/adedd6b7380f-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "喷流数量"
+    ],
+    "preview": "https://frameronin.com/effects/adedd6b7380f.gif",
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "地面火焰喷发",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/2120b22bc492.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/2120b22bc492-black.gif",
+      "blackSheet": "https://frameronin.com/effects/2120b22bc492-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/2120b22bc492.gif",
+      "transparentSheet": "https://frameronin.com/effects/2120b22bc492-sequence.png",
+      "godot": "https://frameronin.com/effects/2120b22bc492-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "喷焰数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "岩浆喷发",
+    "element": "火焰",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/967a357d3e7d-black.gif",
+      "blackSheet": "https://frameronin.com/effects/967a357d3e7d-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/967a357d3e7d.gif",
+      "transparentSheet": "https://frameronin.com/effects/967a357d3e7d-sequence.png",
+      "godot": "https://frameronin.com/effects/967a357d3e7d-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "熔岩喷流数量"
+    ],
+    "preview": "https://frameronin.com/effects/967a357d3e7d.gif",
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "火蛇突进",
+    "element": "火焰",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/0fa1e0251eb4-black.gif",
+      "blackSheet": "https://frameronin.com/effects/0fa1e0251eb4-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/0fa1e0251eb4.gif",
+      "transparentSheet": "https://frameronin.com/effects/0fa1e0251eb4-sequence.png",
+      "godot": "https://frameronin.com/effects/0fa1e0251eb4-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火蛇数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/0fa1e0251eb4.gif",
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "扇形烈焰吐息",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/8ac606207793.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/8ac606207793-black.gif",
+      "blackSheet": "https://frameronin.com/effects/8ac606207793-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/8ac606207793.gif",
+      "transparentSheet": "https://frameronin.com/effects/8ac606207793-sequence.png",
+      "godot": "https://frameronin.com/effects/8ac606207793-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "吐息分支数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "流星火雨",
+    "element": "火焰",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/ca024ade9a26-black.gif",
+      "blackSheet": "https://frameronin.com/effects/ca024ade9a26-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/ca024ade9a26.gif",
+      "transparentSheet": "https://frameronin.com/effects/ca024ade9a26-sequence.png",
+      "godot": "https://frameronin.com/effects/ca024ade9a26-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "流星数量"
+    ],
+    "preview": "https://frameronin.com/effects/ca024ade9a26.gif",
+    "uses": [
+      "命中",
+      "地面"
+    ]
+  },
+  {
+    "name": "爆燃地裂",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/e06b1c675ecb.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/e06b1c675ecb-black.gif",
+      "blackSheet": "https://frameronin.com/effects/e06b1c675ecb-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/e06b1c675ecb.gif",
+      "transparentSheet": "https://frameronin.com/effects/e06b1c675ecb-sequence.png",
+      "godot": "https://frameronin.com/effects/e06b1c675ecb-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "地裂分支数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "火浪",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/9319081077c1.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/9319081077c1-black.gif",
+      "blackSheet": "https://frameronin.com/effects/9319081077c1-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/9319081077c1.gif",
+      "transparentSheet": "https://frameronin.com/effects/9319081077c1-sequence.png",
+      "godot": "https://frameronin.com/effects/9319081077c1-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火浪数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "凤凰冲击",
+    "element": "火焰",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/133527ef051f-black.gif",
+      "blackSheet": "https://frameronin.com/effects/133527ef051f-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/133527ef051f.gif",
+      "transparentSheet": "https://frameronin.com/effects/133527ef051f-sequence.png",
+      "godot": "https://frameronin.com/effects/133527ef051f-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火焰凤凰数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/133527ef051f.gif",
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "焰刃横扫",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/a592f55e10f1.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/a592f55e10f1-black.gif",
+      "blackSheet": "https://frameronin.com/effects/a592f55e10f1-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/a592f55e10f1.gif",
+      "transparentSheet": "https://frameronin.com/effects/a592f55e10f1-sequence.png",
+      "godot": "https://frameronin.com/effects/a592f55e10f1-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "焰刃数量",
+      "运动方向"
+    ],
+    "uses": [
+      "命中",
+      "投射"
+    ]
+  },
+  {
+    "name": "光击阵火焰爆发",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/e1a8dfccf39e.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/e1a8dfccf39e-black.gif",
+      "blackSheet": "https://frameronin.com/effects/e1a8dfccf39e-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/e1a8dfccf39e.gif",
+      "transparentSheet": "https://frameronin.com/effects/e1a8dfccf39e-sequence.png",
+      "godot": "https://frameronin.com/effects/e1a8dfccf39e-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "法阵火柱数量"
+    ],
+    "uses": [
+      "爆发",
+      "地面"
+    ]
+  },
+  {
+    "name": "龙破斩 V22",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/505df322f038.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/505df322f038-black.gif",
+      "blackSheet": "https://frameronin.com/effects/505df322f038-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/505df322f038.gif",
+      "transparentSheet": "https://frameronin.com/effects/505df322f038-sequence.png",
+      "godot": "https://frameronin.com/effects/505df322f038-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火焰主体数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "龙破斩 V24",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/589a15d50ead.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/589a15d50ead-black.gif",
+      "blackSheet": "https://frameronin.com/effects/589a15d50ead-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/589a15d50ead.gif",
+      "transparentSheet": "https://frameronin.com/effects/589a15d50ead-sequence.png",
+      "godot": "https://frameronin.com/effects/589a15d50ead-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火焰主体数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "龙破斩 V25",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/f329a0be6140.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/f329a0be6140-black.gif",
+      "blackSheet": "https://frameronin.com/effects/f329a0be6140-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/f329a0be6140.gif",
+      "transparentSheet": "https://frameronin.com/effects/f329a0be6140-sequence.png",
+      "godot": "https://frameronin.com/effects/f329a0be6140-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火焰主体数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "龙破斩 V40",
+    "element": "火焰",
+    "preview": "https://frameronin.com/effects/de786491acf4.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/de786491acf4-black.gif",
+      "blackSheet": "https://frameronin.com/effects/de786491acf4-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/de786491acf4.gif",
+      "transparentSheet": "https://frameronin.com/effects/de786491acf4-sequence.png",
+      "godot": "https://frameronin.com/effects/de786491acf4-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "火焰主体数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "水流冲击 V40",
+    "element": "水系",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/69093ad35d9b-black.gif",
+      "blackSheet": "https://frameronin.com/effects/69093ad35d9b-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/69093ad35d9b.gif",
+      "transparentSheet": "https://frameronin.com/effects/69093ad35d9b-sequence.png",
+      "godot": "https://frameronin.com/effects/69093ad35d9b-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "冲击水流数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/69093ad35d9b.gif",
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "水流冲击 V15",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/d9670cbf57e1.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/d9670cbf57e1-black.gif",
+      "blackSheet": "https://frameronin.com/effects/d9670cbf57e1-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/d9670cbf57e1.gif",
+      "transparentSheet": "https://frameronin.com/effects/d9670cbf57e1-sequence.png",
+      "godot": "https://frameronin.com/effects/d9670cbf57e1-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "冲击水流数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "水流冲击 V4",
+    "element": "水系",
+    "preview": "https://frameronin.com/effects/97c86e9e267c.gif",
+    "sizes": [
+      128
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/97c86e9e267c-black.gif",
+      "blackSheet": "https://frameronin.com/effects/97c86e9e267c-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/97c86e9e267c.gif",
+      "transparentSheet": "https://frameronin.com/effects/97c86e9e267c-sequence.png",
+      "godot": "https://frameronin.com/effects/97c86e9e267c-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "冲击水流数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "闪光一刀 V14",
+    "element": "通用",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/b080cb2f730f-black.gif",
+      "blackSheet": "https://frameronin.com/effects/b080cb2f730f-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/b080cb2f730f.gif",
+      "transparentSheet": "https://frameronin.com/effects/b080cb2f730f-sequence.png",
+      "godot": "https://frameronin.com/effects/b080cb2f730f-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "刀光数量"
+    ],
+    "preview": "https://frameronin.com/effects/b080cb2f730f.gif",
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "闪光一刀 V15",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/5b3aaa59cef6.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/5b3aaa59cef6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/5b3aaa59cef6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/5b3aaa59cef6.gif",
+      "transparentSheet": "https://frameronin.com/effects/5b3aaa59cef6-sequence.png",
+      "godot": "https://frameronin.com/effects/5b3aaa59cef6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "刀光数量"
+    ],
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "剑气",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/a50f48fe3cb8.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/a50f48fe3cb8-black.gif",
+      "blackSheet": "https://frameronin.com/effects/a50f48fe3cb8-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/a50f48fe3cb8.gif",
+      "transparentSheet": "https://frameronin.com/effects/a50f48fe3cb8-sequence.png",
+      "godot": "https://frameronin.com/effects/a50f48fe3cb8-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "剑气数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "蓝白弧形斩击",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/c2e87350b4a6.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/c2e87350b4a6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/c2e87350b4a6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/c2e87350b4a6.gif",
+      "transparentSheet": "https://frameronin.com/effects/c2e87350b4a6-sequence.png",
+      "godot": "https://frameronin.com/effects/c2e87350b4a6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "斩光数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "玫红细射线",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/faa33b58b1ea.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/faa33b58b1ea-black.gif",
+      "blackSheet": "https://frameronin.com/effects/faa33b58b1ea-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/faa33b58b1ea.gif",
+      "transparentSheet": "https://frameronin.com/effects/faa33b58b1ea-sequence.png",
+      "godot": "https://frameronin.com/effects/faa33b58b1ea-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "射线数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射"
+    ]
+  },
+  {
+    "name": "蓝白蓄力光炮",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/fe08db233c76.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/fe08db233c76-black.gif",
+      "blackSheet": "https://frameronin.com/effects/fe08db233c76-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/fe08db233c76.gif",
+      "transparentSheet": "https://frameronin.com/effects/fe08db233c76-sequence.png",
+      "godot": "https://frameronin.com/effects/fe08db233c76-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "光炮数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "金色闪爆环",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/7cf439db0de9.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/7cf439db0de9-black.gif",
+      "blackSheet": "https://frameronin.com/effects/7cf439db0de9-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/7cf439db0de9.gif",
+      "transparentSheet": "https://frameronin.com/effects/7cf439db0de9-sequence.png",
+      "godot": "https://frameronin.com/effects/7cf439db0de9-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "爆发光环数量"
+    ],
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "粉红旋风",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/75cefb2cae07.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/75cefb2cae07-black.gif",
+      "blackSheet": "https://frameronin.com/effects/75cefb2cae07-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/75cefb2cae07.gif",
+      "transparentSheet": "https://frameronin.com/effects/75cefb2cae07-sequence.png",
+      "godot": "https://frameronin.com/effects/75cefb2cae07-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "旋风数量"
+    ],
+    "uses": [
+      "爆发",
+      "持续表现"
+    ]
+  },
+  {
+    "name": "蓝白脉冲蓄力束",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/5f9f6f691b41.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/5f9f6f691b41-black.gif",
+      "blackSheet": "https://frameronin.com/effects/5f9f6f691b41-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/5f9f6f691b41.gif",
+      "transparentSheet": "https://frameronin.com/effects/5f9f6f691b41-sequence.png",
+      "godot": "https://frameronin.com/effects/5f9f6f691b41-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "脉冲光束数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "蓄力"
+    ]
+  },
+  {
+    "name": "青蓝环口喷射",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/2b9f0fde7d37.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/2b9f0fde7d37-black.gif",
+      "blackSheet": "https://frameronin.com/effects/2b9f0fde7d37-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/2b9f0fde7d37.gif",
+      "transparentSheet": "https://frameronin.com/effects/2b9f0fde7d37-sequence.png",
+      "godot": "https://frameronin.com/effects/2b9f0fde7d37-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "喷流数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "绿色聚能波",
+    "element": "通用",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/96975dc54f9e-black.gif",
+      "blackSheet": "https://frameronin.com/effects/96975dc54f9e-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/96975dc54f9e.gif",
+      "transparentSheet": "https://frameronin.com/effects/96975dc54f9e-sequence.png",
+      "godot": "https://frameronin.com/effects/96975dc54f9e-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "能量波数量"
+    ],
+    "preview": "https://frameronin.com/effects/96975dc54f9e.gif",
+    "uses": [
+      "蓄力",
+      "爆发"
+    ]
+  },
+  {
+    "name": "黄绿弧形斩击",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/3dd06a26ae24.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/3dd06a26ae24-black.gif",
+      "blackSheet": "https://frameronin.com/effects/3dd06a26ae24-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/3dd06a26ae24.gif",
+      "transparentSheet": "https://frameronin.com/effects/3dd06a26ae24-sequence.png",
+      "godot": "https://frameronin.com/effects/3dd06a26ae24-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "斩光数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "青色三连爪痕",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/f7d5c51421ef.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/f7d5c51421ef-black.gif",
+      "blackSheet": "https://frameronin.com/effects/f7d5c51421ef-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/f7d5c51421ef.gif",
+      "transparentSheet": "https://frameronin.com/effects/f7d5c51421ef-sequence.png",
+      "godot": "https://frameronin.com/effects/f7d5c51421ef-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "爪痕数量"
+    ],
+    "uses": [
+      "命中"
+    ]
+  },
+  {
+    "name": "蓝白雷核放电",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/97b04e2b2942.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/97b04e2b2942-black.gif",
+      "blackSheet": "https://frameronin.com/effects/97b04e2b2942-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/97b04e2b2942.gif",
+      "transparentSheet": "https://frameronin.com/effects/97b04e2b2942-sequence.png",
+      "godot": "https://frameronin.com/effects/97b04e2b2942-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "放电电弧数量"
+    ],
+    "uses": [
+      "蓄力",
+      "爆发"
+    ]
+  },
+  {
+    "name": "黄绿雷尾弧斩",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/0572bf6506a7.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/0572bf6506a7-black.gif",
+      "blackSheet": "https://frameronin.com/effects/0572bf6506a7-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/0572bf6506a7.gif",
+      "transparentSheet": "https://frameronin.com/effects/0572bf6506a7-sequence.png",
+      "godot": "https://frameronin.com/effects/0572bf6506a7-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "雷电弧斩数量",
+      "运动方向"
+    ],
+    "uses": [
+      "命中",
+      "投射"
+    ]
+  },
+  {
+    "name": "白青半月冲击",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/ec6d591f48b6.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/ec6d591f48b6-black.gif",
+      "blackSheet": "https://frameronin.com/effects/ec6d591f48b6-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/ec6d591f48b6.gif",
+      "transparentSheet": "https://frameronin.com/effects/ec6d591f48b6-sequence.png",
+      "godot": "https://frameronin.com/effects/ec6d591f48b6-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "半月冲击数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "金色散射连发",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/364ff14263f1.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/364ff14263f1-black.gif",
+      "blackSheet": "https://frameronin.com/effects/364ff14263f1-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/364ff14263f1.gif",
+      "transparentSheet": "https://frameronin.com/effects/364ff14263f1-sequence.png",
+      "godot": "https://frameronin.com/effects/364ff14263f1-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "散射光束数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "青白电弧光柱",
+    "element": "雷电",
+    "preview": "https://frameronin.com/effects/0c92b0a00129.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/0c92b0a00129-black.gif",
+      "blackSheet": "https://frameronin.com/effects/0c92b0a00129-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/0c92b0a00129.gif",
+      "transparentSheet": "https://frameronin.com/effects/0c92b0a00129-sequence.png",
+      "godot": "https://frameronin.com/effects/0c92b0a00129-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "电弧光柱数量",
+      "运动方向"
+    ],
+    "uses": [
+      "投射",
+      "爆发"
+    ]
+  },
+  {
+    "name": "金色闪爆烟散",
+    "element": "通用",
+    "preview": "https://frameronin.com/effects/d8ced4a2de3c.gif",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/d8ced4a2de3c-black.gif",
+      "blackSheet": "https://frameronin.com/effects/d8ced4a2de3c-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/d8ced4a2de3c.gif",
+      "transparentSheet": "https://frameronin.com/effects/d8ced4a2de3c-sequence.png",
+      "godot": "https://frameronin.com/effects/d8ced4a2de3c-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "闪爆数量"
+    ],
+    "uses": [
+      "命中",
+      "爆发"
+    ]
+  },
+  {
+    "name": "白金细束冲射",
+    "element": "通用",
+    "sizes": [
+      256
+    ],
+    "downloads": {
+      "blackGif": "https://frameronin.com/effects/2d95606d8e3a-black.gif",
+      "blackSheet": "https://frameronin.com/effects/2d95606d8e3a-sequence-black.png",
+      "transparentGif": "https://frameronin.com/effects/2d95606d8e3a.gif",
+      "transparentSheet": "https://frameronin.com/effects/2d95606d8e3a-sequence.png",
+      "godot": "https://frameronin.com/effects/2d95606d8e3a-godot.zip"
+    },
+    "generationAvailable": true,
+    "fields": [
+      "生成线路",
+      "生成帧数",
+      "生成尺寸",
+      "主体颜色",
+      "动作节奏",
+      "能量强度",
+      "作用范围",
+      "光束数量",
+      "运动方向"
+    ],
+    "preview": "https://frameronin.com/effects/2d95606d8e3a.gif",
+    "uses": [
+      "投射"
+    ]
+  }
+]

@@ -1,0 +1,688 @@
+<!doctype html>
+<html>
+    <head>
+<script>
+const assets = new URL('./', location.href).href;
+const policy = document.createElement('meta');
+policy.httpEquiv = 'Content-Security-Policy';
+policy.content = [
+  "default-src 'none'", "script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: " + assets,
+  "style-src 'unsafe-inline'", "img-src data: blob: " + assets,
+  "connect-src blob: data: " + assets, "worker-src blob:", "object-src 'none'",
+  "form-action 'none'", "base-uri " + assets
+].join('; ');
+document.head.appendChild(policy);
+</script>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" href="./favicon.ico" type="image/x-icon" />
+        <meta name="description" content="Try out SkelForm online!" />
+        <title>SkelForm Editor</title>
+        <base href="./" />
+        <style type="text/css">
+            :root {
+                --color-main: rgb(32, 25, 46);
+                --color-accent: rgb(65, 46, 105);
+                --color-border: rgb(44, 36, 64);
+                font-family: Arial;
+            }
+            :focus {
+                outline: none;
+            }
+
+            body,
+            html {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+            }
+
+            .root {
+                width: 100%;
+                height: 100%;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                background: linear-gradient(rgb(53, 32, 96), rgb(41, 22, 72));
+            }
+
+            .main-canvas {
+                display: block;
+                z-index: 1;
+                width: 100vw;
+                height: 100vh;
+            }
+
+            .resolution-message {
+                display: flex;
+                justify-content: center;
+                height: 100%;
+                position: absolute;
+                width: 100%;
+                z-index: 0;
+                color: #d6d6d6;
+                text-align: center;
+            }
+
+            .modal {
+                visibility: hidden;
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                background: rgb(0, 0, 0, 0.25);
+                z-index: 2;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                flex-direction: column;
+                color: white;
+            }
+
+            .file-dialog {
+                input {
+                    display: none;
+                }
+            }
+
+            .button {
+                color: #d6d6d6;
+                background: var(--color-accent);
+                padding: 5px;
+                border: 2px solid var(--color-border);
+                cursor: pointer;
+            }
+
+            .ui-slider {
+                visibility: hidden;
+                .box {
+                    color: #d6d6d6;
+                    background: var(--color-main);
+                    padding: 5px;
+                    border: 2px solid var(--color-border);
+                }
+
+                .horizontal {
+                    display: flex;
+                    justify-content: space-between;
+                }
+
+                .button-container {
+                    display: flex;
+                }
+            }
+
+            #crash-box {
+                position: absolute;
+                bottom: 0;
+                background: red;
+                color: white;
+                z-index: 99;
+                width: 100%;
+                padding: 1rem;
+
+                p {
+                    margin: 0;
+                }
+            }
+        </style>
+    <link rel="modulepreload" href="./SkelForm.js" crossorigin="anonymous" integrity="sha384-q6v9cLqrtgwMFqyU16vvLBLWPSKeYPb2kpPtL7NVI7qa/VHOW5l3ZWR5i/ZbIf+j"><link rel="preload" href="./SkelForm_bg.wasm" crossorigin="anonymous" integrity="sha384-S/S21oVhYu1GQYYlvj9bH52UAKUddZmDv+1PPVDRHP/7Tk1Y7KuQ1B/96UT2IJbb" as="fetch" type="application/wasm"></head>
+
+    <body>
+        <input
+            onchange="loadImage(event)"
+            type="file"
+            accept=".png"
+            id="img-input"
+            multiple
+            style="display: none"
+        />
+        <input
+            type="file"
+            onchange="loadFile(event)"
+            id="file-input"
+            style="display: none"
+        />
+
+        <div
+            style="width: 100%; height: 100%; position: absolute; z-index: 99"
+            onclick="clickedOnce()"
+            id="focusInitiator"
+        ></div>
+
+        <div id="ui-slider" class="modal ui-slider">
+            <div class="box">
+                <p>
+                    Use the slider below to adjust the UI scale.
+                    <br />
+                    The elements behind should be visible and readable.
+                </p>
+                <div class="horizontal">
+                    <input
+                        id="ui-slider-input"
+                        type="range"
+                        min="0"
+                        max="2.5"
+                        step="0.01"
+                    />
+                    <div class="button-container">
+                        <label
+                            id="fullscreenButton"
+                            class="button"
+                            onclick="goFullscreen()"
+                            >Fullscreen</label
+                        >
+                        <label
+                            id="ui-slider-done"
+                            class="button"
+                            onclick="turnOffSlider()"
+                            >Done</label
+                        >
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div
+            id="edit-input-modal"
+            class="modal"
+            keypress="onEditInputPress($event)"
+        >
+            <form>
+                <input id="edit-input" />
+            </form>
+            <label
+                class="button"
+                onclick="toggleElement(false, 'edit-input-modal')"
+                >Done</label
+            >
+        </div>
+
+        <div id="wait-message" class="resolution-message">
+            <p>Loading, please wait...</p>
+        </div>
+
+        
+<script type="module">
+import init, * as bindings from './SkelForm.js';
+
+const wasm = await init({ module_or_path: './SkelForm_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+        <div class="root">
+            <canvas
+                class="main-canvas"
+                id="canvas"
+                style="visibility: hidden"
+            ></canvas>
+        </div>
+
+        <div id="crash-box" style="visibility: hidden">
+            <p>SkelForm has crashed.</p>
+            <br />
+            <p>
+                The crash log is in the console. Open via right clicking here >
+                Inspect > Console, or F12.
+            </p>
+        </div>
+
+        <button id="fullscreenTest"></button>
+
+        <script src="ffmpeg-wasm/ffmpeg.js"></script>
+        <script>
+            let fileData = [];
+            let fileName = "";
+            let hasLoaded = false;
+            let config = {};
+            let savedConfig;
+            let loadedAllImages = false;
+            let realError = false;
+            let langData = [];
+            let langName = "";
+            let loadedImages = [];
+            let loadedImageNames = [];
+            loadConfig();
+
+            toggleElement(true, "focusInitiator");
+            toggleElement(true, "canvas");
+            toggleElement(false, "edit-input-modal");
+
+            async function loadConfig() {
+                let data = savedConfig;
+                if (data === undefined) {
+                    return;
+                }
+
+                config = JSON.parse(data);
+            }
+
+            function toggleElement(open, id) {
+                if (!document.getElementById(id)) {
+                    return;
+                }
+                let str = open ? "visible" : "hidden";
+                let pointer = open ? "auto" : "none";
+                document.getElementById(id).style.visibility = str;
+                document.getElementById(id).style.pointerEvents = pointer;
+            }
+
+            async function updateUiSlider() {
+                await loadConfig();
+                ui_scale = 1;
+                if (config) {
+                    ui_scale = config.ui_scale;
+                }
+                document.getElementById("ui-slider-input").value = ui_scale;
+            }
+
+            function isModalActive(id) {
+                return (
+                    document.getElementById(id).style.visibility == "visible"
+                );
+            }
+
+            function saveFontScale() {
+                if (!config.ui_scale) {
+                    config.ui_scale = 1;
+                }
+                config.ui_scale = parseFloat(getUiSliderValue());
+                saveConfig(JSON.stringify(config));
+            }
+
+            function hasElement(id) {
+                return document.getElementById(id) !== null;
+            }
+
+            function hasLoadedAllImages() {
+                return loadedAllImages;
+            }
+
+            async function loadImage(event) {
+                let idx = 0;
+                for (file of event.target.files) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    fileData = new Uint8Array(arrayBuffer);
+                    loadedImages.push(fileData);
+                    loadedImageNames.push(file.name);
+                }
+                loadedAllImages = true;
+            }
+
+            function getImgName(idx) {
+                return loadedImageNames[idx];
+            }
+
+            function getLoadedImage(index) {
+                return loadedImages[index];
+            }
+
+            function getLoadedImageLen() {
+                return loadedImages.length;
+            }
+
+            async function readFileData(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            async function loadFile(event) {
+                const file = event.target.files[0];
+                const arrayBuffer = await file.arrayBuffer();
+                fileName = file.name;
+                fileData = new Uint8Array(arrayBuffer);
+            }
+
+            function getFile() {
+                return fileData;
+            }
+
+            function getFileName() {
+                return fileName;
+            }
+
+            function removeFile() {
+                fileData = [];
+                fileName = "";
+            }
+
+            function removeImage() {
+                loadedImages = [];
+                loadedImageNames = [];
+                loadedAllImages = false;
+            }
+
+            function resizeCanvas() {
+                const canvas = document.getElementById("canvas");
+
+                //canvas.width = Math.ceil(window.innerWidth * 2);
+                //canvas.height = Math.ceil(window.innerHeight * 2);
+                //canvas.style.transform = "scale(0.5, 0.5)";
+            }
+
+            function getCanvasWidth() {
+                return canvas.width;
+            }
+            function getCanvasHeight() {
+                return canvas.height;
+            }
+
+            function loaded() {
+                hasLoaded = true;
+                toggleElement(false, "ui-slider");
+            }
+
+            function turnOffSlider() {
+                saveFontScale();
+                toggleElement(false, "ui-slider");
+            }
+
+            function getUiSliderValue() {
+                return document.getElementById("ui-slider-input").value;
+            }
+
+            function getConfig() {
+                if (!config) {
+                    return "";
+                }
+                return JSON.stringify(config);
+            }
+
+            function saveConfig(data) {
+                savedConfig = data;
+            }
+
+            async function downloadSample(filename) {
+                fetch(filename)
+                    .then((response) => response.arrayBuffer())
+                    .then((arrayBuffer) => {
+                        fileData = new Uint8Array(arrayBuffer);
+                        fileName = filename;
+                    });
+            }
+
+            async function changeLang(filename) {
+                fetch("en.json")
+                    .then((response) => response.arrayBuffer())
+                    .then((arrayBuffer) => {
+                        langData = new Uint8Array(arrayBuffer);
+                        langName = filename;
+                    });
+            }
+
+            function getLang() {
+                return langData;
+            }
+
+            function clearLang() {
+                langData = [];
+            }
+
+            let bakedGodotProject;
+            function frameRoninBakedProject(bytes) {
+                bakedGodotProject = bytes.length ? new Blob([bytes], { type: 'application/zip' }) : undefined;
+                parent.postMessage({ type: 'skelform-baked-status', ready: !!bakedGodotProject }, location.origin);
+            }
+            window.addEventListener('message', event => {
+                if (event.source !== parent || event.origin !== location.origin ||
+                    event.data !== 'skelform-download-baked' || !bakedGodotProject) return;
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(bakedGodotProject);
+                link.download = 'skelform-godot-baked.zip';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            });
+
+            function downloadZip(binary, saving) {
+                var link = document.createElement("a");
+                link.href = window.URL.createObjectURL(
+                    new Blob([binary], { type: "zip" }),
+                );
+                var ext = ".skf";
+                var name = "skelform_armature";
+                switch (saving) {
+                    case "Exporting":
+                        ext = ".skfe";
+                        break;
+                    case "Spritesheet":
+                        ext = ".zip";
+                        name = "skelform_spritesheet";
+                }
+                link.setAttribute("test", "sk_a");
+                link.setAttribute("download", name + ext);
+                link.click();
+                link.remove();
+            }
+
+            document
+                .getElementById("edit-input-modal")
+                .addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    toggleElement(false, "edit-input-modal");
+                });
+
+            function getEditInput() {
+                return document.getElementById("edit-input").value;
+            }
+
+            function setEditInput(value) {
+                document.getElementById("edit-input").value = value;
+            }
+
+            function focusEditInput() {
+                document.getElementById("edit-input").focus();
+            }
+
+            function openDocumentation(docs_name, path) {
+                var url = "https://skelform.org/" + docs_name + "/" + path;
+                window.open(url, "_blank");
+            }
+
+            function openLink(url) {
+                window.open(url);
+            }
+
+            // https://medium.com/geekculture/detecting-mobile-vs-desktop-browsers-in-javascript-ad46e8d23ce5
+            function isMobile() {
+                const regex =
+                    /Mobi|Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
+                return regex.test(navigator.userAgent);
+            }
+
+            // https://stackoverflow.com/a/10311375
+            function beforeUnload(e) {
+                e = e || window.event;
+                let text =
+                    "Are you sure you want to quit and discard unsaved changes?";
+
+                // for IE and Firefox prior to version 4
+                if (e) {
+                    e.returnValue = text;
+                }
+
+                // for Safari
+                return text;
+            }
+
+            async function goFullscreen() {
+                el = document.documentElement;
+                if (document.fullscreenEnabled) {
+                    el.requestFullscreen();
+                } else if (document.webkitFullscreenEnabled) {
+                    el.webkitRequestFullscreen();
+                } else if (document.mozFullScreenEnabled) {
+                    el.mozRequestFullScreen();
+                } else if (document.msFullscreenEnabled) {
+                    el.msRequestFullscreen();
+                }
+                await screen.orientation.lock("landscape");
+            }
+
+            function clickFileInput(isImage) {
+                document
+                    .getElementById(isImage ? "img-input" : "file-input")
+                    .click();
+            }
+
+            window.addEventListener("resize", resizeCanvas);
+            window.addEventListener("load", resizeCanvas);
+            window.addEventListener("beforeunload", beforeUnload);
+            window.addEventListener("error", () => {
+                if (realError) {
+                    toggleElement(true, "crash-box");
+                }
+                realError = true;
+            });
+
+            let ffmpeg;
+            async function ensureFFmpeg() {
+                if (!ffmpeg) {
+                    const { FFmpeg } = FFmpegWASM;
+                    ffmpeg = new FFmpeg();
+                    const workerFile = async (name, type) => {
+                        const response = await fetch(new URL("ffmpeg-wasm/" + name, location.href));
+                        if (!response.ok) throw Error("Could not load " + name);
+                        return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type }));
+                    };
+                    const [worker, core, wasm] = await Promise.all([
+                        workerFile("814.ffmpeg.js", "text/javascript"),
+                        workerFile("ffmpeg-core.js", "text/javascript"),
+                        workerFile("ffmpeg-core.wasm", "application/wasm")
+                    ]);
+                    try {
+                        await ffmpeg.load({ classWorkerURL: worker, coreURL: core, wasmURL: wasm });
+                    } finally {
+                        [worker, core, wasm].forEach(url => URL.revokeObjectURL(url));
+                    }
+                }
+            }
+
+            async function downloadMp4(data, resX, resY, anim_name, fps) {
+                await ensureFFmpeg();
+                let name = anim_name + ".mp4";
+                await ffmpeg.writeFile("input.rgb", data);
+
+                await ffmpeg.exec([
+                    "-f",
+                    "rawvideo",
+                    "-pixel_format",
+                    "rgb24",
+                    "-video_size",
+                    `${resX}x${resY}`,
+                    "-r",
+                    fps.toString(),
+                    "-i",
+                    "input.rgb",
+                    "-s",
+                    `${resX}:${resY}`,
+                    "-preset",
+                    "veryfast",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-y",
+                    name,
+                ]);
+
+                // download mp4
+                const mp4Data = await ffmpeg.readFile(name);
+                const blob = new Blob([mp4Data.buffer], { type: "video/mp4" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = name;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
+
+            let gifFrames = [];
+            function addGifFrame(frame) {
+                gifFrames.push(frame);
+            }
+
+            async function downloadGif(resX, resY, anim_name, fps) {
+                await ensureFFmpeg();
+                let name = anim_name + ".gif";
+
+                // first frame is empty
+                gifFrames.shift();
+
+                for (let i = 0; i < gifFrames.length; i++) {
+                    const name = `frame${String(i).padStart(3, "0")}.png`;
+                    await ffmpeg.writeFile(name, gifFrames[i]);
+                }
+                gifFrames = [];
+
+                await ffmpeg.exec([
+                    "-framerate",
+                    fps.toString(),
+                    "-i",
+                    "frame%03d.png",
+                    "-vf",
+                    "palettegen=stats_mode=full",
+                    "palette.png",
+                ]);
+
+                await ffmpeg.exec([
+                    "-framerate",
+                    fps.toString(),
+                    "-i",
+                    "frame%03d.png",
+                    "-i",
+                    "palette.png",
+                    "-filter_complex",
+                    "[0:v]fps=30[v];[v][1:v]paletteuse=dither=sierra2_4a",
+                    "-loop",
+                    "0",
+                    name,
+                ]);
+
+                // download gif
+                const mp4Data = await ffmpeg.readFile(name);
+                const blob = new Blob([mp4Data.buffer], { type: "image/gif" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = name;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
+
+            function sendFeedback(content) {
+                fetch("https://forums.skelform.org/feedback.php", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        content: content,
+                    }),
+                    headers: {
+                        "Content-type": "application/json",
+                    },
+                });
+            }
+
+            function clickedOnce() {
+                focusInitiator.style.pointerEvents = "none";
+            }
+
+            // remove focuser if this isn't in the standalone editor page(s)
+            if (window.location.href.indexOf("skelform.org/editor") == -1) {
+                clickedOnce();
+            }
+        </script>
+
+        <script>
+            document.addEventListener("ionBackButton", (event) => {});
+        </script>
+    </body>
+</html>

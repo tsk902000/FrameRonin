@@ -1,3 +1,6 @@
+import { message } from 'antd'
+import { useLanguage } from '../i18n/context'
+import { appendGraph } from '../lib/workflowEditorOperations'
 import {BLUEPRINT_NODE_WIDTH, BLUEPRINT_INPUT_IMAGE_NODE_WIDTH, getBlueprintNodeWidth} from '../lib/workflowNodeLayout'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
@@ -64,6 +67,8 @@ function digitFromKeyCode(code: string): number | null {
 export interface WorkflowBlueprintCanvasProps {
   nodes: GraphNode[]
   groups?: WorkflowGroup[]
+  setGroups?: React.Dispatch<React.SetStateAction<WorkflowGroup[]>>
+  onNodesCopied?: (nodeIds: ReadonlyMap<string, string>) => void
   edges: WorkflowEdge[]
   setNodes: React.Dispatch<React.SetStateAction<GraphNode[]>>
   setEdges: React.Dispatch<React.SetStateAction<WorkflowEdge[]>>
@@ -85,6 +90,8 @@ function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
 export default function WorkflowBlueprintCanvas({
   nodes,
   groups = [],
+  setGroups,
+  onNodesCopied,
   edges,
   setNodes,
   setEdges,
@@ -128,7 +135,24 @@ export default function WorkflowBlueprintCanvas({
   const nodesRef = useRef(nodes)
   useLayoutEffect(() => { nodesRef.current = nodes }, [nodes])
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { lang } = useLanguage()
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [groupName, setGroupName] = useState('')
+  const [groupId, setGroupId] = useState('')
+  const labels = {
+    en: ['Group name', 'Group selected nodes', 'Select group', 'Copy group'],
+    zh: ['组名', '选中节点打组', '选择组', '复制组'],
+    ja: ['グループ名', '選択ノードをグループ化', 'グループを選択', 'グループを複製'],
+  }[lang]
+  const selectedMembers = nodes.filter(node => selectedIds.includes(node.id))
+  const selectedGroup = groups.find(group => group.id === groupId)
+  function removeNodes(ids: string[]) {
+    setNodes(prev => prev.filter(node => !ids.includes(node.id)))
+    setEdges(prev => prev.filter(edge => !ids.includes(edge.source) && !ids.includes(edge.target)))
+    setGroups?.(prev => prev.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !ids.includes(id)) }))
+      .filter(group => group.nodeIds.length > 0))
+    setSelectedIds(previous => previous.filter(id => !ids.includes(id)))
+  }
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const panDrag = useRef<{ sx: number; sy: number; px: number; py: number } | null>(null)
   const nodeDrag = useRef<{
@@ -338,15 +362,11 @@ export default function WorkflowBlueprintCanvas({
         setSelectedEdgeId(null)
         return
       }
-      if (selectedId) {
-        setNodes((prev) => prev.filter((n) => n.id !== selectedId))
-        setEdges((prev) => prev.filter((ed) => ed.source !== selectedId && ed.target !== selectedId))
-        setSelectedId(null)
-      }
+      if (selectedIds.length) removeNodes(selectedIds)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedId, selectedEdgeId, setNodes, setEdges])
+  }, [selectedIds, selectedEdgeId, setNodes, setEdges, setGroups])
 
   const onViewportWheel = (e: React.WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return
@@ -406,7 +426,12 @@ export default function WorkflowBlueprintCanvas({
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
-    setSelectedId(n.id)
+    setSelectedEdgeId(null)
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      setSelectedIds(previous => previous.includes(n.id) ? previous.filter(id => id !== n.id) : [...previous, n.id])
+      return
+    }
+    setSelectedIds([n.id])
     nodeDrag.current = {
       id: n.id,
       sx: e.clientX,
@@ -442,6 +467,47 @@ export default function WorkflowBlueprintCanvas({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {setGroups && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <input aria-label={labels[0]} placeholder={labels[0]} value={groupName} maxLength={120}
+          onChange={event => setGroupName(event.target.value)} />
+        <button disabled={!selectedMembers.length || !groupName.trim()} onClick={() => {
+          const group = { id: globalThis.crypto?.randomUUID?.() ?? `g-${Date.now()}-${Math.random()}`,
+            name: groupName.trim(), nodeIds: selectedMembers.map(n => n.id) }
+          setGroups(previous => [...previous, group])
+          setGroupId(group.id)
+          setGroupName('')
+        }}>{labels[1]}</button>
+        <select aria-label={labels[2]} value={selectedGroup?.id ?? ''} onChange={e => {
+          setGroupId(e.target.value)
+          setSelectedIds(groups.find(g => g.id === e.target.value)?.nodeIds ?? [])
+        }}>
+          <option value="">{labels[2]}</option>
+          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+        <button disabled={!selectedGroup} onClick={() => {
+          if (!selectedGroup) return
+          const members = nodes.filter(n => selectedGroup.nodeIds.includes(n.id))
+          if (!members.length) return
+          let next: ReturnType<typeof appendGraph>
+          try {
+            next = appendGraph({ nodes, edges, groups }, { nodes: members, edges }, selectedGroup.name + ' (2)')
+          } catch {
+            message.error({
+              en: 'This group cannot be copied as a valid workflow. Include the complete connected input chain.',
+              zh: '复制此组后流程无效。请将完整的输入连线链加入组中。',
+              ja: 'このグループを複製すると無効なフローになります。入力元までの接続をグループに含めてください。',
+            }[lang])
+            return
+          }
+          setNodes(next.nodes)
+          setEdges(next.edges)
+          setGroups(next.groups)
+          onNodesCopied?.(next.nodeIds)
+          const copied = next.groups[next.groups.length - 1]
+          setGroupId(copied.id)
+          setSelectedIds(copied.nodeIds)
+        }}>{labels[3]}</button>
+      </div>}
       <div
         data-testid="workflow-blueprint-viewport"
         ref={viewportRef}
@@ -451,7 +517,7 @@ export default function WorkflowBlueprintCanvas({
         onDragOver={onDragOver}
         onMouseDown={(e) => {
           if (e.button === 0) {
-            setSelectedId(null)
+            setSelectedIds([])
             setSelectedEdgeId(null)
             return
           }
@@ -551,7 +617,7 @@ export default function WorkflowBlueprintCanvas({
                   onClick={(e) => {
                     e.stopPropagation()
                     setSelectedEdgeId(ed.id)
-                    setSelectedId(null)
+                    setSelectedIds([])
                   }}
                 />
               )
@@ -593,7 +659,7 @@ export default function WorkflowBlueprintCanvas({
           </svg>
 
           {nodes.map((n) => {
-            const sel = selectedId === n.id
+            const sel = selectedIds.includes(n.id)
             const nodeW = getBlueprintNodeWidth(n)
             const stitchMinH = stitchNodeMinHeight(n)
             return (
@@ -738,9 +804,7 @@ export default function WorkflowBlueprintCanvas({
                     style={{ fontSize: 12, color: '#8b93a5', cursor: 'pointer' }}
                     onClick={(e) => {
                       e.stopPropagation()
-                      setNodes((prev) => prev.filter((x) => x.id !== n.id))
-                      setEdges((prev) => prev.filter((ed) => ed.source !== n.id && ed.target !== n.id))
-                      if (selectedId === n.id) setSelectedId(null)
+                      removeNodes([n.id])
                     }}
                   />
                 </div>

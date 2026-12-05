@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 from contextlib import contextmanager
+from itertools import chain
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
@@ -65,6 +66,36 @@ def raster(path):
         return image.convert("RGBA")
 
 
+RESKIN_BACKGROUNDS = {
+    "white": (255, 255, 255), "green": (0, 255, 0), "blue": (0, 0, 255),
+    "purple": (128, 0, 128), "red": (255, 0, 0), "yellow": (255, 255, 0),
+    "cyan": (0, 255, 255), "magenta": (255, 0, 255),
+}
+
+
+def choose_reskin_color(images):
+    nearest = dict.fromkeys(RESKIN_BACKGROUNDS, float("inf"))
+    for image in images:
+        # Batch distinct colors to keep memory bounded on photographic references.
+        for top in range(0, image.height, 16):
+            band = image.crop((0, top, image.width, min(image.height, top + 16)))
+            for _, (r, g, b, a) in band.getcolors(band.width * band.height):
+                if a <= 32:
+                    continue
+                for name, (red, green, blue) in RESKIN_BACKGROUNDS.items():
+                    nearest[name] = min(nearest[name], (red-r)**2 + (green-g)**2 + (blue-b)**2)
+    if nearest["white"] == float("inf"):
+        raise ValueError("Automatic background selection needs visible motion or appearance pixels.")
+    return max(nearest, key=nearest.get)
+
+
+def remove_reskin_color(image, rgb):
+    difference = ImageChops.difference(image.convert("RGB"), Image.new("RGB", image.size, rgb))
+    red, green, blue = difference.split()
+    keep = ImageChops.lighter(ImageChops.lighter(red, green), blue).point(lambda value: 255 if value else 0)
+    image.putalpha(ImageChops.multiply(image.getchannel("A"), keep))
+
+
 def split(image, cols, rows, count, *, clean=False):
     width, height = image.size
     if width < cols or height < rows:
@@ -117,7 +148,7 @@ def atlas(frames, cols):
     return sheet
 
 
-def animation(directory, frames, cols, delays, loop=True, **metadata):
+def animation(directory, frames, cols, delays, loop=True, *, repeat=0, **metadata):
     directory.mkdir(parents=True, exist_ok=True)
     atlas(frames, cols).save(directory / "atlas.png")
     files = []
@@ -141,7 +172,7 @@ def animation(directory, frames, cols, delays, loop=True, **metadata):
         background=255,
         disposal=2,
         optimize=False,
-        **({"loop": 0} if loop else {}),
+        **({"loop": repeat} if loop else {}),
     )
     write_json(
         directory / "animation.json",
@@ -200,11 +231,15 @@ def gutter_sheet(image, gap, remaining):
     return packed, w, h, cols, len(boxes)
 
 
-def jobs_for(kind, plan, base, prep):
+def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
     def path(value):
+        if frozen_inputs and (Path(value).name != value or not re.fullmatch(r"[0-9a-f]{64}(?:\.[^/\\]+)?", value)):
+            raise ValueError("Invalid file name in saved input plan.")
         p = (base / value).resolve()
         if not p.is_file() or p.stat().st_size > 20 * 1024**2:
             raise ValueError(f"Missing input or input exceeds 20 MiB: {p}")
+        if frozen_inputs and file_digest(p) != value[:64]:
+            raise ValueError("Saved input changed since dispatch.")
         return p
 
     def refs(item):
@@ -411,8 +446,10 @@ def jobs_for(kind, plan, base, prep):
                 raise ValueError("Duplicate sequence ID.")
             ids.add(name)
             src = path(item["source"])
+            repeat = 0
             with Image.open(src) as image:
                 if image.format == "GIF":
+                    repeat = image.info.get("loop")
                     count = integer(image.n_frames, 1, 256)
                     integer(max(image.size), 1, 64)
                     cols = math.ceil(math.sqrt(count))
@@ -447,7 +484,13 @@ def jobs_for(kind, plan, base, prep):
                     count = integer(item.get("frames", cols * rows), 1, cols * rows)
                     delays = [integer(item.get("delayMs", delay), 10, 60000)] * count
                     sheet = image.convert("RGBA")
-            sources.append((name, sheet, w, h, cols, delays))
+                    if count < cols * rows:
+                        alpha = sheet.getchannel("A")
+                        for index in range(count, cols * rows):
+                            left, top = index % cols * w, index // cols * h
+                            if alpha.crop((left, top, left + w, top + h)).getbbox():
+                                raise ValueError(f"Sequence {name}: trailing cell {index + 1} contains visible pixels.")
+            sources.append((name, sheet, w, h, cols, repeat, delays))
             if sum(len(s[-1]) for s in sources) > 256:
                 raise ValueError("Maximum 256 source frames.")
         size = max(s[1].width for s in sources), sum(s[1].height for s in sources)
@@ -460,6 +503,26 @@ def jobs_for(kind, plan, base, prep):
             y += sheet.height
         target = prep / "motion-layout.png"
         packed.save(target)
+        overlay = None
+        if plan.get("effect"):
+            with Image.open(path(plan["effect"])) as effect:
+                if effect.format != "PNG" or effect.size != packed.size or effect.n_frames != 1:
+                    raise ValueError(f"Effect must be a still PNG matching the packed motion atlas: {packed.width} × {packed.height} px.")
+                overlay = effect.convert("RGBA")
+        count = integer(plan.get("drawCount", 1), 1, 20)
+        no_items = plan.get("noHeldItems", False)
+        if type(no_items) is not bool:
+            raise ValueError("noHeldItems must be true or false.")
+
+        appearances = refs(plan)
+        background = plan.get("backgroundColor", "transparent")
+        if background == "auto":
+            background = choose_reskin_color(chain([packed], (raster(p) for p in appearances)))
+        if background != "transparent" and background not in RESKIN_BACKGROUNDS:
+            raise ValueError("Invalid reskin backgroundColor.")
+        cutout = plan.get("removeBackground", True)
+        if type(cutout) is not bool:
+            raise ValueError("removeBackground must be true or false.")
 
         def export(raw, out):
             image = raster(raw)
@@ -468,18 +531,24 @@ def jobs_for(kind, plan, base, prep):
                     "Reskin output must preserve packed sheet proportions."
                 )
             image = image.resize(packed.size, Image.Resampling.NEAREST)
+            if background != "transparent" and cutout:
+                remove_reskin_color(image, RESKIN_BACKGROUNDS[background])
+            if overlay is not None:
+                image.alpha_composite(overlay)
             top = 0
-            for name, sheet, w, h, cols, delays in sources:
+            for name, sheet, w, h, cols, repeat, delays in sources:
                 strip = image.crop((0, top, sheet.width, top + sheet.height))
                 animation(
                     out / name,
                     split(strip, cols, sheet.height // h, len(delays)),
                     cols,
                     delays,
+                    loop=repeat is not None,
+                    repeat=repeat,
+                    gifLoopCount=repeat,
                 )
                 top += sheet.height
 
-        appearances = refs(plan)
         roles = "Further references specify the replacement appearance. "
         if len(appearances) == 3:
             front, back = (raster(p) for p in appearances[:2])
@@ -495,14 +564,16 @@ def jobs_for(kind, plan, base, prep):
             pair.save(pair_path)
             appearances = [pair_path, appearances[2]]
             roles = "The second reference shows front appearance on the left and back appearance on the right. The third reference shows side appearance. "
-        yield job(
-            "reskin",
-            "Replace the character in the first reference, preserving its exact atlas layout, frame positions, poses and transparency. "
-            + roles
-            + prompt,
-            [target, *appearances],
-            export,
-        )
+        recipe = "Replace the character in the first reference, preserving its exact atlas layout, frame positions, poses and transparency. " + roles
+        if background != "transparent":
+            rgb = "#%02X%02X%02X" % RESKIN_BACKGROUNDS[background]
+            recipe = recipe.replace("poses and transparency.", "poses and subject silhouettes.")
+            recipe += f"Use a uniform opaque {background} ({rgb}) backdrop in every cell. "
+        if no_items:
+            recipe += "Draw the character with empty hands in every frame. "
+        for index in range(1, count + 1):
+            name = "reskin" if count == 1 else f"reskin-{index:02}"
+            yield job(name, recipe + prompt, [target, *appearances], export)
 
 
 @contextmanager
@@ -591,7 +662,9 @@ def run(
 
     check_output_tree(out)
     snapshot = out / "inputs" / "plan.json"
-    if resume and snapshot.exists():
+    if resume:
+        if not snapshot.is_file() or not (out / "manifest.json").is_file():
+            raise ValueError("No saved plan and manifest to resume.")
         if (
             plan_file
             and hashlib.sha256(plan_file.read_bytes()).hexdigest()
@@ -608,7 +681,7 @@ def run(
     plan_bytes = plan_file.read_bytes()
     plan = json.loads(plan_bytes.decode("utf-8-sig"))
     with TemporaryDirectory(prefix="frameronin-plan-") as scratch:
-        jobs = list(jobs_for(kind, plan, plan_file.resolve().parent, Path(scratch)))
+        jobs = list(jobs_for(kind, plan, plan_file.resolve().parent, Path(scratch), frozen_inputs=resume))
         names = [j[0] for j in jobs]
         if len(set(names)) != len(names):
             raise ValueError("Duplicate job IDs.")
@@ -642,6 +715,8 @@ def run(
                             stash(v) for v in item.get("references", [])
                         ]
                 elif kind == "quick-reskin":
+                    if frozen.get("effect"):
+                        frozen["effect"] = stash(frozen["effect"])
                     for item in frozen["sequences"]:
                         item["source"] = stash(item["source"])
                     frozen["references"] = [
@@ -657,7 +732,7 @@ def run(
                         if frozen.get(key):
                             frozen[key] = stash(frozen[key])
                 write_json(snapshot, frozen)
-                jobs = list(jobs_for(kind, frozen, snapshot.parent, Path(scratch)))
+                jobs = list(jobs_for(kind, frozen, snapshot.parent, Path(scratch), frozen_inputs=True))
             # Freeze the exact renderer inputs once and hash those same bytes.
             dispatch_jobs = []
             hashes = {}
@@ -679,6 +754,11 @@ def run(
                 "jobs": {n: p for n, p, _, _ in jobs},
                 "references": hashes,
             }
+            if kind == "quick-reskin" and plan.get("backgroundColor", "transparent") != "transparent":
+                identity["removeBackground"] = plan.get("removeBackground", True)
+            if kind == "quick-reskin" and plan.get("effect"):
+                saved = plan if resume else frozen
+                identity["effectSha256"] = file_digest(snapshot.parent / saved["effect"])
             if resume:
                 if state["identity"] != identity:
                     raise ValueError(

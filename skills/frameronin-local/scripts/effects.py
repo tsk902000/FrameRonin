@@ -2,11 +2,15 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from io import BytesIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
@@ -189,10 +193,71 @@ def export_effect(
     return output
 
 
+def official_catalog():
+    return json.loads((ASSETS / "official-catalog.json").read_text(encoding="utf-8"))
+
+
+class RejectPublisherRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
+        raise ValueError("Publisher download was redirected. Check the official catalogue.")
+
+
+def download_official(effect, variant, output):
+    matches = [row for row in official_catalog() if row["name"] == effect]
+    if len(matches) != 1 or variant not in matches[0]["downloads"]:
+        raise ValueError("Choose a listed effect name and an available format from official-list.")
+    url = matches[0]["downloads"][variant]
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.netloc != "frameronin.com" or not parsed.path.startswith("/effects/"):
+        raise ValueError("Unexpected publisher download URL.")
+    if os.path.lexists(output):
+        raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    limit = 64 * 1024 * 1024
+    magic = b"PK" if variant == "godot" else b"GIF" if variant.endswith("Gif") else b"\x89PNG\r\n\x1a\n"
+    request = Request(url, headers={"User-Agent": "FrameRonin-local/1.0"})
+    opener = build_opener(RejectPublisherRedirects())
+    with opener.open(request, timeout=30) as response:
+        header = response.headers.get("Content-Length")
+        expected = int(header) if header is not None else None
+        if expected is not None and expected < 0:
+            raise ValueError("Invalid publisher Content-Length.")
+        if expected is not None and expected > limit:
+            raise ValueError("Publisher file exceeds 64 MiB.")
+        with NamedTemporaryFile(dir=output.parent, delete=False) as staged:
+            temporary = Path(staged.name)
+        try:
+            received = 0
+            with temporary.open("wb") as target:
+                prefix = response.read(len(magic))
+                if prefix != magic:
+                    raise ValueError("Publisher response does not match the requested format.")
+                target.write(prefix)
+                received = len(prefix)
+                while block := response.read(64 * 1024):
+                    received += len(block)
+                    if received > limit:
+                        raise ValueError("Publisher file exceeds 64 MiB.")
+                    target.write(block)
+            if expected is not None and received != expected:
+                raise ValueError("Publisher download size differs from Content-Length.")
+            os.link(temporary, output)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="List bundled templates and timing.")
+    listing = commands.add_parser("official-list", help="List public publisher sample names, categories and available download links.")
+    listing.add_argument("--search", default="")
+    downloading = commands.add_parser("official-download", help="Save one publicly linked publisher sample to a new file.")
+    downloading.add_argument("effect", help="Exact name from official-list")
+    downloading.add_argument("--format", required=True, choices=("blackGif", "blackSheet", "transparentGif", "transparentSheet", "godot"))
+    downloading.add_argument("--output", type=Path, required=True)
     for command in ("sample", "customize", "export"):
         sub = commands.add_parser(command)
         sub.add_argument("effect", choices=templates())
@@ -222,7 +287,17 @@ def main():
     if args.command == "list":
         print(json.dumps(templates(), indent=2))
         return
+    if args.command == "official-list":
+        term = args.search.casefold()
+        matches = [row for row in official_catalog() if any(
+            term in value.casefold() for value in (row["name"], row["element"], *row["uses"])
+        )]
+        sys.stdout.buffer.write((json.dumps(matches, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        return
     try:
+        if args.command == "official-download":
+            print(download_official(args.effect, args.format, args.output).resolve())
+            return
         path = export_effect(
             args.effect,
             args.output,

@@ -5,10 +5,11 @@ import { sequenceArchive, sequenceAtlas, sequenceGif, type SequenceFrame } from 
 
 import { sequenceCopy } from '../i18n/sequenceFrames'
 
-export function SequenceFrameEditor({ frames, change, name, initialColumns }: {
+export function SequenceFrameEditor({ frames, change, name, initialColumns, gifLoopCount }: {
   frames: SequenceFrame[]
   change: (frames: SequenceFrame[]) => void
   name: string
+  gifLoopCount?: number | null
   initialColumns?: number
 }) {
   const { lang } = useLanguage()
@@ -47,7 +48,7 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns }: {
   async function download(format: 'gif' | 'png' | 'zip') {
     setError('')
     try {
-      const blob = format === 'gif' ? sequenceGif(frames) : format === 'png' ? await sequenceAtlas(frames, columns) : await sequenceArchive(frames, columns)
+      const blob = format === 'gif' ? sequenceGif(frames, gifLoopCount === null ? -1 : gifLoopCount) : format === 'png' ? await sequenceAtlas(frames, columns) : await sequenceArchive(frames, columns, gifLoopCount)
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
       link.download = name.replace(/\.[^.]+$/, '') + '-sequence.' + format

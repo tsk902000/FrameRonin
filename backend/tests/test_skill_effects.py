@@ -7,6 +7,8 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
+from urllib.request import HTTPSHandler, OpenerDirector
+from urllib.response import addinfourl
 from zipfile import ZipFile
 
 from PIL import Image
@@ -17,6 +19,52 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
 
 
 class SkillEffectsTest(unittest.TestCase):
+    def test_official_catalog_and_atomic_publisher_download(self):
+        entries = effects.official_catalog()
+        self.assertEqual(len(entries), 87)
+        self.assertEqual(len({r["name"] for r in entries}), 87)
+        for row in entries:
+            self.assertEqual(set(row["downloads"]), {"blackGif", "transparentGif", "blackSheet", "transparentSheet", "godot"})
+            self.assertEqual(row["preview"], row["downloads"]["transparentGif"])
+        data = b"GIF89a-test"
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "sample.gif"
+            payload = BytesIO(data)
+            payload.headers = {"Content-Length": str(len(data))}
+            with patch.object(OpenerDirector, "open", return_value=payload) as transport:
+                effects.download_official(entries[0]["name"], "transparentGif", output)
+                self.assertEqual(transport.call_args.args[0].full_url, entries[0]["downloads"]["transparentGif"])
+                self.assertEqual(output.read_bytes(), data)
+                with self.assertRaises(FileExistsError):
+                    effects.download_official(entries[0]["name"], "transparentGif", output)
+                self.assertEqual(transport.call_count, 1)
+            bad = BytesIO(b"<html>error</html>")
+            bad.headers = {}
+            with patch.object(OpenerDirector, "open", return_value=bad), self.assertRaises(ValueError):
+                effects.download_official(entries[0]["name"], "godot", Path(directory) / "example.zip")
+            self.assertEqual(list(Path(directory).iterdir()), [output])
+
+    def test_truncated_publisher_download_does_not_publish_partial_file(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "sample.gif"
+            response = BytesIO(b"GIF89a")
+            response.headers = {"Content-Length": "640"}
+            with patch.object(OpenerDirector, "open", return_value=response), self.assertRaisesRegex(ValueError, "Content-Length"):
+                effects.download_official("火焰命中", "transparentGif", output)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_publisher_redirect_is_rejected_before_another_request(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "sample.gif"
+            url = effects.official_catalog()[0]["downloads"]["transparentGif"]
+            response = addinfourl(BytesIO(), {"location": "https://other.example/file.gif"}, url, code=302)
+            response.msg = "Found"
+            with patch.object(HTTPSHandler, "https_open", return_value=response) as transport:
+                with self.assertRaisesRegex(ValueError, "redirected"):
+                    effects.download_official("火焰命中", "transparentGif", output)
+                self.assertEqual(transport.call_count, 1)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_browser_library_pixels_timings_and_additive_package(self):
         # Decoded RGBA from renderLibraryEffect() in the local browser.
         pixel_hashes = {

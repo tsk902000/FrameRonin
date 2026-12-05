@@ -3,7 +3,7 @@ import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { AgentImageImportError, useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
-import { packReskinSources, prepareReskinSource, unpackReskin, type ReskinSource } from '../lib/reskin'
+import { chooseReskinColor, reskinColors, type ReskinBackground, packReskinSources, prepareReskinSource, unpackReskin, validateReskinOverlay, type ReskinSource } from '../lib/reskin'
 import { rasterDimensions } from '../lib/rasterDimensions'
 import { posePair, readSequenceSheet, sequenceAtlas } from '../lib/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
@@ -19,6 +19,11 @@ const workflowLabels = {
   ja: ['透明な間隔で自動分割','最小間隔（px）','ローカル動作プリセット','追加','ジャンプ','攻撃','鳥','生成元のアトラス','元の結果を保存','プリセット開始コマ','プリセット終了コマ'],
 }
 const presetPaths = ['jump.gif','attack.gif','animals/bird1.gif'] as const
+const effectLabels = {
+  en: { file: 'Effect overlay (PNG)', size: 'Packed atlas', hands: 'Empty hands in every frame' },
+  zh: { file: '叠加特效图（PNG）', size: '合并图集', hands: '所有帧均无手持物' },
+  ja: { file: '重ねるエフェクト（PNG）', size: '結合後のアトラス', hands: 'すべてのコマで手に何も持たせない' },
+}
 
 type Role = 'front' | 'back' | 'side'
 const roles: Role[] = ['front', 'back', 'side']
@@ -51,6 +56,10 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
   const [rows, setRows] = useState(2)
   const [refs, setRefs] = useState<Partial<Record<Role, File>>>({})
   const [appearance, setAppearance] = useState('')
+  const [effect, setEffect] = useState<File>()
+  const [background, setBackground] = useState<ReskinBackground>('transparent')
+  const [removeBackground, setRemoveBackground] = useState(true)
+  const [noHeldItems, setNoHeldItems] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState<Awaited<ReturnType<typeof unpackReskin>>['results']>([])
@@ -88,11 +97,15 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
     setBusy(true)
     try {
       const packed = await packReskinSources(sources)
+      if (effect) await validateReskinOverlay(effect, packed.width, packed.height)
       const attachments = [{file: packed.file, role: 'original motion, grid and poses'}]
       if (refs.front && refs.back && refs.side) {
         attachments.push({file: await posePair(refs.front, refs.back), role: 'front appearance on the left and back appearance on the right'}, {file: refs.side, role: 'side appearance'})
       } else for (const role of roles) if (refs[role]) attachments.push({file: refs[role], role: role + ' appearance'})
       if (attachments.reduce((sum, ref) => sum + ref.file.size, 0) > 20 * 1024 * 1024) throw new Error(t('hd2dReferenceTotalLimit'))
+      const color = background === 'auto' ? await chooseReskinColor(attachments.map(a => a.file)) : background
+      const backdrop = color === 'transparent' ? 'transparent PNG' :
+        `PNG with a uniform opaque ${color} (#${reskinColors[color].toString(16).padStart(6, '0')}) backdrop in every cell`
       let y = 0
       const layout = sources.map(s => {
         const line = `At x=0, y=${y}, use exactly ${s.columns} columns and ${s.rows} rows of ${s.width} × ${s.height} px cells, containing ${s.delays.length} frames in reading order.`
@@ -103,11 +116,14 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
       openGenerator({ title: t('sequenceReskinTitle'), referenceImages: attachments.map(a => a.file),
         initialPrompt: ['Reskin the attached sprite sheet.', 'Replacement appearance: ' + appearance.trim(),
           ...attachments.map((a, i) => `Reference ${i + 1} is the ${a.role}.`), ...layout,
-          'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors. Preserve equipment intent. Return transparent PNG at exactly ' + packed.width + ' × ' + packed.height + ' pixels.'].join('\n'),
+          'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors.',
+          noHeldItems ? 'Draw the character with empty hands in every frame.' : 'Preserve equipment intent.',
+          'Return ' + backdrop + ' at exactly ' + packed.width + ' × ' + packed.height + ' pixels.'].join('\n'),
         onUseImage: async file => {
           setRaw(file)
           try {
-            const {results, generatedSize} = await unpackReskin(file, sources, packed.width, packed.height)
+            const {results, generatedSize} = await unpackReskin(file, sources, packed.width, packed.height, effect,
+              color !== 'transparent' && removeBackground ? color : undefined)
             setResults(results)
             setResizeNotice(generatedSize.width === packed.width ? '' :
               `${copy.resize}: ${generatedSize.width} × ${generatedSize.height} → ${packed.width} × ${packed.height} px`)
@@ -125,6 +141,18 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
     <Typography.Title level={4}>{t('sequenceReskinTitle')}</Typography.Title>
     <Flex vertical gap={12} style={{maxWidth: 700}}>
       <label>{t('sequenceAppearance')}<Input.TextArea value={appearance} maxLength={1200} onChange={e => setAppearance(e.target.value)} /></label>
+      <Flex gap={12} align="center" wrap>
+        <label>{{ en: 'Backdrop', zh: '背景色', ja: '背景色' }[lang]} <select value={background}
+          onChange={e => setBackground(e.target.value as ReskinBackground)}>
+          {(['transparent', 'auto', ...Object.keys(reskinColors)]).map((color, i) => <option key={color} value={color}>
+            {{ en: ['Transparent','Automatic','White','Green','Blue','Purple','Red','Yellow','Cyan','Magenta'],
+               zh: ['透明','自动','白','绿','蓝','紫','红','黄','青','品红'],
+               ja: ['透明','自動','白','緑','青','紫','赤','黄','シアン','マゼンタ'] }[lang][i]}
+          </option>)}
+        </select></label>
+        {background !== 'transparent' && <label><input type="checkbox" checked={removeBackground}
+          onChange={e => setRemoveBackground(e.target.checked)} />{{ en: 'Remove exact backdrop color', zh: '移除与背景完全相同的颜色', ja: '背景と完全一致する色を除去' }[lang]}</label>}
+      </Flex>
       <Typography.Text>{copy.help}</Typography.Text>
       <Flex gap={12} align="center" wrap>
         <label>{words[2]} <select value={preset} onChange={e => {
@@ -174,6 +202,11 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
         } catch (cause) {setError(String(cause))}
         finally {setBusy(false)}
       }}/>{refs[role] && <>{refs[role].name}<Button disabled={busy} onClick={() => setRefs({...refs, [role]: undefined})}>{t('hd2dRemoveReference')}</Button></>}</label>)}
+      <label><input type="checkbox" checked={noHeldItems} onChange={e => setNoHeldItems(e.target.checked)} /> {effectLabels[lang].hands}</label>
+      <label>{effectLabels[lang].file} <input type="file" accept="image/png" disabled={busy}
+        onChange={e => { setEffect(e.target.files?.[0]); e.target.value = '' }} /></label>
+      {sources.length > 0 && <span>{effectLabels[lang].size} · {Math.max(...sources.map(s => s.width * s.columns))} × {sources.reduce((sum, s) => sum + s.height * s.rows, 0)} px</span>}
+      {effect && <Flex align="center" gap={8}>{effect.name}<Button disabled={busy} onClick={() => setEffect(undefined)}>{t('hd2dRemoveReference')}</Button></Flex>}
       {error && <Alert type="error" title={error}/>}
       <div><Button type="primary" disabled={busy || !sources.length || !appearance.trim()} onClick={generate}>{t('hd2dGenerateSheet')}</Button></div>
       {raw && <Flex gap={8} align="center"><span>{words[7]} · {raw.name}</span><Button onClick={() => {
@@ -186,7 +219,7 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
       }}>{words[8]}</Button></Flex>}
       {resizeNotice && <Alert type="info" title={resizeNotice}/>}
       {results.map((r, i) => <section key={version + '-' + i}><h3>{r.source.file.name}</h3>
-        <SequenceFrameEditor name={r.file.name} frames={r.frames} initialColumns={r.source.columns}
+        <SequenceFrameEditor name={r.file.name} frames={r.frames} initialColumns={r.source.columns} gifLoopCount={r.source.gifLoopCount}
           change={frames => setResults(current => current.map((entry, j) => j === i ? {...entry, frames} : entry))}/>
       </section>)}
     </Flex></Card>

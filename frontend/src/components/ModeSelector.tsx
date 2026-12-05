@@ -91,6 +91,7 @@ export type AppMode =
   | 'gif'
   | 'spritesheet'
   | 'characterLibrary'
+  | 'skelForm'
   | 'resourceLibrary'
   | 'spriteadjust'
   | 'pixelate'

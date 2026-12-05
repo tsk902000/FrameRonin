@@ -102,6 +102,17 @@ export async function unityRegionMap(map: RegionMap) {
           ', type: 3}\n  m_Color: {r: 1, g: 1, b: 1, a: 1}\n  m_FlipX: 0\n  m_FlipY: 0\n  m_DrawMode: 0\n  m_MaskInteraction: 0\n',
       )
     }
+    for (const [index, polygon] of region.polygons.entries()) {
+      if (polygon.kind !== 'collision') continue
+      const go = counter++, tr = counter++, collider = counter++
+      transforms.push(tr)
+      const vertices = polygon.points.map(([x,y], j) => (j ? '      - ' : '    - - ') + `{x: ${x / 100}, y: ${-y / 100}}`)
+      children.push(gameObject(go, `Region_${i}_collision_${index}`, [tr, collider], !region.hidden),
+        transform(go, tr, 2, region.x * map.width / 100, -region.y * map.height / 100, []),
+        [`--- !u!60 &${collider}`, 'PolygonCollider2D:', '  m_ObjectHideFlags: 0', `  m_GameObject: {fileID: ${go}}`,
+          '  m_Enabled: 1', '  m_Density: 1', '  m_IsTrigger: 0', '  m_Offset: {x: 0, y: 0}',
+          '  m_Points:', '    m_Paths:', ...vertices, ''].join('\n'))
+    }
   }
   const prefab = [
     '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n',

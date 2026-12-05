@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('v13 grid sampling, quantization and compatibility flags preserve earlier local resize graphs', async ({
@@ -120,8 +121,11 @@ test('draws an editable contour over the input and shows imported group bounds',
     buffer: Buffer.from(
       JSON.stringify({
         version: 13,
-        nodes: [{ id: 'pick', type: 'complexRegionCopy', x: 64, y: 64 }],
-        edges: [],
+        nodes: [
+          { id: 'resize', type: 'resize', params: { w: 16, h: 24 }, x: 0, y: 64 },
+          { id: 'pick', type: 'complexRegionCopy', x: 400, y: 64 },
+        ],
+        edges: [{ source: 'resize', target: 'pick' }],
         groups: [{ name: 'Artwork', id: 'art', nodeIds: ['pick'] }],
       }),
     ),
@@ -145,6 +149,8 @@ test('draws an editable contour over the input and shows imported group bounds',
     .locator('input[type=file][multiple]')
     .setInputFiles({ name: 'ref.png', mimeType: 'image/png', buffer: Buffer.from(content, 'base64') })
   await page.getByRole('button', { name: 'Draw selection' }).click()
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'ref.png' })).toHaveJSProperty('naturalWidth', 16)
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'ref.png' })).toHaveJSProperty('naturalHeight', 24)
   const line = page.getByLabel('Polygon points')
   for (const [x, y] of [
     [50, 50],
@@ -155,6 +161,38 @@ test('draws an editable contour over the input and shows imported group bounds',
   await page.getByRole('button', { name: 'Close polygon' }).click()
   await page.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(node.locator('textarea')).toHaveValue(/"contours":\[\{"operation":"add"/)
+  await page.getByRole('button', { name: 'Draw selection' }).click()
+  const maskInput = page.getByLabel('Import black/white mask (black selects)')
+  await maskInput.setInputFiles({ name: 'wrong-size.png', mimeType: 'image/png', buffer: Buffer.from(content, 'base64') })
+  await expect(page.getByRole('dialog')).toContainText('Mask dimensions must match')
+  const mask = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 16
+    canvas.height = 24
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0, 0, 16, 24)
+    ctx.fillStyle = 'black'
+    ctx.fillRect(13, 20, 1, 1)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await maskInput.setInputFiles({ name: 'mask.png', mimeType: 'image/png', buffer: Buffer.from(mask, 'base64') })
+  await page.getByRole('button', { name: 'OK', exact: true }).click()
+  const selection = JSON.parse(await node.locator('textarea').inputValue()).complexSelection
+  expect([selection.referenceWidth, selection.referenceHeight]).toEqual([16,24])
+  const alpha = await page.evaluate(async dataUrl => {
+    const image = new Image()
+    image.src = dataUrl
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 16
+    canvas.height = 24
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    return [ctx.getImageData(13,20,1,1).data[3], ctx.getImageData(12,20,1,1).data[3]]
+  }, selection.maskPngDataUrl)
+  expect(alpha).toEqual([255, 0])
+
 })
 
 test('pairs same-length prompt branches, broadcasts one input, and rejects mismatched joins', async ({ page }) => {
@@ -240,4 +278,109 @@ test('pairs same-length prompt branches, broadcasts one input, and rejects misma
     },
     null,
   ])
+})
+test('appends overlapping IDs and copies only internal connections of selected nodes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('Custom workflow', { exact: true }).click()
+  const graph = {
+    version: 13, nodes: [
+      { id: 'a', type: 'agentImageGenerate', x: 0, y: 0, agentImage: { prompt: 'leaf', uploadReference: true } },
+      { id: 'b', type: 'resize', x: 300, y: 0 }, { id: 'c', type: 'resize', x: 600, y: 0 },
+    ],
+    edges: [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }],
+  }
+  const file = { name: 'batch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(graph)) }
+  await page.locator('#ronin-workflow-json-input').setInputFiles(file)
+  const nodes = page.locator('[data-workflow-node]')
+  await expect(nodes).toHaveCount(3)
+  const original = page.locator('[data-workflow-node=a]')
+  const ref = { name: 'private-ref.png', mimeType: 'image/png', buffer: Buffer.from('fixture') }
+  await original.locator('input[type=file]').setInputFiles(ref)
+  await page.locator('[data-workflow-node=a] div[style*="cursor: grab"]').first().click()
+  await page.locator('[data-workflow-node=b] div[style*="cursor: grab"]').first().click({ modifiers: ['Shift'] })
+  await page.getByRole('textbox', { name: 'Group name' }).fill('Pair')
+  await page.getByRole('button', { name: 'Group selected nodes' }).click()
+  await page.getByRole('button', { name: 'Copy group' }).click()
+  await expect(nodes).toHaveCount(5)
+  await expect(nodes.filter({ hasText: ref.name })).toHaveCount(2)
+  await original.locator('input[type=file]').setInputFiles({ ...ref, name: 'new-ref.png' })
+  await expect(nodes.filter({ hasText: ref.name })).toHaveCount(1)
+  await page.locator('#ronin-workflow-append-json-input').setInputFiles(file)
+  await expect(nodes).toHaveCount(8)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('roninProCustomWorkflow.v3')!))
+  expect(new Set(saved.nodes.map((n: { id: string }) => n.id)).size).toBe(8)
+  expect(JSON.stringify(saved)).not.toContain(ref.name)
+  expect(JSON.stringify(saved)).not.toContain('new-ref.png')
+  expect(saved.edges).toHaveLength(5)
+  expect(saved.groups.map((g: {nodeIds: string[]}) => g.nodeIds.length)).toEqual([2, 2, 3])
+  await page.locator('#ronin-workflow-json-input').setInputFiles(file)
+  await expect(nodes).toHaveCount(3)
+  await expect(page.locator('[data-workflow-group]')).toHaveCount(0)
+})
+test('opening a selection downstream of generation never calls an agent', async ({ page }) => {
+  let calls = 0
+  await page.route('**/api/image-agents/generate**', async route => { calls++; await route.abort() })
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('Custom workflow', { exact: true }).click()
+  await page.locator('#ronin-workflow-json-input').setInputFiles({
+    name: 'generated-input.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ version: 13, nodes: [
+      { id: 'generate', type: 'apiImageGenerate', apiImage: { prompt: 'A leaf', imageToImage: false } },
+      { id: 'pick', type: 'complexRegionCopy', x: 320, y: 0 },
+    ], edges: [{ source: 'generate', target: 'pick' }] })),
+  })
+  await page.getByRole('button', { name: 'Draw selection' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Import its exported image')
+  await expect(page.getByRole('button', { name: 'OK', exact: true })).toBeDisabled()
+  expect(calls).toBe(0)
+})
+
+test('rejects a partial hosted copy and reopens a complete hosted input chain after copying', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('Custom workflow', { exact: true }).click()
+  const input = page.locator('#ronin-workflow-json-input')
+  await input.setInputFiles('tests/fixtures/hosted-workflows/api-image-connection.json')
+  const nodes = page.locator('[data-workflow-node]')
+  const header = (id: string) => page.locator(`[data-workflow-node=${id}] div[style*="cursor: grab"]`).first()
+  await header('generate').click()
+  const name = page.getByRole('textbox', { name: 'Group name' })
+  const group = page.getByRole('button', { name: 'Group selected nodes' })
+  const copy = page.getByRole('button', { name: 'Copy group' })
+  await name.fill('Partial')
+  await group.click()
+  await copy.click()
+  await expect(page.getByText(/This group cannot be copied/)).toBeVisible()
+  await expect(nodes).toHaveCount(3)
+  await header('input').click()
+  await header('resize').click({ modifiers: ['Shift'] })
+  await header('generate').click({ modifiers: ['Shift'] })
+  await name.fill('Complete')
+  await group.click()
+  await copy.click()
+  await expect(nodes).toHaveCount(6)
+  const event = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export workflow JSON' }).click()
+  const saved = await readFile(await (await event).path())
+  await input.setInputFiles('tests/fixtures/hosted-workflows/api-image-connection.json')
+  await expect(nodes).toHaveCount(3)
+  await input.setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer: saved })
+  await expect(nodes).toHaveCount(6)
+  const doc = JSON.parse(saved.toString('utf8'))
+  const copies = doc.nodes.filter((n: { type: string }) => n.type === 'agentImageGenerate')
+  expect(copies).toHaveLength(2)
+  for (const n of copies) {
+    expect(n.agentImage.hosted.model).toBe('nano-banana-2')
+    const incoming = doc.edges.filter((e: { target: string }) => e.target === n.id)
+    expect(incoming).toHaveLength(1)
+    expect(doc.nodes.find((up: { id: string }) => up.id === incoming[0].source).type).toBe('resize')
+  }
 })

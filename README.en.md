@@ -157,7 +157,7 @@ Use **Open image generator** from any page. At an image input, **Generate image*
 
 In **HD-2D Character Sheets**, choose **Max+1** or **Max+2** for 64×64 cells. Import a complete 384×832 Max+1 PNG to generate a Max+2 version. Download the atlas or a Godot 4 project and run its preview scene. Expand **Godot animation ranges** to name clips and select their frames. Choose **Use standard Max action map** for the published layout or load your own animation metadata. **Full Action 2000** accepts character references and can reopen a PNG with its original `animation-data.json` for playback and Godot export. **Use cutout** applies local background removal to the export.
 
-In **Free characters**, load all 20 official sheets from the publisher or open a local pack. **Free assets** contains eight resources, including the four-model Godot comparison.
+In **Free characters**, load all 20 official sheets from the publisher or open a local pack. **Free assets** contains eight resources, including the four-model Godot comparison. **Effects → Publisher effects** lists 87 effects and can use a downloaded sample with a local image agent.
 
 In **Free Sequence**, choose up to 256 frames or import a motion GIF or a sprite sheet to reorder frames, change timing, and export an animated GIF or PNG sequence. In the local generator, **Repaint an area** lets you replace a rectangle in an uploaded image or the current preview.
 
@@ -173,9 +173,11 @@ In **Free Sequence**, **Fishing and gathering** and **Mining and woodcutting** e
 
 In **Effects**, download an original shockwave, comet or frost animation, edit its frames, or choose **Customize selected effect** to send the edited atlas to your CLI. Godot scene ZIPs preserve the frame timing and loop setting.
 
-**Skeletal Animator** imports transparent parts or generates them with your selected CLI. Set the pivots, attach parts to parents, and animate their positions and rotations with keyframes. Save the editable project or export a Godot 4 scene or Spine 4.2 skeleton, atlas and textures.
+**Skeletal Animator** opens the local SkelForm editor. Open or save an SKF project, edit the skeleton, and export a movie or sprite sheet. After exporting a sprite sheet, **Download baked Godot project** packages the rendered animation and its timing. Save the SKF to keep editable bones and constraints. **Sprite rig and Godot export** can also generate parts with your selected CLI and export the rig to Godot or Spine 4.2.
 
-**Terrain Editor** starts from a seed, an imported heightmap or a CLI-generated heightmap. Sculpt the surface and save the editable project, a grayscale heightmap or a GLB mesh. **Video Timeline** combines videos and stills with per-clip trims, captions and effects and an optional audio track. Export runs in real time at 640×360. Keep the tab active until the download finishes.
+**Terrain Editor** starts from a seed, an imported heightmap or a CLI-generated heightmap. Sculpt the surface and save the editable project, grayscale heightmap or GLB mesh. Open **Full OpenTerrain studio** to use the upstream editor on its own loopback address. Run `npm run terrain:studio` from the checkout to install and start it. The initial download is about 1.1 GiB and the built installation uses about 4 GiB of disk. The studio includes procedural tiles, planets, infinite worlds, editable graphs, stamps and geographic imports. Place searches and geographic imports contact their respective map providers. [Terrain source](https://github.com/ZyFou/ProceduralTerrains/tree/v2.1.0)
+
+**Video Timeline** combines videos and stills with trims, timed overlays, captions and a soundtrack. Export at 360p, 720p or 1080p using the browser’s encoder. Keep the tab active until the download finishes.
 
 **Scene Playground** lets you place a player and other characters on an imported or generated map. Give the characters dialogue, walk with the arrow keys or WASD, and press E to talk. The scene file includes the artwork and character positions.
 

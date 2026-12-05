@@ -70,7 +70,8 @@ test('imports catalogue-format sheets locally and exports the selected action ro
   await expect(panel.getByRole('img', { name: '002-sample-frames64-row-8.png' })).toBeVisible()
   await panel.getByLabel('Choose a pack or sheet').setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })
   await expect(panel.getByRole('alert')).toBeVisible()
-  await expect(panel.getByRole('img')).toHaveCount(0)
+  await expect(panel.locator('.character-stage')).toHaveCount(0)
+  await expect(panel.getByRole('link', { name: 'Download action PNG' })).toHaveCount(0)
 })
 
 test('official pack download enforces size and can be cancelled', async ({ page }) => {

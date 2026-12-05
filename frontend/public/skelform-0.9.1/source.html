@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkelForm source and licenses</title>
+<body>
+<main>
+<h1>SkelForm 0.9.1</h1>
+<p>Retropaint created SkelForm. The editor in FrameRonin runs locally using WebAssembly and WebGL 2. The Skellington and Skellina projects come from the same release. SkelForm uses the GNU General Public License, version 3. <a href="COPYING-skelform.txt">License</a> · <a href="skelform-source.zip">Editor source, build inputs and local packaging script</a> · <a href="https://github.com/Retropaint/SkelForm/tree/097083005f9542f3e8282496e2e77ec8ba5db3df">Upstream source</a></p>
+<p>Upstream credits matthewjberger’s wgpu-example, Programming Chaos for the FABRIK technique, lucysir for the inverse kinematics icon and Boxicons for the lock icon. The source archive includes upstream acknowledgements, vendored crate licenses and Cargo.lock.</p>
+<h2>FrameRonin changes</h2>
+<p>The December 2026 integration adds a baked Godot 4 SpriteFrames project download after a SkelForm Sprite Sheet export. It preserves the rendered PNGs, selected clip names, exported frame counts and clip FPS. Sparse keyframe exports hold each pose until the next keyframe. The Godot preview uses looping playback. Project packaging supports up to 32,768 rendered frames and 128 MiB of sheet PNGs. Editable bones and constraints stay in the SKF project. FrameRonin places the editor in a sandboxed frame, keeps UI preferences in memory and loads its samples, language data and video codec from this installation. Save your work as an SKF file before closing the editor. Switching between SkelForm and the sprite rig keeps both workspaces mounted. External feedback and documentation controls inside the isolated editor are unavailable. <a href="https://skelform.org/">SkelForm documentation and author site</a></p>
+<h2>Video export</h2>
+<p>The video runtime is FFmpeg.wasm by Jerome Wu and contributors, using @ffmpeg/ffmpeg 0.12.15 under the MIT license and @ffmpeg/core 0.12.10 under GPL-2.0-or-later. FrameRonin starts its supplied worker as a classic blob worker. The compiled codec is unchanged. The upstream Dockerfile lists the codec sources, versions and build flags. <a href="LICENSE-ffmpeg-wasm.txt">Wrapper license</a> · <a href="COPYING-ffmpeg.txt">Codec license</a> · <a href="https://github.com/ffmpegwasm/ffmpeg.wasm/tree/71aa99d37c02a7b4c435275ca9ef50e612f6efa1">Corresponding video sources and build instructions</a></p>
+<h2>Rebuild</h2>
+<pre>git clone --branch v0.9.1 https://github.com/Retropaint/SkelForm.git
+cd SkelForm
+git lfs pull
+python ../FrameRonin/frontend/scripts/package_skelform.py --prepare .
+trunk build --features webgl --release --filehash=false --public-url=./
+cd ..
+python FrameRonin/frontend/scripts/package_skelform.py SkelForm</pre>
+<p>Use Rust 1.88.0 with the wasm32-unknown-unknown target and Trunk 0.22.2. Release inputs are pinned by the upstream Cargo.lock. The packaging script checks the Git commit. <a href="SHA256SUMS">Packaged file checksums</a></p>
+</main>
+</body>
+</html>

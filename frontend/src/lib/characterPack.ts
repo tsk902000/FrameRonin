@@ -1,32 +1,12 @@
+import { downloadPublicFile } from './downloadPublicFile'
 import JSZip from 'jszip'
 
 export type ImportedCharacter = { name: string; load: () => Promise<Blob> }
 const packLimit = 64 * 1024 * 1024
 const sheetLimit = 4 * 1024 * 1024
 
-export async function downloadCharacterPack(url: string, signal: AbortSignal): Promise<File> {
-  const response = await fetch(url, { credentials: 'omit', signal })
-  if (!response.ok || !response.body) throw new Error('download')
-  if (Number(response.headers.get('Content-Length')) > packLimit) {
-    await response.body.cancel()
-    throw new Error('size')
-  }
-  const reader = response.body.getReader()
-  const chunks: BlobPart[] = []
-  let received = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      received += value.byteLength
-      if (received > packLimit) {
-        await reader.cancel()
-        throw new Error('size')
-      }
-      chunks.push(new Uint8Array(value))
-    }
-  } finally { reader.releaseLock() }
-  return new File(chunks, 'free-character-pack.zip', { type: 'application/zip' })
+export function downloadCharacterPack(url: string, signal: AbortSignal) {
+  return downloadPublicFile(url, signal, packLimit, 'free-character-pack.zip', 'application/zip')
 }
 
 function pngSheet(bytes: Uint8Array<ArrayBuffer>): Blob {

@@ -48,6 +48,7 @@ const CharacterLibrary = lazy(() => import('./components/CharacterLibrary'))
 const ResourceLibrary = lazy(() => import('./components/ResourceLibrary'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
+const SkelFormWorkbench = lazy(() => import('./components/SkelFormWorkbench'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
 const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
 const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
@@ -349,7 +350,7 @@ function App() {
               }} onStash={() => stashPanel.current?.open()} theme={theme} onTheme={value => {
                 setTheme(value)
                 try { localStorage.setItem('frameronin-theme', value) } catch { /* current session remains usable */ }
-              }} />
+              }}>
               <ModeSelector
                 onSelect={(m, layout) => {
                   setHd2dLayout(layout)
@@ -362,6 +363,7 @@ function App() {
                   if (m === 'roninPro') setRoninProDeepLink(null)
                 }}
               />
+              </FeatureIndex>
             </Card>
           ) : mode === 'image' ? (
             <Card>
@@ -598,8 +600,10 @@ function App() {
             <Suspense fallback={<Spin />}><VideoTimeline onBack={() => goHome()} /></Suspense>
           ) : mode === 'terrainEditor' ? (
             <Suspense fallback={<Spin />}><TerrainEditor onBack={() => goHome()} /></Suspense>
+          ) : mode === 'skelForm' ? (
+            <Suspense fallback={<Spin />}><SkelFormWorkbench onBack={goHome} /></Suspense>
           ) : mode === 'skeletalAnimator' ? (
-            <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => goHome()} /></Suspense>
+            <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => goHome()} onOpenSkelForm={() => setMode('skelForm')} /></Suspense>
           ) : mode === 'actionPack' ? (
             <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'hd2d' ? (
