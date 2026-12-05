@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import JSZip from 'jszip'
+import { safeNames } from '../../src/lib/tileExport/shared'
+
+test('engine names keep non-Latin letters, drop leading dashes and stay unique; ids can be ASCII', () => {
+  expect(safeNames(['图层 1', 'レイヤー', '- top', 'a/b', '', '图层 1'], 'Layer')).toEqual(['图层 1', 'レイヤー', 'top', 'a_b', 'Layer5', '图层 1_2'])
+  expect(safeNames(['图层 1', '--', 'Trees'], 'layer', { ascii: true })).toEqual(['_ 1', 'layer2', 'Trees'])
+})
 
 async function paintTwoLayers(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
@@ -53,6 +59,10 @@ function untar(buffer: Buffer) {
 
 test('exports a Unity package with sliced sprites, Tile assets and one Tilemap per layer', async ({ page }) => {
   await paintTwoLayers(page)
+  // The layer list shows the top layer first, so the last name input is the bottom layer (Layer 1).
+  const bottomName = page.getByLabel('Layer name').last()
+  await bottomName.fill('- 图层 top')
+  await bottomName.press('Enter')
   const file = await download(page, 'Unity package')
   expect(file.name).toBe('tile-map.unitypackage')
   const members = untar(file.data)
@@ -76,6 +86,7 @@ test('exports a Unity package with sliced sprites, Tile assets and one Tilemap p
   expect(prefab).toContain('- first: {x: 3, y: -3, z: 0}')
   expect(prefab).toContain(`m_Data: {fileID: 11400000, guid: ${guidOf('Tiles/tile_0003.asset')}, type: 2}`)
   expect(prefab).toMatch(/m_Name: Layer 2\n {2}m_TagString: Untagged\n {2}m_IsActive: 0/)
+  expect(prefab).toMatch(/m_Name: 图层 top\n {2}m_TagString: Untagged\n {2}m_IsActive: 1/)
   expect(prefab).toContain('m_Size: {x: 4, y: 3, z: 1}')
 })
 

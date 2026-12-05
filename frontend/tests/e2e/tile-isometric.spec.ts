@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import JSZip from 'jszip'
+import { tileGodotProject } from '../../src/lib/tileGodot'
 import { cellAt, cellOrigin, isoTileError, mapPixelSize } from '../../src/lib/tileIsometric'
+import type { TileExportInput } from '../../src/lib/tileExport/shared'
 
 test('isometric grid maps every diamond centre back to its cell and validates tile sizes', () => {
   const grid = { tileWidth: 32, tileHeight: 16, columns: 5, rows: 4 }
@@ -16,6 +18,38 @@ test('isometric grid maps every diamond centre back to its cell and validates ti
   expect([{ tileWidth: 32, tileHeight: 16 }, { tileWidth: 30, tileHeight: 16 }, { tileWidth: 6, tileHeight: 6 },
     { tileWidth: 32, tileHeight: 15 }, { tileWidth: 16, tileHeight: 32 }, { tileWidth: 256, tileHeight: 128 }].map(isoTileError))
     .toEqual([null, 'isoTileMultiple', 'isoTileMin', 'isoTileEven', 'isoTileWider', 'isoTileMax'])
+})
+
+const ISO_SIDES = ['top_right_side', 'bottom_right_side', 'bottom_left_side', 'top_left_side']
+const ISO_CORNERS = ['right_corner', 'bottom_corner', 'left_corner', 'top_corner']
+
+async function isoTileset(input: Pick<TileExportInput, 'layout' | 'rule' | 'relation'>) {
+  const blob = await tileGodotProject({
+    ...input, atlas: new Blob([new Uint8Array(8)]), grid: { tileWidth: 32, tileHeight: 16, columns: 2, rows: 2 },
+    shape: 'isometric', layers: [], variations: {},
+  })
+  return (await JSZip.loadAsync(await blob.arrayBuffer())).file('tiles/tileset.tres')!.async('string')
+}
+
+const peeringBits = (tileset: string) => new Set([...tileset.matchAll(/terrains_peering_bit\/(\w+) =/g)].map(match => match[1]))
+
+test('isometric Godot terrain exports use diamond peering bits for blob and Wang rules', async () => {
+  const blob = await isoTileset({ layout: { columns: 8, rows: 6 }, rule: 'terrain47' })
+  expect(blob).toContain('tile_shape = 1')
+  expect(blob).toContain('terrain_set_0/mode = 0')
+  expect([...peeringBits(blob)].sort()).toEqual([...ISO_SIDES, ...ISO_CORNERS].sort())
+  expect(blob).toContain('6:5/0/terrains_peering_bit/top_corner = 0')
+  expect(blob).toContain('6:5/0/terrains_peering_bit/top_right_side = 0')
+
+  const wang = await isoTileset({
+    layout: { columns: 4, rows: 4 }, rule: 'wang16',
+    relation: { kind: 'wang', base: 'Grass', border: 'Dirt', fill: 0, full: 15, edge: 25, style: 'straight', outline: false },
+  })
+  expect(wang).toContain('terrain_set_0/mode = 1')
+  expect([...peeringBits(wang)].sort()).toEqual([...ISO_CORNERS].sort())
+  // Tile 1 (row 0, column 1) has only its north-east corner in the base terrain: the diamond's right corner.
+  expect(wang).toContain('1:0/0/terrains_peering_bit/right_corner = 0')
+  expect(wang).toContain('1:0/0/terrains_peering_bit/top_corner = 1')
 })
 
 async function open(page: Page) {

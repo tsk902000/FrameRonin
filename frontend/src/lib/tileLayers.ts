@@ -45,7 +45,12 @@ function sameCells(a: readonly number[], b: readonly number[]) {
   return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
-function paintWang(cells: readonly number[], positions: readonly number[], action: PaintAction, columns: number) {
+/**
+ * Paint Wang 16 corners. Brushed cells take the action's terrain on all four corners; with a
+ * relation (`fill`), neighbours left without base corners become border tiles and only the
+ * erased cells become empty.
+ */
+function paintWang(cells: readonly number[], positions: readonly number[], action: PaintAction, columns: number, fill?: number) {
   const vertices = wangVertices(cells, columns)
   const stride = columns + 1
   const value = action.kind === 'base' || action.kind === 'tile' ? 1 : 0
@@ -56,7 +61,7 @@ function paintWang(cells: readonly number[], positions: readonly number[], actio
     if (action.kind === 'border') override.set(position, 0)
     if (action.kind === 'erase') override.set(position, EMPTY_CELL)
   }
-  return wangCells(cells, vertices, columns, override)
+  return wangCells(cells, vertices, columns, override, fill)
 }
 
 function paintBlob(cells: readonly number[], positions: readonly number[], action: PaintAction, rule: PaintRule & { rule: AutoRule }) {
@@ -75,7 +80,7 @@ function paintBlob(cells: readonly number[], positions: readonly number[], actio
 export function applyPaint(cells: number[], positions: readonly number[], action: PaintAction, rule: PaintRule): number[] {
   if (!positions.length) return cells
   let next: number[]
-  if (rule.rule === 'wang16') next = paintWang(cells, positions, action, rule.columns)
+  if (rule.rule === 'wang16') next = paintWang(cells, positions, action, rule.columns, rule.fill)
   else if (rule.rule) next = paintBlob(cells, positions, action, { ...rule, rule: rule.rule })
   else {
     if (action.kind === 'border' || action.kind === 'base') return cells

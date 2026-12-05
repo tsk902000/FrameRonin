@@ -8,13 +8,16 @@ export interface TileAutosaveState {
   /** A previous session's project waiting for restore or discard. */
   offer?: TileAutosave
   failed: boolean
+  /** Close the offer after it has been restored; autosaving resumes. */
   dismiss: () => void
+  /** Delete the offered autosave; autosaving resumes. */
   discard: () => Promise<void>
 }
 
 /**
- * Debounced autosave of the working project to IndexedDB. Saving starts once any earlier autosave
- * has been restored or dismissed, so an unanswered offer is never overwritten.
+ * Debounced autosave of the working project to IndexedDB. Saving starts only once any earlier
+ * autosave has been restored or discarded, so an unanswered offer is never overwritten, even
+ * while the user imports an atlas or opens another project in the meantime.
  */
 export function useTileAutosave(doc: TileMapDocument, atlas: File | undefined): TileAutosaveState {
   const [offer, setOffer] = useState<TileAutosave>()

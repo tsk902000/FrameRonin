@@ -48,6 +48,22 @@ test('brush, rectangle, variation and history helpers behave predictably', () =>
   expect(history.present[0].cells.slice(0, 3)).toEqual([1, 1, -1])
 })
 
+test('Wang border and erase brushes keep border tiles around the brushed cell of a two-terrain map', () => {
+  const rule = { columns: 6, rule: 'wang16' as const, fill: 0 }
+  const border = Array<number>(36).fill(0)
+  const based = applyPaint(border, [14], { kind: 'base' }, rule)
+  expect(based[14]).toBe(15)
+  expect([based[7], based[8], based[9], based[13], based[15], based[19], based[20], based[21]]).toEqual([2, 6, 4, 3, 12, 1, 9, 8])
+
+  const bordered = applyPaint(based, [14], { kind: 'border' }, rule)
+  expect(bordered).not.toContain(-1)
+  expect(bordered).toEqual(border)
+
+  const erased = applyPaint(based, [14], { kind: 'erase' }, rule)
+  expect(erased).toEqual(border.map((cell, index) => index === 14 ? -1 : cell))
+  expect(applyPaint(based, [14], { kind: 'erase' }, { columns: 6, rule: 'wang16' }).filter(cell => cell === -1)).toHaveLength(9)
+})
+
 async function openWithAtlas(page: Page, columns: number, rows: number) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')

@@ -25,7 +25,7 @@ function tilesource(input: TileExportInput) {
 function tilemap(input: TileExportInput) {
   const { columns, rows } = input.grid
   const layers = exportLayers(input)
-  const ids = safeNames(layers.map(layer => layer.name), 'layer').map(name => name.replace(/\s+/g, '_'))
+  const ids = safeNames(layers.map(layer => layer.name), 'layer', { ascii: true }).map(name => name.replace(/\s+/g, '_'))
   const lines = ['tile_set: "/tiles/tileset.tilesource"']
   layers.forEach((layer, index) => {
     lines.push('layers {', `  id: "${ids[index]}"`, `  z: ${(index * LAYER_Z_STEP).toFixed(2)}`, `  is_visible: ${layer.visible ? 1 : 0}`)

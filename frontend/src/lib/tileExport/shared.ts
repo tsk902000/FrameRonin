@@ -60,11 +60,26 @@ export function declaredTiles(input: TileExportInput): number[] {
   return [...tiles].filter(tile => tile < total).sort((a, b) => a - b)
 }
 
+const SAFE_NAME_LENGTH = 40
+// Letters and digits of any script (default zh/ja layer names) for engine node names; ASCII for ids.
+const UNSAFE_UNICODE = /[^\p{L}\p{N}_ -]+/gu
+const UNSAFE_ASCII = /[^\w -]+/g
+// A leading "-" (or space) would read as YAML or CLI syntax in some engine files.
+const LEADING_MARKS = /^[\s-]+/
+
+export interface SafeNameOptions {
+  /** Restrict names to ASCII letters, digits, "_", " " and "-" (for engine ids such as Defold's). */
+  ascii?: boolean
+}
+
 /** A safe, unique file/node name made from a user layer name. */
-export function safeNames(names: readonly string[], fallback: string): string[] {
+export function safeNames(names: readonly string[], fallback: string, options: SafeNameOptions = {}): string[] {
   const used = new Set<string>()
+  const unsafe = options.ascii ? UNSAFE_ASCII : UNSAFE_UNICODE
   return names.map((name, index) => {
-    const base = name.replace(/[^\w -]+/g, '_').trim().slice(0, 40) || `${fallback}${index + 1}`
+    const cleaned = name.normalize('NFC').replace(unsafe, '_').replace(LEADING_MARKS, '').trim()
+    // Cut by code point so a name never ends in half a surrogate pair.
+    const base = Array.from(cleaned).slice(0, SAFE_NAME_LENGTH).join('').trim() || `${fallback}${index + 1}`
     let candidate = base
     for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${base}_${n}`
     used.add(candidate.toLowerCase())

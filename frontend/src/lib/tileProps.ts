@@ -28,6 +28,17 @@ export function paletteRange(a: number, b: number, atlasColumns: number): { colu
   return { columns, rows, tiles }
 }
 
+export type PropRangeError = 'propTooLarge' | 'propLimit'
+
+/**
+ * Why a palette range cannot be grouped as a new prop, or null when it can. Mirrors the limits
+ * `parseProps` enforces, so every saved project can be opened again.
+ */
+export function propRangeError(range: { columns: number; rows: number }, propCount: number): PropRangeError | null {
+  if (propCount >= TILE_MAP_MAX_PROPS) return 'propLimit'
+  return range.columns > TILE_PROP_MAX_SIDE || range.rows > TILE_PROP_MAX_SIDE ? 'propTooLarge' : null
+}
+
 export function createProp(name: string, range: { columns: number; rows: number; tiles: number[] }): TileProp {
   return { id: newLayerId().replace('layer', 'prop'), name, columns: range.columns, rows: range.rows, tiles: [...range.tiles] }
 }

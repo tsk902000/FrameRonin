@@ -11,6 +11,8 @@ interface TilePropsPanelProps {
   props: readonly TileProp[]
   activeId?: string
   canGroup: boolean
+  /** Why the current palette range cannot be grouped (size or count limit), shown under the hint. */
+  notice?: string
   manual: boolean
   disabled: boolean
   onGroup: () => void
@@ -29,7 +31,7 @@ function PropPreview({ atlas, prop }: { atlas: PaletteAtlas; prop: TileProp }) {
 }
 
 /** Multi-tile props grouped from a palette rectangle; the active prop replaces the brush with a stamp. */
-export default function TilePropsPanel({ atlas, props, activeId, canGroup, manual, disabled, onGroup, onSelect, onDelete }: TilePropsPanelProps) {
+export default function TilePropsPanel({ atlas, props, activeId, canGroup, notice, manual, disabled, onGroup, onSelect, onDelete }: TilePropsPanelProps) {
   const text = useTileText()
   return (
     <Flex vertical gap={6} role="group" aria-label={text('props')}>
@@ -38,6 +40,7 @@ export default function TilePropsPanel({ atlas, props, activeId, canGroup, manua
         <Button size="small" disabled={disabled || !manual || !canGroup} onClick={onGroup}>{text('groupProp')}</Button>
       </Flex>
       <Typography.Text type="secondary">{text(manual ? 'propHint' : 'propManual')}</Typography.Text>
+      {manual && notice && <Typography.Text type="warning" role="status">{notice}</Typography.Text>}
       <Flex wrap="wrap" gap={6}>
         {props.map(prop => {
           const name = { name: prop.name }

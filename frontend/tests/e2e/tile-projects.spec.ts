@@ -21,6 +21,30 @@ const autosaved = (page: Page) => page.evaluate(() => new Promise<boolean>((reso
   }
 }))
 
+const autosavedAt = (page: Page) => page.evaluate(() => new Promise<number | null>((resolve) => {
+  const request = indexedDB.open('frameronin-tile-autosave', 1)
+  request.onupgradeneeded = () => request.result.createObjectStore('projects')
+  request.onerror = () => resolve(null)
+  request.onsuccess = () => {
+    const db = request.result
+    const get = db.transaction('projects', 'readonly').objectStore('projects').get('current')
+    get.onsuccess = () => { db.close(); resolve(get.result?.savedAt ?? null) }
+    get.onerror = () => { db.close(); resolve(null) }
+  }
+}))
+
+async function uploadSolidAtlas(page: Page, colors: string[]) {
+  const png = await page.evaluate((fills) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 16 * fills.length
+    canvas.height = 16
+    const ctx = canvas.getContext('2d')!
+    fills.forEach((fill, i) => { ctx.fillStyle = fill; ctx.fillRect(i * 16, 0, 16, 16) })
+    return canvas.toDataURL().split(',')[1]
+  }, colors)
+  await page.locator('input[accept=".png,image/png"]').setInputFiles({ name: 'atlas.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
 })
@@ -74,4 +98,29 @@ test('autosaves the working project, offers restore after reload and remembers b
   await page.reload()
   await expect(editorHeading(page)).toBeVisible()
   await expect(page.getByText(/An autosaved tile project from/)).toHaveCount(0)
+})
+
+test('keeps an unanswered autosave offer while new work starts and confirms before restoring over it', async ({ page }) => {
+  await page.goto('/tile')
+  await uploadSolidAtlas(page, ['#ff0000', '#0000ff'])
+  await page.getByLabel('Tile map canvas').press('Space')
+  await expect.poll(() => pixel(page, 8, 8)).toEqual([255, 0, 0, 255])
+  await expect.poll(() => autosavedAt(page), { timeout: 10_000 }).not.toBeNull()
+  const previous = await autosavedAt(page)
+
+  await page.reload()
+  const offer = page.getByText(/An autosaved tile project from/)
+  await expect(offer).toBeVisible()
+  await uploadSolidAtlas(page, ['#00ff00'])
+  await page.getByLabel('Tile map canvas').press('Space')
+  await expect.poll(() => pixel(page, 8, 8)).toEqual([0, 255, 0, 255])
+  // Longer than the autosave debounce: an unanswered offer must not be overwritten by the new work.
+  await page.waitForTimeout(1_500)
+  expect(await autosavedAt(page)).toBe(previous)
+  await expect(offer).toBeVisible()
+
+  await page.getByRole('button', { name: 'Restore' }).click()
+  await page.locator('.ant-popconfirm').getByRole('button', { name: 'OK' }).click()
+  await expect.poll(() => pixel(page, 8, 8)).toEqual([255, 0, 0, 255])
+  await expect(offer).toBeHidden()
 })

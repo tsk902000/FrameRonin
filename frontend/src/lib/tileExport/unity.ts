@@ -12,6 +12,12 @@ const YAML_HEADER = '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n'
 // TileFlags.LockColor plus the flag Unity writes for every serialized tile.
 const TILE_FLAGS = 1073741825
 const NO_OBJECT = 65535
+const PLAIN_YAML_NAME = /^[\p{L}\p{N}_](?:[\p{L}\p{N}_ -]*[\p{L}\p{N}_-])?$/u
+
+/** A name as a YAML scalar: plain when unambiguous, otherwise single-quoted the way Unity writes it. */
+function yamlName(name: string) {
+  return PLAIN_YAML_NAME.test(name) ? name : `'${name.replaceAll("'", "''")}'`
+}
 
 function textureMeta(pixelsPerUnit: number) {
   return ['TextureImporter:', '  serializedVersion: 12', '  mipmaps:', '    enableMipMap: 0', '  textureSettings:',
@@ -24,7 +30,7 @@ function tileAsset(name: string, spriteGuid: string) {
   return [YAML_HEADER + '--- !u!114 &11400000', 'MonoBehaviour:', '  m_ObjectHideFlags: 0',
     '  m_CorrespondingSourceObject: {fileID: 0}', '  m_PrefabInstance: {fileID: 0}', '  m_PrefabAsset: {fileID: 0}',
     '  m_GameObject: {fileID: 0}', '  m_Enabled: 1', '  m_EditorHideFlags: 0', `  m_Script: ${TILE_SCRIPT}`,
-    `  m_Name: ${name}`, '  m_EditorClassIdentifier: ', `  m_Sprite: {fileID: 21300000, guid: ${spriteGuid}, type: 3}`,
+    `  m_Name: ${yamlName(name)}`, '  m_EditorClassIdentifier: ', `  m_Sprite: {fileID: 21300000, guid: ${spriteGuid}, type: 3}`,
     '  m_Color: {r: 1, g: 1, b: 1, a: 1}', '  m_Transform:', ...IDENTITY.map(line => '    ' + line),
     '  m_InstancedGameObject: {fileID: 0}', '  m_Flags: 1', '  m_ColliderType: 1', ''].join('\n')
 }
@@ -42,7 +48,7 @@ function unityCell(x: number, y: number, input: TileExportInput) {
 
 function gameObject(id: number, name: string, components: number[], active: boolean) {
   return [`--- !u!1 &${id}`, 'GameObject:', '  m_ObjectHideFlags: 0', '  serializedVersion: 6', '  m_Component:',
-    ...components.map(c => `  - component: {fileID: ${c}}`), '  m_Layer: 0', `  m_Name: ${name}`,
+    ...components.map(c => `  - component: {fileID: ${c}}`), '  m_Layer: 0', `  m_Name: ${yamlName(name)}`,
     '  m_TagString: Untagged', `  m_IsActive: ${active ? 1 : 0}`, ''].join('\n')
 }
 

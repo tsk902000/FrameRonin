@@ -83,6 +83,10 @@ const en = {
   propName: 'Prop {n}',
   stampProp: 'Stamp prop {name}',
   deleteProp: 'Delete prop {name}',
+  propTooLarge: 'A prop can be at most {max} × {max} tiles. Select a smaller rectangle.',
+  propLimit: 'A project can hold at most {max} props. Delete one to group another.',
+  autosavePaused: 'Autosave is paused until you restore or discard it.',
+  restoreConfirm: 'Replace the current map with the autosaved project?',
 }
 
 type TileText = typeof en
@@ -169,6 +173,10 @@ const zh: TileText = {
   propName: '物件 {n}',
   stampProp: '盖印物件 {name}',
   deleteProp: '删除物件 {name}',
+  propTooLarge: '物件最多 {max} × {max} 个图块，请框选更小的矩形。',
+  propLimit: '每个项目最多 {max} 个物件，删除一个后才能再组合。',
+  autosavePaused: '在恢复或丢弃之前，自动保存已暂停。',
+  restoreConfirm: '用自动保存的项目替换当前地图？',
 }
 
 const ja: TileText = {
@@ -253,6 +261,10 @@ const ja: TileText = {
   propName: 'オブジェクト {n}',
   stampProp: 'オブジェクト {name} を配置',
   deleteProp: 'オブジェクト {name} を削除',
+  propTooLarge: 'オブジェクトは最大 {max} × {max} タイルです。より小さい矩形を選んでください。',
+  propLimit: '1 つのプロジェクトに置けるオブジェクトは最大 {max} 個です。削除してからグループ化してください。',
+  autosavePaused: '復元または破棄するまで自動保存は一時停止します。',
+  restoreConfirm: '現在のマップを自動保存されたプロジェクトに置き換えますか？',
 }
 
 export type TileTextKey = keyof TileText

@@ -1,12 +1,25 @@
 import JSZip from 'jszip'
 import { cornerBits, directionBits } from './autotiles'
-import { mapPixelSize } from './tileIsometric'
+import { mapPixelSize, type TileMapShape } from './tileIsometric'
 import { declaredTiles, exportLayers, safeNames, terrainKeys, type TerrainKey, type TileExportInput } from './tileExport/shared'
 
-const peeringNames = {
+type Direction = keyof typeof directionBits
+
+const SQUARE_PEERING: Record<Direction, string> = {
   N: 'top_side', E: 'right_side', S: 'bottom_side', W: 'left_side',
   NE: 'top_right_corner', SE: 'bottom_right_corner', SW: 'bottom_left_corner', NW: 'top_left_corner',
-} as const
+}
+// Diamond-down layout: map +x runs to the bottom right and +y to the bottom left, so the square
+// tile's north side becomes the diamond's top-right side and its north-east corner the right corner.
+// Godot only accepts these names for TILE_SHAPE_ISOMETRIC.
+const ISO_PEERING: Record<Direction, string> = {
+  N: 'top_right_side', E: 'bottom_right_side', S: 'bottom_left_side', W: 'top_left_side',
+  NE: 'right_corner', SE: 'bottom_corner', SW: 'left_corner', NW: 'top_corner',
+}
+
+function peeringNames(shape: TileMapShape): Record<Direction, string> {
+  return shape === 'isometric' ? ISO_PEERING : SQUARE_PEERING
+}
 const TERRAIN_COLORS = ['Color(0.35, 0.8, 0.45, 1)', 'Color(0.72, 0.55, 0.35, 1)']
 
 // Godot 4 TileSet enums: TILE_SHAPE_ISOMETRIC = 1, TILE_LAYOUT_DIAMOND_DOWN = 5.
@@ -36,8 +49,9 @@ function terrainLines(tile: string, key: TerrainKey, input: TileExportInput): st
   const count = Object.values(cornerBits).filter(bit => mask & bit).length
   const center = key === 'fill' || (twoTerrain && wang && count < 2) ? 1 : 0
   const lines = [`${tile}/terrain_set = 0`, `${tile}/terrain = ${center}`]
+  const names = peeringNames(input.shape)
   for (const [name, bit] of Object.entries(bits)) {
-    const peering = `${tile}/terrains_peering_bit/${peeringNames[name as keyof typeof peeringNames]}`
+    const peering = `${tile}/terrains_peering_bit/${names[name as Direction]}`
     if (mask & bit) lines.push(`${peering} = 0`)
     else if (twoTerrain) lines.push(`${peering} = 1`)
   }

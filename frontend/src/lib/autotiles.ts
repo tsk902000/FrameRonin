@@ -53,18 +53,24 @@ export function wangVertices(cells: readonly number[], columns: number): number[
   return vertices
 }
 
+/** Wang 16 tile without base corners; in a two-terrain relation it is the pure border tile. */
+const WANG_EMPTY_MASK = 0
+
 /**
  * Rebuild Wang 16 cells from vertex terrain. A cell without base corners keeps an explicit
- * border tile (0) when it had one, unless `override` says what that cell becomes.
+ * border tile (0) when it had one, unless `override` says what that cell becomes. With a
+ * two-terrain relation (`fill` defined) every painted cell that loses its last base corner
+ * falls back to the border tile instead of becoming empty.
  */
 export function wangCells(previous: readonly number[], vertices: readonly number[], columns: number,
-  override?: ReadonlyMap<number, number>): number[] {
+  override?: ReadonlyMap<number, number>, fill?: number): number[] {
   return previous.map((tile, index) => {
     const mask = wangMask(vertices, columns, index % columns, Math.floor(index / columns))
     if (mask > 0) return mask
     const forced = override?.get(index)
     if (forced !== undefined) return forced
-    return tile === 0 ? 0 : -1
+    if (tile === WANG_EMPTY_MASK) return WANG_EMPTY_MASK
+    return fill !== undefined && tile >= 0 ? WANG_EMPTY_MASK : -1
   })
 }
 
@@ -73,7 +79,7 @@ export function wangCells(previous: readonly number[], vertices: readonly number
  * (for example the pure border tile of a generated blob set); it counts as empty for neighbours.
  */
 export function retile(cells: number[], columns: number, rule: AutoRule, fill?: number): number[] {
-  if (rule === 'wang16') return wangCells(cells, wangVertices(cells, columns), columns)
+  if (rule === 'wang16') return wangCells(cells, wangVertices(cells, columns), columns, undefined, fill)
   const has = (x: number, y: number) => {
     if (x < 0 || x >= columns || y < 0) return false
     const cell = cells[y * columns + x]
