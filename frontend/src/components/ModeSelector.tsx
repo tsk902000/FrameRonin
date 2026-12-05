@@ -71,6 +71,7 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'skeletalAnimator', title: 'skeletalAnimatorTitle', description: 'skeletalAnimatorIntro', Icon: BlockOutlined },
   { mode: 'terrainEditor', title: 'terrainEditorTitle', description: 'terrainEditorIntro', Icon: EnvironmentOutlined },
   { mode: 'scenePlayground', title: 'scenePlaygroundTitle', description: 'scenePlaygroundIntro', Icon: EnvironmentOutlined },
+  { mode: 'fanAIWorld', title: 'fanAIWorldTitle', description: 'fanAIWorldIntro', Icon: EnvironmentOutlined },
   { mode: 'sceneDraw', title: 'sceneDrawTitle', description: 'sceneDrawIntro', Icon: PictureOutlined },
   { mode: 'cameraView', title: 'cameraViewTitle', description: 'cameraViewIntro', Icon: VideoCameraOutlined },
   { mode: 'photoEditor', title: 'photoEditorTitle', description: 'photoEditorIntro', Icon: PictureOutlined },
@@ -133,6 +134,8 @@ export default function ModeSelector({ onSelect }: Props) {
     key === 'apiCatalogIntro' ? {en:'One Image action sheets, Free Sequence and Quick Reskin.',zh:'一图系列动作图集、自由序列与快速换皮。',ja:'1枚絵アクションシート、自由シーケンス、クイック着せ替え。'}[lang] :
     key === 'uiIconsTitle' ? {en:'UI & Icons', zh:'UI&图标', ja:'UI＆アイコン'}[lang] :
     key === 'uiIconsIntro' ? {en:'Extract one UI element from a screenshot or generate a transparent game icon.',zh:'从截图中提取单个 UI 元素，或生成透明游戏图标。',ja:'スクリーンショットから UI 要素を抽出、または透明なゲームアイコンを生成。'}[lang] :
+    key === 'fanAIWorldTitle' ? 'fanAIworld' :
+    key === 'fanAIWorldIntro' ? {en:'Open world with autonomous NPCs, dialogue, an optional local LLM brain and battle royale.',zh:'自主 NPC 开放世界：对话、可选本地 LLM 大脑与大逃杀。',ja:'自律 NPC のオープンワールド。会話、任意のローカル LLM 頭脳、バトルロイヤル。'}[lang] :
     key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) :
     key === 'customActionsTitle' || key === 'customActionsIntro' ? CUSTOM_COPY[lang][key === 'customActionsTitle' ? 'title' : 'card'] : t(key)
   const openPreset = useGemImagePreset()

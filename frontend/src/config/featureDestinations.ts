@@ -15,7 +15,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   23: { mode: 'video' }, 24: { mode: 'gif' }, 25: { mode: 'spritesheet' }, 26: { mode: 'spriteadjust' },
   27: { mode: 'layerComposer' }, 28: { mode: 'matte' }, 29: { mode: 'image' }, 30: { mode: 'pixelate' },
   31: { mode: 'tileMap' }, 32: { action: 'rpgPreset' }, 33: { mode: 'effects' }, 34: { mode: 'uiIcons' }, 35: { mode: 'npcPluginIntro' },
-  36: { hosted: '/training' }, 37: { mode: 'scenePlayground' }, 38: { mode: 'hd2d', feature: 'max1' },
+  36: { hosted: '/training' }, 37: { mode: 'fanAIWorld' }, 38: { mode: 'hd2d', feature: 'max1' },
   40: { mode: 'modelOptimizer' }, 41: { mode: 'spriteEquipment' }, 42: { mode: 'photoEditor' },
   43: { mode: 'roninPro' }, 44: { mode: 'aiPixelAnimals' }, 45: { mode: 'gemPixelPotpourri' },
   46: { mode: 'assetsAndSource' }, 47: { action: 'follow' }, 48: { action: 'shortcuts' }, 49: { action: 'history' },

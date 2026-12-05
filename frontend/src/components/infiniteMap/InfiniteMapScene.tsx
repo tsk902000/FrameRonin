@@ -26,6 +26,7 @@ import {
   CITY_EW_FENCE_Z_CENTER,
   CITY_EW_FENCE_Z_STEP,
   CITY_GEN_DEFAULTS,
+  computeTownFenceLocalAabb,
   ewFenceExtentZ,
   findNearestFlatSnowTownPlacement,
   isInsidePlacedTownFootprint,
@@ -34,6 +35,7 @@ import {
   type CityGenParams,
   type CityPropDef,
 } from './infiniteMapCity'
+import { isTextEntryTarget, type InfiniteMapFrame, type InfiniteMapView, type InfiniteMapWorldLayer } from './infiniteMapWorldLayer'
 
 /**
  * @fileoverview 无限地图主场景：程序化地形 + 透视/俯视双模式 + 小镇/树/野怪/粒子/兽人小屋。
@@ -1475,6 +1477,92 @@ function drawScenePostFx(
   ctx.restore()
 }
 
+// ---------- 可选世界层（fanAIworld）：投影与每帧世界快照 ----------
+
+function layerView(edit: boolean, camX: number, camZ: number, topCx: number, topCz: number): InfiniteMapView {
+  return {
+    topdown: edit,
+    width: W,
+    height: DISPLAY_H,
+    project(wx, wz) {
+      if (edit) {
+        const p = worldToScreenTopdown(wx, wz, topCx, topCz)
+        return { x: p.sx, y: p.sy - CROP_TOP, scale: 0.5, depth: p.sy }
+      }
+      const p = worldToScreen(wx, wz, camX, camZ)
+      return p ? { x: p.sx, y: p.sy - CROP_TOP, scale: PLAYER_DZ / (camZ - wz), depth: p.sy } : null
+    },
+  }
+}
+
+type LayerFrameInput = {
+  now: number
+  dt: number
+  edit: boolean
+  bw: BlobWorld
+  player: { x: number; z: number }
+  monstersRef: { current: MonsterInst[] }
+  cityLayout: CityPropDef[]
+  cityGen: CityGenParams
+  townPlace: { placeX: number; placeZ: number }
+  fenceTweak: CityFenceEwLayoutTweak
+  huts: { wx: number; wz: number }[]
+  texSet: InfiniteMapTerrainTextureSetId
+  treePatch: number
+  treeLone: number
+}
+
+function buildLayerFrame(o: LayerFrameInput): InfiniteMapFrame {
+  const { bw, cityGen: cg, townPlace: tp } = o
+  const extZ = ewFenceExtentZ(cg)
+  const dzPlace = tp.placeZ - cg.ewFenceZCenter
+  const ewClamp = { min: extZ.zSouth + dzPlace, max: extZ.zNorth + dzPlace }
+  const box = computeTownFenceLocalAabb(cg)
+  const tile = (v: number) => Math.floor(v / TILE_WORLD)
+  return {
+    now: o.now,
+    dt: o.dt,
+    tileWorld: TILE_WORLD,
+    editMode: o.edit,
+    player: o.player,
+    monsters: o.monstersRef.current,
+    town: { x: tp.placeX, z: tp.placeZ, halfX: (box.maxWx - box.minWx) / 2, halfZ: (box.maxWz - box.minWz) / 2 },
+    huts: o.huts.map((h) => ({ x: h.wx, z: h.wz })),
+    particles: fallParticleKindForTerrain(o.texSet),
+    isWalkable: (wx, wz) =>
+      isBlobTileWalkable(bw, tile(wx), tile(wz)) &&
+      !worldPosBlockedByCityFence(wx, wz, o.cityLayout, cg.ewFenceZCenter, o.fenceTweak, ewClamp),
+    hasTree: (tix, tiz) => {
+      if (!isBlobTileLandNotWater(bw, tix, tiz) || !shouldPlaceSnowTreeOnTile(tix, tiz, o.treePatch, o.treeLone)) return false
+      const feet = snowTreeFeetWorld(tix, tiz)
+      return !isInsidePlacedTownFootprint(feet.wx, feet.wz, cg, tp.placeX, tp.placeZ)
+    },
+    terrainAt: (wx, wz) => {
+      if (!isBlobTileLandNotWater(bw, tile(wx), tile(wz))) return 'water'
+      return isBlobTileWalkable(bw, tile(wx), tile(wz)) ? 'land' : 'mountain'
+    },
+    defeatMonster: (m) => {
+      if (!respawnMonsterFar(m, bw, o.player)) o.monstersRef.current = o.monstersRef.current.filter((x) => x !== m)
+    },
+  }
+}
+
+/** 被击败的野怪移到远处陆地重生，野怪总数保持与滑条一致；找不到落点时才移除 */
+function respawnMonsterFar(m: MonsterInst, bw: BlobWorld, player: { x: number; z: number }): boolean {
+  for (let tries = 0; tries < 24; tries++) {
+    const angle = Math.random() * Math.PI * 2
+    const dist = TILE_WORLD * (40 + Math.random() * 30)
+    const wx = player.x + Math.cos(angle) * dist
+    const wz = player.z + Math.sin(angle) * dist
+    if (!isBlobTileLandNotWater(bw, Math.floor(wx / TILE_WORLD), Math.floor(wz / TILE_WORLD))) continue
+    m.wx = wx
+    m.wz = wz
+    m.repathIn = 0
+    return true
+  }
+  return false
+}
+
 function createFallSnowFlakes(camX: number, camZ: number): FallFlake[] {
   const flakes: FallFlake[] = []
   for (let i = 0; i < FALL_SNOW_COUNT; i++) {
@@ -1508,8 +1596,17 @@ function createFallLeaves(camX: number, camZ: number): FallFlake[] {
 /**
  * 无限地图 UI + Canvas：所有交互状态在此声明，耗时逻辑在 `gameLoop`（`ready` 后每帧）。
  */
-export default function InfiniteMapScene() {
+export default function InfiniteMapScene({
+  layer,
+  sliders = true,
+}: {
+  /** 可选世界层（如 fanAIworld 的 NPC/AI）；不传时与原无限地图完全一致 */
+  layer?: InfiniteMapWorldLayer
+  /** false 时隐藏下方参数滑杆行 */
+  sliders?: boolean
+} = {}) {
   const { t } = useLanguage()
+  const layerRef = useRef<InfiniteMapWorldLayer | undefined>(layer)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const offRef = useRef<HTMLCanvasElement | null>(null)
   const keysRef = useRef<Set<string>>(new Set())
@@ -1656,6 +1753,10 @@ export default function InfiniteMapScene() {
       audio.pause()
     }
   }, [musicOn])
+
+  useEffect(() => {
+    layerRef.current = layer
+  }, [layer])
 
   useEffect(() => {
     showTerrainLabelsRef.current = showTerrainLabels
@@ -1873,6 +1974,7 @@ export default function InfiniteMapScene() {
 
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
+      if (isTextEntryTarget(e.target)) return
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault()
       }
@@ -1920,10 +2022,11 @@ export default function InfiniteMapScene() {
       const keys = keysRef.current
       const pos = posRef.current
       const bwMove = blobWorldRef.current
-      const w = keys.has('KeyW')
-      const a = keys.has('KeyA')
-      const s = keys.has('KeyS')
-      const d = keys.has('KeyD')
+      const frozen = layerRef.current?.isPlayerFrozen?.() ?? false
+      const w = !frozen && keys.has('KeyW')
+      const a = !frozen && keys.has('KeyA')
+      const s = !frozen && keys.has('KeyS')
+      const d = !frozen && keys.has('KeyD')
       const shift = keys.has('ShiftLeft') || keys.has('ShiftRight')
       const speed = MOVE_SPEED * (shift ? RUN_MUL : 1)
       const walkPrefix = shift ? 'run' : 'walk'
@@ -2014,6 +2117,28 @@ export default function InfiniteMapScene() {
       if (!edit && bw && mis.length > 0 && mons.length > 0) {
         for (const m of mons) stepMonster(m, bw, dt, TILE_WORLD)
       }
+      const worldLayer = layerRef.current
+      if (worldLayer && bw && !edit) {
+        worldLayer.update(
+          buildLayerFrame({
+            now: t0,
+            dt,
+            edit,
+            bw,
+            player: pos,
+            monstersRef,
+            cityLayout: cityLayoutRef.current,
+            cityGen: cityGenRef.current,
+            townPlace: townPlaceRef.current,
+            fenceTweak: fenceEwLayoutRef.current,
+            huts: monsterHutSitesRef.current,
+            texSet: terrainTextureSetRef.current,
+            treePatch: treePatchDensityRef.current,
+            treeLone: treeLoneDensityRef.current,
+          }),
+        )
+      }
+      const view = layerView(edit, camX, camZ, topCx, topCz)
 
       let p = 0
       for (let sy = 0; sy < H; sy++) {
@@ -2139,6 +2264,7 @@ export default function InfiniteMapScene() {
             if (!isBlobTileLandNotWater(bw, tix, tiz)) continue
             if (!shouldPlaceSnowTreeOnTile(tix, tiz, treePatchDensityRef.current, treeLoneDensityRef.current))
               continue
+            if (worldLayer?.isTreeHidden?.(tix, tiz)) continue
             const { wx, wz } = snowTreeFeetWorld(tix, tiz)
             const cg = cityGenRef.current
             const tp = townPlaceRef.current
@@ -2258,6 +2384,7 @@ export default function InfiniteMapScene() {
         }
       }
 
+      worldLayer?.collectSprites?.(ctx, view, (key, draw) => depthBatch.push({ key, draw }))
       depthBatch.sort((a, b) => a.key - b.key)
       for (const d of depthBatch) d.draw()
 
@@ -2348,6 +2475,7 @@ export default function InfiniteMapScene() {
       }
 
       drawScenePostFx(ctx, W, DISPLAY_H, fxDimRef.current, fxVignetteRef.current)
+      worldLayer?.drawOverlay?.(ctx, view)
 
       anim.accum += aDef.speed * dt
       while (anim.accum >= 1) {
@@ -2416,7 +2544,7 @@ export default function InfiniteMapScene() {
       <div
         style={{
           flexShrink: 0,
-          display: 'flex',
+          display: sliders ? 'flex' : 'none',
           flexDirection: 'row',
           flexWrap: 'nowrap',
           alignItems: 'flex-end',
@@ -2482,7 +2610,7 @@ export default function InfiniteMapScene() {
       <div
         style={{
           flexShrink: 0,
-          display: 'flex',
+          display: sliders ? 'flex' : 'none',
           flexDirection: 'row',
           flexWrap: 'wrap',
           alignItems: 'flex-end',
@@ -2550,13 +2678,13 @@ export default function InfiniteMapScene() {
           />
         </div>
       </div>
-      <Text type="secondary" style={{ fontSize: 11, display: 'block', margin: '0 0 4px', lineHeight: 1.4 }}>
+      <Text type="secondary" style={{ fontSize: 11, display: sliders ? 'block' : 'none', margin: '0 0 4px', lineHeight: 1.4 }}>
         {t('infiniteMapCityGenSection')}
       </Text>
       <div
         style={{
           flexShrink: 0,
-          display: 'flex',
+          display: sliders ? 'flex' : 'none',
           flexDirection: 'row',
           flexWrap: 'wrap',
           alignItems: 'flex-end',

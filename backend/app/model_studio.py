@@ -52,6 +52,7 @@ class Chat(Settings):
     route: Literal["domestic", "global"] = "domestic"
     model: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_./:-]+$")
     messages: list[Message] = Field(min_length=1, max_length=80)
+    temperature: float | None = Field(default=None, ge=0, le=2)
 
 
 class Video(Settings):
@@ -166,6 +167,11 @@ async def chat(request: Request):
             }
         messages.append(item)
     payload = {"model": info.model, "stream": False, "messages": messages}
+    if info.temperature is not None:
+        if info.provider == "ollama":
+            payload["options"] = {"temperature": info.temperature}
+        else:
+            payload["temperature"] = info.temperature
     if info.provider == "ollama":
         result = await provider_json(
             "POST", "http://127.0.0.1:11434/api/chat", payload=payload

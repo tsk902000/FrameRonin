@@ -71,6 +71,7 @@ const ModelChatStudio = lazy(() => import('./components/ModelChatStudio'))
 const WanVideoStudio = lazy(() => import('./components/WanVideoStudio'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 const UiIconStudio = lazy(() => import('./components/UiIconStudio'))
+const FanAIWorld = lazy(() => import('./components/fanAIWorld/FanAIWorld'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
@@ -359,7 +360,7 @@ function App() {
                     margin: 0,
                     padding: 0,
                   }
-              : mode === 'infiniteMap'
+              : mode === 'infiniteMap' || mode === 'fanAIWorld'
                 ? {
                     width: '80%',
                     maxWidth: 'none',
@@ -610,6 +611,8 @@ function App() {
             <Suspense fallback={<Spin />}><MapStitchLayers onBack={() => goHome()} /></Suspense>
           ) : mode === 'infiniteMap' ? (
             <InfiniteMapPlaceholder onBack={() => goHome()} />
+          ) : mode === 'fanAIWorld' ? (
+            <Suspense fallback={<Spin />}><FanAIWorld onBack={() => goHome()} onOpenScenePlayground={() => setMode('scenePlayground')} /></Suspense>
           ) : mode === 'aiPixelAnimals' ? (
             <AiPixelAnimalsHub onBack={() => goHome()} />
           ) : mode === 'gemPixelPotpourri' ? (
