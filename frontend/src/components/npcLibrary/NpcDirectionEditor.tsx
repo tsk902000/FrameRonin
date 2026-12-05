@@ -3,10 +3,11 @@ import { Button, Flex, Typography, message } from 'antd'
 import { NPC_STANDARD_CLIPS, type NpcDirection, type NpcEntry } from '../../lib/npcLibrary'
 import { directionsOf, fitDirections, guessDirections, withDirectionClip } from '../../lib/npcDirections'
 import type { NpcCopy } from './npcCopy'
+import { DirectionPad } from './NpcDirectionalPreview'
 
 type Mode = 0 | 4 | 8
 
-interface Props { draft: NpcEntry; copy: NpcCopy; onDraft: Dispatch<SetStateAction<NpcEntry>> }
+interface Props { draft: NpcEntry; copy: NpcCopy; onDraft: Dispatch<SetStateAction<NpcEntry>>; image?: HTMLImageElement | null }
 
 const MODES: readonly Mode[] = [0, 4, 8]
 
@@ -17,7 +18,7 @@ function withDirections(entry: NpcEntry, directions: NpcEntry['directions']): Np
 }
 
 /** 4- or 8-direction clip sets per gameplay action, typed by hand or detected from clip names. */
-export default function NpcDirectionEditor({ draft, copy, onDraft }: Props) {
+export default function NpcDirectionEditor({ draft, copy, onDraft, image = null }: Props) {
   const names = Object.keys(draft.clips)
   const [mode, setMode] = useState<Mode>(draft.directions?.mode ?? 0)
   function changeMode(next: Mode) {
@@ -55,5 +56,6 @@ export default function NpcDirectionEditor({ draft, copy, onDraft }: Props) {
         </td>)}
       </tr>)}</tbody>
     </table></div>}
+    {mode > 0 && draft.directions && <DirectionPad entry={draft} image={image} />}
   </Flex>
 }

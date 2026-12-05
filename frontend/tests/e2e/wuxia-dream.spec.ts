@@ -14,7 +14,7 @@ import {
 } from '../../src/lib/wuxiaProject'
 import { rosterRecords } from '../../src/lib/wuxiaRoster'
 import { padForTown, placeTown, localGround, toLocal, toWorld } from '../../src/lib/wuxiaTown'
-import { renderTownScene } from '../../src/lib/buildingGenerator'
+import { CATALOGUE_WAVE, LEGACY_CATALOGUE_WAVE, renderTownScene } from '../../src/lib/buildingGenerator'
 import { wuxiaMainScene, WUXIA_NIGHT_START } from '../../src/lib/wuxiaGodot'
 import { wuxiaHints } from '../../src/lib/wuxiaGodotScript'
 import { footprintCorners } from '../../src/lib/buildingMath'
@@ -133,6 +133,14 @@ test('a browser draft keeps unfinished roster edits readable, and the town alway
   const foreign = withTownLayout(base, { ...layout, recipe: { ...layout.recipe, seed: (seedNumber(SEED) + 1) % 1_000_000 } })
   expect(foreign.town.recipe).toMatchObject({ layout: 'cluster', seed: seedNumber(SEED) })
   expect(foreign.town.overrides).toEqual({})
+  // A layout from an older catalogue wave keeps its wave with the shared seed; re-seeded, it mixes from the whole catalogue.
+  const pinned = { ...layout, recipe: { ...layout.recipe, catalogue: LEGACY_CATALOGUE_WAVE } }
+  expect(withTownLayout(base, pinned).town.recipe.catalogue).toBe(LEGACY_CATALOGUE_WAVE)
+  expect(withTownLayout(base, { ...pinned, recipe: { ...pinned.recipe, seed: (seedNumber(SEED) + 1) % 1_000_000 } }).town.recipe.catalogue).toBe(CATALOGUE_WAVE)
+  const old = { ...base, town: { ...base.town, recipe: pinned.recipe } }
+  expect(withSeed(old, SEED).town.recipe.catalogue).toBe(LEGACY_CATALOGUE_WAVE)
+  expect(withSeed(old, `${SEED} again`).town.recipe.catalogue).toBe(CATALOGUE_WAVE)
+  expect(withDirection(old, 'sect').town.recipe.catalogue).toBe(CATALOGUE_WAVE)
 })
 
 // ---------- town on terrain ----------

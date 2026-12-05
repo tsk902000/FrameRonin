@@ -143,8 +143,20 @@ func play_loop(clip: String) -> void:
     if String(sprite.animation) != chosen or not sprite.is_playing():
         sprite.play(chosen)
 
+## The gameplay action whose directional set plays \`clip\`: the clip's own name, the action mapped to it, or
+## "attack" for the attack clip, which an enemy may name anything (its role passes that name).
+func _action_of(clip: String) -> String:
+    if direction_clips.has(clip):
+        return clip
+    for action in clip_map:
+        if str(clip_map[action]) == clip and direction_clips.has(action):
+            return str(action)
+    if direction_clips.has("attack") and (clip == attack_clip or resolve_clip(clip) == attack_clip):
+        return "attack"
+    return clip
+
 func play_action(clip: String) -> bool:
-    var pick := _directional(clip)
+    var pick := _directional(_action_of(clip))
     var chosen := str(pick[0]) if pick.size() == 2 else resolve_clip(clip)
     if dead or not has_clip(chosen):
         return false

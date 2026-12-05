@@ -2,7 +2,9 @@
 // The saved JSON ("frameronin-wuxia-dream") round-trips all three steps and is validated field by field when it is
 // loaded. Version 2 adds an optional terrain refined in the Terrain Editor (written compactly on one line, with exact
 // 32-bit heights); projects without one are still written as version 1, and version 1 files load unchanged.
-import { readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, type BuildingLayout, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
+import {
+  readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, withCurrentCatalogue, type BuildingLayout, type BuildingOverrides, type BuildingRecipe,
+} from './buildingGenerator'
 import { defaultGameplay, newNpcEntry, NPC_ID_PATTERN, type NpcGameplay, type NpcRole } from './npcLibrary'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
 import { atSavedPrecision, readTerrainOverride, terrainOverrideJson, type Refinement } from './worldRefine'
@@ -86,7 +88,7 @@ const WUXIA_WORLD: WorldOptions = {
 export function directionRecipe(direction: WuxiaDirection, seed: string, base: BuildingRecipe = defaultBuildingRecipe): BuildingRecipe {
   const preset = DIRECTION_PRESETS[direction]
   const recipe = recipeForClass({ ...base, style: 'wuxia' }, preset.classId)
-  return { ...recipe, ...preset.town, mixClasses: true, seed: seedNumber(seed) }
+  return withCurrentCatalogue({ ...recipe, ...preset.town, mixClasses: true, seed: seedNumber(seed) })
 }
 
 /** Applies a creative direction to the world and town, keeping the seed and the roster. */
@@ -102,8 +104,9 @@ export function withDirection(project: WuxiaProject, direction: WuxiaDirection):
 export function withSeed(project: WuxiaProject, seed: string): WuxiaProject {
   const clean = seed.slice(0, MAX_SEED_LENGTH)
   const base = clean === project.seed ? project : withoutTerrain(project)
+  const recipe = { ...project.town.recipe, seed: seedNumber(clean) }
   return { ...base, seed: clean, world: { ...project.world, seed: clean },
-    town: { ...project.town, recipe: { ...project.town.recipe, seed: seedNumber(clean) }, overrides: {} } }
+    town: { ...project.town, recipe: recipe.seed === project.town.recipe.seed ? recipe : withCurrentCatalogue(recipe), overrides: {} } }
 }
 
 /**
@@ -311,6 +314,6 @@ export function readWuxiaDraft(text: string, lang: WuxiaLang): WuxiaDraft {
 /** Uses an imported building layout as the town on the shared seed; its per-building edits only fit when it was made with that seed. */
 export function withTownLayout(project: WuxiaProject, layout: BuildingLayout): WuxiaProject {
   const seed = seedNumber(project.seed)
-  const overrides = layout.recipe.seed === seed ? layout.overrides : {}
-  return { ...project, town: { ...project.town, recipe: { ...layout.recipe, seed }, overrides } }
+  if (layout.recipe.seed === seed) return { ...project, town: { ...project.town, recipe: layout.recipe, overrides: layout.overrides } }
+  return { ...project, town: { ...project.town, recipe: withCurrentCatalogue({ ...layout.recipe, seed }), overrides: {} } }
 }

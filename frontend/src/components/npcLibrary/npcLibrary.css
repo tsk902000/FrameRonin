@@ -56,6 +56,12 @@
 }
 .npc-lib-wander-face { width: 88px; animation: npc-lib-face 14s steps(1, end) infinite; }
 
+/* Directional wander: a lap right, down, left and up, playing each direction's own clip. */
+.npc-lib-wander.is-directional { height: 160px; }
+.npc-lib-wander-track { position: absolute; left: 4px; top: 4px; right: 92px; bottom: 92px; }
+.npc-lib-wander-walker { width: 100%; height: 100%; transition-property: transform; transition-timing-function: linear; }
+.npc-lib-wander-walker > .npc-lib-direction-view { width: 88px; }
+
 @keyframes npc-lib-wander {
   from { transform: translateX(0); }
   to { transform: translateX(100%); }
@@ -99,5 +105,6 @@
   .npc-lib-wander-mover,
   .npc-lib-wander-face,
   .npc-lib-draw { animation: none; }
+  .npc-lib-wander-walker { transition: none; }
   .npc-lib-card:hover { transform: none; }
 }

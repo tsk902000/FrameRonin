@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, defaultBuildingRecipe, facing,
-  generateTown, getClass, layoutDocument, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass, rectPointDistance,
-  renderTownScene, searchPresets, type BuildingRecipe, type Part, type Town, type TownItem,
+  applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, CATALOGUE_WAVE, classWave, defaultBuildingRecipe, facing,
+  generateTown, getClass, layoutDocument, LEGACY_CATALOGUE_WAVE, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass,
+  rectPointDistance, renderTownScene, searchPresets, withCurrentCatalogue, type BuildingRecipe, type Part, type Town, type TownItem,
 } from '../../src/lib/buildingGenerator'
 import { ARRAY_MESH_FORMAT } from '../../src/lib/buildingArrayMesh'
 import { partsFor } from '../../src/lib/buildingEaves'
@@ -360,7 +360,9 @@ test('selects, drags, rotates and raises a building with undo and redo, then rou
   expect(JSON.parse(await downloaded(page, 'Save layout JSON'))).toEqual(edited)
   const v1 = { version: 1, layout: 'grid', roof: 'pavilion', seed: 9, count: 6, width: 6, depth: 6, floors: 1, wall: '#e1d0a8', tile: '#424f63' }
   await loader.setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v1)) })
-  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({ version: 2, style: 'wuxia', classId: 'wx-pavilion', layout: 'grid', count: 6 })
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({
+    version: 2, style: 'wuxia', classId: 'wx-pavilion', layout: 'grid', count: 6, catalogue: LEGACY_CATALOGUE_WAVE,
+  })
   await loader.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-building-layout","version":2}') })
   await expect(page.getByRole('alert')).toContainText('Choose a valid building layout or recipe (.json).')
   await testInfo.attach('settlement.tscn', { body: scene, contentType: 'text/plain' })
@@ -392,8 +394,24 @@ test('colour and lighting changes keep building edits, geometry changes drop the
   expect(layout.overrides).toEqual({})
   await page.keyboard.press('Control+z')
   layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
-  expect(layout.recipe.overhang).toBe(0.7)
+  expect(layout.recipe).toMatchObject({ overhang: 0.7, catalogue: CATALOGUE_WAVE })
   expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  // A layout pinned to an older catalogue wave keeps it, and its edits, through colour changes; a geometry change re-rolls
+  // the town, so it drops the edits and mixes from the whole catalogue.
+  const pinned = { ...layout, recipe: { ...layout.recipe, catalogue: LEGACY_CATALOGUE_WAVE } }
+  await page.getByLabel('Load layout JSON').setInputFiles({ name: 'pinned.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned)) })
+  await search.fill('wall colour')
+  await page.getByLabel('Wall colour').fill('#663399')
+  await heading.click()
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe).toMatchObject({ wall: '#663399', catalogue: LEGACY_CATALOGUE_WAVE })
+  expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
+  await search.fill('overhang')
+  await page.getByLabel('Eave overhang (m)').fill('1.5')
+  await heading.click()
+  layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout.recipe).toMatchObject({ overhang: 1.5, catalogue: CATALOGUE_WAVE })
+  expect(layout.overrides).toEqual({})
   await expect(page.getByRole('note')).toHaveCount(0)
   await page.getByLabel('Building type', { exact: true }).click()
   await page.keyboard.type('City wall')
@@ -415,7 +433,8 @@ function runGodot(args: string[]): Promise<{ code: number; output: string }> {
 const lampCount = (scene: string) => (scene.match(/type="OmniLight3D" parent="Lights"/g) ?? []).length
 
 test('day/night scenes carry a TownLights controller and a lamp at every door, hidden by day; static scenes keep their old lighting', () => {
-  const t = buildTown(town({ count: 8, lanterns: false, night: false }))
+  // Open-front shops and stalls have no door, so the sample town is large enough to hold at least six doors.
+  const t = buildTown(town({ count: 12, lanterns: false, night: false }))
   const doors = t.buildings.filter(b => doorLampPoint(b.parts)).length
   expect(doors).toBeGreaterThanOrEqual(6)
   const day = renderTownScene(t, { dayNight: true })
@@ -595,6 +614,66 @@ test('the original catalogue covers courtyard, Taoist, defence and water-works w
   for (const seed of [1, 2, 3, 4, 5, 6]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
   const firstWave = ['wx-residence', 'wx-courtyard', 'wx-shop', 'wx-inn', 'wx-teahouse', 'wx-temple', 'wx-watermill', 'wx-smithy', 'wx-granary']
   expect([...placed].filter(id => getClass(id)!.style === 'wuxia' && !firstWave.includes(id)).length).toBeGreaterThanOrEqual(5)
+})
+
+test('the third wave brings 108 wuxia classes and 48 classes in the other styles, each with its own geometry', () => {
+  const count = (style: string) => BUILDING_CLASSES.filter(c => c.style === style).length
+  expect(count('wuxia')).toBe(108)
+  expect(BUILDING_CLASSES.length - count('wuxia')).toBe(48)
+  // The 48 include wasteland (13), which is counted on its own: forest, city, desert and mixed hold 35 classes, still
+  // short of the hosted multi-style figure of 45 (mixed alone is 11), so multi-style parity remains partial.
+  const others = Object.fromEntries(['forest', 'city', 'desert', 'wasteland', 'mixed'].map(style => [style, count(style)]))
+  expect(others).toEqual({ forest: 8, city: 8, desert: 8, wasteland: 13, mixed: 11 })
+  const covered = new Set<string>(BUILDING_CLASSES.filter(c => c.style === 'wuxia').map(c => c.category))
+  for (const category of ['dwelling', 'inn', 'shop', 'sacred', 'workshop', 'civic', 'defense', 'bridge', 'water']) expect(covered.has(category), category).toBe(true)
+  const parts = (id: string, patch: Partial<BuildingRecipe> = {}) => buildTown({ ...single(id), ...patch }).buildings[0].parts.map(p => p.name)
+  expect(parts('wx-tulou').filter(n => /^Ring\d+$/.test(n))).toHaveLength(15)
+  expect(parts('wx-tulou')).toEqual(expect.arrayContaining(['Court', 'GateLintel', 'GateDoorLeft', 'HallWalls0']))
+  expect(parts('wx-market-stalls', { width: 15 }).filter(n => n.startsWith('Awning'))).toHaveLength(5)
+  expect(parts('wx-noodle-stall')).toEqual(expect.arrayContaining(['Goods0Pot', 'Goods0Fire', 'E0tableTop', 'E1tableStoolR']))
+  expect(parts('wx-silk-shop')).toEqual(expect.arrayContaining(['P0clothStrip2', 'P1clothPole', 'Banner']))
+  expect(parts('wx-buddha-hall')).toEqual(expect.arrayContaining(['Terrace', 'Stair', 'CenserBowl', 'LanternLLamp', 'BalusFLPost0']))
+  expect(parts('wx-moon-gate').filter(n => n.startsWith('Rim'))).toHaveLength(16)
+  expect(parts('wx-rope-bridge', { width: 16 }).filter(n => n.startsWith('Plank'))).toHaveLength(20)
+  expect(parts('wx-pagoda-dense').filter(n => /^Eave\d+$/.test(n)).length).toBeGreaterThanOrEqual(8)
+  expect(parts('wx-pailou-grand').filter(n => n.startsWith('DrumStone'))).toHaveLength(12)
+  expect(parts('wx-barbican')).toEqual(expect.arrayContaining(['GateLintel', 'GateDoor', 'Arc0', 'Arc8', 'Loft']))
+  expect(parts('de-kasbah').filter(n => /^Tower\dMerlon\d$/.test(n))).toHaveLength(16)
+  expect(parts('ci-bank')).toEqual(expect.arrayContaining(['Pediment', 'Column0', 'Entablature', 'Cornice']))
+  // New plot classes join mixed towns; new centrepiece classes can stand at the town centre.
+  const placed = new Set<string>()
+  for (const seed of [11, 12, 13, 14, 15, 16]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
+  const third = new Set(BUILDING_CLASSES.slice(50, 108).map(c => c.id))
+  expect([...placed].filter(id => third.has(id)).length).toBeGreaterThanOrEqual(5)
+  for (const id of ['wx-pagoda-dense', 'wx-dharani-pillar', 'wx-pailou-grand', 'wx-rockery']) expect(placedInTown(getClass(id)!), id).toBe(true)
+  expect(searchPresets(BUILDING_PRESETS, { query: '土楼' }).map(p => p.id)).toEqual(['wx-tulou:0', 'wx-tulou:1', 'wx-tulou:2', 'wx-tulou:3', 'wx-tulou:4'])
+})
+
+test('a mixed town saved before the third wave rebuilds unchanged, and a re-rolled town mixes the whole catalogue', () => {
+  const current = town({ style: 'mixed' })
+  expect(current.catalogue).toBe(CATALOGUE_WAVE)
+  // Saved by the 89-class catalogue: the recipe records no wave, and b2 was turned in the editor.
+  const saved = Object.fromEntries(Object.entries(current).filter(([key]) => key !== 'catalogue'))
+  const read = readBuildingLayout({ format: 'frameronin-building-layout', version: 3, recipe: saved, overrides: { b2: { rotY: 30 } } })
+  expect(read.recipe).toEqual({ ...current, catalogue: LEGACY_CATALOGUE_WAVE })
+  // The classes and positions the 89-class catalogue generated for this recipe (base commit 7601b04), so b2's edit lands on the same building.
+  const legacy = buildTown(read.recipe, read.overrides)
+  expect(legacy.buildings.map(b => b.classId)).toEqual([
+    'fo-cottage', 'wl-greenhouse', 'fo-market', 'de-inn', 'mx-inn', 'wx-escort-agency', 'wl-saloon', 'ci-office', 'ci-apartment', 'wx-farmhouse',
+    'wx-teahouse', 'de-inn', 'wx-inn', 'mx-manor',
+  ])
+  expect(legacy.buildings[0]).toMatchObject({ x: 0.524, z: 6.319, rotY: 180 })
+  expect(legacy.buildings[1]).toMatchObject({ id: 'b2', classId: 'wl-greenhouse', rotY: 30, overridden: true })
+  expect(legacy.buildings.every(b => classWave(getClass(b.classId)!) <= LEGACY_CATALOGUE_WAVE)).toBe(true)
+  // Saving writes the wave, so the pinned town survives another round trip.
+  const again = readBuildingLayout(JSON.parse(JSON.stringify(layoutDocument(read))))
+  expect(again.recipe.catalogue).toBe(LEGACY_CATALOGUE_WAVE)
+  expect(buildTown(again.recipe, again.overrides)).toEqual(legacy)
+  // New towns, and towns re-rolled with their edits dropped, draw from every wave.
+  expect(buildTown(current).buildings.some(b => classWave(getClass(b.classId)!) === CATALOGUE_WAVE)).toBe(true)
+  expect(withCurrentCatalogue(read.recipe)).toEqual(current)
+  expect(withCurrentCatalogue(current)).toBe(current)
+  for (const catalogue of [0, CATALOGUE_WAVE + 1, 2.5, '3', null]) expect(() => readBuildingRecipe({ ...current, catalogue }), String(catalogue)).toThrow()
 })
 
 test('a moat town carries every gate street over the water on a gallery or pier bridge', () => {

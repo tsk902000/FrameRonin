@@ -6,7 +6,7 @@ import { useLanguage } from '../i18n/context'
 import { buildingCopy, fill } from '../i18n/buildingGenerator'
 import {
   applyPreset, buildingStyles, CATEGORY_LABELS, categories, classesForStyle, defaultBuildingRecipe, getClass,
-  layoutDocument, placedInTown, readBuildingLayout, recipeForClass, renderTownScene, STYLE_LABELS,
+  layoutDocument, placedInTown, readBuildingLayout, recipeForClass, renderTownScene, STYLE_LABELS, withCurrentCatalogue,
   type BuildingOverrides, type BuildingPreset, type BuildingRecipe, type BuildingStyle, type ParamKey,
 } from '../lib/buildingGenerator'
 import { DEFAULT_NIGHT_AMBIENT, MAX_NIGHT_AMBIENT, MIN_NIGHT_AMBIENT, type View } from './buildingGenerator/preview'
@@ -55,7 +55,7 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   const missingFromTown = recipe.layout !== 'single' && !!primaryClass && !placedInTown(primaryClass)
 
   function setRecipe(next: BuildingRecipe) {
-    history.commit(d => ({ recipe: next, overrides: reshuffles(d.recipe, next) ? {} : d.overrides }))
+    history.commit(d => reshuffles(d.recipe, next) ? { recipe: withCurrentCatalogue(next), overrides: {} } : { recipe: next, overrides: d.overrides })
   }
   const setParam = (key: ParamKey, value: ParamValue) => setRecipe({ ...recipe, [key]: value })
   function changeStyle(style: BuildingStyle) {

@@ -39,14 +39,14 @@ function courtyard(ctx: BuildContext): Part[] {
   return parts
 }
 
-function polygonCorners(sides: number, rx: number, rz: number, offset: number): [number, number][] {
+export function polygonCorners(sides: number, rx: number, rz: number, offset: number): [number, number][] {
   return Array.from({ length: sides }, (_, k) => {
     const a = k / sides * Math.PI * 2 + offset
     return [Math.sin(a) * rx, Math.cos(a) * rz] as [number, number]
   })
 }
 
-function pagoda(ctx: BuildContext, sides: number): Part[] {
+export function pagoda(ctx: BuildContext, sides: number): Part[] {
   const { p } = ctx, tiers = clamp(p.floors, 3, 9), base = Math.max(0.6, p.plinth), spin = sides === 4 ? 0 : Math.PI / sides
   const parts: Part[] = [{ name: 'Plinth', shape: 'cylinder', segments: sides, x: 0, y: base / 2, z: 0, w: p.width + 1.6, h: base, d: p.width + 1.6, ry: spin, color: STONE, solid: true }]
   let size = p.width, y = base
