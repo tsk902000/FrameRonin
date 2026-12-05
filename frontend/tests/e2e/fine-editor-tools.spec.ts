@@ -194,3 +194,38 @@ test('selections, clipboard layers, layer actions and canvas view tools', async 
   expect(out.at(13, 3)).toEqual(BLACK)
   expect(out.at(25, 25)).toEqual(CLEAR)
 })
+
+test('selections drop on undo, hidden layers block moves and focused controls keep Space / arrows', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await openFineEditor(page, 'keys.png', (x, y) => (x >= 2 && x <= 5 && y >= 2 && y <= 5 ? '#ff0000' : null), 20, 20)
+  const canvasX = async () => (await page.getByTestId('fine-editor-canvas').boundingBox())!.x
+  await page.getByTestId('fine-editor-stage').hover()
+  const x0 = await canvasX()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(canvasX).toBeCloseTo(x0 + 32, 0)
+
+  await page.keyboard.press('s')
+  await page.getByLabel('Whole image').focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByLabel('Whole image')).toBeChecked()
+
+  await page.getByRole('button', { name: 'Expand ×32' }).click()
+  await page.keyboard.press('m')
+  await drag(page, [20, 20], [28, 28])
+  await expect(page.getByTestId('fine-editor-selection')).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect(page.getByTestId('fine-editor-bounds-hint')).toHaveCount(0)
+  await expect(page.getByTestId('fine-editor-selection')).toHaveCount(0)
+  for (const key of ['Control+c', 'ArrowRight', 'Delete']) await page.keyboard.press(key)
+
+  await drag(page, [1, 1], [6, 6])
+  await page.getByRole('button', { name: 'Show / hide: Base' }).click()
+  await expect(page.getByRole('button', { name: 'Move to new layer' })).toBeDisabled()
+  await drag(page, [3, 3], [12, 3])
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.getByRole('button', { name: 'Show / hide: Base' }).click()
+  await expect.poll(() => pixel(page, 3, 3)).toEqual(RED)
+  expect(await pixel(page, 11, 3)).toEqual(CLEAR)
+  expect(errors).toEqual([])
+})

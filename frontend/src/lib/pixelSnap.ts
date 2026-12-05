@@ -29,8 +29,16 @@ const ALPHA_CUTOFF = 128
 const KMEANS_ROUNDS = 10
 const SNAP_WINDOW = 0.35
 const MIN_STEP = 2
+const MIN_BOUNDARY = 1e-9
 
 type Rgb = [number, number, number]
+
+interface StepEstimate {
+  step: number
+  firstPeak: number
+  /** Number of boundary spacings the pitch was averaged over. */
+  samples: number
+}
 
 /** Bucket visible colours to 5 bits per channel; returns bucket means and pixel counts. */
 export function colourBuckets(image: ImageData): { colors: Rgb[]; weights: number[] } {
@@ -169,19 +177,25 @@ function profilePeaks(profile: Float64Array, threshold: number): number[] {
 }
 
 /** Median spacing of boundary peaks, refined to the mean of spacings near the median (allows fractional pitch). */
-export function estimateStep(profile: Float64Array): { step: number; firstPeak: number } | null {
+export function estimateStep(profile: Float64Array): StepEstimate | null {
   const peaks = profilePeaks(profile, strongThreshold(profile))
   if (peaks.length < 3) return null
   const gaps = peaks.slice(1).map((p, i) => p - peaks[i]!).sort((a, b) => a - b)
   const median = gaps[Math.floor(gaps.length / 2)]!
   const near = gaps.filter((g) => Math.abs(g - median) <= Math.max(1, median * 0.3))
   const step = near.reduce((s, g) => s + g, 0) / near.length
-  return step >= MIN_STEP ? { step, firstPeak: peaks[0]! } : null
+  return step >= MIN_STEP ? { step, firstPeak: peaks[0]!, samples: near.length } : null
 }
 
-function snapNear(profile: Float64Array, expected: number, radius: number, lo: number, hi: number, weak: number): number {
-  const center = Math.round(expected)
-  let best = Math.min(hi, Math.max(lo, center))
+/** Weakest profile value that still counts as a boundary; positive so empty regions never count as a snap. */
+function weakThreshold(profile: Float64Array): number {
+  return Math.max(strongThreshold(profile) * 0.5, MIN_BOUNDARY)
+}
+
+/** Strongest boundary within `radius` of `expected`; `snapped` is false when none reaches `weak`. */
+function snapNear(profile: Float64Array, expected: number, radius: number, lo: number, hi: number, weak: number): { cut: number; snapped: boolean } {
+  const center = Math.min(hi, Math.max(lo, Math.round(expected)))
+  let best = center
   let bestValue = -1
   for (let i = Math.max(lo, center - radius); i <= Math.min(hi, center + radius); i++) {
     const v = profile[i]!
@@ -190,19 +204,46 @@ function snapNear(profile: Float64Array, expected: number, radius: number, lo: n
       bestValue = v
     }
   }
-  return bestValue >= weak ? best : Math.min(hi, Math.max(lo, center))
+  return bestValue >= weak ? { cut: best, snapped: true } : { cut: center, snapped: false }
 }
 
-/** Auto mode: walk with the detected pitch, snapping each cut to the strongest nearby boundary. */
+/** First boundary in [from, to], or -1. */
+function firstBoundary(profile: Float64Array, from: number, to: number, weak: number): number {
+  for (let i = from; i <= to; i++) if (profile[i]! >= weak) return i
+  return -1
+}
+
+/**
+ * Auto mode: walk with the detected pitch, snapping each cut to the strongest nearby boundary.
+ * The expected position keeps its fractional phase across cells without boundaries (transparent gutters),
+ * re-anchors on every real snap, and re-phases on the first boundary met after an empty run.
+ */
 export function walkCuts(profile: Float64Array, length: number, step: number, firstPeak: number): number[] {
-  const weak = strongThreshold(profile) * 0.5
+  const weak = weakThreshold(profile)
   const radius = Math.max(1, Math.round(step * SNAP_WINDOW))
   const cuts = [0]
-  if (firstPeak < step * 0.65 && firstPeak >= 1) cuts.push(firstPeak)
-  for (;;) {
+  let anchor = 0
+  let afterEmpty = false
+  if (firstPeak < step * 0.65 && firstPeak >= 1) {
+    cuts.push(firstPeak)
+    anchor = firstPeak
+  }
+  while (anchor + step <= length - step * SNAP_WINDOW) {
     const last = cuts[cuts.length - 1]!
-    if (last + step > length - step * SNAP_WINDOW) break
-    cuts.push(snapNear(profile, last + step, radius, last + 1, length - 1, weak))
+    const expected = anchor + step
+    const peak = afterEmpty ? firstBoundary(profile, last + 1, Math.round(expected) - radius - 1, weak) : -1
+    if (peak >= 0) {
+      // Artwork starts off-phase after an empty run: round the gap to whole cells and restart from its edge.
+      if (peak - last < step / 2 && cuts.length > 1) cuts[cuts.length - 1] = peak
+      else cuts.push(peak)
+      anchor = peak
+      afterEmpty = false
+      continue
+    }
+    const { cut, snapped } = snapNear(profile, expected, radius, last + 1, length - 1, weak)
+    cuts.push(cut)
+    anchor = snapped ? cut : expected
+    afterEmpty = !snapped
   }
   return [...cuts, length]
 }
@@ -211,12 +252,12 @@ export function walkCuts(profile: Float64Array, length: number, step: number, fi
 export function fixedCuts(profile: Float64Array, length: number, count: number): number[] {
   const step = length / count
   const radius = Math.max(0, Math.floor(step * 0.3))
-  const weak = strongThreshold(profile) * 0.5
+  const weak = weakThreshold(profile)
   const cuts = [0]
   for (let i = 1; i < count; i++) {
     const lo = cuts[i - 1]! + 1
     const hi = length - (count - i)
-    cuts.push(snapNear(profile, i * step, radius, lo, hi, weak))
+    cuts.push(snapNear(profile, i * step, radius, lo, hi, weak).cut)
   }
   return [...cuts, length]
 }
@@ -260,10 +301,11 @@ function autoCuts(profiles: { cols: Float64Array; rows: Float64Array }, w: numbe
   const sx = estimateStep(profiles.cols)
   const sy = estimateStep(profiles.rows)
   if (!sx && !sy) throw new Error('ERR_PIXEL_SNAP_GRID')
-  const ex = sx ?? { step: sy!.step, firstPeak: sy!.step }
-  const ey = sy ?? { step: sx!.step, firstPeak: sx!.step }
+  const ex = sx ?? { ...sy!, firstPeak: sy!.step }
+  const ey = sy ?? { ...sx!, firstPeak: sx!.step }
   const ratio = ex.step / ey.step
-  const shared = (ex.step + ey.step) / 2
+  // Pool the spacings of both axes so the axis with more boundaries dominates the shared pitch.
+  const shared = (ex.step * ex.samples + ey.step * ey.samples) / (ex.samples + ey.samples)
   const stepX = ratio > 0.83 && ratio < 1.2 ? shared : ex.step
   const stepY = ratio > 0.83 && ratio < 1.2 ? shared : ey.step
   return { x: walkCuts(profiles.cols, w, stepX, ex.firstPeak), y: walkCuts(profiles.rows, h, stepY, ey.firstPeak) }

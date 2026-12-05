@@ -12,6 +12,8 @@ const { Text } = Typography
 
 export interface SelectionActions {
   ready: boolean
+  /** False while the active layer is hidden: actions that change its pixels are disabled. */
+  editable: boolean
   canPaste: boolean
   copy: () => void
   paste: () => void
@@ -77,8 +79,8 @@ function ToolOptions({ tool, settings, onSettings, selection, c }: Omit<FineEdit
           options={[{ value: 'rectangle', label: c.shapeRect }, { value: 'ellipse', label: c.shapeEllipse }, { value: 'polygon', label: c.shapePolygon }, { value: 'freehand', label: c.shapeFreehand }]} />
         <Button size="small" disabled={!selection.ready} onClick={selection.copy}>{c.copy}</Button>
         <Button size="small" disabled={!selection.canPaste} onClick={selection.paste}>{c.paste}</Button>
-        <Button size="small" disabled={!selection.ready} onClick={selection.toLayer}>{c.toLayer}</Button>
-        <Button size="small" danger disabled={!selection.ready} onClick={selection.remove}>{c.removeSelection}</Button>
+        <Button size="small" disabled={!selection.ready || !selection.editable} onClick={selection.toLayer}>{c.toLayer}</Button>
+        <Button size="small" danger disabled={!selection.ready || !selection.editable} onClick={selection.remove}>{c.removeSelection}</Button>
         <Button size="small" disabled={!selection.ready} onClick={selection.clear}>{c.clearSelection}</Button>
         <Text type="secondary" style={{ fontSize: 12, maxWidth: 520 }}>{settings.selectionShape === 'polygon' ? c.polygonHint : c.selectionHint}</Text>
       </Space>

@@ -114,6 +114,45 @@ test('super perfect pixel detects a fractional grid and honours an exact target 
   await expect(page.getByText('sheet_super.png', { exact: true }).first()).toBeVisible()
 })
 
+test('super perfect pixel keeps the fractional grid phase across transparent gaps between characters', async ({ page }) => {
+  await page.goto('/')
+  const results = await page.evaluate(async () => {
+    const modulePath = '/src/lib/pixelSnap.ts'
+    const { pixelSnap }: typeof import('../../src/lib/pixelSnap') = await import(modulePath)
+    const palette = [[210, 40, 40], [40, 200, 40], [40, 40, 210]]
+    const label = (x: number, y: number, f: number) => ((x * 3 + y * 5 + f) % 4 === 0 ? 0 : (x + y) % 3 === 0 ? 1 : 2)
+    const cases = [{ scale: 6.5, gap: 6 }, { scale: 5.5, gap: 20 }, { scale: 7.5, gap: 40 }, { scale: 5.5, gap: 6 }, { scale: 7.5, gap: 11 }]
+    return cases.map(({ scale, gap }) => {
+      const logicalWidth = 16 + gap
+      const logical = Array.from({ length: 8 * logicalWidth }, (_, p) => {
+        const x = p % logicalWidth
+        const lx = x < 8 ? x : x - 8 - gap
+        return lx >= 0 && lx < 8 ? palette[label(lx, Math.floor(p / logicalWidth), x < 8 ? 0 : 1)]! : null
+      })
+      const width = Math.round(logicalWidth * scale)
+      const height = Math.round(8 * scale)
+      const data = new Uint8ClampedArray(width * height * 4)
+      logical.forEach((colour, p) => {
+        if (!colour) return
+        const x = p % logicalWidth
+        const y = Math.floor(p / logicalWidth)
+        for (let yy = Math.round(y * scale); yy < Math.round((y + 1) * scale); yy++) {
+          for (let xx = Math.round(x * scale); xx < Math.round((x + 1) * scale); xx++) data.set([...colour, 255], (yy * width + xx) * 4)
+        }
+      })
+      const out = pixelSnap(new ImageData(data, width, height), { colors: 8 })
+      const wrong = out.cols === logicalWidth && out.rows === 8
+        ? logical.filter((colour, p) => {
+          const got = Array.from(out.image.data.slice(p * 4, p * 4 + 4))
+          return colour ? got.join() !== [...colour, 255].join() : got[3] !== 0
+        }).length
+        : -1
+      return { scale, gap, size: `${out.cols}x${out.rows}`, expected: `${logicalWidth}x8`, wrong }
+    })
+  })
+  for (const r of results) expect(r, `scale ${r.scale}, gap ${r.gap}`).toEqual({ ...r, size: r.expected, wrong: 0 })
+})
+
 test('lattice reconstruction splits frames, keeps blank frames and pads the sheet', async ({ page }) => {
   await openPixelTool(page)
   await upload(page, 'walk.png', await makeSheet(page, { frames: 4, scale: 4, pad: 8, bg: '#ffffff', blankLast: true }))
@@ -186,9 +225,21 @@ test('classic perfect pixel applies binary alpha, quantizes from the original an
   await page.getByRole('dialog').getByRole('spinbutton', { name: 'Colours' }).fill('2')
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click()
   await expect.poll(async () => (await decode(preview)).colors.length).toBe(2)
+  // The pre-quantize result must survive the quantize button unmounting on a self-contained tab.
+  await openTab(page, 'Palette match')
+  await openTab(page, 'Perfect Pixel')
   await page.getByRole('button', { name: 'Quantize colours' }).click()
   await page.getByRole('dialog').getByRole('spinbutton', { name: 'Colours' }).fill('3')
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await decode(preview)).colors.length).toBe(3)
+  await page.getByRole('button', { name: 'Quantize colours' }).click()
+  await page.getByRole('dialog').getByRole('spinbutton', { name: 'Colours' }).fill('2')
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await decode(preview)).colors.length).toBe(2)
+  await openTab(page, 'Super Perfect Pixel')
+  await openTab(page, 'Perfect Pixel')
+  await page.getByRole('button', { name: 'Quantize colours' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Restore original' }).click()
   await expect.poll(async () => (await decode(preview)).colors.length).toBe(3)
 
   await page.getByText('400%', { exact: true }).click()

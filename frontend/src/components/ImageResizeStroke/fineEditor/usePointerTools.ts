@@ -78,9 +78,10 @@ export function usePointerTools(deps: PointerToolDeps): PointerToolsApi {
     setPreview(null)
   }
 
-  const startSelect = (p: Point) => {
+  const startSelect = (d: EditorDoc, p: Point) => {
     if (selection && polygon.length === 0 && selectionContains(selection, p.x, p.y)) {
-      gesture.current = { kind: 'move', start: p, dx: 0, dy: 0 }
+      // Moving pixels of a hidden layer is blocked, like every other edit.
+      if (activeLayer(d).visible) gesture.current = { kind: 'move', start: p, dx: 0, dy: 0 }
       return
     }
     const shape = settings.selectionShape
@@ -117,6 +118,8 @@ export function usePointerTools(deps: PointerToolDeps): PointerToolsApi {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!doc) return
     e.preventDefault()
+    // Keyboard focus follows the pointer onto the canvas so Space / arrows / Enter act on the editor, not the last clicked control.
+    e.currentTarget.focus({ preventScroll: true })
     e.currentTarget.setPointerCapture(e.pointerId)
     if (e.button === 1 || e.button === 2 || (e.button === 0 && (tool === 'pan' || spaceHeld.current))) {
       gesture.current = { kind: 'pan', x: e.clientX, y: e.clientY }
@@ -125,7 +128,7 @@ export function usePointerTools(deps: PointerToolDeps): PointerToolsApi {
     }
     if (e.button !== 0) return
     const p = toImage(e.clientX, e.clientY)
-    if (tool === 'selectMove') return startSelect(p)
+    if (tool === 'selectMove') return startSelect(doc, p)
     if (!inside(doc, p)) return
     if (tool === 'eyedropper') {
       const comp = flatten(doc)
@@ -181,6 +184,7 @@ export function usePointerTools(deps: PointerToolDeps): PointerToolsApi {
       setSelection(polygonSelection(g.points, doc.width, doc.height))
     } else if (g.kind === 'move' && selection && (g.dx || g.dy)) {
       const layer = activeLayer(doc)
+      if (!layer.visible) return
       const moved = moveSelected(layer.pixels, selection, g.dx, g.dy)
       commitPixels(moved.image, layer.id)
       setSelection(moved.selection)

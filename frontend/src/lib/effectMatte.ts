@@ -79,8 +79,15 @@ export function sampleScreenColor(image: ImageData, background: EffectBackground
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
+interface Dominance {
+  dominant: number[]
+  others: number[]
+  /** Lead of the dominant channels over the others (0 when the background is neutral). */
+  spread: number
+}
+
 /** Background channels clearly above the rest (e.g. G for a green screen) and their lead over the others. */
-function dominance(bg: readonly number[]): { dominant: number[]; others: number[]; spread: number } {
+function dominance(bg: readonly number[]): Dominance {
   const top = Math.max(...bg)
   const dominant = [0, 1, 2].filter((k) => bg[k]! >= top - 0.2)
   const others = [0, 1, 2].filter((k) => !dominant.includes(k))
@@ -88,7 +95,19 @@ function dominance(bg: readonly number[]): { dominant: number[]; others: number[
   return { dominant, others, spread }
 }
 
-function estimateAlpha(c: readonly number[], bg: readonly number[], model: EffectModel, dom: ReturnType<typeof dominance>): number {
+function channelMin(c: ArrayLike<number>, keys: readonly number[]): number {
+  let v = Infinity
+  for (let j = 0; j < keys.length; j++) v = Math.min(v, c[keys[j]!]!)
+  return v
+}
+
+function channelMax(c: ArrayLike<number>, keys: readonly number[]): number {
+  let v = -Infinity
+  for (let j = 0; j < keys.length; j++) v = Math.max(v, c[keys[j]!]!)
+  return v
+}
+
+function estimateAlpha(c: Float64Array, bg: readonly number[], model: EffectModel, dom: Dominance): number {
   if (model === 'black') return Math.max(c[0]!, c[1]!, c[2]!)
   let a = 0
   for (let k = 0; k < 3; k++) {
@@ -97,16 +116,19 @@ function estimateAlpha(c: readonly number[], bg: readonly number[], model: Effec
     else if (d < 0 && bg[k]! > 0) a = Math.max(a, -d / bg[k]!)
   }
   if (model === 'smoke' && dom.spread > 0.2) {
-    const lead = Math.min(...dom.dominant.map((k) => c[k]!)) - Math.max(...dom.others.map((k) => c[k]!))
+    const lead = channelMin(c, dom.dominant) - channelMax(c, dom.others)
     a = Math.max(a, clamp01(1 - lead / dom.spread))
   }
   return clamp01(a)
 }
 
-function despillColor(f: number[], dom: ReturnType<typeof dominance>, amount: number): number[] {
-  if (amount <= 0 || dom.spread <= 0.2 || !dom.others.length) return f
-  const ceiling = Math.max(...dom.others.map((k) => f[k]!))
-  return f.map((v, k) => (dom.dominant.includes(k) && v > ceiling ? v - (v - ceiling) * amount : v))
+/** Pulls dominant channels of the recovered colour `f` (a per-call scratch buffer) down towards the others. */
+function despillInPlace(f: Float64Array, dom: Dominance, amount: number): void {
+  const ceiling = channelMax(f, dom.others)
+  for (let j = 0; j < dom.dominant.length; j++) {
+    const k = dom.dominant[j]!
+    if (f[k]! > ceiling) f[k] = f[k]! - (f[k]! - ceiling) * amount
+  }
 }
 
 /** Returns a new RGBA image with continuous alpha and background colour removed. */
@@ -117,24 +139,46 @@ export function applyEffectMatte(image: ImageData, s: EffectMatteSettings): Imag
   const bp = s.blackPoint / 100
   const wp = Math.max(bp + 0.01, s.whitePoint / 100)
   const despill = s.background === 'white' || s.model === 'black' ? 0 : s.despill / 100
+  const spill = despill > 0 && dom.spread > 0.2 && dom.others.length > 0
   const out = new Uint8ClampedArray(image.data.length)
   const d = image.data
+  // Scratch buffers reused for every pixel so the hot loop does not allocate.
+  const c = new Float64Array(3)
+  const f = new Float64Array(3)
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] === 0) continue
-    const c = [d[i]! / 255, d[i + 1]! / 255, d[i + 2]! / 255]
+    c[0] = d[i]! / 255
+    c[1] = d[i + 1]! / 255
+    c[2] = d[i + 2]! / 255
     const a0 = estimateAlpha(c, bg, s.model, dom)
     const dist = Math.max(Math.abs(d[i]! - s.key[0]), Math.abs(d[i + 1]! - s.key[1]), Math.abs(d[i + 2]! - s.key[2]))
     const keep = s.model === 'black' || tol <= 0 ? 1 : clamp01((dist - tol) / tol)
     const shaped = 1 - (1 - clamp01((a0 - bp) / (wp - bp))) ** s.density
     const alpha = Math.round(shaped * keep * (d[i + 3]! / 255) * 255)
     if (alpha === 0 || a0 <= 0) continue
-    const fg = despillColor(c.map((v, k) => clamp01((v - (1 - a0) * bg[k]!) / a0)), dom, despill)
-    out[i] = Math.round(fg[0]! * 255)
-    out[i + 1] = Math.round(fg[1]! * 255)
-    out[i + 2] = Math.round(fg[2]! * 255)
+    for (let k = 0; k < 3; k++) f[k] = clamp01((c[k]! - (1 - a0) * bg[k]!) / a0)
+    if (spill) despillInPlace(f, dom, despill)
+    out[i] = Math.round(f[0]! * 255)
+    out[i + 1] = Math.round(f[1]! * 255)
+    out[i + 2] = Math.round(f[2]! * 255)
     out[i + 3] = alpha
   }
   return new ImageData(out, image.width, image.height)
+}
+
+/** Nearest-neighbour copy whose longer side is at most `maxSide` (the input itself when it already fits). */
+export function previewImage(image: ImageData, maxSide: number): ImageData {
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height))
+  if (scale >= 1) return image
+  const w = Math.max(1, Math.round(image.width * scale))
+  const h = Math.max(1, Math.round(image.height * scale))
+  const out = new Uint32Array(w * h)
+  const src = new Uint32Array(image.data.buffer, image.data.byteOffset, image.width * image.height)
+  for (let y = 0; y < h; y++) {
+    const row = Math.min(image.height - 1, Math.floor(((y + 0.5) * image.height) / h)) * image.width
+    for (let x = 0; x < w; x++) out[y * w + x] = src[row + Math.min(image.width - 1, Math.floor(((x + 0.5) * image.width) / w))]!
+  }
+  return new ImageData(new Uint8ClampedArray(out.buffer), w, h)
 }
 
 /** Grayscale view of the alpha channel (white = opaque) for the mask preview. */

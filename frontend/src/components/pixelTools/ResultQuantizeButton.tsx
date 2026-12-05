@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { App, Button, InputNumber, Modal, Space, Typography } from 'antd'
 import { BgColorsOutlined } from '@ant-design/icons'
 import { useLanguage } from '../../i18n/context'
@@ -23,36 +23,27 @@ const copy: Record<Lang, { open: string; title: string; hint: string; colors: st
 }
 
 export interface ResultQuantizeButtonProps {
-  blob: Blob
+  /** Result before any quantize, owned by the parent so it survives this button unmounting. */
+  originalBlob: Blob
   onResult: (blob: Blob) => void
 }
 
-/** Opens a quantize dialog; the pre-quantize result is kept so repeated adjustments never compound. */
-export default function ResultQuantizeButton({ blob, onResult }: ResultQuantizeButtonProps) {
+/** Opens a quantize dialog; every run starts from `originalBlob` so repeated adjustments never compound. */
+export default function ResultQuantizeButton({ originalBlob, onResult }: ResultQuantizeButtonProps) {
   const { lang } = useLanguage()
   const c = copy[lang]
   const { message } = App.useApp()
   const [open, setOpen] = useState(false)
   const [colors, setColors] = useState(16)
   const [busy, setBusy] = useState(false)
-  const original = useRef<Blob | null>(null)
-  const produced = useRef<Blob | null>(null)
-
-  const openDialog = () => {
-    if (produced.current !== blob) original.current = blob
-    setOpen(true)
-  }
 
   const apply = async () => {
-    const source = original.current
-    if (!source) return
     setBusy(true)
     try {
       const { createWorkflowNode, runWorkflowOnBlob } = await import('../../lib/roninProWorkflow')
       const node = createWorkflowNode('colorQuantize')
       node.params = { qColors: colors, qDelta: 0 }
-      const out = await runWorkflowOnBlob(source, [node])
-      produced.current = out
+      const out = await runWorkflowOnBlob(originalBlob, [node])
       onResult(out)
       setOpen(false)
     } catch (error) {
@@ -63,15 +54,13 @@ export default function ResultQuantizeButton({ blob, onResult }: ResultQuantizeB
   }
 
   const restore = () => {
-    if (!original.current) return
-    produced.current = original.current
-    onResult(original.current)
+    onResult(originalBlob)
     setOpen(false)
   }
 
   return (
     <>
-      <Button icon={<BgColorsOutlined />} onClick={openDialog}>{c.open}</Button>
+      <Button icon={<BgColorsOutlined />} onClick={() => setOpen(true)}>{c.open}</Button>
       <Modal open={open} title={c.title} okText={c.apply} confirmLoading={busy} onOk={apply} onCancel={() => setOpen(false)} destroyOnHidden
         footer={(_, { OkBtn, CancelBtn }) => (
           <Space>

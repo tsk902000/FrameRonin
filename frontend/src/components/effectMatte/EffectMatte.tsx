@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n/context'
 import { useImageStash } from '../../stash/context'
 import { baseName, downloadBlob, encodePng, readImageFile } from '../../lib/imageFileInput'
 import {
-  alphaMaskImage, applyEffectMatte, defaultEffectSettings, EFFECT_PRESETS, sampleScreenColor,
+  alphaMaskImage, applyEffectMatte, defaultEffectSettings, EFFECT_PRESETS, previewImage, sampleScreenColor,
   type EffectBackground, type EffectMatteSettings, type Rgb,
 } from '../../lib/effectMatte'
 import { effectMatteCopy } from './effectMatteCopy'
@@ -13,6 +13,8 @@ import EffectMatteControls from './EffectMatteControls'
 
 const { Text } = Typography
 const MAX_MB = 20
+/** Live preview resolution; the full-resolution matte runs only for download and stash. */
+const PREVIEW_MAX_SIDE = 1024
 const CHECKER = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'
 
 type View = 'result' | 'alpha'
@@ -69,8 +71,9 @@ export default function EffectMatte({ file }: EffectMatteProps) {
   }, [file])
 
   const source = loaded?.file === file ? loaded.image : null
+  const preview = useMemo(() => (source ? previewImage(source, PREVIEW_MAX_SIDE) : null), [source])
   const deferred = useDeferredValue(settings)
-  const result = useMemo(() => (source ? applyEffectMatte(source, deferred) : null), [source, deferred])
+  const result = useMemo(() => (preview ? applyEffectMatte(preview, deferred) : null), [preview, deferred])
   const shown = useMemo(() => (result && view === 'alpha' ? alphaMaskImage(result) : result), [result, view])
   const sourceCanvas = useCanvasImage(source)
   const resultCanvas = useCanvasImage(shown)
@@ -97,7 +100,7 @@ export default function EffectMatte({ file }: EffectMatteProps) {
     setSettings({ ...defaultEffectSettings('custom', key, settings.model === 'black' ? 'color' : settings.model), background: 'custom' })
   }
 
-  const exportBlob = async (): Promise<Blob | null> => (result ? encodePng(result) : null)
+  const exportBlob = async (): Promise<Blob | null> => (source ? encodePng(applyEffectMatte(source, settings)) : null)
   const name = `${baseName(file.name, 'effect')}_fx.png`
 
   if (failed === file) return <Text type="danger">{c.loadFailed}</Text>

@@ -20,7 +20,7 @@ const zh = {
   view: '视图', zoomIn: '放大', zoomOut: '缩小', fit: '适应画布', grid: '像素网格', gridHint: '放大到每像素至少 4 屏幕像素时显示，不会导出',
   expand: '模数化扩图', expandHint: '画布扩展到 32 的倍数', boundsHint: '原图 {w}×{h} · 蓝框内可绘制', crosshair: '十字抠图',
   crosshairHint: '在画面中心十字处执行超级橡皮（适合触屏）',
-  undo: '撤销', redo: '重做', replace: '更换图片', shortcuts: '快捷键：B 画笔 · E 橡皮 · I 吸管 · S 超级橡皮 · G 油漆桶 · L 直线 · U 矩形 · Shift+U 椭圆 · M 选区 · 按住空格平移 · [ ] 调整笔刷 · Ctrl+Z / Ctrl+Shift+Z 撤销重做 · 滚轮缩放 · 右键拖拽平移',
+  undo: '撤销', redo: '重做', replace: '更换图片', shortcuts: '快捷键：B 画笔 · E 橡皮 · I 吸管 · S 超级橡皮 · G 油漆桶 · L 直线 · U 矩形 · Shift+U 椭圆 · M 选区 · 按住空格平移 · 方向键平移视图（选区工具下移动选区，Shift 加速） · [ ] 调整笔刷 · Ctrl+Z / Ctrl+Shift+Z 撤销重做 · 滚轮缩放 · 右键拖拽平移',
 }
 
 type Copy = typeof zh
@@ -45,7 +45,7 @@ const en: Copy = {
   view: 'View', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit view', grid: 'Pixel grid', gridHint: 'Shown at 4× or more; never exported',
   expand: 'Expand ×32', expandHint: 'Pads the canvas to multiples of 32', boundsHint: 'Image {w}×{h} · draw inside the blue frame', crosshair: 'Crosshair cutout',
   crosshairHint: 'Runs the magic eraser at the centre crosshair (for touch screens)',
-  undo: 'Undo', redo: 'Redo', replace: 'Replace image', shortcuts: 'Keys: B brush · E eraser · I eyedropper · S magic eraser · G fill · L line · U rectangle · Shift+U ellipse · M selection · hold Space to pan · [ ] brush size · Ctrl+Z / Ctrl+Shift+Z undo / redo · wheel zoom · right-drag pan',
+  undo: 'Undo', redo: 'Redo', replace: 'Replace image', shortcuts: 'Keys: B brush · E eraser · I eyedropper · S magic eraser · G fill · L line · U rectangle · Shift+U ellipse · M selection · hold Space to pan · arrow keys pan the view (nudge the selection in M; Shift = faster) · [ ] brush size · Ctrl+Z / Ctrl+Shift+Z undo / redo · wheel zoom · right-drag pan',
 }
 
 const ja: Copy = {
@@ -68,7 +68,7 @@ const ja: Copy = {
   view: '表示', zoomIn: '拡大', zoomOut: '縮小', fit: '全体表示', grid: 'グリッド', gridHint: '4倍以上で表示・出力には含みません',
   expand: '32単位拡張', expandHint: 'キャンバスを 32 の倍数に拡張', boundsHint: '元画像 {w}×{h}・青枠内に描画できます', crosshair: '十字切り抜き',
   crosshairHint: '画面中央の十字でスーパー消しゴムを実行（タッチ向け）',
-  undo: '元に戻す', redo: 'やり直す', replace: '画像を差し替え', shortcuts: 'キー：B ブラシ・E 消しゴム・I スポイト・S スーパー消しゴム・G 塗りつぶし・L 直線・U 長方形・Shift+U 楕円・M 選択・Space 長押しで移動・[ ] ブラシサイズ・Ctrl+Z / Ctrl+Shift+Z 元に戻す／やり直す・ホイールで拡大縮小・右ドラッグで移動',
+  undo: '元に戻す', redo: 'やり直す', replace: '画像を差し替え', shortcuts: 'キー：B ブラシ・E 消しゴム・I スポイト・S スーパー消しゴム・G 塗りつぶし・L 直線・U 長方形・Shift+U 楕円・M 選択・Space 長押しで移動・矢印キーで表示を移動（選択ツールでは選択範囲を移動、Shift で高速）・[ ] ブラシサイズ・Ctrl+Z / Ctrl+Shift+Z 元に戻す／やり直す・ホイールで拡大縮小・右ドラッグで移動',
 }
 
 export type FineEditorCopy = Copy

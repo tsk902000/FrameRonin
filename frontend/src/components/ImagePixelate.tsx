@@ -416,6 +416,12 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
   const [ppGridRows, setPpGridRows] = useState(32)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [resultBlob, setResultBlob] = useState<Blob | null>(null)
+  /** Result as produced by the last run, kept here so quantize / restore survive tab switches. */
+  const [unquantizedBlob, setUnquantizedBlob] = useState<Blob | null>(null)
+  const showResultBlob = (blob: Blob | null) => {
+    setResultBlob(blob)
+    setUnquantizedBlob(blob)
+  }
   const [loading, setLoading] = useState(false)
   const [naturalWH, setNaturalWH] = useState<{ w: number; h: number } | null>(null)
   const [previewSelection, setPreviewSelection] = useState<NaturalRect | null>(null)
@@ -431,7 +437,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
   }
   const urlsRef = useRef({ originalUrl: null as string | null, resultUrl: null as string | null })
   urlsRef.current = { originalUrl, resultUrl }
@@ -538,7 +544,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -550,7 +556,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await pixelateImage(img, pixelSize)
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateSuccess'))
     } catch (e) {
@@ -578,7 +584,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       let workFile: File = file
       if (previewSelection) {
@@ -598,7 +604,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         (key) => setAdvStatusKey(key),
       )
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       if (upscaleCapped) {
         setAdvUpscale(upscaleUsed)
@@ -633,7 +639,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       await new Promise<void>((r) => requestAnimationFrame(() => r()))
       const { getPerfectPixel, perfectPixelImageDataToPngBlob, PERFECT_PIXEL_MAX_SIDE } = await import(
@@ -666,7 +672,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         blob = await runWorkflowOnBlob(blob, steps)
       }
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelatePerfectPixelSuccess', { w: out.width, h: out.height }))
     } catch (e) {
@@ -689,7 +695,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -701,7 +707,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await mergeNearbyColorsImage(img, mergeNearbyStrength)
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateMergeNearbySuccess'))
     } catch (e) {
@@ -720,7 +726,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -732,7 +738,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await reduceTo16Colors(img, { method: color16Method, dither: color16Dither })
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelate16ColorSuccess'))
     } catch (e) {
@@ -1249,8 +1255,8 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
             {t('imgDownload')}
           </Button>
         )}
-        {!selfContainedTab && resultBlob && (
-          <ResultQuantizeButton blob={resultBlob} onResult={(next) => {
+        {!selfContainedTab && unquantizedBlob && (
+          <ResultQuantizeButton originalBlob={unquantizedBlob} onResult={(next) => {
             setResultBlob(next)
             setResultUrl((old) => {
               if (old) URL.revokeObjectURL(old)

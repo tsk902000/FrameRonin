@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n/context'
 import { useImageStash } from '../../stash/context'
 import { downloadBlob, encodePng } from '../../lib/imageFileInput'
 import { activeLayer, expandCanvas, flatten, setActivePixels } from '../../lib/fineEditor/document'
-import type { Selection } from '../../lib/fineEditor/selection'
+import { fitsImage, type Selection } from '../../lib/fineEditor/selection'
 import { superErase } from '../../lib/superEraser'
 import { fill } from '../pixelTools/fillCopy'
 import { drawDoc, type LiveLayer } from './fineEditor/renderDoc'
@@ -56,7 +56,9 @@ export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorP
   const { containerRef: stageRef, view, fit, zoomBy, panBy, toImage, centre } = useViewport(doc?.width ?? 0, doc?.height ?? 0)
   const [tool, setToolState] = useState<Tool>('eraser')
   const [settings, setSettings] = useState<ToolSettings>(DEFAULT_SETTINGS)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [storedSelection, setSelection] = useState<Selection | null>(null)
+  // Selections are not part of the undo history; one made for another canvas size (e.g. before an undone expand) is dropped.
+  const selection = storedSelection && doc && fitsImage(storedSelection, doc) ? storedSelection : null
   const [grid, setGrid] = useState(false)
   const [bg, setBg] = useState<{ on: boolean; color: string }>({ on: false, color: '#22c55e' })
   const patchSettings = useCallback((patch: Partial<ToolSettings>) => setSettings((s) => ({ ...s, ...patch })), [])
@@ -83,14 +85,23 @@ export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorP
   }
 
   const actions = useEditorActions({ doc, apply: editor.apply, settings, selection, setSelection, setTool, c })
+  // Undo / redo / reset restore pixels but not selections, so a selection outline would no longer match the layer.
+  const undo = () => {
+    setSelection(null)
+    editor.undo()
+  }
+  const redo = () => {
+    setSelection(null)
+    editor.redo()
+  }
 
   useEditorShortcuts(!!doc, {
     setTool,
     resize: (delta) => patchSettings(tool === 'eraser'
       ? { eraserSize: Math.min(64, Math.max(1, settings.eraserSize + delta)) }
       : { brushSize: Math.min(32, Math.max(1, settings.brushSize + delta)) }),
-    undo: editor.undo,
-    redo: editor.redo,
+    undo,
+    redo,
     copy: actions.copy,
     paste: actions.paste,
     removeSelection: actions.removeSelection,
@@ -106,7 +117,8 @@ export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorP
       return true
     },
     nudge: (dx, dy) => (tool === 'selectMove' ? actions.nudge(dx, dy) : false),
-  }, spaceHeld)
+    pan: panBy,
+  }, spaceHeld, stageRef)
 
   const crosshairCutout = () => {
     if (!doc) return
@@ -129,8 +141,8 @@ export default function ImageFineEditor({ imageUrl, onExport }: ImageFineEditorP
         onStroke={actions.stroke} onZoom={(f) => zoomBy(f)} onFit={fit} onGrid={() => setGrid((g) => !g)}
         onExpand={() => { setSelection(null); editor.apply((d) => expandCanvas(d)) }} onCrosshair={crosshairCutout} c={c} />
       <Space wrap>
-        <Button size="small" icon={<UndoOutlined />} disabled={!editor.canUndo} onClick={editor.undo}>{c.undo}</Button>
-        <Button size="small" icon={<RedoOutlined />} disabled={!editor.canRedo} onClick={editor.redo}>{c.redo}</Button>
+        <Button size="small" icon={<UndoOutlined />} disabled={!editor.canUndo} onClick={undo}>{c.undo}</Button>
+        <Button size="small" icon={<RedoOutlined />} disabled={!editor.canRedo} onClick={redo}>{c.redo}</Button>
         <Button size="small" icon={<DeleteOutlined />} onClick={() => { setSelection(null); editor.reset() }}>{t('imgFineEditorReset')}</Button>
         <Button size="small" type={bg.on ? 'primary' : 'default'} onClick={() => setBg((b) => ({ ...b, on: !b.on }))}>{bg.on ? t('imgFineEditorBgOn') : t('imgFineEditorBgOff')}</Button>
         {bg.on && <ColorPicker size="small" value={bg.color} onChange={(_: unknown, hex: string) => setBg((b) => ({ ...b, color: hex || '#ffffff' }))} showText />}

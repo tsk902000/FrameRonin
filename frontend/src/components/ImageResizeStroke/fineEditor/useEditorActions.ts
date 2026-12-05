@@ -56,8 +56,10 @@ export function useEditorActions({ doc, apply, settings, selection, setSelection
     const layer = activeLayer(d)
     if (!layer.visible) return null
     const next = fn(layer.pixels)
-    return next ? setActivePixels(d, next) : null
+    return next && next !== layer.pixels ? setActivePixels(d, next) : null
   })
+  /** Edits are blocked on a hidden active layer so pixels never change where the user cannot see them. */
+  const editable = !!doc && activeLayer(doc).visible
 
   const layerOp = (op: LayerOp) => onActive((pixels) => (op === 'fillLayer' ? fillLayer(pixels, hexToRgba(settings.color)) : LAYER_OPS[op](pixels)))
 
@@ -79,12 +81,13 @@ export function useEditorActions({ doc, apply, settings, selection, setSelection
     return true
   }
   const toLayer = () => {
-    if (!doc || !selection) return
+    if (!doc || !selection || !editable) return
     const pixels = activeLayer(doc).pixels
     apply((d) => insertLayer(setActivePixels(d, clearSelected(pixels, selection)), extractSelected(pixels, selection), namer))
   }
   const nudge = (dx: number, dy: number) => {
     if (!doc || !selection) return false
+    if (!editable) return true
     const step = clampOffset(selection, dx, dy)
     if (!step.dx && !step.dy) return true
     const moved = moveSelected(activeLayer(doc).pixels, selection, step.dx, step.dy)
@@ -114,7 +117,7 @@ export function useEditorActions({ doc, apply, settings, selection, setSelection
     paletteOf,
     replaceColor: (from, hex) => onActive((pixels) => replaceColor(pixels, from, hexToRgba(hex))),
     copy, paste, removeSelection, nudge,
-    selectionActions: { ready: !!selection, canPaste: !!clipboard, copy, paste, remove: removeSelection, clear: () => setSelection(null), toLayer },
+    selectionActions: { ready: !!selection, editable, canPaste: !!clipboard, copy, paste, remove: removeSelection, clear: () => setSelection(null), toLayer },
     layerActions,
   }
 }

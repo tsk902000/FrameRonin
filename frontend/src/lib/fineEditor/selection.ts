@@ -91,21 +91,30 @@ export function translateSelection(sel: Selection, dx: number, dy: number): Sele
   return { ...sel, mask, outline, bounds: { ...sel.bounds, x: sel.bounds.x + dx, y: sel.bounds.y + dy } }
 }
 
-/** Full-size image holding only the selected pixels. */
+/** True when the selection mask was made for an image of this size (e.g. not stale after an undo that resized the canvas). */
+export function fitsImage(sel: Selection, image: { width: number; height: number }): boolean {
+  return sel.width === image.width && sel.height === image.height
+}
+
+/** Full-size image holding only the selected pixels (empty when the selection does not fit the image). */
 export function extractSelected(image: ImageData, sel: Selection): ImageData {
   const out = new Uint8ClampedArray(image.data.length)
+  if (!fitsImage(sel, image)) return new ImageData(out, image.width, image.height)
   for (let p = 0; p < sel.mask.length; p++) if (sel.mask[p]) out.set(image.data.subarray(p * 4, p * 4 + 4), p * 4)
   return new ImageData(out, image.width, image.height)
 }
 
+/** Clears the selected pixels; returns the input unchanged when the selection does not fit the image. */
 export function clearSelected(image: ImageData, sel: Selection): ImageData {
+  if (!fitsImage(sel, image)) return image
   const out = new Uint8ClampedArray(image.data)
   for (let p = 0; p < sel.mask.length; p++) if (sel.mask[p]) out.fill(0, p * 4, p * 4 + 4)
   return new ImageData(out, image.width, image.height)
 }
 
-/** Cuts the selected pixels and writes them back at the offset (origin becomes transparent). */
+/** Cuts the selected pixels and writes them back at the offset (origin becomes transparent); no-op when the selection does not fit. */
 export function moveSelected(image: ImageData, sel: Selection, dx: number, dy: number): { image: ImageData; selection: Selection } {
+  if (!fitsImage(sel, image)) return { image, selection: sel }
   const out = clearSelected(image, sel)
   const moved = translateSelection(sel, dx, dy)
   for (let y = sel.bounds.y; y < sel.bounds.y + sel.bounds.h; y++) {
