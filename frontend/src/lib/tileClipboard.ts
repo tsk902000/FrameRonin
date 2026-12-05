@@ -30,11 +30,11 @@ export interface CellRect {
   rows: number
 }
 
-/** Cells of a layer inside a rectangle, row-major. */
+/** Cells of a layer inside a rectangle, row-major; parts outside the map read as empty. */
 export function copyCells(cells: readonly number[], mapColumns: number, rect: CellRect): number[] {
   return Array.from({ length: rect.columns * rect.rows }, (_, index) => {
     const x = rect.x + index % rect.columns, y = rect.y + Math.floor(index / rect.columns)
-    return cells[y * mapColumns + x] ?? -1
+    return x >= 0 && y >= 0 && x < mapColumns ? cells[y * mapColumns + x] ?? -1 : -1
   })
 }
 
@@ -49,11 +49,13 @@ export function pasteCells(cells: number[], map: { columns: number; rows: number
   return next.every((value, index) => value === cells[index]) ? cells : next
 }
 
-/** Empty every cell of a rectangle. */
+/** Empty every cell of a rectangle (clipped to the map). */
 export function clearCells(cells: number[], mapColumns: number, rect: CellRect): number[] {
   const next = [...cells]
+  const rows = Math.ceil(cells.length / mapColumns)
   for (let row = 0; row < rect.rows; row++) for (let column = 0; column < rect.columns; column++) {
-    next[(rect.y + row) * mapColumns + rect.x + column] = -1
+    const x = rect.x + column, y = rect.y + row
+    if (x >= 0 && y >= 0 && x < mapColumns && y < rows) next[y * mapColumns + x] = -1
   }
   return next.every((value, index) => value === cells[index]) ? cells : next
 }
