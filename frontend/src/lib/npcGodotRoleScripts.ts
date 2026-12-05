@@ -46,7 +46,11 @@ func say(on_close: Callable = Callable()) -> void:
 
 function playerRole(base: string): string {
   return `extends "${base}/npc_role.gd"
-## Player: WASD/arrows move, Shift runs, E talks or trades, J/Space attacks.
+## Player: WASD/arrows move, Shift runs, E talks or trades, J/Space attacks;
+## 1-5 (or the HUD action bar) attack, talk, use an item, tell the party to hold or
+## follow, and cheer.
+
+const QUICK_ACTIONS := ["attack", "talk", "item", "party", "cheer"]
 
 @export var speed := 4.0
 @export var run_multiplier := 1.75
@@ -55,6 +59,10 @@ function playerRole(base: string): string {
 @export var attack_range := 1.6
 @export var coins := 20
 var inventory: Array[String] = []
+## Healing items bought at full health, used with the "item" quick action.
+var potions: Array = []
+## Party members stay where they are while this is true.
+var party_hold := false
 var interact_requested := false
 var attack_requested := false
 
@@ -89,10 +97,50 @@ func _unhandled_input(event: InputEvent) -> void:
     if h and h.handle_key(key):
         get_viewport().set_input_as_handled()
         return
-    if key == KEY_E:
+    var slot := key - KEY_1
+    if slot >= 0 and slot < QUICK_ACTIONS.size():
+        quick_action(QUICK_ACTIONS[slot])
+    elif key == KEY_E:
         interact_requested = true
     elif key == KEY_J or key == KEY_SPACE:
         attack_requested = true
+
+## One quick-bar action: attack, talk, item, party (hold or follow) or cheer.
+func quick_action(action: String) -> void:
+    match action:
+        "attack":
+            attack_requested = true
+        "talk":
+            interact_requested = true
+        "item":
+            use_item()
+        "party":
+            toggle_party_hold()
+        "cheer":
+            cheer()
+
+func use_item() -> bool:
+    var h = hud()
+    if potions.is_empty():
+        if h:
+            h.toast(h.t("no_item"))
+        return false
+    var item: Dictionary = potions.pop_front()
+    body.heal(int(item.get("heal", 0)))
+    if h:
+        h.toast("%s %s" % [h.t("used"), str(item.get("name", ""))])
+    return true
+
+func toggle_party_hold() -> void:
+    party_hold = not party_hold
+    var h = hud()
+    if h:
+        h.toast(h.t("hold") if party_hold else h.t("follow"))
+
+func cheer() -> void:
+    body.show_emote("happy")
+    for member in get_tree().get_nodes_in_group("npc_party_member"):
+        member.show_emote("music")
 
 func _physics_process(_delta: float) -> void:
     var h = hud()
@@ -128,6 +176,7 @@ func try_interact() -> void:
     if best:
         best.body.face_toward(body.planar_position())
         body.face_toward(best.body.planar_position())
+        best.body.trigger_emote("greet")
         best.interact(body)
 
 func attack() -> void:
@@ -143,8 +192,10 @@ func buy(item: Dictionary) -> bool:
         return false
     coins -= price
     var restore := int(item.get("heal", 0))
-    if restore > 0:
+    if restore > 0 and body.hp < body.max_hp:
         body.heal(restore)
+    elif restore > 0:
+        potions.append(item.duplicate())
     else:
         inventory.append(str(item.get("name", "")))
     return true
@@ -175,6 +226,7 @@ function enemyRole(base: string): string {
 @export var drop_coins := 3
 var cooldown := 0.0
 var home := Vector2.ZERO
+var chasing := false
 
 func role_name() -> String:
     return "enemy"
@@ -201,8 +253,12 @@ func _physics_process(delta: float) -> void:
             body.play_action(attack_clip)
             player.take_damage(damage, body)
     elif d <= aggro_radius:
+        if not chasing:
+            chasing = true
+            body.trigger_emote("aggro")
         body.move_planar(direction_to_body(player) * speed)
     else:
+        chasing = false
         _return_home()
 
 func _return_home() -> void:
@@ -214,6 +270,8 @@ func _on_defeated() -> void:
     if h:
         h.enemy_defeated(body)
     var player = find_player()
+    if player and not player.dead:
+        player.trigger_emote("victory")
     if defeat == "drop" and player and player.has_node("Role"):
         player.get_node("Role").add_coins(drop_coins)
     if defeat == "corpse":
@@ -256,6 +314,7 @@ func join() -> void:
         return
     joined = true
     body.add_to_group("npc_party_member")
+    body.trigger_emote("join")
     var h = hud()
     if h:
         h.member_joined(body)
@@ -275,6 +334,10 @@ func _physics_process(delta: float) -> void:
             join()
         return
     if _fight():
+        return
+    var leader = player.get_node_or_null("Role")
+    if leader and leader.get("party_hold"):
+        body.move_planar(Vector2.ZERO)
         return
     body.running = d > follow_distance * 2.5
     body.move_planar(direction_to_body(player) * speed * (1.6 if body.running else 1.0) if d > follow_distance else Vector2.ZERO)

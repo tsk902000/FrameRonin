@@ -1,7 +1,11 @@
 // GDScript for FrameRonin NPC bodies. The 2D and 3D bodies expose the same API
-// (planar_position, move_planar, play_action, take_damage, portrait...) so the
-// role scripts in npcGodotRoleScripts.ts work in either dimension. Distances
+// (planar_position, move_planar, play_action, take_damage, portrait, show_emote...)
+// so the role scripts in npcGodotRoleScripts.ts work in either dimension. Distances
 // are metres in both; the 2D body converts with PIXELS_PER_METER.
+import { NPC_EMOTES } from './npcLibrary'
+import { EMOTE_CELL } from './npcEmoteArt'
+
+const EMOTE_IDS = `[${NPC_EMOTES.map(id => JSON.stringify(id)).join(', ')}]`
 
 const SHARED = `
 signal damaged(amount: int)
@@ -21,6 +25,24 @@ signal defeated
 @export var weapon_swing := 0.0
 ## Gameplay action (idle, walk, run, attack, hit) -> clip name in the SpriteFrames.
 @export var clip_map := {}
+## Gameplay action -> {direction: clip} for 4- or 8-direction sheets. Directions are
+## down, left, right, up, down_left, down_right, up_left and up_right on screen; a
+## missing side plays the opposite side mirrored.
+@export var direction_clips := {}
+## Trigger (greet, aggro, hurt, defeat, join, trade, victory) -> emote id or "none".
+@export var emotes := {}
+
+const EMOTE_IDS := ${EMOTE_IDS}
+const EMOTE_CELL := ${EMOTE_CELL}
+const OCTANTS := ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]
+const DIRECTION_FALLBACK := {
+    "down": ["down", "down_right", "down_left", "right", "left"], "up": ["up", "up_right", "up_left", "right", "left"],
+    "left": ["left", "down_left", "up_left", "down", "up"], "right": ["right", "down_right", "up_right", "down", "up"],
+    "down_left": ["down_left", "left", "down"], "down_right": ["down_right", "right", "down"],
+    "up_left": ["up_left", "left", "up"], "up_right": ["up_right", "right", "up"],
+}
+const DIRECTION_MIRROR := {"left": "right", "right": "left", "down_left": "down_right", "down_right": "down_left",
+    "up_left": "up_right", "up_right": "up_left", "down": "down", "up": "up"}
 
 var hp := 10
 var dead := false
@@ -28,6 +50,13 @@ var running := false
 var desired_motion := Vector2.ZERO
 var action_playing := false
 var spawn_position
+## Screen direction the body faces (see OCTANTS), used by directional clips.
+var facing_dir := "down"
+var face_left := false
+var current_emote := ""
+var emote_timer := 0.0
+var emote_node = null
+var emote_atlas: Texture2D = null
 
 @onready var sprite = $Sprite
 @onready var weapon = get_node_or_null("WEAPON_PATH")
@@ -48,14 +77,42 @@ func move_planar(velocity_mps: Vector2) -> void:
     desired_motion = velocity_mps
 
 func face_toward(target: Vector2) -> void:
-    var dx: float = target.x - planar_position().x
-    if absf(dx) > 0.05:
-        set_facing(dx < 0.0)
+    var offset: Vector2 = target - planar_position()
+    if absf(offset.x) > 0.05:
+        set_facing(offset.x < 0.0)
+    set_motion_facing(offset)
 
 func set_facing(left: bool) -> void:
-    if sprite.flip_h != left:
-        sprite.flip_h = left
+    face_left = left
+    _set_flip(left)
+
+func _set_flip(flip: bool) -> void:
+    if sprite.flip_h != flip:
+        sprite.flip_h = flip
         _on_frame_changed()
+
+## Screen direction name of a screen-space vector (y down), in eight sectors.
+func direction_name(v: Vector2) -> String:
+    return OCTANTS[posmod(int(round(v.angle() / (PI / 4.0))), 8)]
+
+func set_motion_facing(motion: Vector2) -> void:
+    if motion.length() > 0.05:
+        facing_dir = direction_name(screen_vector(motion))
+
+## [clip, flip] for an action with a directional set, or [] to use the plain clip.
+func _directional(action: String) -> Array:
+    if not direction_clips.has(action):
+        return []
+    var options: Dictionary = direction_clips[action]
+    for candidate in DIRECTION_FALLBACK.get(facing_dir, [facing_dir]):
+        var clip := str(options.get(candidate, ""))
+        if clip != "" and has_clip(clip):
+            return [clip, false]
+        var mirror := str(DIRECTION_MIRROR.get(candidate, candidate))
+        var mirrored := str(options.get(mirror, ""))
+        if mirror != candidate and mirrored != "" and has_clip(mirrored):
+            return [mirrored, true]
+    return []
 
 func has_clip(clip: String) -> bool:
     return sprite.sprite_frames != null and sprite.sprite_frames.has_animation(clip)
@@ -66,6 +123,16 @@ func resolve_clip(clip: String) -> String:
     return mapped if has_clip(mapped) else clip
 
 func play_loop(clip: String) -> void:
+    var action := clip
+    if action == "run" and not direction_clips.has("run") and not has_clip(resolve_clip("run")):
+        action = "walk"
+    var pick := _directional(action)
+    if pick.size() == 2:
+        _set_flip(bool(pick[1]))
+        if String(sprite.animation) != str(pick[0]) or not sprite.is_playing():
+            sprite.play(str(pick[0]))
+        return
+    _set_flip(face_left)
     var chosen := resolve_clip(clip)
     if not has_clip(chosen) and clip == "run":
         chosen = resolve_clip("walk")
@@ -77,10 +144,12 @@ func play_loop(clip: String) -> void:
         sprite.play(chosen)
 
 func play_action(clip: String) -> bool:
-    var chosen := resolve_clip(clip)
+    var pick := _directional(clip)
+    var chosen := str(pick[0]) if pick.size() == 2 else resolve_clip(clip)
     if dead or not has_clip(chosen):
         return false
     action_playing = true
+    _set_flip(bool(pick[1]) if pick.size() == 2 else face_left)
     sprite.play(chosen)
     if sprite.sprite_frames.get_animation_loop(chosen):
         get_tree().create_timer(0.6).timeout.connect(func(): action_playing = false)
@@ -92,6 +161,7 @@ func _on_animation_finished() -> void:
 func _choose_motion_clip(motion: Vector2) -> void:
     if absf(motion.x) > 0.05:
         set_facing(motion.x < 0.0)
+    set_motion_facing(motion)
     if motion.length() < 0.1:
         play_loop("idle")
     elif running:
@@ -116,10 +186,12 @@ func take_damage(amount: int, _source = null) -> void:
     create_tween().tween_property(sprite, "modulate", Color.WHITE, 0.25)
     _update_tag()
     if hp == 0:
+        trigger_emote("defeat")
         dead = true
         desired_motion = Vector2.ZERO
         defeated.emit()
     else:
+        trigger_emote("hurt")
         play_action("hit")
 
 func heal(amount: int) -> void:
@@ -128,6 +200,39 @@ func heal(amount: int) -> void:
     hp = mini(max_hp, hp + amount)
     spawn_float_text("+%d" % amount, Color(0.45, 1.0, 0.55))
     _update_tag()
+
+func emote_for(trigger: String) -> String:
+    return str(emotes.get(trigger, "none"))
+
+func trigger_emote(trigger: String) -> void:
+    show_emote(emote_for(trigger))
+
+## Shows an emote bubble (see EMOTE_IDS) above the head for a few seconds.
+func show_emote(emote: String, seconds: float = 1.8) -> void:
+    var index := EMOTE_IDS.find(emote)
+    if index < 0:
+        return
+    if emote_atlas == null:
+        var path := str(get_script().resource_path).get_base_dir() + "/emotes.png"
+        emote_atlas = load(path) if ResourceLoader.exists(path) else null
+    if emote_atlas == null:
+        return
+    var texture := AtlasTexture.new()
+    texture.atlas = emote_atlas
+    texture.region = Rect2(index * EMOTE_CELL, 0, EMOTE_CELL, EMOTE_CELL)
+    var bubble = _emote_bubble()
+    bubble.texture = texture
+    bubble.visible = true
+    current_emote = emote
+    emote_timer = seconds
+
+func _update_emote(delta: float) -> void:
+    if emote_timer <= 0.0:
+        return
+    emote_timer -= delta
+    if emote_timer <= 0.0 and emote_node:
+        emote_node.visible = false
+        current_emote = ""
 
 func vanish() -> void:
     $Collision.set_deferred("disabled", true)
@@ -198,6 +303,7 @@ func _physics_process(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= GRAVITY * delta
     move_and_slide()
+    _update_emote(delta)
     if global_position.y < -30.0:
         position = spawn_position
         velocity = Vector3.ZERO
@@ -208,6 +314,29 @@ func _physics_process(delta: float) -> void:
 func sprite_height() -> float:
     var texture := portrait()
     return (float(texture.get_height()) if texture else 64.0) * sprite.pixel_size
+
+## A planar velocity seen from the current camera: x to the right of the screen, y down the screen.
+func screen_vector(planar: Vector2) -> Vector2:
+    var camera := get_viewport().get_camera_3d()
+    if camera == null:
+        return planar
+    var right := Vector2(camera.global_transform.basis.x.x, camera.global_transform.basis.x.z)
+    var forward := Vector2(-camera.global_transform.basis.z.x, -camera.global_transform.basis.z.z)
+    if right.length() < 0.001 or forward.length() < 0.001:
+        return planar
+    return Vector2(planar.dot(right.normalized()), -planar.dot(forward.normalized()))
+
+func _emote_bubble():
+    if emote_node == null:
+        emote_node = Sprite3D.new()
+        emote_node.name = "Emote"
+        emote_node.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        emote_node.no_depth_test = true
+        emote_node.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+        emote_node.pixel_size = 0.02
+        add_child(emote_node)
+    emote_node.position = Vector3(0.0, sprite_height() + 0.75, 0.0)
+    return emote_node
 
 func attach_camera(distance: float) -> void:
     var camera := Camera3D.new()
@@ -262,16 +391,31 @@ const PIXELS_PER_METER := 36.0
 func planar_position() -> Vector2:
     return global_position / PIXELS_PER_METER
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
     var motion := Vector2.ZERO if dead else desired_motion
     velocity = motion * PIXELS_PER_METER
     move_and_slide()
+    _update_emote(delta)
     if not dead and not action_playing:
         _choose_motion_clip(motion)
 
 func sprite_height() -> float:
     var texture := portrait()
     return (float(texture.get_height()) if texture else 64.0) * sprite.scale.y
+
+## Top-down 2D: screen space is planar space.
+func screen_vector(planar: Vector2) -> Vector2:
+    return planar
+
+func _emote_bubble():
+    if emote_node == null:
+        emote_node = Sprite2D.new()
+        emote_node.name = "Emote"
+        emote_node.z_index = 60
+        emote_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+        add_child(emote_node)
+    emote_node.position = Vector2(0.0, -sprite_height() - 42.0)
+    return emote_node
 
 func attach_camera(distance: float) -> void:
     var camera := Camera2D.new()

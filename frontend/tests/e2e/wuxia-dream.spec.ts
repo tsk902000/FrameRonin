@@ -240,14 +240,14 @@ test('every creative direction places a complete town with actors on a site', ()
 })
 
 // ---------- roster records and placeholder art ----------
-test('built-in placeholder figures are original five-row sheets and the roster maps to unique role records', async () => {
+test('built-in placeholder figures are original sheets with front and back rows and the roster maps to unique role records', async () => {
   for (const slot of ['hero', 'companion', 'rival', 'merchant'] as const) {
     const sheet = placeholderSheet(slot)
     const png = decodePng(Buffer.from(sheet.png))
-    expect([png.width, png.height]).toEqual([PLACEHOLDER_FRAME.w * 4, PLACEHOLDER_FRAME.h * 5])
-    expect(Object.keys(sheet.clips)).toEqual(['idle', 'walk', 'run', 'attack', 'hit'])
+    expect([png.width, png.height]).toEqual([PLACEHOLDER_FRAME.w * 4, PLACEHOLDER_FRAME.h * 9])
+    expect(Object.keys(sheet.clips)).toEqual(['idle', 'walk', 'run', 'attack', 'hit', 'idle_down', 'walk_down', 'idle_up', 'walk_up'])
     expect(png.pixels[3]).toBe(0)
-    for (let row = 0; row < 5; row++) for (let col = 0; col < 4; col++) {
+    for (let row = 0; row < 9; row++) for (let col = 0; col < 4; col++) {
       let opaque = 0
       for (let y = row * 48; y < row * 48 + 48; y++) for (let x = col * 32; x < col * 32 + 32; x++) if (png.pixels[(y * png.width + x) * 4 + 3] === 255) opaque++
       expect(opaque, `${slot} frame ${row}:${col}`).toBeGreaterThan(150)

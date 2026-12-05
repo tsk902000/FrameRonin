@@ -25,7 +25,10 @@ const en: Copy = {
   godotHint: 'Place the .tscn in a Godot 4 project and drag it into a 3D level. Buildings are StaticBody3D nodes with editable meshes, materials and collision; streets, landmark and walls are included. The TownLights node switches lamps and window glow: they follow the day/night cycle of a FrameRonin world, and a town on its own starts at the time of day chosen above. Curved eaves are ArrayMesh surfaces (Godot 4.2 or later); switch them off for primitive eaves.',
   stats: '{b} buildings · {p} props · {s} streets',
   storageFail: 'This browser could not save favourites.', presetStyle: 'Preset style',
-  notInTown: 'Gate towers, wall segments and bridges are not placed in towns. Choose the Single building layout to build one; the Enclosure setting adds walls and gates to a town.',
+  notInTown: 'This type is not placed in towns. Choose the Single building layout to build one; the Enclosure setting adds walls, gate towers and (with a moat) bridges to a town.',
+  editScope: 'Parameters apply to', scopeTown: 'Whole town', scopeBuilding: 'Selected building ({id})',
+  buildingParamsHint: 'Changes apply to {id} only and are saved in the layout JSON. Choose “Class default” as the roof to undo a roof change.',
+  ownParams: '{n} own parameters', resetParams: 'Reset parameters',
 }
 
 const zh: Copy = {
@@ -50,7 +53,10 @@ const zh: Copy = {
   godotHint: '将 .tscn 放入 Godot 4 工程并拖入 3D 关卡。每栋建筑为 StaticBody3D，含可编辑网格、材质与碰撞；街道、地标与城墙一并导出。TownLights 节点负责开关灯笼与窗光：放进 FrameRonin 世界时随昼夜循环切换，单独使用时按上方所选时段开始。曲面飞檐为 ArrayMesh 曲面（需 Godot 4.2 及以上），关闭后改用基础形体。',
   stats: '{b} 栋建筑 · {p} 个设施 · {s} 条街道',
   storageFail: '浏览器无法保存收藏。', presetStyle: '预设风格',
-  notInTown: '城门楼、城墙段和桥梁不会放入小镇。请选择“单栋建筑”布局单独生成；如需为小镇加上城墙与城门，请使用“围挡”设置。',
+  notInTown: '此类型不会沿街放入小镇。请选择“单栋建筑”布局单独生成；“围挡”设置可为小镇加上城墙、城门楼，选择护城河时还会在城门前架桥。',
+  editScope: '参数作用于', scopeTown: '整座小镇', scopeBuilding: '选中建筑（{id}）',
+  buildingParamsHint: '修改只作用于 {id}，并保存在布局 JSON 中。屋顶选择“自动”即可撤销屋顶修改。',
+  ownParams: '{n} 项单独参数', resetParams: '重置参数',
 }
 
 const ja: Copy = {
@@ -75,7 +81,10 @@ const ja: Copy = {
   godotHint: '.tscn を Godot 4 プロジェクトに入れ、3D レベルに配置します。各建物は編集可能なメッシュ・マテリアル・衝突形状を持つ StaticBody3D で、通り・ランドマーク・城壁も含まれます。TownLights ノードが灯りと窓明かりを切り替えます。FrameRonin のワールドでは昼夜サイクルに従い、単体では上で選んだ時間帯から始まります。曲線の反り軒は ArrayMesh（Godot 4.2 以降）で、オフにすると基本形状になります。',
   stats: '建物 {b} 棟 · 施設 {p} · 通り {s} 本',
   storageFail: 'お気に入りを保存できませんでした。', presetStyle: 'プリセットのスタイル',
-  notInTown: '城門楼・城壁・橋は町には配置されません。「建物単体」レイアウトで個別に作成してください。町の城壁と門は「囲い」設定で追加できます。',
+  notInTown: 'この種類は町の通り沿いには配置されません。「建物単体」レイアウトで個別に作成してください。「囲い」設定で町に城壁と城門楼、堀を選ぶと門前の橋も追加できます。',
+  editScope: 'パラメーターの対象', scopeTown: '町全体', scopeBuilding: '選択中の建物（{id}）',
+  buildingParamsHint: '変更は {id} だけに適用され、レイアウト JSON に保存されます。屋根を「自動」に戻すと屋根の変更を取り消せます。',
+  ownParams: '個別パラメーター {n} 件', resetParams: 'パラメーターをリセット',
 }
 
 export const buildingCopy: Record<Lang, Copy> = { en, zh, ja }
@@ -109,6 +118,7 @@ export const optionLabels: Labels = {
   stage: ['Opera stage', '戏台', '芝居舞台'], market: ['Market stalls', '集市摊位', '露店'], tree: ['Old tree', '古树', '古木'], pagoda: ['Pagoda', '宝塔', '宝塔'],
   shrine: ['Shrine', '土地庙', '祠'], noticeBoard: ['Notice board', '告示牌', '高札'], statue: ['Statue', '雕像', '像'], bellTower: ['Bell pavilion', '钟亭', '鐘楼'], pond: ['Lotus pond', '荷花池', '蓮池'],
   fence: ['Fence', '篱笆', '柵'], palisade: ['Palisade', '木栅寨墙', '木柵'], wall: ['City wall with gates', '城墙与城门', '城壁と城門'],
+  moat: ['City wall, moat and gate bridges', '城墙、护城河与城门桥', '城壁・堀・門前の橋'],
 }
 
 export function label(table: Labels, key: string, lang: Lang): string {

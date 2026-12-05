@@ -15,6 +15,7 @@ import { useTownPlacement } from './buildingGenerator/useTownPlacement'
 import PresetLibrary from './buildingGenerator/PresetLibrary'
 import ParameterPanel, { type ParamValue } from './buildingGenerator/ParameterPanel'
 import PlacementPanel from './buildingGenerator/PlacementPanel'
+import SelectedBuildingParams from './buildingGenerator/SelectedBuildingParams'
 import { decodeEmbeddedTexture, decodeTexture, download, MAX_LAYOUT_BYTES } from './buildingGenerator/files'
 
 type Doc = { recipe: BuildingRecipe; overrides: BuildingOverrides }
@@ -38,12 +39,14 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   const [error, setError] = useState('')
   const [snap, setSnap] = useState(0.5)
   const [curvedEaves, setCurvedEaves] = useState(true)
+  const [scope, setScope] = useState<'town' | 'building'>('town')
   const canvas = useRef<HTMLCanvasElement>(null), artInput = useRef<HTMLInputElement>(null), layoutInput = useRef<HTMLInputElement>(null)
   const placement = useTownPlacement({
     canvas, recipe, overrides, view, snap, texture, curvedEaves, undo: history.undo, redo: history.redo,
     onChange: next => history.commit(d => ({ ...d, overrides: next })),
   })
   const { town } = placement
+  const editing = scope === 'building' ? placement.selected : null
   const primaryClass = getClass(recipe.classId)
   const missingFromTown = recipe.layout !== 'single' && !!primaryClass && !placedInTown(primaryClass)
 
@@ -123,7 +126,12 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
             onChange={id => setRecipe(recipeForClass(recipe, id))} options={classOptions} /></label>
         </Space>
         {missingFromTown && <Alert type="info" showIcon role="note" title={c.notInTown} />}
-        <ParameterPanel lang={lang} recipe={recipe} onChange={setParam} />
+        {placement.selected && <label style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{c.editScope}
+          <Segmented aria-label={c.editScope} value={scope} onChange={v => setScope(v === 'building' ? 'building' : 'town')}
+            options={[{ value: 'town', label: c.scopeTown }, { value: 'building', label: fill(c.scopeBuilding, { id: placement.selected.id }) }]} /></label>}
+        {editing
+          ? <SelectedBuildingParams key={editing.id} lang={lang} recipe={recipe} building={editing} override={overrides[editing.id]} onPatch={placement.patch} />
+          : <ParameterPanel lang={lang} recipe={recipe} onChange={setParam} />}
         <Space wrap>
           <Button onClick={() => artInput.current?.click()}>{c.uploadTexture}</Button>
           <Button onClick={() => openGenerator({ initialPrompt: 'Create a square seamless architectural wall texture, evenly lit, straight-on, no doors or windows. Material: ', onUseImage: applyTexture })}>{c.generateTexture}</Button>

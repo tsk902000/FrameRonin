@@ -85,6 +85,8 @@ function flatBridge(ctx: BuildContext): Part[] {
   const parts: Part[] = [box('Deck', 0, deck, 0, span, 0.5, width, shade(STONE, 0.05), { solid: true })]
   for (let i = 0; i <= arches; i++) parts.push(box(`Pier${i}`, -span / 2 + i * span / arches, deck / 2, 0, 0.9, deck, width, STONE, { solid: true }))
   for (const s of [-1, 1]) parts.push(box(`Parapet${s > 0 ? 'R' : 'L'}`, 0, deck + 0.55, s * (width / 2 - 0.15), span, 0.6, 0.25, STONE))
+  // Approach ramps, so a street can run onto the deck when the bridge carries a gate street over a moat.
+  for (const s of [-1, 1]) parts.push(beam(`Ramp${s > 0 ? 'R' : 'L'}`, [s * (span / 2 + 2.5), 0.05, 0], [s * span / 2, deck + 0.25, 0], width * 0.8, 0.3, STONE, { solid: true }))
   return parts
 }
 

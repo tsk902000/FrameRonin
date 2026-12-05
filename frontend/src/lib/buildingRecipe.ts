@@ -1,7 +1,7 @@
 import {
   buildingStyles, doorStyles, enclosures, landmarks, layouts, roofs,
-  type BuildingClass, type BuildingOverride, type BuildingOverrides, type BuildingStyle, type BuildParams,
-  type DoorStyle, type Enclosure, type Landmark, type Roof, type TownLayout,
+  type BuildingClass, type BuildingOverride, type BuildingOverrides, type BuildingParamPatch, type BuildingStyle, type BuildParams,
+  type DoorStyle, type Enclosure, type Landmark, type Roof, type RoofKind, type TownLayout,
 } from './buildingTypes'
 import { classBaseParams, getClass } from './buildingCatalog'
 
@@ -54,6 +54,16 @@ const TOWN_KEYS = ['layout', 'seed', 'count', 'mixClasses', 'streetWidth', 'cent
 const BUILD_KEYS = ['width', 'depth', 'floors', 'floorHeight', 'plinth', 'roofPitch', 'overhang', 'eaveCurve', 'doubleEave',
   'windows', 'windowSize', 'door', 'balcony', 'columns', 'sign', 'chimney', 'lanterns', 'wall', 'tile', 'trim', 'accent'] as const satisfies readonly (keyof BuildParams)[]
 
+/** Parameters one building can override in a town (floors has its own override field). */
+export const PATCH_KEYS = ['roof', ...BUILD_KEYS.filter(k => k !== 'floors')] as const satisfies readonly (keyof BuildingParamPatch)[]
+export type PatchKey = typeof PATCH_KEYS[number]
+export const isPatchKey = (key: string): key is PatchKey => (PATCH_KEYS as readonly string[]).includes(key)
+
+/** The roof a class actually builds for a requested roof: the class default for 'auto' or for single-roof classes. */
+export function roofFor(cls: BuildingClass, roof: Roof): RoofKind {
+  return roof === 'auto' || cls.roofs.length < 2 ? cls.roofs[0] : roof
+}
+
 /** Recipe for a class: its style palette, class defaults and mid-range footprint, keeping the town settings of `base`. */
 export function recipeForClass(base: BuildingRecipe, classId: string): BuildingRecipe {
   const cls = getClass(classId)
@@ -74,8 +84,7 @@ export const defaultBuildingRecipe: BuildingRecipe = recipeForClass(seedRecipe, 
 
 /** Effective parameters for one building of class `cls` in the town described by `recipe`. */
 export function resolveParams(recipe: BuildingRecipe, cls: BuildingClass, primary: boolean, rand: () => number): BuildParams {
-  const roofFor = (r: Roof) => r === 'auto' || cls.roofs.length < 2 ? cls.roofs[0] : r
-  if (primary) return { ...(Object.fromEntries(BUILD_KEYS.map(k => [k, recipe[k]])) as Omit<BuildParams, 'roof'>), roof: roofFor(recipe.roof) }
+  if (primary) return { ...(Object.fromEntries(BUILD_KEYS.map(k => [k, recipe[k]])) as Omit<BuildParams, 'roof'>), roof: roofFor(cls, recipe.roof) }
   const base = classBaseParams(cls)
   const span = (range: readonly [number, number]) => Math.round((range[0] + rand() * (range[1] - range[0])) * 2) / 2
   const floors = cls.floors[0] + Math.floor(rand() * (cls.floors[1] - cls.floors[0] + 1))
@@ -131,8 +140,23 @@ export function readBuildingRecipe(input: unknown): BuildingRecipe {
 }
 
 export const LAYOUT_FORMAT = 'frameronin-building-layout'
+/** Version 3 adds per-building parameter patches (override.params); version 2 layouts read unchanged. */
+export const LAYOUT_VERSION = 3
 export const MAX_OVERRIDES = 400
 export type BuildingLayout = { recipe: BuildingRecipe; overrides: BuildingOverrides }
+
+/** Validates a per-building parameter patch: known keys only, each within the recipe schema; roof must name a real roof. */
+export function readParamPatch(value: unknown): BuildingParamPatch {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid building override: params')
+  const entries = Object.entries(value)
+  if (entries.some(([key]) => !isPatchKey(key))) throw Error('Invalid building override: params')
+  return Object.fromEntries(entries.map(([key, v]) => {
+    const def = PARAMS.find(d => d.key === key)!
+    const read = readParam(def, v)
+    if (key === 'roof' && read === 'auto') throw Error('Invalid building override: roof')
+    return [key, read]
+  })) as BuildingParamPatch
+}
 
 function readOverride(value: unknown): BuildingOverride {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid building override')
@@ -146,9 +170,11 @@ function readOverride(value: unknown): BuildingOverride {
   const x = number('x', 1000), z = number('z', 1000), rotY = number('rotY', 360), y = number('y', 50)
   if (o.floors !== undefined && !(typeof o.floors === 'number' && Number.isInteger(o.floors) && o.floors >= 1 && o.floors <= 9)) throw Error('Invalid building override: floors')
   if (o.classId !== undefined && !(typeof o.classId === 'string' && getClass(o.classId))) throw Error('Invalid building override: classId')
+  const params = o.params === undefined ? undefined : readParamPatch(o.params)
   return {
     ...(x !== undefined && { x }), ...(z !== undefined && { z }), ...(rotY !== undefined && { rotY }), ...(y !== undefined && { y }),
     ...(o.floors !== undefined && { floors: o.floors as number }), ...(o.classId !== undefined && { classId: o.classId as string }),
+    ...(params && Object.keys(params).length > 0 && { params }),
   }
 }
 
@@ -165,12 +191,12 @@ export function readBuildingLayout(input: unknown): BuildingLayout & { wallTextu
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Invalid layout')
   const doc = input as Record<string, unknown>
   if (doc.format === LAYOUT_FORMAT) {
-    if (doc.version !== 2) throw Error('Unsupported layout version')
+    if (doc.version !== 2 && doc.version !== LAYOUT_VERSION) throw Error('Unsupported layout version')
     return { recipe: readBuildingRecipe(doc.recipe), overrides: readOverrides(doc.overrides), wallTexture: doc.wallTexture }
   }
   return { recipe: readBuildingRecipe(doc), overrides: {}, wallTexture: doc.wallTexture }
 }
 
 export function layoutDocument(layout: BuildingLayout, wallTexture?: string): Record<string, unknown> {
-  return { format: LAYOUT_FORMAT, version: 2, recipe: layout.recipe, overrides: layout.overrides, ...(wallTexture ? { wallTexture } : {}) }
+  return { format: LAYOUT_FORMAT, version: LAYOUT_VERSION, recipe: layout.recipe, overrides: layout.overrides, ...(wallTexture ? { wallTexture } : {}) }
 }

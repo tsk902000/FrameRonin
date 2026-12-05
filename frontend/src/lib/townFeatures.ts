@@ -197,6 +197,36 @@ function gateParts(kind: Exclude<Enclosure, 'none'>, width: number, style: Build
 
 export type EnclosureOptions = { kind: Exclude<Enclosure, 'none'>; polygon: readonly Vec2[]; streets: readonly Street[]; style: BuildingStyle; p: BuildParams }
 
+/** Moat outside a walled town: centre line `offset` metres beyond the wall, `width` metres of water. */
+export const MOAT = { offset: 7, width: 5 } as const
+/** How far main streets run on beyond the enclosure, so they cross the moat and its bridges. */
+export const streetRunOut = (enclosure: Enclosure): number => enclosure === 'moat' ? MOAT.offset + MOAT.width / 2 + 6 : 6
+/** Bridge class that carries each gate street over the moat: the wooden gallery bridge in wuxia towns, the pier bridge elsewhere. */
+export const moatBridgeClass = (style: BuildingStyle): string => style === 'wuxia' ? 'wx-woodbridge' : 'mx-bridge'
+
+type Edge = { a: Vec2; b: Vec2; length: number; rotY: number; normal: Vec2 }
+
+function moatItems(edges: readonly Edge[], streets: readonly Street[], style: BuildingStyle, p: BuildParams): TownItem[] {
+  const items: TownItem[] = []
+  const reach = MOAT.offset + MOAT.width / 2
+  edges.forEach((e, i) => {
+    const along = { x: (e.b.x - e.a.x) / e.length, z: (e.b.z - e.a.z) / e.length }, length = e.length + 2 * reach
+    const mid = { x: (e.a.x + e.b.x) / 2 + e.normal.x * MOAT.offset, z: (e.a.z + e.b.z) / 2 + e.normal.z * MOAT.offset }
+    const water: Part[] = [
+      box('MoatWater', 0, 0.04 + (i % 2) * 0.004, 0, length, 0.06, MOAT.width, WATER),
+      box('MoatKerbIn', 0, 0.1, -MOAT.width / 2 - 0.2, length, 0.2, 0.4, STONE), box('MoatKerbOut', 0, 0.1, MOAT.width / 2 + 0.2, length, 0.2, 0.4, STONE),
+    ]
+    items.push({ id: `moat${i + 1}`, kind: 'enclosure', classId: 'enclosure-moat', style, x: mid.x, y: 0, z: mid.z, rotY: e.rotY, footprint: { w: length, d: MOAT.width + 0.8 }, floors: 1, parts: uniqueNames(water) })
+    for (const gap of edgeGaps(e.a, e.b, streets, street => street.width + 1)) {
+      const at = { x: e.a.x + along.x * gap.at + e.normal.x * MOAT.offset, z: e.a.z + along.z * gap.at + e.normal.z * MOAT.offset }
+      const classId = moatBridgeClass(style), span = MOAT.width + 3
+      const parts = fromClass(classId, p, { width: span, depth: gap.width, columns: true, roof: style === 'wuxia' ? 'yingshan' : p.roof })
+      items.push({ id: `bridge${items.length + 1}`, kind: 'gate', classId, style, x: at.x, y: 0, z: at.z, rotY: e.rotY + 90, footprint: { w: span + 4, d: gap.width }, floors: 1, parts: uniqueNames(parts) })
+    }
+  })
+  return items
+}
+
 function edgeYaw(a: Vec2, b: Vec2, centre: Vec2): number {
   const length = Math.hypot(b.x - a.x, b.z - a.z), ex = (b.x - a.x) / length, ez = (b.z - a.z) / length
   const yaw = Math.atan2(-ez, ex)
@@ -204,10 +234,14 @@ function edgeYaw(a: Vec2, b: Vec2, centre: Vec2): number {
   return (Math.sin(yaw) * mx + Math.cos(yaw) * mz >= 0 ? yaw : yaw + Math.PI) * 180 / Math.PI
 }
 
-/** Builds wall, fence or palisade segments along the polygon (fronts facing outwards) with gates where streets cross it. */
+/**
+ * Builds wall, fence or palisade segments along the polygon (fronts facing outwards) with gates where streets cross it.
+ * A moat is a wall plus a ring of water outside it with a bridge carrying every gate street across.
+ */
 export function enclosureItems(o: EnclosureOptions): TownItem[] {
-  const { kind, polygon, streets, style, p } = o
+  const { polygon, streets, style, p } = o, kind = o.kind === 'moat' ? 'wall' : o.kind
   const centre = polygon.reduce((acc, v) => ({ x: acc.x + v.x / polygon.length, z: acc.z + v.z / polygon.length }), { x: 0, z: 0 })
+  const edges: Edge[] = []
   const gateWidth = (street: Street) => kind === 'wall' && style === 'wuxia' ? Math.max(14, street.width + 10) : street.width + 2
   const items: TownItem[] = []
   const add = (id: string, kindOf: TownItem['kind'], classId: string, at: Vec2, rotY: number, size: [number, number], parts: Part[]) =>
@@ -216,6 +250,7 @@ export function enclosureItems(o: EnclosureOptions): TownItem[] {
     const b = polygon[(i + 1) % polygon.length], length = Math.hypot(b.x - a.x, b.z - a.z)
     const point = (s: number): Vec2 => ({ x: a.x + (b.x - a.x) * s / length, z: a.z + (b.z - a.z) * s / length })
     const rotY = edgeYaw(a, b, centre), gaps = edgeGaps(a, b, streets, gateWidth)
+    edges.push({ a, b, length, rotY, normal: { x: Math.sin(rotY * Math.PI / 180), z: Math.cos(rotY * Math.PI / 180) } })
     for (const [s0, s1] of solidRuns(length, gaps, kind === 'wall' ? 2.2 : 0)) {
       const pieces = Math.ceil((s1 - s0) / (kind === 'wall' ? 12 : 8))
       for (let k = 0; k < pieces; k++) {
@@ -229,5 +264,5 @@ export function enclosureItems(o: EnclosureOptions): TownItem[] {
       ...buildRoof(small(p), style === 'wuxia' ? 'cuanjian' : 'flat', 3, 3, 6, 'Bastion').parts,
     ])
   })
-  return items
+  return o.kind === 'moat' ? [...items, ...moatItems(edges, streets, style, p)] : items
 }

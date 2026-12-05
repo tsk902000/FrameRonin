@@ -1,15 +1,34 @@
-// FrameRonin's own portable NPC description, "frameronin-npc/1".
+// FrameRonin's own portable NPC description, "frameronin-npc/2".
 // A library is a folder tree <library>/<pack>/<id>/ holding npc.json, sprite.png
 // and an optional raw.png. npcLibraryValidate.ts checks every field when read.
+// Version 2 adds optional directional clip sets and emotes; version 1 entries
+// are read unchanged and upgraded to version 2.
 
-export const NPC_SCHEMA = 'frameronin-npc/1'
+export const NPC_SCHEMA = 'frameronin-npc/2'
+export const NPC_SCHEMA_V1 = 'frameronin-npc/1'
 export const NPC_ROLES = ['player', 'enemy', 'party', 'merchant', 'talker'] as const
 export const NPC_STANDARD_CLIPS = ['idle', 'walk', 'run', 'attack', 'hit'] as const
 export const DEFEAT_MODES = ['vanish', 'corpse', 'drop'] as const
 export const PARTY_WEAPON_MODES = ['assigned', 'random'] as const
 export const VOICE_LANGS = ['', 'zh-CN', 'en-US', 'ja-JP'] as const
 
+/** Screen directions; a 4-direction set uses the first four. */
+export const NPC_DIRECTIONS_4 = ['down', 'left', 'right', 'up'] as const
+export const NPC_DIRECTIONS_8 = ['down', 'left', 'right', 'up', 'down_left', 'down_right', 'up_left', 'up_right'] as const
+/** Emote bubbles drawn by the exported runtime ('none' switches a trigger off). */
+export const NPC_EMOTES = ['happy', 'sad', 'angry', 'surprised', 'question', 'alert', 'love', 'music', 'sweat', 'sleep', 'idea', 'dots'] as const
+export const NPC_EMOTE_TRIGGERS = ['greet', 'aggro', 'hurt', 'defeat', 'join', 'trade', 'victory'] as const
+
 export type NpcRole = typeof NPC_ROLES[number]
+export type NpcDirection = typeof NPC_DIRECTIONS_8[number]
+/** Direction -> clip for one gameplay action. */
+export type NpcDirectionSet = Partial<Record<NpcDirection, string>>
+/** Per-action directional clips; mode 4 uses down/left/right/up, mode 8 adds the diagonals. */
+export interface NpcDirections { mode: 4 | 8; clips: Partial<Record<NpcStandardClip, NpcDirectionSet>> }
+export type NpcEmote = typeof NPC_EMOTES[number]
+export type NpcEmoteTrigger = typeof NPC_EMOTE_TRIGGERS[number]
+/** Trigger -> emote, or 'none' to keep that trigger silent; missing triggers use the role default. */
+export type NpcEmoteMap = Partial<Record<NpcEmoteTrigger, NpcEmote | 'none'>>
 export type NpcStandardClip = typeof NPC_STANDARD_CLIPS[number]
 /** Gameplay action -> clip that plays it, for sheets whose clips have other names. */
 export type NpcClipMap = Partial<Record<NpcStandardClip, string>>
@@ -45,6 +64,8 @@ export interface NpcEntry {
   dialogue: { lines: string[]; voiceLang: string }
   weapon: NpcWeapon | null
   generation?: NpcGeneration
+  directions?: NpcDirections
+  emotes?: NpcEmoteMap
 }
 
 export type NpcIssueCode = 'json' | 'schema' | 'field' | 'id' | 'text' | 'number' | 'enum' | 'texture' | 'clip' | 'region'
@@ -110,6 +131,7 @@ export interface NewNpcOptions {
   pivot?: { x: number; y: number }
   meta?: Partial<NpcMeta>
   generation?: NpcGeneration
+  directions?: NpcDirections
 }
 
 /** Builds a complete entry with defaults; the pivot defaults to the bottom centre of the first frame. */
@@ -127,7 +149,34 @@ export function newNpcEntry(options: NewNpcOptions): NpcEntry {
     ...(clipMap ? { clipMap } : {}),
     dialogue: { lines: [], voiceLang: '' }, weapon: null,
     ...(options.generation ? { generation: options.generation } : {}),
+    ...(options.directions && Object.keys(options.directions.clips).length ? { directions: options.directions } : {}),
   }
+}
+
+/** Emotes each role shows when an entry does not choose its own. */
+export function defaultEmotes(role: NpcRole): Record<NpcEmoteTrigger, NpcEmote | 'none'> {
+  const base: Record<NpcEmoteTrigger, NpcEmote | 'none'> = { greet: 'dots', aggro: 'none', hurt: 'angry', defeat: 'sad', join: 'none', trade: 'none', victory: 'none' }
+  switch (role) {
+    case 'player': return { ...base, greet: 'none', hurt: 'sweat', victory: 'happy' }
+    case 'enemy': return { ...base, greet: 'none', aggro: 'alert', defeat: 'dots' }
+    case 'party': return { ...base, greet: 'happy', join: 'music', victory: 'happy' }
+    case 'merchant': return { ...base, greet: 'happy', trade: 'love' }
+    case 'talker': return base
+  }
+}
+
+/** Trigger -> emote with the entry's own choices over the role defaults. */
+export function effectiveEmotes(entry: Pick<NpcEntry, 'gameplay' | 'emotes'>): Record<NpcEmoteTrigger, NpcEmote | 'none'> {
+  return { ...defaultEmotes(entry.gameplay.role), ...entry.emotes }
+}
+
+const EMOTE_TAG = /^\[([a-z]+)\]\s*/
+
+/** A dialogue line may start with an emote tag such as "[love] Thank you!"; unknown tags stay in the text. */
+export function splitDialogueEmote(line: string): { emote: NpcEmote | null; text: string } {
+  const match = EMOTE_TAG.exec(line)
+  const emote = match && (NPC_EMOTES as readonly string[]).includes(match[1]) ? match[1] as NpcEmote : null
+  return emote ? { emote, text: line.slice(match![0].length) } : { emote: null, text: line }
 }
 
 const STANDARD_CLIPS: ReadonlySet<string> = new Set(NPC_STANDARD_CLIPS)

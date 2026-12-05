@@ -1,4 +1,4 @@
-import type { NpcIssueCode, NpcRole, NpcStandardClip } from '../../lib/npcLibrary'
+import type { NpcDirection, NpcEmote, NpcEmoteTrigger, NpcIssueCode, NpcRole, NpcStandardClip } from '../../lib/npcLibrary'
 import type { WeaponType } from '../../lib/npcWeapons'
 
 type Issues = Record<NpcIssueCode, string>
@@ -26,7 +26,7 @@ const en = {
   replaceExisting: 'Replace NPCs already in the library',
   roles: { player: 'Player', enemy: 'Enemy', party: 'Party member', merchant: 'Merchant', talker: 'Talker' } as Roles,
   issue: {
-    json: 'Invalid JSON', schema: 'Unsupported schema (expected frameronin-npc/1)', field: 'Missing or unexpected field',
+    json: 'Invalid JSON', schema: 'Unsupported schema (expected frameronin-npc/2 or /1)', field: 'Missing or unexpected field',
     id: 'Invalid ID (a-z, 0-9, _ or -)', text: 'Text missing or too long', number: 'Number out of range', enum: 'Unknown option',
     texture: 'Invalid texture path', clip: 'Invalid or missing clip', region: 'Frame outside the sprite', weapon: 'Unknown weapon',
     'duplicate-id': 'Duplicate NPC ID', folder: 'Folder does not match <pack>/<id>', 'missing-file': 'Missing texture file',
@@ -84,6 +84,19 @@ const en = {
   registerName: 'Library name', registerRole: 'Role', register: 'Register in NPC library',
   registered: (name: string) => `Saved “${name}” to the NPC library. Open it from NPC plugin (entry 18).`,
   registerFailed: 'Could not register',
+  directions: 'Directional clips',
+  directionsHelp: 'Exported scenes play the clip for the direction the NPC moves or faces; a missing side plays the opposite side mirrored.',
+  directionMode: 'Direction sets', directionModes: { 0: 'Off (side clips, mirrored)', 4: '4 directions', 8: '8 directions' } as Record<0 | 4 | 8, string>,
+  detectDirections: 'Detect from clip names', noDirections: 'No directional clip names found (for example walk_down or run_left).',
+  directionNames: { down: 'Down', left: 'Left', right: 'Right', up: 'Up', down_left: 'Down-left', down_right: 'Down-right', up_left: 'Up-left', up_right: 'Up-right' } as Record<NpcDirection, string>,
+  directionClipLabel: (action: string, direction: string) => `${action} clip facing ${direction}`, directionNone: '—',
+  emotes: 'Emotes', emotesHelp: 'Bubbles above the head in exported scenes. Start a dialogue line with [happy], [love], [alert]… to show that emote on its page.',
+  emoteTriggers: { greet: 'Greeted', aggro: 'Spots the player', hurt: 'Hurt', defeat: 'Defeated', join: 'Joins the party', trade: 'After a sale', victory: 'Enemy defeated' } as Record<NpcEmoteTrigger, string>,
+  emoteNames: { happy: 'Happy', sad: 'Sad', angry: 'Angry', surprised: 'Surprised', question: 'Question', alert: 'Alert', love: 'Love', music: 'Music', sweat: 'Sweat', sleep: 'Sleep', idea: 'Idea', dots: 'Thinking…' } as Record<NpcEmote, string>,
+  emoteDefault: (name: string) => `Role default (${name})`, emoteNone: 'None', emoteLabel: (trigger: string) => `Emote: ${trigger}`,
+  useProxies: 'Load enemies, merchants and talkers through runtime proxies',
+  tileWorld: 'Export tile-world sample',
+  tileWorldHelp: 'An endless chunk-generated TileMapLayer world (Godot 4.3+) with the selected NPCs, a follow camera, y-sorted trees and runtime proxies.',
 }
 
 export type NpcCopy = typeof en
@@ -110,7 +123,7 @@ const zh: NpcCopy = {
   replaceExisting: '替换资源库中已有的同 ID NPC',
   roles: { player: '玩家', enemy: '敌人', party: '队友', merchant: '商人', talker: '对话 NPC' },
   issue: {
-    json: 'JSON 无效', schema: '不支持的格式（应为 frameronin-npc/1）', field: '字段缺失或多余',
+    json: 'JSON 无效', schema: '不支持的格式（应为 frameronin-npc/2 或 /1）', field: '字段缺失或多余',
     id: 'ID 无效（仅限 a-z、0-9、_ 或 -）', text: '文本缺失或过长', number: '数值超出范围', enum: '未知选项',
     texture: '贴图路径无效', clip: '动作缺失或无效', region: '帧区域超出贴图', weapon: '未知武器',
     'duplicate-id': 'NPC ID 重复', folder: '目录与 <分包>/<ID> 不符', 'missing-file': '缺少贴图文件',
@@ -168,6 +181,19 @@ const zh: NpcCopy = {
   registerName: '资源库名称', registerRole: '身份', register: '登记到 NPC 资源库',
   registered: name => `已将“${name}”保存到 NPC 资源库，可在 NPC 插件（第 18 项）中打开。`,
   registerFailed: '登记失败',
+  directions: '方向动作',
+  directionsHelp: '导出的场景按 NPC 移动或朝向的方向播放对应动作；缺少的一侧使用对侧动作镜像。',
+  directionMode: '方向组', directionModes: { 0: '关闭（侧面动作镜像）', 4: '4 方向', 8: '8 方向' },
+  detectDirections: '按动作名识别', noDirections: '没有找到带方向的动作名（例如 walk_down、run_left）。',
+  directionNames: { down: '下', left: '左', right: '右', up: '上', down_left: '左下', down_right: '右下', up_left: '左上', up_right: '右上' },
+  directionClipLabel: (action, direction) => `${action} 朝${direction}的动作`, directionNone: '—',
+  emotes: '表情', emotesHelp: '导出场景中显示在头顶的表情气泡。对话行以 [happy]、[love]、[alert]… 开头时，该页显示对应表情。',
+  emoteTriggers: { greet: '被搭话', aggro: '发现玩家', hurt: '受伤', defeat: '倒下', join: '加入队伍', trade: '成交后', victory: '击败敌人' },
+  emoteNames: { happy: '开心', sad: '难过', angry: '生气', surprised: '惊讶', question: '疑问', alert: '警觉', love: '喜爱', music: '哼歌', sweat: '流汗', sleep: '困倦', idea: '灵感', dots: '思考…' },
+  emoteDefault: name => `身份默认（${name}）`, emoteNone: '无', emoteLabel: trigger => `表情：${trigger}`,
+  useProxies: '敌人、商人和对话 NPC 通过运行时代理加载',
+  tileWorld: '导出无限 Tile 地图示例',
+  tileWorldHelp: '分块生成的无限 TileMapLayer 世界（Godot 4.3+），包含选中的 NPC、跟随镜头、Y 排序的树木和运行时代理。',
 }
 
 const ja: NpcCopy = {
@@ -192,7 +218,7 @@ const ja: NpcCopy = {
   replaceExisting: 'ライブラリにある同じ ID の NPC を置き換える',
   roles: { player: 'プレイヤー', enemy: '敵', party: '仲間', merchant: '商人', talker: '会話 NPC' },
   issue: {
-    json: 'JSON が不正です', schema: '未対応の形式（frameronin-npc/1 が必要）', field: '項目が不足または不要',
+    json: 'JSON が不正です', schema: '未対応の形式（frameronin-npc/2 または /1 が必要）', field: '項目が不足または不要',
     id: 'ID が不正（a-z、0-9、_、- のみ）', text: 'テキストがないか長すぎます', number: '数値が範囲外です', enum: '不明な選択肢',
     texture: 'テクスチャのパスが不正', clip: 'アニメーションが不足または不正', region: 'フレームがスプライトの外', weapon: '不明な武器',
     'duplicate-id': 'NPC ID が重複', folder: 'フォルダーが <パック>/<ID> と一致しません', 'missing-file': 'テクスチャファイルがありません',
@@ -250,6 +276,19 @@ const ja: NpcCopy = {
   registerName: 'ライブラリでの名前', registerRole: '役割', register: 'NPC ライブラリに登録',
   registered: name => `「${name}」を NPC ライブラリに保存しました。NPC プラグイン（18 番）で開けます。`,
   registerFailed: '登録できませんでした',
+  directions: '方向別モーション',
+  directionsHelp: '書き出したシーンは NPC の移動・向きに合わせたモーションを再生します。足りない側は反対側を反転して使います。',
+  directionMode: '方向セット', directionModes: { 0: 'オフ（横向きを反転）', 4: '4 方向', 8: '8 方向' },
+  detectDirections: 'モーション名から検出', noDirections: '方向付きのモーション名が見つかりません（例: walk_down、run_left）。',
+  directionNames: { down: '下', left: '左', right: '右', up: '上', down_left: '左下', down_right: '右下', up_left: '左上', up_right: '右上' },
+  directionClipLabel: (action, direction) => `${action} の${direction}向きモーション`, directionNone: '—',
+  emotes: '表情', emotesHelp: '書き出したシーンで頭上に出る吹き出し。台詞を [happy]、[love]、[alert]… で始めると、そのページで表情が出ます。',
+  emoteTriggers: { greet: '話しかけられた', aggro: 'プレイヤー発見', hurt: '被弾', defeat: '倒れた', join: '仲間入り', trade: '売買の後', victory: '敵を倒した' },
+  emoteNames: { happy: '嬉しい', sad: '悲しい', angry: '怒り', surprised: '驚き', question: '疑問', alert: '警戒', love: '好き', music: '鼻歌', sweat: '汗', sleep: '眠い', idea: 'ひらめき', dots: '考え中…' },
+  emoteDefault: name => `役割の既定（${name}）`, emoteNone: 'なし', emoteLabel: trigger => `表情：${trigger}`,
+  useProxies: '敵・商人・会話 NPC をランタイムプロキシで読み込む',
+  tileWorld: '無限タイルマップのサンプルを書き出す',
+  tileWorldHelp: 'チャンク生成の無限 TileMapLayer ワールド（Godot 4.3+）。選んだ NPC、追従カメラ、Y ソートの木、ランタイムプロキシ入り。',
 }
 
 export const npcCopy: Record<'en' | 'zh' | 'ja', NpcCopy> = { en, zh, ja }

@@ -4,6 +4,12 @@ import JSZip from 'jszip'
 import { switchRole, type NpcRole } from './npcLibrary'
 import type { NpcRecord } from './npcLibraryArchive'
 import { godotOrigin, NPC_RUNTIME_DIR, writeNpcScene, type NpcSceneDimension, type NpcSceneInfo } from './npcGodotScene'
+import { NPC_PROXY_SCRIPTS, UNPROXIED_ROLES } from './npcGodotProxy'
+
+export interface NpcProjectOptions {
+  /** Enemies, merchants and talkers are placed as runtime proxies that load the NPC only near the camera. */
+  proxies?: boolean
+}
 
 const MAX_PROJECT_NPCS = 32
 const PIXELS_PER_METER = 36
@@ -62,20 +68,38 @@ textures/canvas_textures/default_texture_filter=0
 ${dimension === '2d' ? 'environment/defaults/default_clear_color=Color(0.31, 0.44, 0.3, 1)\n' : ''}`
 }
 
-function instances(scenes: readonly NpcSceneInfo[], dimension: NpcSceneDimension): { resources: string[]; nodes: string[] } {
+/** Whether a scene is placed through a runtime proxy. */
+export const proxied = (scene: Pick<NpcSceneInfo, 'role'>, options: NpcProjectOptions): boolean => !!options.proxies && !UNPROXIED_ROLES.includes(scene.role)
+
+/** Scene text for a runtime proxy node that loads the PackedScene `sceneId` near the camera. */
+export function proxyNode(name: string, parent: string, sceneId: string, role: string, dimension: NpcSceneDimension, placement: string): string {
+  const type = dimension === '3d' ? 'Node3D' : 'Node2D'
+  return [`[node name=${JSON.stringify(name)} type="${type}" parent=${JSON.stringify(parent)}]`, placement, 'script = ExtResource("proxy")',
+    `scene = ExtResource(${JSON.stringify(sceneId)})`, `role = ${JSON.stringify(role)}`, ''].join('\n')
+}
+
+/** The ext_resource line for the proxy script of a dimension (id "proxy"). */
+export function proxyResource(dimension: NpcSceneDimension): string {
+  return `[ext_resource type="Script" path="res://${NPC_RUNTIME_DIR}/${NPC_PROXY_SCRIPTS[dimension]}" id="proxy"]`
+}
+
+function instances(scenes: readonly NpcSceneInfo[], dimension: NpcSceneDimension, options: NpcProjectOptions): { resources: string[]; nodes: string[] } {
   const places = layoutNpcs(scenes.map(scene => scene.role))
+  const anyProxy = scenes.some(scene => proxied(scene, options))
   return {
-    resources: scenes.map((scene, n) => `[ext_resource type="PackedScene" path=${JSON.stringify(scene.scenePath)} id="npc_${n}"]`),
+    resources: [...scenes.map((scene, n) => `[ext_resource type="PackedScene" path=${JSON.stringify(scene.scenePath)} id="npc_${n}"]`),
+      ...(anyProxy ? [proxyResource(dimension)] : [])],
     nodes: scenes.map((scene, n) => {
       const { x, z } = places[n]
       const placement = dimension === '3d' ? `transform = ${godotOrigin(x, 0.05, z)}` : `position = Vector2(${x * PIXELS_PER_METER}, ${z * PIXELS_PER_METER})`
+      if (proxied(scene, options)) return proxyNode(scene.id, 'NPCs', `npc_${n}`, scene.role, dimension, placement)
       return `[node name=${JSON.stringify(scene.id)} parent="NPCs" instance=ExtResource("npc_${n}")]\n${placement}\n`
     }),
   }
 }
 
-function mainScene3d(scenes: readonly NpcSceneInfo[]): string {
-  const { resources, nodes } = instances(scenes, '3d')
+function mainScene3d(scenes: readonly NpcSceneInfo[], options: NpcProjectOptions): string {
+  const { resources, nodes } = instances(scenes, '3d', options)
   const overview = scenes.some(scene => scene.role === 'player') ? '' : `
 [node name="OverviewCamera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.755, 0.656, 0, -0.656, 0.755, 0, 14, 16)
@@ -128,8 +152,8 @@ ${nodes.join('\n')}
 ${overview}`
 }
 
-function mainScene2d(scenes: readonly NpcSceneInfo[]): string {
-  const { resources, nodes } = instances(scenes, '2d')
+function mainScene2d(scenes: readonly NpcSceneInfo[], options: NpcProjectOptions): string {
+  const { resources, nodes } = instances(scenes, '2d', options)
   const overview = scenes.some(scene => scene.role === 'player') ? '' : `
 [node name="OverviewCamera" type="Camera2D" parent="."]
 zoom = Vector2(1.5, 1.5)
@@ -156,19 +180,23 @@ Controls: WASD or arrows move, Shift runs, E talks, trades or recruits, J or Spa
 
 Each NPC is a reusable scene in npcs/<id>/ (drag <id>.2d.tscn or <id>.3d.tscn into any level).
 The scene's Role node holds the gameplay parameters; npc.json keeps the library data.
-Scripts live in npc_runtime/: npc_body_2d.gd, npc_body_3d.gd, npc_role.gd, roles/*.gd and npc_hud.gd.
+Scripts live in npc_runtime/: npc_body_2d.gd, npc_body_3d.gd, npc_role.gd, roles/*.gd, npc_hud.gd and
+npc_proxy_2d.gd / npc_proxy_3d.gd (a marker that loads an NPC scene only near the camera; set its scene and role).
+Keys 1-5 or the action bar: attack, talk, use a healing item, party hold/follow, cheer.
+Emote bubbles appear on greetings, alerts, hits, trades and victories; a dialogue line that starts with
+[happy], [love], [alert]... shows that emote on its page.
 Text-to-speech voice lines use the operating system voices for each NPC's language.
 `
 
 /** A runnable project with every chosen NPC placed in one level. */
-export async function buildNpcGodotProject(records: readonly NpcRecord[], dimension: NpcSceneDimension): Promise<Blob> {
+export async function buildNpcGodotProject(records: readonly NpcRecord[], dimension: NpcSceneDimension, options: NpcProjectOptions = {}): Promise<Blob> {
   if (!records.length) throw new Error('Choose at least one NPC')
   if (records.length > MAX_PROJECT_NPCS) throw new Error(`Choose at most ${MAX_PROJECT_NPCS} NPCs`)
   const zip = new JSZip()
   const scenes: NpcSceneInfo[] = []
   for (const record of singlePlayer(records)) scenes.push(await writeNpcScene(zip, record, dimension, 'npcs', NPC_RUNTIME_DIR))
   zip.file('project.godot', projectFile(dimension))
-  zip.file('main.tscn', dimension === '3d' ? mainScene3d(scenes) : mainScene2d(scenes))
+  zip.file('main.tscn', dimension === '3d' ? mainScene3d(scenes, options) : mainScene2d(scenes, options))
   zip.file('README.txt', README)
   return zip.generateAsync({ type: 'blob' })
 }

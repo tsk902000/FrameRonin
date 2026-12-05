@@ -1,10 +1,13 @@
-// Strict reader for frameronin-npc/1 entries. Every problem is collected with its
-// JSON path so the library browser can show all of them on the card at once.
+// Strict reader for frameronin-npc/2 entries (frameronin-npc/1 is read and upgraded).
+// Every problem is collected with its JSON path so the library browser can show
+// all of them on the card at once.
 import {
-  DEFEAT_MODES, NPC_CLIP_PATTERN, NPC_ID_PATTERN, NPC_LIMITS, NPC_ROLES, NPC_SCHEMA, NPC_STANDARD_CLIPS, NPC_TEXTURE_PATTERN, NPC_VOICE_PATTERN,
-  PARTY_WEAPON_MODES, resolveClip, type NpcClip, type NpcClipMap, type NpcEntry, type NpcGameplay, type NpcGeneration, type NpcGrip, type NpcIssue,
+  DEFEAT_MODES, NPC_CLIP_PATTERN, NPC_EMOTE_TRIGGERS, NPC_EMOTES, NPC_ID_PATTERN, NPC_LIMITS, NPC_ROLES, NPC_SCHEMA, NPC_SCHEMA_V1,
+  NPC_STANDARD_CLIPS, NPC_TEXTURE_PATTERN, NPC_VOICE_PATTERN, PARTY_WEAPON_MODES, resolveClip,
+  type NpcClip, type NpcClipMap, type NpcDirections, type NpcEmoteMap, type NpcEntry, type NpcGameplay, type NpcGeneration, type NpcGrip, type NpcIssue,
   type NpcIssueCode, type NpcMeta, type NpcValidation, type NpcWeapon, type ShopItem,
 } from './npcLibrary'
+import { directionsOf } from './npcDirections'
 import { WEAPON_IDS } from './npcWeapons'
 
 type Obj = Record<string, unknown>
@@ -194,12 +197,41 @@ function readSprite(c: Checker, root: Obj): Pick<NpcEntry, 'sheet' | 'textures' 
     pivot: { x: c.num(pivotRaw.x, 'pivot.x', 0, NPC_LIMITS.side), y: c.num(pivotRaw.y, 'pivot.y', 0, NPC_LIMITS.side) } }
 }
 
-const TOP_FIELDS = ['schema', 'id', 'meta', 'gameplay', 'textures', 'sheet', 'pivot', 'clips', 'clipMap', 'dialogue', 'weapon', 'generation']
+function readDirections(c: Checker, value: unknown, clips: Record<string, NpcClip>): NpcDirections | undefined {
+  if (value === undefined) return undefined
+  const raw = c.obj(value, 'directions', ['mode', 'clips'])
+  const mode = raw.mode === 4 || raw.mode === 8 ? raw.mode : 4
+  if (raw.mode !== 4 && raw.mode !== 8) c.add('directions.mode', 'enum', '4|8')
+  const sets = c.obj(raw.clips, 'directions.clips', NPC_STANDARD_CLIPS)
+  const allowed = directionsOf(mode)
+  const read = Object.fromEntries(Object.entries(sets).map(([action, set]) => {
+    const record = c.obj(set, `directions.clips.${action}`, allowed)
+    if (!Object.keys(record).length) c.add(`directions.clips.${action}`, 'clip', 'empty')
+    return [action, Object.fromEntries(Object.entries(record).map(([direction, clip]) => {
+      const name = c.str(clip, `directions.clips.${action}.${direction}`, 64, 1, NPC_CLIP_PATTERN)
+      if (name && !Object.hasOwn(clips, name)) c.add(`directions.clips.${action}.${direction}`, 'clip', name)
+      return [direction, name]
+    }))]
+  }))
+  return { mode, clips: read }
+}
 
+function readEmotes(c: Checker, value: unknown): NpcEmoteMap | undefined {
+  if (value === undefined) return undefined
+  const raw = c.obj(value, 'emotes', NPC_EMOTE_TRIGGERS)
+  const options = [...NPC_EMOTES, 'none'] as const
+  return Object.fromEntries(Object.entries(raw).map(([trigger, emote]) => [trigger, c.oneOf(emote, `emotes.${trigger}`, options)]))
+}
+
+const V1_FIELDS = ['schema', 'id', 'meta', 'gameplay', 'textures', 'sheet', 'pivot', 'clips', 'clipMap', 'dialogue', 'weapon', 'generation']
+const TOP_FIELDS = [...V1_FIELDS, 'directions', 'emotes']
+
+/** Validates an entry; a frameronin-npc/1 entry (no directions or emotes) comes back upgraded to frameronin-npc/2. */
 export function validateNpcEntry(value: unknown): NpcValidation {
   const c = new Checker()
-  const root = c.obj(value, '$', TOP_FIELDS)
-  if (root.schema !== NPC_SCHEMA) c.add('schema', 'schema', String(root.schema ?? ''))
+  const v1 = !!value && typeof value === 'object' && (value as Obj).schema === NPC_SCHEMA_V1
+  const root = c.obj(value, '$', v1 ? V1_FIELDS : TOP_FIELDS)
+  if (root.schema !== NPC_SCHEMA && !v1) c.add('schema', 'schema', String(root.schema ?? ''))
   const id = typeof root.id === 'string' && NPC_ID_PATTERN.test(root.id) ? root.id : ''
   if (!id) c.add('id', 'id')
   const sprite = readSprite(c, root)
@@ -213,7 +245,10 @@ export function validateNpcEntry(value: unknown): NpcValidation {
   const entry: NpcEntry = { schema: NPC_SCHEMA, id, meta: readMeta(c, root.meta), gameplay, ...sprite, clips, ...(clipMap ? { clipMap } : {}),
     dialogue: readDialogue(c, root.dialogue), weapon: readWeapon(c, root.weapon ?? null, clips) }
   const generation = readGeneration(c, root.generation)
-  return { entry: c.issues.length ? null : generation ? { ...entry, generation } : entry, issues: c.issues }
+  const directions = readDirections(c, root.directions, clips)
+  const emotes = readEmotes(c, root.emotes)
+  const full = { ...entry, ...(generation ? { generation } : {}), ...(directions ? { directions } : {}), ...(emotes ? { emotes } : {}) }
+  return { entry: c.issues.length ? null : full, issues: c.issues }
 }
 
 export function formatNpcIssue(issue: NpcIssue): string {

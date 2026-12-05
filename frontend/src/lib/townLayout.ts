@@ -1,10 +1,10 @@
-import type { BuildingClass, BuildingOverrides, BuildParams, Part, Street, Town, TownBounds, TownItem, Vec2 } from './buildingTypes'
+import type { BuildingClass, BuildingOverride, BuildingOverrides, BuildParams, Part, Street, Town, TownBounds, TownItem, Vec2 } from './buildingTypes'
 import { BUILDING_CLASSES, classesForStyle, getClass } from './buildingCatalog'
-import { resolveParams, type BuildingRecipe } from './buildingRecipe'
+import { resolveParams, roofFor, type BuildingRecipe } from './buildingRecipe'
 import { DEG, distanceToSegment, footprintCorners, footprintsOverlap, partMesh, partTransform, seededRandom, transformPoint } from './buildingMath'
 import { uniqueNames } from './buildingParts'
 import { partsFor } from './buildingEaves'
-import { enclosureItems, enclosurePolygon, LANDMARK_RADIUS, landmarkParts, segmentCrossing, STREET_COLORS } from './townFeatures'
+import { enclosureItems, enclosurePolygon, LANDMARK_RADIUS, landmarkParts, segmentCrossing, STREET_COLORS, streetRunOut } from './townFeatures'
 
 /** Town generator: street geometry first, then street-facing plots, a landmark plaza and an optional enclosure. */
 
@@ -262,8 +262,8 @@ function insidePolygon(polygon: readonly Vec2[], p: Vec2): boolean {
   return inside
 }
 
-/** Main streets run out through the enclosure (gates) at their outer ends; side streets stop 2 m inside it. */
-function fitToEnclosure(track: Track, polygon: readonly Vec2[]): Track | null {
+/** Main streets run out through the enclosure (gates) `runOut` metres at their outer ends; side streets stop 2 m inside it. */
+function fitToEnclosure(track: Track, polygon: readonly Vec2[], runOut: number): Track | null {
   if (track.closed) return track
   const pts = track.street.points, n = pts.length
   if (track.main) {
@@ -271,7 +271,7 @@ function fitToEnclosure(track: Track, polygon: readonly Vec2[]): Track | null {
       const length = Math.hypot(end.x - prev.x, end.z - prev.z) || 1, dx = (end.x - prev.x) / length, dz = (end.z - prev.z) / length
       let k = 0
       while (k < 150 && insidePolygon(polygon, { x: end.x + dx * k, z: end.z + dz * k })) k += 2
-      return { x: round(end.x + dx * (k + 6)), z: round(end.z + dz * (k + 6)) }
+      return { x: round(end.x + dx * (k + runOut)), z: round(end.z + dz * (k + runOut)) }
     }
     const start = track.extend === 'both' ? grow(pts[0], pts[1]) : pts[0]
     return { ...track, street: { ...track.street, points: [start, ...pts.slice(1, n - 1), grow(pts[n - 1], pts[n - 2])] } }
@@ -295,7 +295,7 @@ export function townBounds(items: readonly TownItem[], streets: readonly Street[
 /** Categories whose non-plot classes (pagodas, pavilions, archways, clock towers) can stand at the town centre. */
 const CENTREPIECE_CATEGORIES = ['sacred', 'civic']
 /** Defence towers that can also stand at the town centre (gate towers, wall segments and bridges cannot). */
-const CENTREPIECE_TOWERS = ['wx-watchtower', 'wl-lookout']
+const CENTREPIECE_TOWERS = ['wx-watchtower', 'wl-lookout', 'wx-beacon-tower']
 
 function isCentrepiece(cls: BuildingClass): boolean {
   return !cls.plot && (CENTREPIECE_CATEGORIES.includes(cls.category) || CENTREPIECE_TOWERS.includes(cls.id))
@@ -326,7 +326,7 @@ function townProps(recipe: BuildingRecipe, buildings: readonly TownItem[], track
   if (recipe.enclosure === 'none') return { props, tracks: [...tracks] }
   const corners = [...buildings, ...props].flatMap(item => footprintCorners(item)).map(([x, z]) => ({ x, z }))
   const polygon = enclosurePolygon(recipe.layout, corners.length ? corners : [{ x: 0, z: 0 }], 5)
-  const fitted = tracks.map(t => fitToEnclosure(t, polygon)).filter((t): t is Track => t !== null)
+  const fitted = tracks.map(t => fitToEnclosure(t, polygon, streetRunOut(recipe.enclosure))).filter((t): t is Track => t !== null)
   const gates = fitted.filter(t => t.main && !t.closed).map(t => t.street)
   props.push(...enclosureItems({ kind: recipe.enclosure, polygon, streets: gates, style: recipe.style, p }))
   return { props, tracks: fitted }
@@ -354,22 +354,26 @@ export function generateTown(recipe: BuildingRecipe): Town {
   return { buildings, props, streets, plaza, bounds: townBounds([...buildings, ...props], streets), night: recipe.night }
 }
 
-/** Applies per-building transforms and class/floor overrides (keyed by building id) to a generated town. */
+/** Rebuilds one generated building with its class, floor and parameter overrides, keeping its seed for the random details. */
+function rebuilt(b: TownItem, recipe: BuildingRecipe, o: BuildingOverride): TownItem {
+  const classChanged = !!o.classId && o.classId !== b.classId
+  const patch = o.params && Object.keys(o.params).length ? o.params : null
+  if (!classChanged && !patch && (o.floors === undefined || o.floors === b.floors)) return b
+  const cls = getClass(o.classId ?? b.classId)
+  if (!cls) return b
+  const seed = b.seed ?? hashSeed(recipe.seed, b.id)
+  const base = classChanged || !b.params ? resolveParams(recipe, cls, cls.id === recipe.classId, seededRandom(seed)) : b.params
+  const roof = patch?.roof ? roofFor(cls, patch.roof) : base.roof
+  return { ...b, ...buildBody(cls, { ...base, ...patch, roof, floors: o.floors ?? base.floors }, seed) }
+}
+
+/** Applies per-building transforms and class, floor and parameter overrides (keyed by building id) to a generated town. */
 export function applyOverrides(town: Town, recipe: BuildingRecipe, overrides: BuildingOverrides): Town {
   if (!Object.keys(overrides).length) return town
   const buildings = town.buildings.map(b => {
     const o = overrides[b.id]
     if (!o) return b
-    const classChanged = !!o.classId && o.classId !== b.classId
-    let item = b
-    if (classChanged || (o.floors !== undefined && o.floors !== b.floors)) {
-      const cls = getClass(o.classId ?? b.classId)
-      const seed = b.seed ?? hashSeed(recipe.seed, b.id)
-      if (cls) {
-        const base = classChanged || !b.params ? resolveParams(recipe, cls, cls.id === recipe.classId, seededRandom(seed)) : b.params
-        item = { ...b, ...buildBody(cls, { ...base, floors: o.floors ?? base.floors }, seed) }
-      }
-    }
+    const item = rebuilt(b, recipe, o)
     return { ...item, x: o.x ?? b.x, z: o.z ?? b.z, rotY: o.rotY ?? b.rotY, y: o.y ?? b.y, overridden: true }
   })
   return { ...town, buildings, bounds: townBounds([...buildings, ...town.props], town.streets) }

@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Flex, Input, InputNumber, Typography, message 
 import { useAgentImageGenerator } from '../../agentImage/context'
 import { useLanguage } from '../../i18n/context'
 import { gridClips, isNpcRole, NPC_ROLES, newNpcEntry, NPC_STANDARD_CLIPS, uniqueNpcId, type NpcClip, type NpcRole } from '../../lib/npcLibrary'
+import { guessDirections } from '../../lib/npcDirections'
 import type { NpcRecord } from '../../lib/npcLibraryArchive'
 import { saveNpcRecords } from '../../lib/npcLibraryStore'
 import { prepareNpcSheet, toPngFile, type PreparedSheet } from '../../lib/npcSheetProcessing'
@@ -170,7 +171,7 @@ interface CreatedParts {
 /** The library record for a created NPC: the keyed sheet as sprite.png and the agent's original as raw.png. */
 function createdRecord({ form, id, sheet, prepared, clips, prompt, references }: CreatedParts): NpcRecord {
   const npc = newNpcEntry({ id, displayName: form.name.trim().slice(0, 64), role: form.role, sheet: { width: prepared.width, height: prepared.height }, clips,
-    pivot: prepared.pivot, meta: { style: form.style, category: form.category.trim().slice(0, 32), description: form.description.trim().slice(0, 500) },
+    pivot: prepared.pivot, directions: guessDirections(Object.keys(clips)), meta: { style: form.style, category: form.category.trim().slice(0, 32), description: form.description.trim().slice(0, 500) },
     generation: { source: 'create', prompt: prompt.slice(0, 4000), references, createdAt: new Date().toISOString() } })
   return { npc: { ...npc, textures: { sprite: 'sprite.png', raw: 'raw.png' } }, pack: 'created', sprite: prepared.sprite, raw: sheet.file, savedAt: Date.now() }
 }

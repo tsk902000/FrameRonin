@@ -1,9 +1,13 @@
 import type { BuildingCategory, BuildingClass, BuildingStyle, BuildParams, RoofKind, Trilingual } from './buildingTypes'
 import type { BuildingRecipe } from './buildingRecipe'
 import { WUXIA_CLASSES, WUXIA_STYLE_DEFAULTS } from './wuxiaBuildings'
+import { WUXIA_EXTRA_CLASSES } from './wuxiaBuildingsExtra'
 import { STYLE_CLASSES, STYLE_DEFAULTS } from './styleBuildings'
+import { STYLE_EXTRA_CLASSES } from './styleBuildingsExtra'
+import { shade } from './buildingBodies'
 
-export const BUILDING_CLASSES: readonly BuildingClass[] = [...WUXIA_CLASSES, ...STYLE_CLASSES]
+/** Original classes of every style, first wave first, so each style's first class and first dwelling stay the same. */
+export const BUILDING_CLASSES: readonly BuildingClass[] = [...WUXIA_CLASSES, ...WUXIA_EXTRA_CLASSES, ...STYLE_CLASSES, ...STYLE_EXTRA_CLASSES]
 const byId = new Map(BUILDING_CLASSES.map(c => [c.id, c]))
 
 export function getClass(id: string): BuildingClass | undefined {
@@ -51,7 +55,10 @@ export const ROOF_LABELS: Record<RoofKind | 'auto', Trilingual> = {
 }
 export const VARIANT_LABELS: readonly Trilingual[] = [
   { zh: '标准', en: 'Standard', ja: '標準' }, { zh: '华丽', en: 'Grand', ja: '豪華' }, { zh: '朴素', en: 'Humble', ja: '素朴' },
+  { zh: '沧桑', en: 'Weathered', ja: '古びた' }, { zh: '节庆', en: 'Festive', ja: '祭り' },
 ]
+const FESTIVE_ACCENT = '#b8322a'
+const round2 = (n: number) => Math.round(n * 100) / 100
 
 type Palette = Pick<BuildParams, 'wall' | 'tile' | 'trim' | 'accent'>
 const ALT_PALETTES: Record<BuildingStyle, [Palette, Palette]> = {
@@ -80,9 +87,18 @@ function variantParams(cls: BuildingClass, variant: number): BuildParams {
       roof: cls.roofs[cls.roofs.length > 1 ? 1 : 0],
     }
   }
-  return {
+  if (variant === 2) return {
     ...base, ...humble, width: cls.footprint.w[0], depth: cls.footprint.d[0], floors: cls.floors[0], sign: false, lanterns: false,
     doubleEave: false, balcony: base.balcony && cls.floors[0] > 1, plinth: Math.round(Math.max(0.15, base.plinth * 0.6) * 100) / 100,
+  }
+  if (variant === 3) return {
+    ...base, wall: shade(humble.wall, -0.12), tile: shade(humble.tile, -0.1), trim: shade(humble.trim, -0.15), accent: shade(humble.accent, -0.2),
+    roofPitch: round2(Math.max(0.2, base.roofPitch * 0.85)), eaveCurve: round2(base.eaveCurve * 0.6), windows: Math.max(0, base.windows - 1),
+    lanterns: false, sign: false, roof: cls.roofs[cls.roofs.length - 1],
+  }
+  return {
+    ...base, ...grand, accent: FESTIVE_ACCENT, lanterns: true, sign: true, floors: Math.min(cls.floors[1], cls.floors[0] + 1),
+    eaveCurve: cls.style === 'wuxia' ? round2(Math.min(1, base.eaveCurve + 0.15)) : base.eaveCurve,
   }
 }
 
@@ -96,8 +112,8 @@ function searchText(cls: BuildingClass, p: BuildParams, variant: number): string
     label(ROOF_LABELS[p.roof]), `${p.floors}f ${p.floors} floors ${p.floors}层 ${p.floors}階`, flags, cls.tags ?? '', cls.id].join(' ').toLowerCase()
 }
 
-/** Original preset catalogue: every class in three variants (standard, grand, humble). */
-export const BUILDING_PRESETS: readonly BuildingPreset[] = BUILDING_CLASSES.flatMap(cls => [0, 1, 2].map(variant => {
+/** Original preset catalogue: every class in five variants (standard, grand, humble, weathered, festive). */
+export const BUILDING_PRESETS: readonly BuildingPreset[] = BUILDING_CLASSES.flatMap(cls => VARIANT_LABELS.map((_, variant) => {
   const params = variantParams(cls, variant)
   const v = VARIANT_LABELS[variant]
   return {
