@@ -1,0 +1,103 @@
+/* NPC library studio: card grid, wander previews and the mock draw row. */
+.npc-lib-grid {
+  --npc-lib-border: rgba(127, 127, 127, 0.28);
+  --npc-lib-checker: rgba(127, 127, 127, 0.18);
+  --npc-lib-gold: #d4a017;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 12px;
+}
+
+.npc-lib-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--npc-lib-border, rgba(127, 127, 127, 0.28));
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.04);
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+.npc-lib-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14); }
+.npc-lib-card.is-active { outline: 2px solid #c08a2b; outline-offset: -2px; }
+.npc-lib-card.has-issues { border-color: #d4380d; }
+
+.npc-lib-card-stage,
+.npc-lib-checker {
+  background: repeating-conic-gradient(var(--npc-lib-checker, rgba(127, 127, 127, 0.18)) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.npc-lib-card-stage {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  padding: 8px;
+  border: 0;
+  cursor: pointer;
+}
+.npc-lib-card-stage:focus-visible { outline: 2px solid #1677ff; outline-offset: -2px; }
+
+.npc-lib-card-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; }
+.npc-lib-card-id { font-size: 11px; opacity: 0.7; word-break: break-all; }
+.npc-lib-card-tags { display: flex; flex-wrap: wrap; gap: 2px; }
+.npc-lib-issues { margin: 0; padding-left: 16px; font-size: 12px; color: #cf1322; }
+.npc-lib-line { font-style: italic; opacity: 0.85; }
+
+.npc-lib-wander {
+  position: relative;
+  height: 104px;
+  overflow: hidden;
+  background: linear-gradient(#cfe3bd, #a9c487);
+}
+.npc-lib-wander-mover {
+  position: absolute;
+  left: 0;
+  right: 88px;
+  bottom: 4px;
+  animation: npc-lib-wander 7s linear infinite alternate;
+}
+.npc-lib-wander-face { width: 88px; animation: npc-lib-face 14s steps(1, end) infinite; }
+
+@keyframes npc-lib-wander {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes npc-lib-face {
+  0% { transform: scaleX(1); }
+  50%, 100% { transform: scaleX(-1); }
+}
+
+.npc-lib-draw-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.npc-lib-draw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  text-align: center;
+  animation: npc-lib-reveal 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.npc-lib-draw.stars-4 { border-color: #9254de; box-shadow: inset 0 0 0 1px #9254de; }
+.npc-lib-draw.stars-5 {
+  border-color: var(--npc-lib-gold, #d4a017);
+  background: radial-gradient(circle at 50% 20%, rgba(255, 215, 0, 0.38), rgba(255, 215, 0, 0.05) 70%);
+  box-shadow: 0 0 16px rgba(212, 160, 23, 0.6);
+}
+.npc-lib-draw-stars { font-weight: 700; color: #d4a017; }
+.npc-lib-draw-hero { font-size: 11px; font-weight: 700; color: #ad6800; }
+
+@keyframes npc-lib-reveal {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .npc-lib-wander-mover,
+  .npc-lib-wander-face,
+  .npc-lib-draw { animation: none; }
+  .npc-lib-card:hover { transform: none; }
+}

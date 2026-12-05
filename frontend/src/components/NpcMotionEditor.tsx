@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n/context'
 import { npc2000Copy } from '../i18n/npc2000'
 import { readMotionData, type MotionData } from '../lib/npcMotion'
 import { packMotionProject } from '../lib/hd2dGodotProject'
+import NpcRegisterButton from './npcLibrary/NpcRegisterButton'
 
 export type MetadataSource = { file: File; url: string; data?: MotionData; error?: string }
 
@@ -112,6 +113,7 @@ export default function NpcMotionEditor({ file, url, width, height, children, pr
           <image href={url} width={width} height={height} />
         </svg>
         <Button loading={busy} onClick={download}>{t('hd2dGodotExport')}</Button>
+        {source.data && <NpcRegisterButton file={file} data={source.data} />}
       </Flex>}
     </> : children}
   </Flex>
