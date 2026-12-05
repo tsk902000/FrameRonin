@@ -27,6 +27,7 @@ export interface WuxiaCopy {
   site: string; siteOption: (index: number, name: string) => string; facing: string; facingRoad: string; facingPad: string
   entrance: string; entranceOption: (index: number, roads: string) => string; noEntrance: string; buildingClass: string
   fitPad: string; issueWater: string; issueEdge: string; townHint: string
+  editTown: string; editTownHint: string; editCanvas: string; curvedEaves: string; curvedEavesHint: string
   source: string; placeholder: string; fromLibrary: string; pickNpc: string; createNpc: string; createTitle: string; libraryEmpty: string
   name: string; lines: string; linesHint: string; preview: (name: string) => string
   params: Record<ParamName, string>
@@ -90,6 +91,10 @@ const en: WuxiaCopy = {
   entrance: 'Road entrance', entranceOption: (i, roads) => `Entrance ${i} (${roads})`, noEntrance: 'No road reaches this site.', buildingClass: 'Main building',
   fitPad: 'Fit the town pad to this town', issueWater: 'The town overlaps water; water cells are kept, so check the shore.', issueEdge: 'The town reaches past the edge of the world.',
   townHint: 'The ground is flattened under the town and blended into the slope around it; buildings, streets and actors stand on it.',
+  editTown: 'Arrange buildings',
+  editTownHint: 'Drag a building to move it, press R to turn it and use the placement fields for height, floors and type. The ground is flattened again around the new layout, so moved buildings stay on the terrain in the map, the 3D preview and the Godot export; raised buildings get a stone footing.',
+  editCanvas: 'Town layout editor',
+  curvedEaves: 'Curved eaves', curvedEavesHint: 'Curved eaves are written as ArrayMesh surfaces (Godot 4.2 or later).',
   source: 'Character', placeholder: 'Built-in figure', fromLibrary: 'From my NPC library', pickNpc: 'Library NPC', createNpc: 'Create with image agent', createTitle: 'Create an NPC',
   libraryEmpty: 'Your NPC library is empty. Create one with the image agent or import a library in the NPC tool.',
   name: 'Name', lines: 'Dialogue lines', linesHint: 'One line per row, up to 8.', preview: name => `${name} preview`,
@@ -155,6 +160,10 @@ const zh: WuxiaCopy = {
   entrance: '道路入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: '没有道路通到这个地点。', buildingClass: '主建筑',
   fitPad: '按小镇大小调整城镇平台', issueWater: '小镇与水面重叠；水面格子保持不变，请检查岸边。', issueEdge: '小镇超出了世界边缘。',
   townHint: '小镇下方的地面会被整平，并与周围坡地平滑衔接；建筑、街道与角色都立在上面。',
+  editTown: '摆放建筑',
+  editTownHint: '拖动建筑即可移动，按 R 旋转，在摆放栏里调整高度、层数与类型。地面会按新布局重新整平，移动后的建筑在地图、3D 预览与 Godot 导出中都立在地形上；抬高的建筑会补上石基。',
+  editCanvas: '小镇布局编辑器',
+  curvedEaves: '曲面飞檐', curvedEavesHint: '曲面飞檐以 ArrayMesh 曲面导出（需 Godot 4.2 及以上）。',
   source: '人物', placeholder: '内置人物', fromLibrary: '来自我的 NPC 库', pickNpc: '库中 NPC', createNpc: '用图像代理创建', createTitle: '创建 NPC',
   libraryEmpty: 'NPC 库是空的。可以用图像代理创建，或在 NPC 工具中导入资源库。',
   name: '名字', lines: '台词', linesHint: '每行一句，最多 8 句。', preview: name => `${name} 预览`,
@@ -220,6 +229,10 @@ const ja: WuxiaCopy = {
   entrance: '道の入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: 'この場所に通じる道はありません。', buildingClass: '主な建物',
   fitPad: '町の平地をこの町に合わせる', issueWater: '町が水と重なっています。水のマスはそのままなので岸を確認してください。', issueEdge: '町がワールドの端を越えています。',
   townHint: '町の下の地面は平らにならされ、周りの斜面へなめらかにつながります。建物、通り、人物はその上に立ちます。',
+  editTown: '建物を配置',
+  editTownHint: '建物はドラッグで移動、R で回転し、配置欄で高さ・階数・種類を変えられます。地面は新しい配置に合わせてならし直されるので、動かした建物はマップ、3D プレビュー、Godot 書き出しのどれでも地形の上に立ちます。持ち上げた建物には石の基礎が付きます。',
+  editCanvas: '町の配置エディター',
+  curvedEaves: '曲線の反り軒', curvedEavesHint: '曲線の反り軒は ArrayMesh として書き出されます（Godot 4.2 以降）。',
   source: '人物', placeholder: '内蔵の人物', fromLibrary: '自分の NPC ライブラリから', pickNpc: 'ライブラリの NPC', createNpc: '画像エージェントで作る', createTitle: 'NPC を作る',
   libraryEmpty: 'NPC ライブラリは空です。画像エージェントで作るか、NPC ツールでライブラリを読み込んでください。',
   name: '名前', lines: 'セリフ', linesHint: '1 行に 1 つ、最大 8 行。', preview: name => `${name} のプレビュー`,

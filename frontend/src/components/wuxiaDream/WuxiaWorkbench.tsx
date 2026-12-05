@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Alert, Button, Flex, Input, Steps } from 'antd'
+import { Alert, Button, Flex, Input, Steps, Switch } from 'antd'
 import { exportWuxiaProject } from '../../lib/wuxiaGodot'
 import { checkActor, MAX_SEED_LENGTH, MAX_WUXIA_PROJECT_BYTES, readWuxiaProject, withSeed, wuxiaProjectJson, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
 import { placeTown, type PlacedTown } from '../../lib/wuxiaTown'
@@ -67,6 +67,7 @@ export default function WuxiaWorkbench(props: Props) {
   const placed = useMemo(() => world ? placeTown(world, project.town) : null, [world, project.town])
   const frames = useActorFrames(project.roster, library.records)
   const [busy, setBusy] = useState(false)
+  const [curvedEaves, setCurvedEaves] = useState(true)
   const [notice, setNotice] = useState<Notice | null>(null)
   const missing = library.loaded ? project.roster.filter(a => a.source === 'library' && !library.records.some(r => r.npc.id === a.npcId)) : []
 
@@ -75,7 +76,7 @@ export default function WuxiaWorkbench(props: Props) {
     setNotice(null)
     try {
       const generated = await worldFor(project.world)
-      const { blob, summary } = await exportWuxiaProject({ project, world: generated, library: library.records, lang })
+      const { blob, summary } = await exportWuxiaProject({ project, world: generated, library: library.records, lang, curvedEaves })
       download('frameronin-wuxia-dream.zip', blob, 'application/zip')
       const index = generated.sites.findIndex(site => site.id === summary.site)
       const site = index < 0 ? summary.site : c.siteOption(index + 1, generated.sites[index].name)
@@ -96,7 +97,7 @@ export default function WuxiaWorkbench(props: Props) {
   }
   const panels: ReactNode[] = [
     <WuxiaWorldStep key="world" project={project} update={update} lang={lang} copy={c} placed={placed} onOpenWorld={() => props.onOpenTool('worldGenerator')} onError={showError} />,
-    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
+    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} curvedEaves={curvedEaves} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
       onWarning={text => setNotice({ type: 'warning', text })} />,
     <WuxiaRosterStep key="roster" project={project} update={update} copy={c} records={library.records} libraryError={library.error} onOpenNpc={() => props.onOpenTool('npcPlugin')} />,
   ]
@@ -110,6 +111,7 @@ export default function WuxiaWorkbench(props: Props) {
       <Button onClick={saveProject}>{c.saveProject}</Button>
       <WuxiaFileButton label={c.loadProject} maxBytes={MAX_WUXIA_PROJECT_BYTES} onText={text => { props.replace(readWuxiaProject(text)); setNotice(null) }} onError={() => showError(c.projectError)} />
       <Button type="primary" loading={busy} disabled={!placed} onClick={() => void exportGodot()}>{c.exportGodot}</Button>
+      <label className="wuxia-switch" title={c.curvedEavesHint}><Switch size="small" aria-label={c.curvedEaves} checked={curvedEaves} onChange={setCurvedEaves} />{c.curvedEaves}</label>
     </div>
     <DraftNotice draft={props.draft} copy={c} />
     {notice && <Alert type={notice.type} showIcon role={notice.type === 'success' ? 'status' : 'alert'} title={notice.text} closable={{ onClose: () => setNotice(null) }} />}

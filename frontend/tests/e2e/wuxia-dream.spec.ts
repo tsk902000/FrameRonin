@@ -4,7 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import JSZip from 'jszip'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { generateWorld } from '../../src/lib/godotWorld'
 import { BIOMES } from '../../src/lib/worldTypes'
 import { placeholderSheet, PLACEHOLDER_FRAME } from '../../src/lib/wuxiaPlaceholderArt'
@@ -13,7 +13,11 @@ import {
   type WuxiaProject,
 } from '../../src/lib/wuxiaProject'
 import { rosterRecords } from '../../src/lib/wuxiaRoster'
-import { padForTown, placeTown, toLocal, toWorld } from '../../src/lib/wuxiaTown'
+import { padForTown, placeTown, localGround, toLocal, toWorld } from '../../src/lib/wuxiaTown'
+import { renderTownScene } from '../../src/lib/buildingGenerator'
+import { wuxiaMainScene, WUXIA_NIGHT_START } from '../../src/lib/wuxiaGodot'
+import { wuxiaHints } from '../../src/lib/wuxiaGodotScript'
+import { footprintCorners } from '../../src/lib/buildingMath'
 
 // ---------- helpers ----------
 const GODOT = process.env.FRAMERONIN_GODOT ?? ''
@@ -39,6 +43,8 @@ async function importAndRun(dir: string, label: string): Promise<void> {
   const imported = await runGodot(['--headless', '--path', dir, '--import'])
   expect(imported.code, `${label} import: ${imported.output}`).toBe(0)
   expect(imported.output, `${label} import`).not.toMatch(GODOT_ERRORS)
+  // Every exported GLB names its default scene, so the glTF importer has nothing to warn about.
+  expect(imported.output, `${label} import`).not.toContain('load-time scene is not defined')
   const run = await runGodot(['--headless', '--path', dir, '--quit-after', '120'])
   expect(run.output, `${label} main scene`).not.toMatch(GODOT_ERRORS)
   expect(run.code, `${label} main scene: ${run.output}`).toBe(0)
@@ -179,6 +185,33 @@ test('places the town on its site: main street toward the road, flattened ground
   expect(BIOMES).toContain(placed.world.biomeAt(frame.x, frame.z))
 })
 
+test('a moved, turned and raised building stays on the flattened terrain, with a footing down to the ground in the export', () => {
+  const plan = project()
+  const world = generateWorld(plan.world)
+  const before = placeTown(world, plan.town)!
+  const b1 = before.town.buildings.find(b => b.id === 'b1')!
+  const moved = { x: b1.x + 6, z: b1.z - 4, rotY: b1.rotY + 90, y: 1 }
+  const placed = placeTown(world, { ...plan.town, overrides: { b1: moved } })!
+  const item = placed.town.buildings.find(b => b.id === 'b1')!
+  expect(item).toMatchObject({ ...moved, overridden: true })
+  // The flattened box grows with the layout, so the ground is flat at the town height under every corner of the moved building.
+  for (const [x, z] of footprintCorners(item)) {
+    const p = toWorld(placed.frame, x, z)
+    expect(placed.world.heightAt(p.x, p.z)).toBeCloseTo(placed.frame.y, 2)
+  }
+  const scene = renderTownScene(placed.town, { heightAt: localGround(placed), dayNight: true, curvedEaves: true })
+  const at = scene.indexOf('[node name="B1_')
+  expect(at).toBeGreaterThan(-1)
+  const origin = /transform = Transform3D\(([^)]*)\)/.exec(scene.slice(at))![1].split(',').map(Number).slice(9)
+  expect(origin[0]).toBeCloseTo(moved.x, 3)
+  expect(origin[1]).toBeCloseTo(1, 2)
+  expect(origin[2]).toBeCloseTo(moved.z, 3)
+  const footing = /\[node name="Footing" type="MeshInstance3D" parent="Buildings\/B1_[^"]+"\]\ntransform = Transform3D\(([^)]*)\)/.exec(scene)
+  expect(footing).not.toBeNull()
+  const centre = footing![1].split(',').map(Number)[10]
+  expect(centre).toBeLessThan(-0.5)
+})
+
 test('every creative direction places a complete town with actors on a site', () => {
   for (const direction of ['wanderer', 'sect', 'retreat'] as const) {
     const plan = withDirection(project('Direction check'), direction)
@@ -187,7 +220,12 @@ test('every creative direction places a complete town with actors on a site', ()
     expect(placed.town.buildings.length, direction).toBeGreaterThanOrEqual(4)
     expect(placed.mainStreet.length, direction).toBeGreaterThanOrEqual(2)
     expect(new Set(placed.spots.map(s => `${s.x.toFixed(1)},${s.z.toFixed(1)}`)).size, direction).toBe(4)
+    // A night town (the retreat) starts the world clock at night, so its lamps are lit when the game starts.
+    const main = wuxiaMainScene(placed, [], wuxiaHints('en', { companion: 'A', rival: 'B', merchant: 'C' }), plan.town.recipe.night)
+    const environment = /\[node name="Environment" parent="\." instance=ExtResource\("\d+"\)\]\n?([^[]*)/.exec(main)![1]
+    expect(environment.includes(`time_of_day = ${WUXIA_NIGHT_START}`), direction).toBe(plan.town.recipe.night)
   }
+  expect(withDirection(project('Direction check'), 'retreat').town.recipe.night).toBe(true)
   // A single building has no street: the roster stands in front of it on the levelled ground.
   const single = project('Lone inn')
   const placed = placeTown(generateWorld(single.world), { ...single.town, recipe: { ...single.town.recipe, layout: 'single' } })!
@@ -309,6 +347,70 @@ test('an unreadable draft is set aside and offered for download instead of being
   expect(await page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.unreadableDraft'))).toBe(broken)
 })
 
+/** Centre of the dashed selection outline the town editor draws around the selected building. */
+function outlineCentre(canvas: Locator) {
+  return canvas.evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    let x = 0, y = 0, n = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 190 && d[i + 1] < 225 && d[i + 2] < 110) { x += (i / 4) % c.width; y += Math.floor(i / 4 / c.width); n++ }
+    const r = c.getBoundingClientRect()
+    return n ? { x: r.left + x / n * r.width / c.width, y: r.top + y / n * r.height / c.height, n } : null
+  })
+}
+
+test('the town step arranges buildings with the Building Generator interaction: drag, R, height, undo and redo, kept on the terrain', async ({ page }) => {
+  test.setTimeout(3 * 60_000)
+  await openWuxia(page)
+  await page.getByLabel('Shared seed').fill(SEED)
+  await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  const editor = page.getByRole('region', { name: 'Arrange buildings' })
+  const canvas = editor.getByLabel('Town layout editor')
+  await expect(canvas).toHaveAttribute('data-edited', '0')
+  const map = page.getByRole('img', { name: 'Wuxia Dream map' })
+  const mapPixels = () => map.evaluate((c: HTMLCanvasElement) => Array.from(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 40 === 0)))
+  const mapBefore = await mapPixels()
+  await editor.getByLabel('Building', { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByTitle(/^b1 · /).click()
+  await canvas.scrollIntoViewIfNeeded()
+  const start = await outlineCentre(canvas)
+  expect(start).not.toBeNull()
+  await page.mouse.move(start!.x, start!.y)
+  await page.mouse.down()
+  await page.mouse.move(start!.x + 30, start!.y + 20, { steps: 6 })
+  await page.mouse.up()
+  await expect(canvas).toHaveAttribute('data-edited', '1')
+  await page.getByRole('heading', { level: 2, name: 'Wuxia Dream workbench' }).click()
+  const rotation = editor.getByLabel('Rotation (°)')
+  const yaw = Number(await rotation.inputValue())
+  await page.keyboard.press('r')
+  await expect(rotation).not.toHaveValue(String(yaw))
+  await editor.getByLabel('Height offset (m)').fill('1')
+  await editor.getByLabel('Height offset (m)').press('Tab')
+  await expect(editor.getByLabel('Height offset (m)')).toHaveValue(/^1(\.0)?$/)
+  await editor.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(editor.getByLabel('Height offset (m)')).toHaveValue(/^0(\.0)?$/)
+  await editor.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect(editor.getByLabel('Height offset (m)')).toHaveValue(/^1(\.0)?$/)
+  // The workbench map shows the moved building on the world.
+  await expect.poll(async () => (await mapPixels()).filter((v, i) => v !== mapBefore[i]).length).toBeGreaterThan(20)
+
+  const saved = readWuxiaProject(await downloadText(page, 'Save project JSON'))
+  const edit = saved.town.overrides.b1
+  expect(edit.y).toBe(1)
+  expect(((edit.rotY! - yaw) % 360 + 360) % 360).toBeCloseTo(90, 2)
+  expect(Number.isInteger(edit.x! * 2) && Number.isInteger(edit.z! * 2)).toBe(true)
+  const world = generateWorld(saved.world)
+  const original = placeTown(world, { ...saved.town, overrides: {} })!.town.buildings.find(b => b.id === 'b1')!
+  expect(Math.hypot(edit.x! - original.x, edit.z! - original.z)).toBeGreaterThan(1)
+  const placed = placeTown(world, saved.town)!
+  const item = placed.town.buildings.find(b => b.id === 'b1')!
+  for (const [x, z] of footprintCorners(item)) {
+    const p = toWorld(placed.frame, x, z)
+    expect(placed.world.heightAt(p.x, p.z)).toBeCloseTo(placed.frame.y, 2)
+  }
+})
+
 test('entry 11 opens the local guide with directions, three steps, four roles and an honest scope note', async ({ page, context }) => {
   const popups: string[] = []
   context.on('page', opened => popups.push(opened.url()))
@@ -418,12 +520,19 @@ test('builds world, town and roster on one seed, saves and reloads the project, 
   await page.getByText('the long side of the pad', { exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Road entrance' })).toBeDisabled()
   await page.getByText('the road entrance', { exact: true }).click()
+  // Raise one building in the town editor: the export keeps it on the ground with a footing.
+  const editor = page.getByRole('region', { name: 'Arrange buildings' })
+  await editor.getByLabel('Building', { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByTitle(/^b1 · /).click()
+  await editor.getByLabel('Height offset (m)').fill('1')
+  await editor.getByLabel('Height offset (m)').press('Tab')
+  await expect(editor.getByLabel('Town layout editor')).toHaveAttribute('data-edited', '1')
   await page.getByRole('button', { name: 'Next step' }).click()
   await createHeroWithAgent(page)
   await editRoster(page)
 
   const saved = JSON.parse(await downloadText(page, 'Save project JSON'))
-  expect(saved).toMatchObject({ format: 'frameronin-wuxia-dream', version: 1, seed: SEED, world: { seed: SEED, exportScale: 1 }, town: { facing: 'road', recipe: { seed: seedNumber(SEED) } } })
+  expect(saved).toMatchObject({ format: 'frameronin-wuxia-dream', version: 1, seed: SEED, world: { seed: SEED, exportScale: 1 }, town: { facing: 'road', recipe: { seed: seedNumber(SEED) }, overrides: { b1: { y: 1 } } } })
   expect(saved.roster.map((a: { source: string; npcId: string; name: string }) => [a.source, a.npcId, a.name])).toEqual([
     ['library', 'lin-feng', 'Lin Feng'], ['library', 'lin-feng', 'Su Yan'], ['placeholder', '', 'Rival'], ['placeholder', '', 'Innkeeper']])
   expect(saved.roster[0].lines).toEqual(['The road brought me here.', 'I am looking for an old friend.'])
@@ -479,7 +588,17 @@ async function checkExport(zip: JSZip, saved: Record<string, unknown>): Promise<
   const town = await text('town/settlement.tscn')
   expect(town).toContain('[node name="Settlement" type="Node3D"]')
   expect((town.match(/parent="Buildings"\]/g) ?? []).length).toBeGreaterThanOrEqual(3)
+  // Lamps and window glow follow the world clock; eaves are curved ArrayMesh surfaces; the raised b1 stands on a footing.
+  expect(town).toContain('[node name="TownLights" type="Node" parent="."]\nscript = SubResource("TownLightsScript")')
+  expect(town).toMatch(/type="OmniLight3D" parent="Lights"/)
+  expect(town).toContain('[sub_resource type="ArrayMesh"')
+  expect(town).toMatch(/\[node name="Footing" type="MeshInstance3D" parent="Buildings\/B1_/)
+  expect(await text('world/environment.gd')).toContain('add_to_group("frameronin_environment")')
   expect(await text('world/world.tscn')).toContain('up_vector_enabled = false')
+  for (const glb of ['world/terrain.glb', 'world/roads.glb']) {
+    const bytes = await zip.file(glb)!.async('nodebuffer')
+    expect(JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))).scene, glb).toBe(0)
+  }
   const hero = await text('actors/hero-lin-feng/hero-lin-feng.3d.tscn')
   expect(hero).toContain('res://npc_runtime/roles/npc_player.gd')
   expect(hero).toContain('display_name = "Lin Feng"')

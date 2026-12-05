@@ -1,5 +1,6 @@
 // Ribbon and surface meshes for rivers, lakes and roads; shared by the GLB export and the 3D preview.
 import { Document, WebIO } from '@gltf-transform/core'
+import { ensureDefaultScene } from './gltfScene'
 import { WATER_LAKE, type GeneratedWorld, type WorldPoint } from './worldTypes'
 
 export interface MeshData { positions: Float32Array<ArrayBuffer>; indices: Uint32Array<ArrayBuffer> }
@@ -91,5 +92,5 @@ export async function partsGLB(parts: readonly GlbPart[]): Promise<Uint8Array | 
       .setIndices(doc.createAccessor().setType('SCALAR').setArray(part.mesh.indices).setBuffer(buffer))
     scene.addChild(doc.createNode(part.name).setMesh(doc.createMesh(part.name).addPrimitive(prim)))
   }
-  return new Uint8Array(await new WebIO().writeBinary(doc))
+  return new Uint8Array(await new WebIO().writeBinary(ensureDefaultScene(doc)))
 }

@@ -310,7 +310,13 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   for (const part of ['type="WorldEnvironment"', 'type="ProceduralSkyMaterial"', 'type="CPUParticles3D"', 'res://world/environment.gd']) expect(environment).toContain(part)
   expect(await text('world/terrain_data.gd')).toMatch(/func get_height\(world_position: Vector3\) -> float:[\s\S]*func get_normal\(/)
   expect(await text('world/water.gdshader')).toContain('shader_type spatial;')
-  for (const glb of ['world/terrain.glb', 'world/roads.glb']) expect((await bytes(glb)).toString('ascii', 0, 4)).toBe('glTF')
+  for (const glb of ['world/terrain.glb', 'world/roads.glb', 'world/water.glb'].filter(name => zip.file(name))) {
+    const data = await bytes(glb)
+    expect(data.toString('ascii', 0, 4)).toBe('glTF')
+    // A default scene keeps Godot's glTF importer from warning that the load-time scene is undefined.
+    expect(JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12))).scene, glb).toBe(0)
+  }
+  expect(await text('world/environment.gd')).toContain('add_to_group("frameronin_environment")')
   const roads = await new NodeIO().readBinary(new Uint8Array(await bytes('world/roads.glb')))
   expect(roads.getRoot().listNodes().map(n => n.getName())).toContain('Roads')
   const project = JSON.parse(await text('world/terrain.project.json'))

@@ -109,6 +109,7 @@ Controls: WASD or arrows move, Shift runs, E talks, trades or recruits, J or Spa
 main.tscn
   World        world/world.tscn: terrain with collision, water, roads, vegetation, sites and hotspots.
   World/Sites/<site>/Town   town/settlement.tscn, turned to face the road; buildings stand on the flattened pad.
+               Its TownLights node lights the door lamps and window glow when Environment.time_of_day turns to night.
   Environment  world/environment.tscn: sky, fog, sun with a day/night cycle and optional rain or snow.
   Actors       Hero (player), Companion (party), Rival (enemy) and Merchant (shop) from actors/<id>/<id>.3d.tscn.
   HUD          npc_runtime/npc_hud.tscn: party status, dialogue, shop and quest tracker.

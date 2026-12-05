@@ -1,12 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, defaultBuildingRecipe, facing,
   generateTown, getClass, layoutDocument, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass, rectPointDistance,
-  renderTownScene, searchPresets, type BuildingRecipe, type Town, type TownItem,
+  renderTownScene, searchPresets, type BuildingRecipe, type Part, type Town, type TownItem,
 } from '../../src/lib/buildingGenerator'
+import { ARRAY_MESH_FORMAT } from '../../src/lib/buildingArrayMesh'
+import { partsFor } from '../../src/lib/buildingEaves'
+import { doorLampPoint } from '../../src/lib/buildingLights'
 import { distanceToSegment, footprintCorners, footprintsOverlap } from '../../src/lib/buildingMath'
-import { rectSegmentDistance } from '../../src/lib/townLayout'
+import { localExtents, rectSegmentDistance } from '../../src/lib/townLayout'
+import { TOWN_LIGHTS_GD } from '../../src/lib/townLightsScript'
 
 const single = (classId: string): BuildingRecipe => ({ ...recipeForClass(defaultBuildingRecipe, classId), layout: 'single' })
 const town = (patch: Partial<BuildingRecipe>): BuildingRecipe => ({ ...defaultBuildingRecipe, layout: 'lane', count: 14, seed: 7, mixClasses: true, ...patch })
@@ -234,6 +241,12 @@ async function choose(page: Page, label: string, option: string) {
   await page.locator('.ant-select-dropdown:visible').getByTitle(option, { exact: true }).click()
 }
 
+/** The preview's Day / Night toggle (it also sets the exported town's starting time). */
+async function setTimeOfDay(page: Page, time: 'Day' | 'Night') {
+  await page.getByRole('radiogroup', { name: 'Time of day' }).getByText(time, { exact: true }).click()
+  await expect(page.getByRole('radio', { name: time, exact: true })).toBeChecked()
+}
+
 async function downloaded(page: Page, button: string): Promise<string> {
   const pending = page.waitForEvent('download')
   await page.getByRole('button', { name: button, exact: true }).click()
@@ -286,14 +299,20 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
   expect(scene).toContain('metadata/frameronin_class = "gate-wall"')
   expect(scene).toContain('metadata/frameronin_class = "landmark-well"')
   expect(scene).toContain('[node name="Street1_0" type="MeshInstance3D" parent="Streets"]')
-  expect(scene).not.toContain('emission_enabled')
-  await page.getByLabel('Night lighting').click()
+  // A day export still carries the lamps and glow, switched off until the TownLights node sees night.
+  expect(scene).toContain('[node name="TownLights" type="Node" parent="."]\nscript = SubResource("TownLightsScript")\nnight = false')
+  expect(scene).toContain('emission_energy_multiplier = 0\n')
+  expect(scene).not.toContain('emission_energy_multiplier = 2.5')
+  expect(scene).toMatch(/type="OmniLight3D" parent="Lights"\]\ntransform = [^\n]+\nvisible = false/)
+  await setTimeOfDay(page, 'Night')
   const night = await canvasStats(canvas)
   expect(night.mean).toBeLessThan(day.mean)
   expect(night.bright).toBeGreaterThan(50)
   const nightScene = await downloaded(page, 'Export Godot scene')
-  expect(nightScene).toContain('emission_enabled = true')
+  expect(nightScene).toContain('emission_energy_multiplier = 2.5')
+  expect(nightScene).toContain('night = true')
   expect(nightScene).toMatch(/type="OmniLight3D" parent="Lights"/)
+  expect(nightScene).not.toContain('visible = false')
   await page.reload()
   await openGenerator(page)
   await page.getByRole('checkbox', { name: 'Favourites only' }).check()
@@ -361,7 +380,7 @@ test('colour and lighting changes keep building edits, geometry changes drop the
   const search = page.getByLabel('Search parameters')
   await search.fill('wall colour')
   await page.getByLabel('Wall colour').fill('#336699')
-  await page.getByLabel('Night lighting').click()
+  await setTimeOfDay(page, 'Night')
   let layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
   expect(layout.recipe).toMatchObject({ wall: '#336699', night: true })
   expect(layout.overrides.b1).toMatchObject({ rotY: 90 })
@@ -382,4 +401,145 @@ test('colour and lighting changes keep building edits, geometry changes drop the
   await search.fill('')
   await choose(page, 'Town layout', 'Main street')
   await expect(page.getByRole('note')).toContainText('not placed in towns')
+})
+
+// ---------- day/night lamps and curved eaves ----------
+const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT_PROBLEMS = /SCRIPT ERROR|ERROR:|WARNING:|Parse Error/
+
+function runGodot(args: string[]): Promise<{ code: number; output: string }> {
+  return new Promise(resolve => execFile(GODOT, args, { timeout: 180_000, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) =>
+    resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, output: `${stdout}\n${stderr}` })))
+}
+
+const lampCount = (scene: string) => (scene.match(/type="OmniLight3D" parent="Lights"/g) ?? []).length
+
+test('day/night scenes carry a TownLights controller and a lamp at every door, hidden by day; static scenes keep their old lighting', () => {
+  const t = buildTown(town({ count: 8, lanterns: false, night: false }))
+  const doors = t.buildings.filter(b => doorLampPoint(b.parts)).length
+  expect(doors).toBeGreaterThanOrEqual(6)
+  const day = renderTownScene(t, { dayNight: true })
+  expect(lampCount(day)).toBeGreaterThanOrEqual(doors)
+  expect((day.match(/\nvisible = false/g) ?? []).length).toBe(lampCount(day))
+  expect(day).toContain('emission_energy_multiplier = 0\n')
+  expect(day).toContain('[node name="TownLights" type="Node" parent="."]\nscript = SubResource("TownLightsScript")\nnight = false')
+  // The controller script is embedded as an escaped Godot string that unescapes to the original source.
+  const source = /\[sub_resource type="GDScript" id="TownLightsScript"\]\nscript\/source = "((?:[^"\\]|\\.)*)"/.exec(day)
+  expect(source).not.toBeNull()
+  expect(source![1].replace(/\\(["\\])/g, '$1')).toBe(TOWN_LIGHTS_GD)
+  expect(TOWN_LIGHTS_GD).toContain('get_first_node_in_group(ENVIRONMENT_GROUP)')
+  const night = renderTownScene(t, { dayNight: true, night: true })
+  expect(lampCount(night)).toBe(lampCount(day))
+  expect(night).not.toContain('visible = false')
+  expect(night).toContain('emission_energy_multiplier = 2.5')
+  // Without dayNight the scene is static: lamps and glow only at night, and no controller.
+  const plain = renderTownScene(t)
+  for (const part of ['OmniLight3D', 'emission_enabled', 'TownLights', 'GDScript']) expect(plain, part).not.toContain(part)
+  const lit = renderTownScene(t, { night: true })
+  expect(lampCount(lit)).toBe(lampCount(day))
+  expect(lit).not.toContain('TownLights')
+})
+
+/** Unit normals, indices in range and counter-clockwise outward winding that agrees with the stored normals. */
+function checkMeshPart(part: Part): void {
+  const m = part.mesh!, count = m.positions.length / 3
+  expect(m.normals).toHaveLength(m.positions.length)
+  for (let v = 0; v < count; v++) expect(Math.hypot(m.normals[v * 3], m.normals[v * 3 + 1], m.normals[v * 3 + 2])).toBeCloseTo(1, 4)
+  let against = 0
+  for (let t = 0; t < m.triangles.length; t += 3) {
+    const [a, b, c] = [m.triangles[t], m.triangles[t + 1], m.triangles[t + 2]]
+    for (const i of [a, b, c]) expect(i).toBeLessThan(count)
+    const p = (i: number) => [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]]
+    const [pa, pb, pc] = [p(a), p(b), p(c)], u = pb.map((x, k) => x - pa[k]), w = pc.map((x, k) => x - pa[k])
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    if (n[0] * m.normals[a * 3] + n[1] * m.normals[a * 3 + 1] + n[2] * m.normals[a * 3 + 2] < 0) against++
+  }
+  expect(against, part.name).toBe(0)
+}
+
+test('curved eaves are optional triangle meshes that turn up at the corners and never change footprints', () => {
+  const cases: [string, Partial<BuildingRecipe>][] = [['wx-inn', {}], ['wx-shop', { roof: 'wudian' }], ['wx-pavilion', {}], ['wx-pavilion-hex', {}],
+    ['wx-residence', { roof: 'yingshan' }], ['wx-temple', { doubleEave: true }]]
+  for (const [id, patch] of cases) {
+    const b = buildTown({ ...single(id), ...patch }).buildings[0]
+    const curved = b.parts.filter(p => p.eaves === 'curved'), straight = b.parts.filter(p => p.eaves === 'straight')
+    expect(curved.length, id).toBeGreaterThan(0)
+    expect(straight.length, id).toBeGreaterThan(0)
+    expect(localExtents(b.parts)).toEqual(b.footprint)
+    expect(partsFor(b.parts, true).some(p => p.eaves === 'straight')).toBe(false)
+    expect(partsFor(b.parts, false).some(p => p.eaves === 'curved')).toBe(false)
+    for (const part of curved) {
+      expect(part.shape).toBe('mesh')
+      checkMeshPart(part)
+    }
+  }
+  // Hip-roof eave: the corner tips stand well above the middle of the front edge.
+  const eave = buildTown(single('wx-inn')).buildings[0].parts.find(p => p.name === 'EaveCurve')!
+  const pts = Array.from({ length: eave.mesh!.positions.length / 3 }, (_, i) => eave.mesh!.positions.slice(i * 3, i * 3 + 3))
+  const reach = Math.max(...pts.map(([x, , z]) => Math.hypot(x, z)))
+  const tips = pts.filter(([x, , z]) => Math.hypot(x, z) > reach - 0.05).map(p => p[1])
+  const centre = pts.filter(([x, , z]) => Math.abs(x) < 0.4 && z > 0), edge = Math.max(...centre.map(p => p[2]))
+  const middle = centre.filter(p => p[2] > edge - 0.05).map(p => p[1])
+  expect(tips.length).toBeGreaterThanOrEqual(4)
+  expect(middle.length).toBeGreaterThan(0)
+  expect(Math.min(...tips)).toBeGreaterThan(Math.max(...middle) + 0.15)
+})
+
+test('the scene writer swaps primitive eaves for ArrayMesh surfaces in the layout Godot 4.2+ writes', () => {
+  const inn = buildTown(single('wx-inn'))
+  const plain = renderTownScene(inn), curved = renderTownScene(inn, { curvedEaves: true })
+  expect(plain).not.toContain('ArrayMesh')
+  expect(plain).toMatch(/\[node name="FlyingEave0" type="MeshInstance3D"/)
+  expect(curved).not.toMatch(/\[node name="FlyingEave\d" /)
+  expect(curved).toMatch(/\[node name="EaveCurve" type="MeshInstance3D" parent="Buildings\/B1_wx_inn"\]\ntransform = Transform3D\([^)]*\)\nmesh = SubResource\("ArrayMesh_\d+"\)/)
+  const surface = /\[sub_resource type="ArrayMesh" id="ArrayMesh_\d+"\]\n_surfaces = \[\{\n"aabb": AABB\(([^)]*)\),\n"format": (\d+),\n"index_count": (\d+),\n"index_data": PackedByteArray\(([^)]*)\),\n"material": SubResource\("StandardMaterial3D_\d+"\),\n"primitive": 3,\n"uv_scale": Vector4\(0, 0, 0, 0\),\n"vertex_count": (\d+),\n"vertex_data": PackedByteArray\(([^)]*)\)\n\}\]/.exec(curved)
+  expect(surface).not.toBeNull()
+  const [, , format, indexCount, indexData, vertexCount, vertexData] = surface!
+  expect(Number(format)).toBe(ARRAY_MESH_FORMAT)
+  const indices = Buffer.from(indexData.split(',').map(Number)), vertices = Buffer.from(vertexData.split(',').map(Number))
+  expect(indices.length).toBe(Number(indexCount) * 2)
+  expect(vertices.length).toBe(Number(vertexCount) * 20)
+  // Positions come first as float32 and match the part; triangles are written clockwise (b and c swapped).
+  const part = inn.buildings[0].parts.find(p => p.name === 'EaveCurve')!.mesh!
+  expect(Number(vertexCount)).toBe(part.positions.length / 3)
+  for (let k = 0; k < 3; k++) expect(vertices.readFloatLE(k * 4)).toBeCloseTo(part.positions[k], 4)
+  expect([indices.readUInt16LE(0), indices.readUInt16LE(2), indices.readUInt16LE(4)]).toEqual([part.triangles[0], part.triangles[2], part.triangles[1]])
+  // The octahedral normal of vertex 0 decodes back to the stored normal.
+  const ox = vertices.readUInt16LE(Number(vertexCount) * 12) / 65535 * 2 - 1, oy = vertices.readUInt16LE(Number(vertexCount) * 12 + 2) / 65535 * 2 - 1
+  const nz = 1 - Math.abs(ox) - Math.abs(oy), fold = Math.max(-nz, 0)
+  const n = [ox + (ox >= 0 ? -fold : fold), oy + (oy >= 0 ? -fold : fold), nz], length = Math.hypot(...n)
+  n.forEach((v, k) => expect(v / length).toBeCloseTo(part.normals[k], 2))
+})
+
+test('the preview switches eaves and time of day, and Godot runs the exported town with lamps that follow time_of_day', async ({ page }, testInfo) => {
+  test.setTimeout(6 * 60_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const canvas = page.getByLabel('Building preview')
+  const pixels = () => canvas.evaluate((c: HTMLCanvasElement) => Array.from(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 64 === 0)))
+  await choose(page, 'Town layout', 'Main street')
+  await expect(page.getByRole('switch', { name: 'Curved eaves' })).toBeChecked()
+  const curved = await pixels()
+  await page.getByRole('switch', { name: 'Curved eaves' }).click()
+  await expect.poll(async () => (await pixels()).filter((v, i) => v !== curved[i]).length).toBeGreaterThan(200)
+  const straight = await downloaded(page, 'Export Godot scene')
+  expect(straight).not.toContain('ArrayMesh')
+  await page.getByRole('switch', { name: 'Curved eaves' }).click()
+  await setTimeOfDay(page, 'Night')
+  const scene = await downloaded(page, 'Export Godot scene')
+  expect(scene).toContain('[sub_resource type="ArrayMesh"')
+  expect(scene).toContain('night = true')
+  if (!GODOT || !existsSync(GODOT)) { testInfo.annotations.push({ type: 'godot', description: 'Set FRAMERONIN_GODOT to run the scene in Godot' }); return }
+  const dir = testInfo.outputPath('godot-town')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'settlement.tscn'), scene)
+  await writeFile(join(dir, 'project.godot'), 'config_version=5\n\n[application]\nconfig/name="FrameRonin town"\n')
+  await copyFile('tests/fixtures/godot/town_lights_smoke.gd', join(dir, 'town_lights_smoke.gd'))
+  const imported = await runGodot(['--headless', '--path', dir, '--import'])
+  expect(imported.output).not.toMatch(GODOT_PROBLEMS)
+  const smoke = await runGodot(['--headless', '--path', dir, '--script', 'res://town_lights_smoke.gd'])
+  expect(smoke.output).toContain('Town lights smoke: OK')
+  expect(smoke.output).toMatch(/Town lights smoke: [1-9]\d* curved meshes/)
+  expect(smoke.output).not.toMatch(GODOT_PROBLEMS)
+  expect(smoke.code, smoke.output).toBe(0)
 })

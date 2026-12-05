@@ -18,7 +18,8 @@ function gridFixture() {
   const bin = Buffer.concat(chunks.map(chunk => Buffer.from(chunk.buffer)))
   let offset = 0
   const model = {
-    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    // No top-level "scene": the optimizer must name the default scene itself.
+    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
     materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
     textures: [{ source: 0 }], images: [{ uri: 'atlas.png' }],
@@ -77,6 +78,7 @@ test('optimizes a local textured grid and preserves the GLB when a remote depend
   expect(glb.readUInt32LE(8)).toBe(glb.length)
   const jsonEnd = 20 + glb.readUInt32LE(12)
   const json = JSON.parse(glb.toString('utf8', 20, jsonEnd))
+  expect(json.scene).toBe(0)
   const triangles = json.accessors[json.meshes[0].primitives[0].indices].count / 3
   expect(triangles).toBeGreaterThan(0)
   expect(triangles).toBeLessThan(512)
