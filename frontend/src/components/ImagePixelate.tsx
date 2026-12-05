@@ -8,9 +8,19 @@ import BeadPattern from './BeadPattern'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
 import { maxSafeUpscaleForImage } from '../lib/pixellise/safeUpscale'
+import PaletteMatch from './pixelTools/PaletteMatch'
+import SuperPerfectPixel from './pixelTools/SuperPerfectPixel'
+import PerfectPixelLattice from './pixelTools/PerfectPixelLattice'
+import ResultQuantizeButton from './pixelTools/ResultQuantizeButton'
+import ZoomablePixelPreview from './pixelTools/ZoomablePixelPreview'
+import { paletteMatchCopy } from './pixelTools/paletteMatchCopy'
+import { pixelSnapCopy } from './pixelTools/pixelSnapCopy'
+import { latticeCopy } from './pixelTools/latticeCopy'
 
 const { Dragger } = Upload
 const { Text } = Typography
+
+type PixelTab = 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads' | 'paletteMatch' | 'superPerfectPixel'
 
 const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
 const IMAGE_MAX_MB = 20
@@ -381,9 +391,9 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
   const [engineColors, setEngineColors] = useState(16)
   const [edgeErosion, setEdgeErosion] = useState(0)
   const { t, lang } = useLanguage()
-  const [activeTab, setActiveTab] = useState<
-    'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads'
-  >('perfectPixel')
+  const [activeTab, setActiveTab] = useState<PixelTab>('perfectPixel')
+  const [ppAlgorithm, setPpAlgorithm] = useState<'classic' | 'lattice'>('classic')
+  const [ppBinaryAlpha, setPpBinaryAlpha] = useState(false)
   const [color16Method, setColor16Method] = useState<'rgb' | 'lab'>('lab')
   const [color16Dither, setColor16Dither] = useState(true)
   const [file, setFile] = useState<File | null>(null)
@@ -406,6 +416,12 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
   const [ppGridRows, setPpGridRows] = useState(32)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [resultBlob, setResultBlob] = useState<Blob | null>(null)
+  /** Result as produced by the last run, kept here so quantize / restore survive tab switches. */
+  const [unquantizedBlob, setUnquantizedBlob] = useState<Blob | null>(null)
+  const showResultBlob = (blob: Blob | null) => {
+    setResultBlob(blob)
+    setUnquantizedBlob(blob)
+  }
   const [loading, setLoading] = useState(false)
   const [naturalWH, setNaturalWH] = useState<{ w: number; h: number } | null>(null)
   const [previewSelection, setPreviewSelection] = useState<NaturalRect | null>(null)
@@ -421,7 +437,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
   }
   const urlsRef = useRef({ originalUrl: null as string | null, resultUrl: null as string | null })
   urlsRef.current = { originalUrl, resultUrl }
@@ -528,7 +544,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -540,7 +556,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await pixelateImage(img, pixelSize)
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateSuccess'))
     } catch (e) {
@@ -568,7 +584,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       let workFile: File = file
       if (previewSelection) {
@@ -588,7 +604,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         (key) => setAdvStatusKey(key),
       )
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       if (upscaleCapped) {
         setAdvUpscale(upscaleUsed)
@@ -623,7 +639,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       await new Promise<void>((r) => requestAnimationFrame(() => r()))
       const { getPerfectPixel, perfectPixelImageDataToPngBlob, PERFECT_PIXEL_MAX_SIDE } = await import(
@@ -638,7 +654,8 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         refineIntensity: ppRefine,
         fixSquare: ppFixSquare,
       })
-      let blob = await perfectPixelImageDataToPngBlob(out)
+      const finalOut = ppBinaryAlpha ? (await import('../lib/perfectPixel/lattice')).binaryAlpha(out) : out
+      let blob = await perfectPixelImageDataToPngBlob(finalOut)
       if (workbench === 'engine' && (limitColors || edgeErosion > 0)) {
         const { createWorkflowNode, runWorkflowOnBlob } = await import('../lib/roninProWorkflow')
         const steps = []
@@ -655,7 +672,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         blob = await runWorkflowOnBlob(blob, steps)
       }
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelatePerfectPixelSuccess', { w: out.width, h: out.height }))
     } catch (e) {
@@ -678,7 +695,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -690,7 +707,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await mergeNearbyColorsImage(img, mergeNearbyStrength)
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateMergeNearbySuccess'))
     } catch (e) {
@@ -709,7 +726,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       if (old) URL.revokeObjectURL(old)
       return null
     })
-    setResultBlob(null)
+    showResultBlob(null)
     try {
       const url = URL.createObjectURL(file)
       const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -721,7 +738,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       URL.revokeObjectURL(url)
       const blob = await reduceTo16Colors(img, { method: color16Method, dither: color16Dither })
       if (revision !== sourceRevision.current) return
-      setResultBlob(blob)
+      showResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelate16ColorSuccess'))
     } catch (e) {
@@ -731,6 +748,10 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       setLoading(false)
     }
   }
+
+  /** Tabs that render their own run / download / preview controls. */
+  const selfContainedTab = activeTab === 'beads' || activeTab === 'paletteMatch' || activeTab === 'superPerfectPixel'
+    || (activeTab === 'perfectPixel' && ppAlgorithm === 'lattice')
 
   const download = () => {
     if (!resultBlob) return
@@ -743,7 +764,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <StashDropZone
+      {activeTab !== 'paletteMatch' && <StashDropZone
         onStashDrop={replaceFile}
         maxSizeMB={IMAGE_MAX_MB}
         onSizeError={() => message.error(t('imageSizeError'))}
@@ -765,8 +786,8 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
           <p className="ant-upload-text">{t('imageUploadHint')}</p>
           <p className="ant-upload-hint">{t('imageFormats')}</p>
         </Dragger>
-      </StashDropZone>
-      {file && originalUrl && (
+      </StashDropZone>}
+      {activeTab !== 'paletteMatch' && file && originalUrl && (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <Text strong style={{ display: 'block', marginBottom: 0 }}>{t('imgOriginalPreview')}</Text>
@@ -901,9 +922,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       )}
       <Tabs
         activeKey={activeTab}
-        onChange={(k) =>
-          setActiveTab(k as 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads')
-        }
+        onChange={(k) => setActiveTab(k as PixelTab)}
         items={[
           {
             key: 'pixelate',
@@ -1045,11 +1064,32 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
             ),
           },
           { key: 'beads', label: { en: 'Bead pattern', zh: '拼豆图纸', ja: 'ビーズ図案' }[lang], children: <BeadPattern file={file} /> },
+          { key: 'paletteMatch', label: paletteMatchCopy[lang].tab, children: <PaletteMatch onSendToFineProcess={onSendToFineProcess} /> },
+          {
+            key: 'superPerfectPixel',
+            label: pixelSnapCopy[lang].tab,
+            children: (
+              <SuperPerfectPixel file={file} selection={previewSelection} sourceSize={naturalWH}
+                onClear={() => replaceFile(null)} onSendToFineProcess={onSendToFineProcess} />
+            ),
+          },
           {
             key: 'perfectPixel',
             label: t('pixelateTabPerfectPixel'),
             children: (
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                <Space wrap align="center">
+                  <Text>{latticeCopy[lang].algorithm}</Text>
+                  <Radio.Group optionType="button" value={ppAlgorithm} onChange={(e) => setPpAlgorithm(e.target.value)}
+                    options={[{ value: 'classic', label: latticeCopy[lang].classic }, { value: 'lattice', label: latticeCopy[lang].lattice }]} />
+                </Space>
+                <Checkbox checked={ppBinaryAlpha} onChange={(e) => setPpBinaryAlpha(e.target.checked)}>
+                  {latticeCopy[lang].binaryAlpha}
+                </Checkbox>
+                {ppAlgorithm === 'lattice' ? (
+                  <PerfectPixelLattice file={file} selection={previewSelection} binary={ppBinaryAlpha}
+                    onUseClassic={() => setPpAlgorithm('classic')} onSendToFineProcess={onSendToFineProcess} />
+                ) : (<>
                 <Text type="secondary" style={{ display: 'block' }}>
                   {t('pixelatePerfectPixelHint')}
                 </Text>
@@ -1158,6 +1198,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
                 <Checkbox checked={ppFixSquare} onChange={(e) => setPpFixSquare(e.target.checked)}>
                   {t('pixelatePerfectPixelFixSquare')}
                 </Checkbox>
+                </>)}
               </Space>
             ),
           },
@@ -1196,7 +1237,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
             {t('pixelateAdvancedApply')}
           </Button>
         )}
-        {activeTab === 'perfectPixel' && (
+        {activeTab === 'perfectPixel' && ppAlgorithm === 'classic' && (
           <Button type="primary" loading={loading} onClick={runPerfectPixel} disabled={!file}>
             {t('pixelatePerfectPixelApply')}
           </Button>
@@ -1204,31 +1245,30 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         {activeTab === 'advanced' && advStatusKey && loading && (
           <Text type="secondary">{t(advStatusKey)}</Text>
         )}
-        {activeTab !== 'beads' && resultBlob && onSendToFineProcess && (
+        {!selfContainedTab && resultBlob && onSendToFineProcess && (
           <Button onClick={() => onSendToFineProcess(resultBlob, (file?.name.replace(/\.[^.]+$/, '') || 'pixel') + '.png')}>
             {t('imgSendToFineProcess')}
           </Button>
         )}
-        {activeTab !== 'beads' && resultUrl && (
+        {!selfContainedTab && resultUrl && (
           <Button icon={<DownloadOutlined />} onClick={download}>
             {t('imgDownload')}
           </Button>
         )}
+        {!selfContainedTab && unquantizedBlob && (
+          <ResultQuantizeButton originalBlob={unquantizedBlob} onResult={(next) => {
+            setResultBlob(next)
+            setResultUrl((old) => {
+              if (old) URL.revokeObjectURL(old)
+              return URL.createObjectURL(next)
+            })
+          }} />
+        )}
       </Space>
-      {activeTab !== 'beads' && resultUrl && (
+      {!selfContainedTab && resultUrl && (
         <>
           <Text strong style={{ display: 'block' }}>{t('imgPreview')}</Text>
-          <div
-            style={{
-              padding: 16,
-              background: 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px',
-              borderRadius: 8,
-              border: '1px solid #9a8b78',
-              display: 'inline-block',
-            }}
-          >
-            <StashableImage src={resultUrl} alt={t('imgPreview')} style={{ maxWidth: '100%', maxHeight: 400, display: 'block', imageRendering: 'pixelated' }} />
-          </div>
+          <ZoomablePixelPreview url={resultUrl} alt={t('imgPreview')} />
         </>
       )}
     </Space>

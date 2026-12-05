@@ -1,4 +1,6 @@
 import LocalAiCutout from './LocalAiCutout'
+import EffectMatte from './effectMatte/EffectMatte'
+import { effectMatteCopy } from './effectMatte/effectMatteCopy'
 import { localMatteLabel } from '../lib/localMatte'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, ColorPicker, Segmented, Slider, Space, Spin, Typography, Upload } from 'antd'
@@ -313,7 +315,7 @@ function whiteKeyErodeGLSL(
   return outCanvas
 }
 
-type AlgorithmType = 'ai' | 'chroma' | 'whiteErode' | 'doubleBg'
+type AlgorithmType = 'ai' | 'chroma' | 'whiteErode' | 'doubleBg' | 'effects'
 
 export default function ImageMatte() {
   const { message } = App.useApp()
@@ -552,7 +554,7 @@ export default function ImageMatte() {
       void run()
       return
     }
-    if (algorithm === 'ai' || !sourceReady || !sourceImgRef.current) return
+    if (algorithm === 'ai' || algorithm === 'effects' || !sourceReady || !sourceImgRef.current) return
     const img = sourceImgRef.current
     try {
       let canvas: HTMLCanvasElement
@@ -748,7 +750,7 @@ export default function ImageMatte() {
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <div>
-        <Text type="secondary" style={{ display: 'block' }}>{algorithm === 'ai' ? localMatteLabel[lang] : hintByAlgo}</Text>
+        <Text type="secondary" style={{ display: 'block' }}>{algorithm === 'ai' ? localMatteLabel[lang] : algorithm === 'effects' ? effectMatteCopy[lang].hint : hintByAlgo}</Text>
         {algorithm === 'doubleBg' && (
           <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12, lineHeight: 1.55 }}>
             {t('chromaDoubleBgAttributionLine')}
@@ -763,9 +765,10 @@ export default function ImageMatte() {
           { label: t('chromaAlgoChroma'), value: 'chroma' },
           { label: t('chromaAlgoWhite'), value: 'whiteErode' },
           { label: t('chromaAlgoDoubleBg'), value: 'doubleBg' },
+          { label: effectMatteCopy[lang].title, value: 'effects' },
         ]}
       />
-      {algorithm !== 'ai' && algorithm !== 'doubleBg' && (
+      {algorithm !== 'ai' && algorithm !== 'doubleBg' && algorithm !== 'effects' && (
         <Space wrap>
           <Button size="small" onClick={() => setKeyColor(GREEN)} style={{ background: '#00ff00', borderColor: '#00aa00' }}>
             {t('chromaGreen')}
@@ -876,7 +879,8 @@ export default function ImageMatte() {
       </StashDropZone>
       )}
       {algorithm === 'ai' && originalUrl && <LocalAiCutout key={originalUrl} url={originalUrl}/>}
-      {algorithm !== 'ai' && algorithm !== 'doubleBg' && file && originalUrl && (
+      {algorithm === 'effects' && file && <EffectMatte key={originalUrl ?? file.name} file={file} />}
+      {algorithm !== 'ai' && algorithm !== 'doubleBg' && algorithm !== 'effects' && file && originalUrl && (
         <>
           <Text strong style={{ display: 'block' }}>{t('imgOriginalPreview')} <Text type="secondary" style={{ fontWeight: 'normal', fontSize: 12 }}>({t('chromaPickHint')})</Text></Text>
           <div
