@@ -1,6 +1,7 @@
 // The browser's own NPC library. Records survive reloads in IndexedDB and are
 // shared by NPC Studio, the Create flow and the Full Action 2000 hand-off.
 import { pngSize, type NpcRecord } from './npcLibraryArchive'
+import { NPC_SCHEMA } from './npcLibrary'
 import { validateNpcEntry } from './npcLibraryValidate'
 
 const DB_NAME = 'frameronin-npc-library'
@@ -43,7 +44,11 @@ export async function listNpcRecords(): Promise<NpcRecord[]> {
   return transact<NpcRecord[]>('readonly', (store, done) => {
     const request = store.getAll()
     request.onsuccess = () => done((request.result as StoredRecord[])
-      .map(({ npc, pack, sprite, raw, savedAt }) => raw ? { npc, pack, sprite, raw, savedAt } : { npc, pack, sprite, savedAt })
+      // Records saved as frameronin-npc/1 have no version 2 fields, so upgrading only renames the schema.
+      .map(({ npc: stored, pack, sprite, raw, savedAt }) => {
+        const npc: NpcRecord['npc'] = { ...stored, schema: NPC_SCHEMA }
+        return raw ? { npc, pack, sprite, raw, savedAt } : { npc, pack, sprite, savedAt }
+      })
       .sort((a, b) => b.savedAt - a.savedAt))
   })
 }

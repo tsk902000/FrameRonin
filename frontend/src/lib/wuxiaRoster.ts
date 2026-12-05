@@ -2,7 +2,7 @@
 // a chosen library NPC or the built-in placeholder, with the roster's name, lines and role parameters applied.
 import { newNpcEntry, npcSlug, NPC_ID_PATTERN, resolveClip, type NpcEntry, type NpcGameplay } from './npcLibrary'
 import type { NpcRecord } from './npcLibraryArchive'
-import { placeholderSheet } from './wuxiaPlaceholderArt'
+import { PLACEHOLDER_DIRECTIONS, placeholderSheet } from './wuxiaPlaceholderArt'
 import { SLOT_ROLES, type WuxiaActor, type WuxiaLang, type WuxiaSlot } from './wuxiaProject'
 
 export interface RosterRecord { slot: WuxiaSlot; record: NpcRecord; placeholder: boolean }
@@ -12,7 +12,7 @@ const VOICES: Readonly<Record<WuxiaLang, string>> = { zh: 'zh-CN', en: 'en-US', 
 /** NPC record for a slot's built-in placeholder figure. */
 export function placeholderRecord(slot: WuxiaSlot, displayName: string): NpcRecord {
   const sheet = placeholderSheet(slot)
-  const npc = newNpcEntry({ id: slot, displayName, role: SLOT_ROLES[slot], sheet: { width: sheet.width, height: sheet.height }, clips: sheet.clips,
+  const npc = newNpcEntry({ id: slot, displayName, role: SLOT_ROLES[slot], sheet: { width: sheet.width, height: sheet.height }, clips: sheet.clips, directions: PLACEHOLDER_DIRECTIONS,
     meta: { style: 'pixel', category: 'wuxia-placeholder', description: 'FrameRonin built-in placeholder figure.' } })
   return { npc, pack: 'wuxia-dream', sprite: new Blob([sheet.png as BlobPart], { type: 'image/png' }), savedAt: 0 }
 }

@@ -4,13 +4,15 @@
 import type JSZip from 'jszip'
 import { spriteFramesResource } from './hd2dGodotProject'
 import type { MotionData } from './npcMotion'
-import { defaultWeapon, entryAttackClip, frameDuration, NPC_STANDARD_CLIPS, resolveClip, type NpcEntry, type NpcGameplay, type NpcGrip, type NpcRole } from './npcLibrary'
+import { defaultWeapon, effectiveEmotes, entryAttackClip, frameDuration, NPC_STANDARD_CLIPS, resolveClip, type NpcEntry, type NpcGameplay, type NpcGrip, type NpcRole } from './npcLibrary'
+import { emoteStrip } from './npcEmoteArt'
 import { npcJsonText, type NpcRecord } from './npcLibraryArchive'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
 import { findWeapon, weaponPng, WEAPONS } from './npcWeapons'
 import { npcBodyScripts } from './npcGodotBodyScripts'
 import { npcRoleScripts } from './npcGodotRoleScripts'
 import { npcHudScene, npcHudScript } from './npcGodotHud'
+import { NPC_PROXY_SCRIPTS, npcProxyScripts } from './npcGodotProxy'
 
 export type NpcSceneDimension = '2d' | '3d'
 export const NPC_RUNTIME_DIR = 'npc_runtime'
@@ -67,6 +69,10 @@ export function writeNpcRuntime(zip: JSZip, runtimeDir = NPC_RUNTIME_DIR): strin
   Object.entries(roles.roles).forEach(([role, text]) => zip.file(`${dir}/roles/npc_${role}.gd`, text))
   zip.file(`${dir}/npc_hud.gd`, npcHudScript())
   zip.file(`${dir}/npc_hud.tscn`, npcHudScene(`${base}/npc_hud.gd`))
+  zip.file(`${dir}/emotes.png`, emoteStrip().png)
+  const proxies = npcProxyScripts()
+  zip.file(`${dir}/${NPC_PROXY_SCRIPTS['2d']}`, proxies['2d'])
+  zip.file(`${dir}/${NPC_PROXY_SCRIPTS['3d']}`, proxies['3d'])
   return base
 }
 
@@ -95,6 +101,13 @@ function gripVector(grip: NpcGrip, pivot: { x: number; y: number }): string {
   return vec3(grip.x - pivot.x, grip.y - pivot.y, grip.angle)
 }
 
+/** Godot dictionary text for the entry's directional clip sets, or null without any. */
+function directionClips(entry: NpcEntry): string | null {
+  const sets = Object.entries(entry.directions?.clips ?? {}).filter(([, set]) => set && Object.keys(set).length)
+  if (!sets.length) return null
+  return `{${sets.map(([action, set]) => `${s(action)}: {${Object.entries(set ?? {}).map(([dir, clip]) => `${s(dir)}: ${s(clip)}`).join(', ')}}`).join(', ')}}`
+}
+
 function bodyProperties(entry: NpcEntry): string[] {
   const g = entry.gameplay
   const weapon = entry.weapon ?? defaultWeapon(entry, '')
@@ -111,6 +124,8 @@ function bodyProperties(entry: NpcEntry): string[] {
     `attack_clip = ${s(entryAttackClip(entry))}`, `weapon_grip = ${gripVector(weapon.grip, entry.pivot)}`,
     `weapon_frames = {${frames.join(', ')}}`, `weapon_swing = ${f(weapon.swing)}`,
     ...(clipMap.length ? [`clip_map = {${clipMap.join(', ')}}`] : []),
+    ...(directionClips(entry) ? [`direction_clips = ${directionClips(entry)}`] : []),
+    `emotes = {${Object.entries(effectiveEmotes(entry)).map(([trigger, emote]) => `${s(trigger)}: ${s(emote)}`).join(', ')}}`,
   ]
 }
 
@@ -285,7 +300,7 @@ ${roleNode(parts)}`
 export async function writeNpcScene(zip: JSZip, record: NpcRecord, dimension: NpcSceneDimension, basePath = 'npcs', runtimeDir = NPC_RUNTIME_DIR): Promise<NpcSceneInfo> {
   const { entry: checked, issues } = validateNpcEntry(record.npc)
   if (!checked) throw new Error(`${record.npc.id || 'NPC'}: ${issues.slice(0, 3).map(formatNpcIssue).join('; ')}`)
-  const entry = record.npc
+  const entry = checked
   const folder = `${checkGodotDir(basePath, 'NPC folder')}/${entry.id}`
   const runtime = writeNpcRuntime(zip, runtimeDir)
   const motion = npcMotionData(entry)

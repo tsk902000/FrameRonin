@@ -10,7 +10,7 @@ const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(h
 const withParams = (ctx: BuildContext, patch: Partial<BuildParams>): BuildContext => ({ ...ctx, p: { ...ctx.p, ...patch } })
 const masonry = (p: BuildParams) => shade(p.wall, -0.38)
 
-function enclosureWall(name: string, x: number, z: number, w: number, d: number, p: BuildParams, height = 2.6): Part[] {
+export function enclosureWall(name: string, x: number, z: number, w: number, d: number, p: BuildParams, height = 2.6): Part[] {
   return [
     box(name, x, height / 2, z, w, height, d, p.wall, { solid: true, role: 'wall' }),
     box(name + 'Coping', x, height + 0.12, z, w + 0.2, 0.24, d + 0.3, p.tile),
@@ -66,7 +66,7 @@ function pagoda(ctx: BuildContext, sides: number): Part[] {
   return parts
 }
 
-function pavilion(ctx: BuildContext, sides: number): Part[] {
+export function pavilion(ctx: BuildContext, sides: number): Part[] {
   const { p } = ctx, size = p.width, base = Math.max(0.3, p.plinth), height = p.floorHeight, spin = sides === 4 ? 0 : Math.PI / sides
   const parts: Part[] = [{ name: 'Plinth', shape: 'cylinder', segments: sides, x: 0, y: base / 2, z: 0, w: size + 1, h: base, d: size + 1, ry: spin, color: STONE, solid: true }]
   parts.push(box('Step', 0, base / 4, (size + 1) / 2 + 0.25, 1.6, base / 2, 0.5, STONE))
@@ -90,7 +90,7 @@ function pavilion(ctx: BuildContext, sides: number): Part[] {
   return [...parts, ...rotatePartsY(top.parts, spin)]
 }
 
-function pailou(ctx: BuildContext): Part[] {
+export function pailou(ctx: BuildContext): Part[] {
   const { p } = ctx, w = p.width, height = p.floorHeight * 1.6, bays = w >= 8 ? 3 : 1, bay = w / bays
   const post = p.columns ? p.trim : STONE
   const parts: Part[] = []
@@ -109,7 +109,7 @@ function pailou(ctx: BuildContext): Part[] {
   return parts
 }
 
-function crenellations(prefix: string, length: number, y: number, z: number, color: string): Part[] {
+export function crenellations(prefix: string, length: number, y: number, z: number, color: string): Part[] {
   const count = Math.max(2, Math.floor(length / 1.4))
   return Array.from({ length: count }, (_, i) => box(`${prefix}Merlon${i}`, -length / 2 + (i + 0.5) * length / count, y + 0.4, z, 0.75, 0.8, 0.4, color))
 }
@@ -173,7 +173,7 @@ function stoneBridge(ctx: BuildContext): Part[] {
   return parts
 }
 
-function woodBridge(ctx: BuildContext): Part[] {
+export function woodBridge(ctx: BuildContext): Part[] {
   const { p } = ctx, span = p.width, width = p.depth, deck = 1.2, timber = shade(p.trim, -0.35)
   const parts: Part[] = [box('Deck', 0, deck, 0, span, 0.25, width, shade(p.trim, -0.15), { solid: true })]
   const piers = Math.max(2, Math.round(span / 2.5))

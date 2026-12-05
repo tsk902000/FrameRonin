@@ -12,9 +12,9 @@ import type { BuildingOverrides } from './buildingTypes'
 
 export * from './buildingTypes'
 export {
-  defaultBuildingRecipe, layoutDocument, migrateV1Recipe, PARAMS, paramGroups, readBuildingLayout, readBuildingRecipe,
-  readOverrides, recipeForClass, resolveParams, LAYOUT_FORMAT,
-  type BuildingLayout, type BuildingRecipe, type ParamDef, type ParamGroup, type ParamKey,
+  defaultBuildingRecipe, isPatchKey, layoutDocument, migrateV1Recipe, PARAMS, paramGroups, PATCH_KEYS, readBuildingLayout, readBuildingRecipe,
+  readOverrides, readParamPatch, recipeForClass, resolveParams, roofFor, LAYOUT_FORMAT, LAYOUT_VERSION,
+  type BuildingLayout, type BuildingRecipe, type ParamDef, type ParamGroup, type ParamKey, type PatchKey,
 } from './buildingRecipe'
 export {
   applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, CATEGORY_LABELS, classesForStyle, getClass, ROOF_LABELS, searchPresets,

@@ -291,7 +291,7 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
   await choose(page, 'Enclosure', 'City wall with gates')
   await expect(page.getByRole('status').filter({ hasText: 'buildings' })).toContainText('10 buildings')
   const saved = JSON.parse(await downloaded(page, 'Save layout JSON'))
-  expect(saved).toMatchObject({ format: 'frameronin-building-layout', version: 2, recipe: { classId: 'wx-inn', layout: 'lane', center: 'well', enclosure: 'wall', mixClasses: true }, overrides: {} })
+  expect(saved).toMatchObject({ format: 'frameronin-building-layout', version: 3, recipe: { classId: 'wx-inn', layout: 'lane', center: 'well', enclosure: 'wall', mixClasses: true }, overrides: {} })
   const day = await canvasStats(canvas)
   expect(day.filled).toBeGreaterThan(30_000)
   const scene = await downloaded(page, 'Export Godot scene')
@@ -542,4 +542,106 @@ test('the preview switches eaves and time of day, and Godot runs the exported to
   expect(smoke.output).toMatch(/Town lights smoke: [1-9]\d* curved meshes/)
   expect(smoke.output).not.toMatch(GODOT_PROBLEMS)
   expect(smoke.code, smoke.output).toBe(0)
+})
+
+// ---------- per-building parameters, wider catalogue and moat bridges ----------
+test('per-building parameter patches rebuild only that building and round-trip a version 3 layout', () => {
+  const recipe = town({ count: 10, seed: 11 })
+  const base = buildTown(recipe)
+  const target = base.buildings.find(b => getClass(b.classId)!.roofs.length > 1)!
+  const patch = { roof: 'wudian' as const, width: 13.5, balcony: true, wall: '#AA3322', eaveCurve: 0.2 }
+  const edited = buildTown(recipe, { [target.id]: { params: patch } })
+  const after = edited.buildings.find(b => b.id === target.id)!
+  expect(after.params).toMatchObject({ ...patch, floors: target.floors })
+  expect(after.footprint.w).not.toBe(target.footprint.w)
+  expect(after.parts.map(p => p.name)).toEqual(expect.arrayContaining(['RoofHip0']))
+  expect(after.overridden).toBe(true)
+  for (const b of edited.buildings.filter(b => b.id !== target.id)) expect(b, b.id).toEqual(base.buildings.find(o => o.id === b.id))
+  const single = buildTown(recipe, { [target.id]: { classId: 'wx-pagoda', params: { roof: 'xieshan' } } }).buildings.find(b => b.id === target.id)!
+  expect(single.params!.roof).toBe('cuanjian')
+  const doc = layoutDocument({ recipe, overrides: { [target.id]: { x: 2, floors: 2, params: patch } } })
+  expect(doc).toMatchObject({ version: 3 })
+  const read = readBuildingLayout(JSON.parse(JSON.stringify(doc)))
+  expect(read.overrides[target.id]).toEqual({ x: 2, floors: 2, params: { ...patch, wall: '#aa3322' } })
+  expect(readBuildingLayout({ ...doc, version: 2, overrides: { b1: { x: 1 } } }).overrides).toEqual({ b1: { x: 1 } })
+  expect(readBuildingLayout({ ...doc, overrides: { b1: { params: {} } } }).overrides).toEqual({ b1: {} })
+  for (const params of [{ floors: 3 }, { roof: 'auto' }, { roof: 'tower' }, { width: 99 }, { hack: 1 }, { wall: 'red' }, [], null]) {
+    expect(() => readBuildingLayout({ ...doc, overrides: { b1: { params } } }), JSON.stringify(params)).toThrow()
+  }
+  const scene = renderTownScene(edited)
+  expect(scene).toMatch(new RegExp(`\\[node name="RoofHip0" type="MeshInstance3D" parent="Buildings/${target.id.toUpperCase()}_`))
+})
+
+test('the original catalogue covers courtyard, Taoist, defence and water-works wuxia classes plus more wasteland and mixed classes', () => {
+  const count = (style: string) => BUILDING_CLASSES.filter(c => c.style === style).length
+  expect(count('wuxia')).toBeGreaterThanOrEqual(45)
+  expect(count('wasteland')).toBeGreaterThanOrEqual(9)
+  expect(count('mixed')).toBeGreaterThanOrEqual(9)
+  const ids = new Set(BUILDING_CLASSES.map(c => c.id))
+  expect(ids.size).toBe(BUILDING_CLASSES.length)
+  for (const id of ['wx-ancestral-hall', 'wx-academy', 'wx-mansion', 'wx-taoist-temple', 'wx-mountain-gate', 'wx-white-stupa', 'wx-corner-tower', 'wx-arrow-tower',
+    'wx-beacon-tower', 'wx-barracks', 'wx-dock', 'wx-sluice-gate', 'wx-noria', 'wx-waterside-pavilion', 'wl-bunker', 'wl-watertower', 'mx-lighthouse', 'mx-guildhall']) expect(ids.has(id), id).toBe(true)
+  const parts = (id: string) => buildTown(single(id)).buildings[0].parts.map(p => p.name)
+  expect(parts('wx-mansion')).toEqual(expect.arrayContaining(['MainWalls0', 'MiddleWalls0', 'WingLWalls0', 'GateDoorLeft', 'GateLionLBody']))
+  expect(parts('wx-academy')).toEqual(expect.arrayContaining(['MainWalls0', 'ArchPost0', 'WingRWalls0']))
+  expect(parts('wx-taoist-temple')).toEqual(expect.arrayContaining(['BaguaDisc', 'Altar', 'FlagLPole', 'Clerestory']))
+  expect(parts('wx-drum-tower')).toEqual(expect.arrayContaining(['Passage', 'GreatDrum', 'TopWalls0']))
+  expect(parts('wx-noria').filter(n => n.startsWith('Bucket'))).toHaveLength(10)
+  expect(BUILDING_PRESETS.length).toBe(BUILDING_CLASSES.length * 5)
+  expect(new Set(BUILDING_PRESETS.map(p => p.id)).size).toBe(BUILDING_PRESETS.length)
+  expect(searchPresets(BUILDING_PRESETS, { query: 'weathered 道观' }).map(p => p.id)).toEqual(['wx-taoist-temple:3'])
+  expect(searchPresets(BUILDING_PRESETS, { query: 'festive', style: 'wasteland' }).length).toBe(count('wasteland'))
+  const placed = new Set<string>()
+  for (const seed of [1, 2, 3, 4, 5, 6]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
+  const firstWave = ['wx-residence', 'wx-courtyard', 'wx-shop', 'wx-inn', 'wx-teahouse', 'wx-temple', 'wx-watermill', 'wx-smithy', 'wx-granary']
+  expect([...placed].filter(id => getClass(id)!.style === 'wuxia' && !firstWave.includes(id)).length).toBeGreaterThanOrEqual(5)
+})
+
+test('a moat town carries every gate street over the water on a gallery or pier bridge', () => {
+  for (const [style, classId, bridge] of [['wuxia', 'wx-inn', 'wx-woodbridge'], ['city', 'ci-townhouse', 'mx-bridge']] as const) {
+    const recipe: BuildingRecipe = { ...recipeForClass({ ...defaultBuildingRecipe, style }, classId), layout: 'lane', count: 12, seed: 5, enclosure: 'moat', center: 'well' }
+    expect(readBuildingRecipe(JSON.parse(JSON.stringify(recipe))).enclosure).toBe('moat')
+    const t = buildTown(recipe)
+    const gates = t.props.filter(p => p.classId === 'gate-wall'), bridges = t.props.filter(p => p.classId === bridge)
+    const water = t.props.filter(p => p.classId === 'enclosure-moat')
+    expect(gates.length, style).toBeGreaterThanOrEqual(2)
+    expect(bridges, style).toHaveLength(gates.length)
+    expect(water.length, style).toBeGreaterThanOrEqual(4)
+    for (const b of bridges) {
+      const corners = footprintCorners(b)
+      expect(t.streets.some(s => s.points.some((q, k) => k > 0 && rectSegmentDistance(corners, s.points[k - 1], q) === 0)), `${style} ${b.id} carries a street`).toBe(true)
+      expect(Math.min(...gates.map(g => Math.hypot(g.x - b.x, g.z - b.z))), `${style} ${b.id} sits beyond its gate`).toBeCloseTo(7, 0)
+      expect(b.parts.map(p => p.name)).toEqual(expect.arrayContaining(style === 'wuxia' ? ['Deck', 'GalleryPost0R'] : ['Deck', 'RampL', 'RampR']))
+    }
+    expect(renderTownScene(t)).toContain(`metadata/frameronin_class = "${bridge}"`)
+  }
+})
+
+test('edits one building’s roof and width from the parameter panel and saves them in the layout JSON', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  await choose(page, 'Town layout', 'Main street')
+  await page.getByLabel('Building', { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByTitle(/^b3 · /).click()
+  await page.getByLabel('Type', { exact: true }).click()
+  await page.keyboard.type('Village house')
+  await page.locator('.ant-select-dropdown:visible').getByTitle('Village house', { exact: true }).click()
+  await expect(page.getByRole('radiogroup', { name: 'Parameters apply to' })).toBeVisible()
+  await page.getByText('Selected building (b3)', { exact: true }).click()
+  await expect(page.getByText('Changes apply to b3 only', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('Town layout', { exact: true })).toHaveCount(0)
+  await page.getByLabel('Width (m)').fill('12')
+  await page.getByLabel('Width (m)').press('Tab')
+  await choose(page, 'Roof type', 'Hip (wudian)')
+  await expect(page.getByRole('status').filter({ hasText: 'own parameters' })).toHaveText('2 own parameters')
+  const layout = JSON.parse(await downloaded(page, 'Save layout JSON'))
+  expect(layout).toMatchObject({ version: 3, overrides: { b3: { classId: 'wx-residence', params: { width: 12, roof: 'wudian' } } } })
+  const scene = await downloaded(page, 'Export Godot scene')
+  expect(scene).toMatch(/\[node name="RoofHip0" type="MeshInstance3D" parent="Buildings\/B3_wx_residence"\]/)
+  await page.getByRole('button', { name: 'Reset parameters' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'own parameters' })).toHaveText('0 own parameters')
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).overrides.b3).toEqual({ classId: 'wx-residence' })
+  await page.getByText('Whole town', { exact: true }).click()
+  await expect(page.getByLabel('Town layout', { exact: true })).toBeVisible()
 })

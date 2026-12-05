@@ -17,7 +17,8 @@ export type DoorStyle = typeof doorStyles[number]
 export const landmarks = ['none', 'well', 'fountain', 'plaza', 'stage', 'market', 'tree', 'pagoda', 'shrine', 'noticeBoard', 'statue', 'bellTower', 'pond'] as const
 export type Landmark = typeof landmarks[number]
 
-export const enclosures = ['none', 'fence', 'palisade', 'wall'] as const
+/** 'moat' is a city wall with a water moat outside it and a bridge in front of every gate. */
+export const enclosures = ['none', 'fence', 'palisade', 'wall', 'moat'] as const
 export type Enclosure = typeof enclosures[number]
 
 export const categories = ['dwelling', 'inn', 'shop', 'sacred', 'workshop', 'civic', 'defense', 'bridge', 'water'] as const
@@ -127,5 +128,7 @@ export type Town = {
   night: boolean
 }
 
-export type BuildingOverride = { x?: number; z?: number; rotY?: number; y?: number; floors?: number; classId?: string }
+/** Parameters one building overrides on top of the town recipe (floors has its own override field). */
+export type BuildingParamPatch = Partial<Omit<BuildParams, 'floors'>>
+export type BuildingOverride = { x?: number; z?: number; rotY?: number; y?: number; floors?: number; classId?: string; params?: BuildingParamPatch }
 export type BuildingOverrides = Readonly<Record<string, BuildingOverride>>

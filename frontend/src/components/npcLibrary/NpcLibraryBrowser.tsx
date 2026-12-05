@@ -5,6 +5,7 @@ import { NPC_ROLES } from '../../lib/npcLibrary'
 import { buildNpcLibraryZip, folderSource, scanNpcLibrary, skipExisting, zipSource, type NpcFileSource, type NpcRecord, type ScannedNpc } from '../../lib/npcLibraryArchive'
 import { listNpcIds, saveNpcRecords } from '../../lib/npcLibraryStore'
 import { buildNpcGodotProject } from '../../lib/npcGodotProject'
+import { buildNpcTileWorldProject } from '../../lib/npcTileWorld'
 import type { NpcSceneDimension } from '../../lib/npcGodotScene'
 import { downloadBlob, errorText, npcCopy, type NpcCopy } from './npcCopy'
 import NpcCard from './NpcCard'
@@ -106,15 +107,20 @@ function ExportCard({ chosen, shown, busy, copy, run, onCheck }: {
   chosen: readonly NpcRecord[]; shown: readonly NpcRecord[]; busy: string; copy: NpcCopy; run: Run; onCheck: (ids: ReadonlySet<string>) => void
 }) {
   const [dimension, setDimension] = useState<NpcSceneDimension>('3d')
+  const [proxies, setProxies] = useState(false)
   return <Card size="small" title={copy.exportTitle}>
     <Flex gap={8} wrap="wrap" align="center">
       <Radio.Group value={dimension} onChange={event => setDimension(event.target.value)} optionType="button"
         options={[{ label: '2D', value: '2d' }, { label: '3D', value: '3d' }]} />
       <Button onClick={() => onCheck(new Set(shown.map(record => record.npc.id)))}>{copy.selectShown}</Button>
       <Button disabled={!chosen.length} onClick={() => onCheck(new Set())}>{copy.clearSelection}</Button>
+      <Checkbox checked={proxies} onChange={event => setProxies(event.target.checked)}>{copy.useProxies}</Checkbox>
       <Button type="primary" loading={busy === 'godot'} disabled={!chosen.length} onClick={() => run('godot', async () =>
-        downloadBlob(await buildNpcGodotProject(chosen, dimension), `frameronin-npcs-${dimension}.zip`))}>{copy.exportSelected(chosen.length)}</Button>
+        downloadBlob(await buildNpcGodotProject(chosen, dimension, { proxies }), `frameronin-npcs-${dimension}.zip`))}>{copy.exportSelected(chosen.length)}</Button>
+      <Button loading={busy === 'world'} disabled={!chosen.length} onClick={() => run('world', async () =>
+        downloadBlob(await buildNpcTileWorldProject(chosen), 'frameronin-npc-tile-world.zip'))}>{copy.tileWorld}</Button>
     </Flex>
+    <Typography.Text type="secondary">{copy.tileWorldHelp}</Typography.Text>
   </Card>
 }
 

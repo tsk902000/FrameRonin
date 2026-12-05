@@ -16,6 +16,8 @@ import NpcClipPreview from './NpcClipPreview'
 import NpcRoleForm from './NpcRoleForm'
 import NpcWeaponEditor from './NpcWeaponEditor'
 import NpcIssueList from './NpcIssueList'
+import NpcDirectionEditor from './NpcDirectionEditor'
+import NpcEmoteEditor from './NpcEmoteEditor'
 import { useSpriteImage } from './useSpriteImage'
 
 const SPEECH_LANG = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' } as const
@@ -196,6 +198,8 @@ export default function NpcEntryEditor({ record, onClose }: Props) {
         <DialogueFields draft={draft} copy={copy} onDraft={setDraft} />
         <ClipTable clips={draft.clips} copy={copy} onChange={clips => setDraft({ ...draft, clips })} />
         <ClipRoles draft={draft} copy={copy} onDraft={setDraft} />
+        <NpcDirectionEditor draft={draft} copy={copy} onDraft={setDraft} />
+        <NpcEmoteEditor draft={draft} copy={copy} onDraft={setDraft} />
         {issues.length > 0 && <Alert type="error" title={copy.invalid} description={<NpcIssueList issues={issues} copy={copy} />} />}
         <ActionBar record={record} draft={draft} invalid={issues.length > 0} copy={copy} onClose={onClose} />
       </Flex>

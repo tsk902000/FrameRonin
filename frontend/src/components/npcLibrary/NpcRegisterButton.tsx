@@ -4,6 +4,7 @@ import { useLanguage } from '../../i18n/context'
 import type { MotionData } from '../../lib/npcMotion'
 import { guessClipMap, isNpcRole, newNpcEntry, NPC_ROLES, uniqueNpcId, type NpcRole } from '../../lib/npcLibrary'
 import { listNpcIds, saveNpcRecords } from '../../lib/npcLibraryStore'
+import { guessDirections } from '../../lib/npcDirections'
 import { clipsFromMotion, toPngFile } from '../../lib/npcSheetProcessing'
 import { errorText, npcCopy } from './npcCopy'
 
@@ -31,7 +32,7 @@ export default function NpcRegisterButton({ file, data }: Props) {
       const id = uniqueNpcId(displayName, await listNpcIds())
       const pivot = motion.pivot.x || motion.pivot.y ? motion.pivot : undefined
       const clips = clipsFromMotion(motion)
-      const npc = newNpcEntry({ id, displayName, role, sheet: { width: png.width, height: png.height }, clips, clipMap: guessClipMap(Object.keys(clips)), pivot,
+      const npc = newNpcEntry({ id, displayName, role, sheet: { width: png.width, height: png.height }, clips, clipMap: guessClipMap(Object.keys(clips)), directions: guessDirections(Object.keys(clips)), pivot,
         meta: { style: 'hd2d', category: 'npc2000' }, generation: { source: 'npc2000', prompt: '', references: 0, createdAt: new Date().toISOString() } })
       await saveNpcRecords([{ npc, pack: 'npc2000', sprite: png.file, savedAt: Date.now() }])
       message.success(copy.registered(displayName))
