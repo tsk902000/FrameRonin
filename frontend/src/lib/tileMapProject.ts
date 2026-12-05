@@ -1,11 +1,18 @@
 import { isAutoRule, ruleLayout, retile, type AutoRule } from './autotiles'
+import { borderAnchors, borderRule, isBorderEdgeStyle, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderRelation } from './tileBorders'
+import { isoTileError, isTileMapShape, type TileMapShape } from './tileIsometric'
+import {
+  newLayerId, TILE_LAYER_NAME_LENGTH, TILE_MAP_MAX_LAYERS, TILE_MAP_MAX_VARIANTS, type TileLayer, type TileVariations,
+} from './tileLayers'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
+import { parseProps, type TileProp } from './tileProps'
 export { TILE_MAP_MAX_ATLAS_BYTES } from './tileMapLimits'
 export const TILE_MAP_MAX_SIDE = 64
 export const TILE_MAP_MAX_TILE_SIZE = 128
 export const TILE_MAP_MAX_PALETTE_TILES = 1024
 const MAX_IMAGE_SIDE = 4096
 const MAX_BASE64_LENGTH = Math.ceil(TILE_MAP_MAX_ATLAS_BYTES / 3) * 4
+const MAX_TERRAIN_NAME = 40
 export const EMPTY_TILE = -1
 
 export interface TileMapGrid {
@@ -20,11 +27,37 @@ interface ImageDimensions {
   height: number
 }
 
-interface TileMapProject extends TileMapGrid {
-  version: 1
+/** Everything that describes a map apart from the atlas image itself. */
+export interface TileMapDocument {
+  shape: TileMapShape
+  grid: TileMapGrid
   autoRule?: AutoRule
+  relation?: BorderRelation
+  layers: TileLayer[]
+  activeLayer?: string
+  variations: TileVariations
+  props: TileProp[]
+}
+
+interface StoredLayer {
+  id?: unknown
+  name?: unknown
+  visible?: unknown
+  cells?: unknown
+}
+
+interface TileMapProjectFile extends TileMapGrid {
+  version: 1
+  shape?: TileMapShape
+  autoRule?: AutoRule
+  relation?: BorderRelation
   atlas: { name: string; png: string }
+  /** Bottom layer, kept for readers of the single-layer format. */
   cells: number[]
+  layers?: StoredLayer[]
+  activeLayer?: string
+  variations?: Record<string, number[]>
+  props?: TileProp[]
 }
 
 const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
@@ -43,7 +76,7 @@ export function validTileMapGrid(grid: TileMapGrid): boolean {
     && validImageSize(grid.columns * grid.tileWidth, grid.rows * grid.tileHeight)
 }
 
-export function getAtlasGrid(image: ImageDimensions, settings: TileMapGrid) {
+export function getAtlasGrid(image: ImageDimensions, settings: TileMapGrid): { columns: number; rows: number } | null {
   const columns = Math.floor(image.width / settings.tileWidth)
   const rows = Math.floor(image.height / settings.tileHeight)
   if (columns < 1 || rows < 1 || columns * rows > TILE_MAP_MAX_PALETTE_TILES) return null
@@ -73,7 +106,7 @@ export interface AtlasSpacing {
   gapY: number
 }
 
-export async function packSpacedAtlas(file: File, grid: TileMapGrid, spacing: AtlasSpacing, rule?: AutoRule) {
+export async function packSpacedAtlas(file: File, grid: TileMapGrid, spacing: AtlasSpacing, rule?: AutoRule): Promise<File> {
   const bitmap = await readTileAtlas(file)
   try {
     const { marginX, marginY, gapX, gapY } = spacing
@@ -118,28 +151,6 @@ export function resizeTileMapCells(
   })
 }
 
-export function drawTileMap(ctx: CanvasRenderingContext2D, atlas: ImageBitmap | undefined, grid: TileMapGrid, cells: number[]) {
-  ctx.clearRect(0, 0, grid.columns * grid.tileWidth, grid.rows * grid.tileHeight)
-  if (!atlas) return
-  const layout = getAtlasGrid(atlas, grid)
-  if (!layout) return
-  ctx.imageSmoothingEnabled = false
-  cells.forEach((tile, index) => {
-    if (tile < 0) return
-    ctx.drawImage(
-      atlas,
-      (tile % layout.columns) * grid.tileWidth,
-      Math.floor(tile / layout.columns) * grid.tileHeight,
-      grid.tileWidth,
-      grid.tileHeight,
-      (index % grid.columns) * grid.tileWidth,
-      Math.floor(index / grid.columns) * grid.tileHeight,
-      grid.tileWidth,
-      grid.tileHeight,
-    )
-  })
-}
-
 function atlasBase64(atlas: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -149,51 +160,127 @@ function atlasBase64(atlas: Blob): Promise<string> {
   })
 }
 
-export async function saveTileMapProject(grid: TileMapGrid, cells: number[], atlas: File, autoRule?: AutoRule): Promise<Blob> {
-  const project: TileMapProject = {
+function variationsForFile(variations: TileVariations): Record<string, number[]> {
+  return Object.fromEntries(Object.entries(variations).map(([key, list]) => [key, [...list]]))
+}
+
+export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Promise<Blob> {
+  const project: TileMapProjectFile = {
     version: 1,
-    ...grid,
-    autoRule,
-    cells,
+    shape: doc.shape,
+    ...doc.grid,
+    autoRule: doc.autoRule,
+    relation: doc.relation,
+    cells: doc.layers[0]?.cells ?? [],
+    layers: doc.layers.map(({ id, name, visible, cells }) => ({ id, name, visible, cells })),
+    activeLayer: doc.activeLayer,
+    variations: variationsForFile(doc.variations),
+    props: doc.props,
     atlas: { name: atlas.name, png: await atlasBase64(atlas) },
   }
   return new Blob([JSON.stringify(project)], { type: 'application/json' })
 }
 
-export async function loadTileMapProject(file: Blob) {
-  if (file.size > MAX_BASE64_LENGTH + 128 * 1024) throw new Error('INVALID_TILE_PROJECT')
-  const value = JSON.parse(await file.text()) as Partial<TileMapProject> | null
+function invalid(): never {
+  throw new Error('INVALID_TILE_PROJECT')
+}
+
+function validCells(value: unknown, length: number, tileCount: number): value is number[] {
+  return Array.isArray(value) && value.length === length
+    && value.every(cell => Number.isInteger(cell) && cell >= EMPTY_TILE && cell < tileCount)
+}
+
+function parseLayers(value: Partial<TileMapProjectFile>, length: number, tileCount: number): TileLayer[] {
+  const stored: StoredLayer[] = value.layers ?? [{ cells: value.cells }]
+  if (!Array.isArray(stored) || stored.length < 1 || stored.length > TILE_MAP_MAX_LAYERS) invalid()
+  const seen = new Set<string>()
+  return stored.map((layer, index) => {
+    if (!layer || typeof layer !== 'object' || !validCells(layer.cells, length, tileCount)) invalid()
+    const id = typeof layer.id === 'string' && /^[\w-]{1,64}$/.test(layer.id) && !seen.has(layer.id) ? layer.id : newLayerId()
+    seen.add(id)
+    const name = typeof layer.name === 'string' && layer.name.trim() ? layer.name.slice(0, TILE_LAYER_NAME_LENGTH) : `Layer ${index + 1}`
+    return { id, name, visible: layer.visible !== false, cells: [...layer.cells] }
+  })
+}
+
+function parseVariations(value: unknown, tileCount: number): TileVariations {
+  if (value === undefined) return {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid()
+  const result: Record<number, number[]> = {}
+  const inRange = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < tileCount
+  for (const [key, list] of Object.entries(value)) {
+    const base = Number(key)
+    if (!inRange(base) || !Array.isArray(list) || list.length > TILE_MAP_MAX_VARIANTS
+      || !list.every(inRange) || new Set(list).size !== list.length || list.includes(base)) invalid()
+    if (list.length) result[base] = [...list]
+  }
+  return result
+}
+
+function parseRelation(value: unknown, rule: AutoRule | undefined): BorderRelation | undefined {
+  if (value === undefined) return undefined
+  if (!value || typeof value !== 'object') invalid()
+  const relation = value as Partial<BorderRelation>
+  const kind = relation.kind
+  if ((kind !== 'blob' && kind !== 'wang') || rule !== borderRule(kind)) invalid()
+  const anchors = borderAnchors(kind)
+  const name = (n: unknown): n is string => typeof n === 'string' && n.length > 0 && n.length <= MAX_TERRAIN_NAME
+  if (!name(relation.base) || !name(relation.border) || relation.fill !== anchors.fill || relation.full !== anchors.full
+    || typeof relation.edge !== 'number' || relation.edge < BORDER_EDGE_MIN || relation.edge > BORDER_EDGE_MAX
+    || !isBorderEdgeStyle(relation.style) || typeof relation.outline !== 'boolean') invalid()
+  return {
+    kind, base: relation.base, border: relation.border, fill: anchors.fill, full: anchors.full,
+    edge: relation.edge, style: relation.style, outline: relation.outline,
+  }
+}
+
+function parseHeader(value: Partial<TileMapProjectFile> | null) {
   if (!value || value.version !== 1 || !value.atlas || typeof value.atlas.name !== 'string'
     || typeof value.atlas.png !== 'string' || value.atlas.png.length > MAX_BASE64_LENGTH
-    || value.atlas.png.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.atlas.png)) {
-    throw new Error('INVALID_TILE_PROJECT')
-  }
-  const grid = {
-    columns: value.columns,
-    rows: value.rows,
-    tileWidth: value.tileWidth,
-    tileHeight: value.tileHeight,
-  } as TileMapGrid
-  if (!validTileMapGrid(grid) || !Array.isArray(value.cells) || value.cells.length !== grid.columns * grid.rows) {
-    throw new Error('INVALID_TILE_PROJECT')
-  }
-  const decoded = atob(value.atlas.png)
-  const bytes = Uint8Array.from(decoded, (character) => character.charCodeAt(0))
-  const atlas = new File([bytes], value.atlas.name.slice(0, 120) || 'tileset.png', { type: 'image/png' })
-  const bitmap = await readTileAtlas(atlas)
-  const layout = getAtlasGrid(bitmap, grid)
-  if (!layout || !value.cells.every((cell) => Number.isInteger(cell) && cell >= EMPTY_TILE && cell < layout.columns * layout.rows)) {
-    bitmap.close()
-    throw new Error('INVALID_TILE_PROJECT')
-  }
+    || value.atlas.png.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.atlas.png)) invalid()
+  const grid = { columns: value.columns, rows: value.rows, tileWidth: value.tileWidth, tileHeight: value.tileHeight } as TileMapGrid
+  const shape = value.shape ?? 'orthogonal'
+  if (!validTileMapGrid(grid) || !isTileMapShape(shape) || (shape === 'isometric' && isoTileError(grid))) invalid()
   const autoRule = value.autoRule
-  if (autoRule !== undefined) {
-    if (!isAutoRule(autoRule) || bitmap.width !== ruleLayout(autoRule).columns * grid.tileWidth
-      || bitmap.height !== ruleLayout(autoRule).rows * grid.tileHeight
-      || value.cells.some(cell => cell >= ruleLayout(autoRule).masks.length)) {
-      bitmap.close()
-      throw new Error('INVALID_TILE_PROJECT')
-    }
+  if (autoRule !== undefined && !isAutoRule(autoRule)) invalid()
+  return { grid, shape, autoRule, png: value.atlas.png, name: value.atlas.name }
+}
+
+function checkRuleAtlas(bitmap: ImageBitmap, grid: TileMapGrid, rule: AutoRule, layers: TileLayer[], fill?: number) {
+  const layout = ruleLayout(rule)
+  if (bitmap.width !== layout.columns * grid.tileWidth || bitmap.height < layout.rows * grid.tileHeight) invalid()
+  if (layers.some(layer => layer.cells.some(cell => cell >= layout.masks.length && cell !== fill))) invalid()
+}
+
+export interface LoadedTileMapProject {
+  atlas: File
+  bitmap: ImageBitmap
+  doc: TileMapDocument
+}
+
+export async function loadTileMapProject(file: Blob): Promise<LoadedTileMapProject> {
+  if (file.size > MAX_BASE64_LENGTH + 512 * 1024) invalid()
+  const value = JSON.parse(await file.text()) as Partial<TileMapProjectFile> | null
+  const header = parseHeader(value)
+  const project = value as Partial<TileMapProjectFile>
+  const bytes = Uint8Array.from(atob(header.png), (character) => character.charCodeAt(0))
+  const atlas = new File([bytes], header.name.slice(0, 120) || 'tileset.png', { type: 'image/png' })
+  const bitmap = await readTileAtlas(atlas)
+  try {
+    const layout = getAtlasGrid(bitmap, header.grid)
+    if (!layout) invalid()
+    const tileCount = layout.columns * layout.rows
+    const layers = parseLayers(project, header.grid.columns * header.grid.rows, tileCount)
+    const relation = parseRelation(project.relation, header.autoRule)
+    const variations = parseVariations(project.variations, tileCount)
+    const props = parseProps(project.props, tileCount)
+    const rule = header.autoRule
+    if (rule) checkRuleAtlas(bitmap, header.grid, rule, layers, relation?.fill)
+    const ruled = rule ? layers.map(layer => ({ ...layer, cells: retile(layer.cells, header.grid.columns, rule, relation?.fill) })) : layers
+    const activeLayer = ruled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : ruled[0].id
+    return { atlas, bitmap, doc: { shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations, props } }
+  } catch (error) {
+    bitmap.close()
+    throw error
   }
-  return { atlas, bitmap, grid, autoRule, cells: autoRule ? retile(value.cells, grid.columns, autoRule) : value.cells }
 }

@@ -25,7 +25,7 @@ function shadowCaster(go: number, component: number, points: [number, number][])
   ].join('\n')
 }
 
-function tarMember(name: string, data: Uint8Array<ArrayBuffer>) {
+export function tarMember(name: string, data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>[] {
   const header = new Uint8Array(512)
   const write = (value: string, offset: number) => header.set(utf8.encode(value), offset)
   const octal = (num: number, len: number) => num.toString(8).padStart(len - 1, '0') + '\0'

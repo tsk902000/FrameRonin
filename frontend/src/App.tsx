@@ -15,6 +15,7 @@ import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
 import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
 import { apiImageURL, isApiImageURL } from './config/apiImageRoute'
+import { isTileURL, tileURL, tileURLRule } from './config/tileRoute'
 import { homeKeys } from './config/featureDestinations'
 import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
@@ -138,7 +139,7 @@ function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
 function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
-  const [mode, setMode] = useState<AppMode>(() => isApiImageURL() ? 'apiImage' : null)
+  const [mode, setMode] = useState<AppMode>(() => isApiImageURL() ? 'apiImage' : isTileURL() ? 'tileMap' : null)
   const [theme, setTheme] = useState<HomeTheme>(() => {
     try { const v = localStorage.getItem('frameronin-theme'); if (v === 'forest' || v === 'ocean') return v } catch { /* use default theme */ }
     return 'wasteland'
@@ -149,7 +150,7 @@ function App() {
   const [librarySheet, setLibrarySheet] = useState<{file: File; columns: number; rows: number}>()
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
-  const [wallTiles, setWallTiles] = useState(false)
+  const [wallTiles, setWallTiles] = useState(() => isTileURL() && tileURLRule() === 'wall16')
   const [worldTerrain, setWorldTerrain] = useState<Terrain>()
   const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
   const goHome = useCallback(() => {
@@ -161,12 +162,13 @@ function App() {
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
     setSequenceReference(undefined)
-    if (isApiImageURL()) window.history.replaceState(null, '', import.meta.env.BASE_URL)
+    if (isApiImageURL() || isTileURL()) window.history.replaceState(null, '', import.meta.env.BASE_URL)
     setMode(null)
   }, [])
   useEffect(() => {
     const restore = () => {
       if (isApiImageURL()) setMode('apiImage')
+      else if (isTileURL()) { setWallTiles(tileURLRule() === 'wall16'); setMode('tileMap') }
       else if (window.location.pathname === import.meta.env.BASE_URL) setMode(null)
     }
     window.addEventListener('popstate', restore)
@@ -363,6 +365,7 @@ function App() {
             <Card>
               <FeatureIndex onSelect={(m, feature) => {
                 if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
+                if (m === 'tileMap') window.history.pushState(null, '', tileURL(feature === 'wall16' ? 'wall16' : undefined))
                 setHd2dLayout(m === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
                 setWallTiles(m === 'tileMap' && feature === 'wall16')
                 setRoninProDeepLink(m === 'roninPro' ? feature ?? null : null)
@@ -376,6 +379,7 @@ function App() {
               <ModeSelector
                 onSelect={(m, layout) => {
                   if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
+                  if (m === 'tileMap') window.history.pushState(null, '', tileURL())
                   setHd2dLayout(layout)
                   setSequenceReference(undefined)
                   setMode(m)
