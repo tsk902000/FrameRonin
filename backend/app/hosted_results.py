@@ -265,26 +265,33 @@ def check_pair(keys):
     )
 
 
+def direction_cell_box(cell, width, height):
+    """Bounds of a 3x3 cell; sides that are not a multiple of 3 give the remainder to the last cells."""
+    col, row = cell % 3, cell // 3
+    return (
+        col * width // 3, row * height // 3,
+        (col + 1) * width // 3, (row + 1) * height // 3,
+    )
+
+
 def direction_assets(raw):
-    """Keep the 3x3 sheet and cut each non-empty direction cell into its own PNG."""
+    """Keep the hosted sheet as is and, best effort, cut each non-empty direction cell into its own PNG."""
     verify_image(io.BytesIO(raw), "image/png")
     assets = {"directions.png": bytes(raw)}
     try:
         with Image.open(io.BytesIO(raw)) as image:
-            require(image.width % 3 == 0 and image.height % 3 == 0 and min(image.size) >= 3)
+            if min(image.size) < 3:
+                return assets
             sheet = image.convert("RGBA")
+        for name, cell in DIRECTION_CELLS.items():
+            frame = sheet.crop(direction_cell_box(cell, sheet.width, sheet.height))
+            if not frame.getchannel("A").getbbox():
+                continue
+            stream = io.BytesIO()
+            frame.save(stream, format="PNG")
+            assets[f"direction-{name}.png"] = stream.getvalue()
     except (ValueError, OSError, SyntaxError, Image.DecompressionBombError):
-        raise HTTPException(502, "Damaged hosted image.") from None
-    width, height = sheet.width // 3, sheet.height // 3
-    for name, cell in DIRECTION_CELLS.items():
-        x, y = cell % 3 * width, cell // 3 * height
-        frame = sheet.crop((x, y, x + width, y + height))
-        if not frame.getchannel("A").getbbox():
-            continue
-        stream = io.BytesIO()
-        frame.save(stream, format="PNG")
-        assets[f"direction-{name}.png"] = stream.getvalue()
-    require(len(assets) > 1)
+        return {"directions.png": bytes(raw)}
     return assets
 
 

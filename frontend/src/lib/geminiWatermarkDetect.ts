@@ -4,6 +4,8 @@
  * is scored by normalised cross-correlation of the logo alpha with the image luminance and of
  * their Sobel gradient magnitudes, and only a confident match is removed.
  */
+import { getWatermarkParams, getWatermarkSize, type WatermarkSize } from './geminiWatermark'
+
 export interface LogoPlacement { logoSize: number; marginRight: number; marginBottom: number }
 export interface WatermarkMatch { size: number; x: number; y: number; confidence: number; source: 'catalogue' | 'scaled' | 'fallback' }
 
@@ -34,17 +36,32 @@ const MAX_SCALE_MISMATCH = 0.12
 const MIN_LOGO = 24
 const MAX_LOGO = 192
 const SEARCH_RADIUS = 4
+const MAX_SCALED_CANDIDATES = 3
 /** Minimum combined correlation for removing a logo. */
 export const DETECTION_THRESHOLD = 0.45
 
 const key = (p: LogoPlacement) => `${p.logoSize}:${p.marginRight}:${p.marginBottom}`
 
-/** Logo placements to try for an image size, best first. */
-export function placementCandidates(width: number, height: number): { placement: LogoPlacement; source: WatermarkMatch['source'] }[] {
-  const exact = OUTPUT_SIZES.find(([, w, h]) => w === width && h === height)
-  if (exact) return [{ placement: TIER_PLACEMENT[exact[0]], source: 'catalogue' }]
+type Candidate = { placement: LogoPlacement; source: WatermarkMatch['source'] }
+
+/**
+ * Placements that are always tried as well: the legacy GeminiWatermarkTool rule (96 px only when both
+ * sides exceed 1024, else 48 px) and both standard logo sizes. A catalogue size alone is not enough,
+ * because the same output size is seen with either logo.
+ */
+function fallbackPlacements(width: number, height: number): LogoPlacement[] {
+  const legacy = getWatermarkSize(width, height)
+  const standard = (size: WatermarkSize): LogoPlacement => {
+    const { margin } = getWatermarkParams(width, height, size)
+    return { logoSize: size, marginRight: margin, marginBottom: margin }
+  }
+  return [standard(legacy), standard(48), standard(96)]
+}
+
+/** Catalogue placements scaled to a resized image, closest catalogue size first. */
+function scaledPlacements(width: number, height: number): LogoPlacement[] {
   const aspect = width / height
-  const scaled = OUTPUT_SIZES.map(([tier, w, h]) => {
+  return OUTPUT_SIZES.map(([tier, w, h]) => {
     const sx = width / w, sy = height / h
     const aspectDelta = Math.abs(aspect - w / h) / (w / h)
     const mismatch = Math.abs(sx - sy) / Math.max(sx, sy)
@@ -53,17 +70,29 @@ export function placementCandidates(width: number, height: number): { placement:
     const placement = { logoSize: Math.max(MIN_LOGO, Math.min(MAX_LOGO, Math.round(base.logoSize * scale))),
       marginRight: Math.max(8, Math.round(base.marginRight * sx)), marginBottom: Math.max(8, Math.round(base.marginBottom * sy)) }
     return { placement, rank: aspectDelta + mismatch + Math.abs(Math.log(scale)) * 0.01 }
-  }).filter((item): item is { placement: LogoPlacement; rank: number } => !!item).sort((a, b) => a.rank - b.rank)
-  const out: { placement: LogoPlacement; source: WatermarkMatch['source'] }[] = []
+  }).filter((item): item is { placement: LogoPlacement; rank: number } => !!item)
+    .sort((a, b) => a.rank - b.rank).map(item => item.placement)
+}
+
+/**
+ * Logo placements to try for an image size, best first: the catalogue placement for an exact output
+ * size (or up to three scaled ones for a resized image), then the fallbacks. Detection keeps the best score.
+ */
+export function placementCandidates(width: number, height: number): Candidate[] {
+  const out: Candidate[] = []
   const seen = new Set<string>()
-  for (const item of scaled) {
-    if (seen.has(key(item.placement)) || out.length >= 3) continue
-    seen.add(key(item.placement))
-    out.push({ placement: item.placement, source: 'scaled' })
+  const add = (placement: LogoPlacement, source: Candidate['source']) => {
+    if (seen.has(key(placement))) return
+    seen.add(key(placement))
+    out.push({ placement, source })
   }
-  for (const placement of [TIER_PLACEMENT['0.5k'], TIER_PLACEMENT['1k']]) {
-    if (!seen.has(key(placement))) { seen.add(key(placement)); out.push({ placement, source: 'fallback' }) }
+  const exact = OUTPUT_SIZES.find(([, w, h]) => w === width && h === height)
+  if (exact) add(TIER_PLACEMENT[exact[0]], 'catalogue')
+  else for (const placement of scaledPlacements(width, height)) {
+    if (out.length >= MAX_SCALED_CANDIDATES) break
+    add(placement, 'scaled')
   }
+  for (const placement of fallbackPlacements(width, height)) add(placement, 'fallback')
   return out
 }
 

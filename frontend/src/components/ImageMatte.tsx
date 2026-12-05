@@ -101,7 +101,7 @@ function chromaKeyCanvas(
       const baseMask = Math.max(0, dist - thresh)
       const spillVal = Math.pow(Math.min(1, baseMask / Math.max(1, spillStr * 120)), 1.5)
       const gray = r * 0.2126 + g * 0.7152 + b * 0.0722
-      let rr = gray * (1 - spillVal) + r * spillVal
+      const rr = gray * (1 - spillVal) + r * spillVal
       let gg = gray * (1 - spillVal) + g * spillVal
       let bb = gray * (1 - spillVal) + b * spillVal
       const strength = Math.min(1, spillStr * (1.2 - spillVal * 0.4))
@@ -803,7 +803,7 @@ export default function ImageMatte() {
             <StashDropZone
               onStashDrop={(f) => setFileBlack(f)}
               maxSizeMB={MATTE_PAIR_MAX_MB}
-              onSizeError={() => message.error(t('imageSizeError'))}
+              onSizeError={() => message.error(t('matteImageSizeError'))}
             >
               <Dragger
                 accept={IMAGE_ACCEPT.join(',')}
@@ -811,7 +811,7 @@ export default function ImageMatte() {
                 fileList={fileBlack ? [{ uid: 'black', name: fileBlack.name } as UploadFile] : []}
                 beforeUpload={(f) => {
                   if (f.size > MATTE_PAIR_MAX_MB * 1024 * 1024) {
-                    message.error(t('imageSizeError'))
+                    message.error(t('matteImageSizeError'))
                     return false
                   }
                   setFileBlack(f)
@@ -830,7 +830,7 @@ export default function ImageMatte() {
             <StashDropZone
               onStashDrop={(f) => setFileWhite(f)}
               maxSizeMB={MATTE_PAIR_MAX_MB}
-              onSizeError={() => message.error(t('imageSizeError'))}
+              onSizeError={() => message.error(t('matteImageSizeError'))}
             >
               <Dragger
                 accept={IMAGE_ACCEPT.join(',')}
@@ -838,7 +838,7 @@ export default function ImageMatte() {
                 fileList={fileWhite ? [{ uid: 'white', name: fileWhite.name } as UploadFile] : []}
                 beforeUpload={(f) => {
                   if (f.size > MATTE_PAIR_MAX_MB * 1024 * 1024) {
-                    message.error(t('imageSizeError'))
+                    message.error(t('matteImageSizeError'))
                     return false
                   }
                   setFileWhite(f)

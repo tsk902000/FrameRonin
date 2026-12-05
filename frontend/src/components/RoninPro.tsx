@@ -126,17 +126,23 @@ const RONIN_FEATURE_ENTRIES = [
 
 interface RoninProProps {
   onBack?: () => void
-  initialFeature?: string | null
+  /** The open sub-tool (null for the landing page). With onFeatureChange the parent owns it; otherwise it is only the starting one. */
+  feature?: string | null
+  /** Called when the user opens or leaves a sub-tool, so the parent can keep the URL in step. */
+  onFeatureChange?: (feature: string | null) => void
   onSendToFineProcess?: (blob: Blob, suggestedFilename: string) => void
 }
 
 export default function RoninPro({
   onBack,
-  initialFeature = null,
+  feature = null,
+  onFeatureChange,
   onSendToFineProcess,
 }: RoninProProps) {
   const { t } = useLanguage()
-  const [displayedFeature, setActiveFeature] = useState(initialFeature)
+  const [localFeature, setLocalFeature] = useState(feature)
+  const displayedFeature = onFeatureChange ? feature : localFeature
+  const setActiveFeature = onFeatureChange ?? setLocalFeature
   const shellMaxWidth =
     displayedFeature === 'customWorkflow' || displayedFeature === 'rseprite' || displayedFeature === 'sheetPro' || displayedFeature === 'scatterSlice'
       ? 'min(calc(100vw - 40px), 1920px)'

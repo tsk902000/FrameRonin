@@ -158,7 +158,9 @@ test('stash drops keep their names and JFIF files are accepted up to 30 MB', asy
 test('Gemini watermark auto mode finds catalogue and resized logos and leaves clean images unchanged', async ({ page }) => {
   test.setTimeout(90_000)
   await page.goto('/tool/geminiwatermark')
-  const make = (size: number, scaled: number, watermark: boolean) => page.evaluate(async ({ size, scaled, watermark }) => {
+  type Logo = { size: number; margin: number } | null
+  const LOGO_96: Logo = { size: 96, margin: 64 }
+  const make = (size: number, scaled: number, watermark: Logo) => page.evaluate(async ({ size, scaled, watermark }) => {
     const paths = ['/src/lib/geminiWatermark.ts', '/src/lib/geminiWatermarkDetect.ts']
     const wm = await import(paths[0])
     const detect = await import(paths[1])
@@ -172,11 +174,12 @@ test('Gemini watermark auto mode finds catalogue and resized logos and leaves cl
     if (watermark) {
       // The tool models a 96 px logo as the 48 px mask at 85 % strength, so the fixture uses the same blend.
       const base = await wm.getEmbeddedAlphaMask(48)
-      const logo = 96, x0 = size - 64 - logo, y0 = size - 64 - logo
+      const logo = watermark.size, x0 = size - watermark.margin - logo, y0 = size - watermark.margin - logo
+      const strength = logo >= 96 ? 0.85 : 1
       const alpha = detect.resizeAlpha(base.alpha, 48, logo)
       const image = ctx.getImageData(x0, y0, logo, logo)
       for (let i = 0; i < alpha.length; i++) {
-        const a = Math.min(alpha[i], 0.99) * 0.85
+        const a = Math.min(alpha[i], 0.99) * strength
         for (let c = 0; c < 3; c++) image.data[i * 4 + c] = Math.round(a * 255 + (1 - a) * image.data[i * 4 + c])
       }
       ctx.putImageData(image, x0, y0)
@@ -189,17 +192,23 @@ test('Gemini watermark auto mode finds catalogue and resized logos and leaves cl
   const input = page.locator('input[type=file]').first()
   const status = page.getByRole('status').filter({ hasText: /logo|watermark/ })
 
-  await input.setInputFiles({ name: 'gemini.png', mimeType: 'image/png', buffer: Buffer.from(await make(1024, 1024, true), 'base64') })
+  await input.setInputFiles({ name: 'gemini.png', mimeType: 'image/png', buffer: Buffer.from(await make(1024, 1024, LOGO_96), 'base64') })
   await page.getByRole('button', { name: 'Remove watermark' }).click()
   await expect(status).toContainText('Detected a 96×96 logo at 864, 864')
   const cleaned = await download(page, () => page.getByRole('link', { name: /Download/ }).click())
-  const original = Buffer.from(await make(1024, 1024, false), 'base64')
+  const original = Buffer.from(await make(1024, 1024, null), 'base64')
   const points: [number, number][] = [[912, 912], [900, 930], [925, 905]]
   const restored = await decode(page, cleaned, points)
   const reference = await decode(page, original, points)
   restored.pixels.forEach((pixel, i) => { for (let c = 0; c < 3; c++) expect(Math.abs(pixel[c] - reference.pixels[i][c])).toBeLessThan(6) })
 
-  await input.setInputFiles({ name: 'resized.png', mimeType: 'image/png', buffer: Buffer.from(await make(1024, 800, true), 'base64') })
+  // Gemini 2.5 Flash 1024×1024 output can carry the small logo; the catalogue's 96 px guess must not hide it.
+  await input.setInputFiles({ name: 'flash.png', mimeType: 'image/png', buffer: Buffer.from(await make(1024, 1024, { size: 48, margin: 32 }), 'base64') })
+  await page.getByRole('button', { name: 'Remove watermark' }).click()
+  await expect(status).toContainText('Detected a 48×48 logo at 944, 944')
+  await expect(page.getByRole('link', { name: /Download/ })).toBeVisible()
+
+  await input.setInputFiles({ name: 'resized.png', mimeType: 'image/png', buffer: Buffer.from(await make(1024, 800, LOGO_96), 'base64') })
   await page.getByRole('button', { name: 'Remove watermark' }).click()
   await expect(status).toContainText(/Detected a 7[4-6]×7[4-6] logo/)
 

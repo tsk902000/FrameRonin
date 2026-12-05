@@ -461,6 +461,34 @@ class HostedResultsTest(unittest.TestCase):
         broken = self.client.post("/studio/hosted-results/directions/task02/recover")
         self.assertEqual(broken.status_code, 502)
 
+    def test_perfect_directions_sheet_not_divisible_by_three_is_still_split(self):
+        sheet = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+        # 1024 / 3 gives cells of 341, 341 and 342 pixels.
+        for box in ((0, 0, 341, 341), (682, 0, 1024, 341), (341, 682, 682, 1024)):
+            sheet.paste(Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), "red"), box[:2])
+        stream = io.BytesIO()
+        sheet.save(stream, format="PNG")
+        raw = stream.getvalue()
+
+        assets = hosted.direction_assets(raw)
+
+        self.assertEqual(sorted(assets), [
+            "direction-back-left.png", "direction-back-right.png", "direction-front.png", "directions.png",
+        ])
+        self.assertEqual(assets["directions.png"], raw)
+        expected = {"direction-back-left.png": (341, 341), "direction-back-right.png": (342, 341), "direction-front.png": (341, 342)}
+        for name, size in expected.items():
+            with Image.open(io.BytesIO(assets[name])) as frame:
+                self.assertEqual(frame.size, size)
+                self.assertEqual(frame.convert("RGBA").getpixel((0, 0)), (255, 0, 0, 255))
+                self.assertEqual(frame.convert("RGBA").getpixel((size[0] - 1, size[1] - 1)), (255, 0, 0, 255))
+
+    def test_perfect_directions_keeps_the_sheet_when_no_cell_can_be_cut(self):
+        for size in ((1024, 1024), (2, 2)):
+            blank = io.BytesIO()
+            Image.new("RGBA", size, (0, 0, 0, 0)).save(blank, format="PNG")
+            self.assertEqual(hosted.direction_assets(blank.getvalue()), {"directions.png": blank.getvalue()})
+
     def test_processing_reskin_keeps_completed_draws_across_polls(self):
         stage = "processing"
 
