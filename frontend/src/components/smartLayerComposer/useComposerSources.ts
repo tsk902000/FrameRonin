@@ -10,6 +10,8 @@ import { imageErrorText, type ComposerCopy } from './composerCopy'
 /** Character sheet, action JSON and weapon/effect assets. Owns (and releases) every decoded image. */
 
 export const MAX_ASSETS_PER_KIND = 16
+const MAX_FPS = 60
+const DEFAULT_FPS = 8
 
 export interface ComposerSources {
   character: SheetImage | null
@@ -37,18 +39,9 @@ function assetName(file: File): string {
   return file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'asset'
 }
 
-export function useComposerSources(copy: ComposerCopy): ComposerSources {
-  const { message } = App.useApp()
-  const [character, setCharacter] = useState<SheetImage | null>(null)
-  const [cols, setColsState] = useState(4)
-  const [rows, setRowsState] = useState(1)
-  const [actions, setActions] = useState<CharacterActions | null>(null)
-  const [actionName, setActionName] = useState('')
-  const [fps, setFpsState] = useState(8)
-  const [weapons, setWeapons] = useState<SheetAsset[]>([])
-  const [effects, setEffects] = useState<SheetAsset[]>([])
+/** Tracks decoded images: `adopt` takes ownership, `drop` releases one, unmount releases the rest. */
+function useOwnedImages() {
   const owned = useRef(new Set<SheetImage>())
-
   useEffect(() => {
     const images = owned.current
     return () => {
@@ -56,7 +49,6 @@ export function useComposerSources(copy: ComposerCopy): ComposerSources {
       images.clear()
     }
   }, [])
-
   const adopt = useCallback((image: SheetImage) => {
     owned.current.add(image)
     return image
@@ -64,28 +56,49 @@ export function useComposerSources(copy: ComposerCopy): ComposerSources {
   const drop = useCallback((image: SheetImage | null | undefined) => {
     if (image && owned.current.delete(image)) releaseSheetImage(image)
   }, [])
+  return { adopt, drop }
+}
 
+type OwnedImages = ReturnType<typeof useOwnedImages>
+
+function useCharacterState() {
+  const [character, setCharacter] = useState<SheetImage | null>(null)
+  const [cols, setColsState] = useState(4)
+  const [rows, setRowsState] = useState(1)
+  const [actions, setActions] = useState<CharacterActions | null>(null)
+  const [actionName, setActionName] = useState('')
+  const [fps, setFpsState] = useState(DEFAULT_FPS)
   const setCols = useCallback((value: number) => setColsState(clampInt(value, 1, MAX_GRID)), [])
   const setRows = useCallback((value: number) => setRowsState(clampInt(value, 1, MAX_GRID)), [])
-  const setFps = useCallback((value: number) => setFpsState(clampInt(value, 1, 60)), [])
+  const setFps = useCallback((value: number) => setFpsState(clampInt(value, 1, MAX_FPS)), [])
+  return { character, setCharacter, cols, setCols, rows, setRows, actions, setActions, actionName, setActionName, fps, setFps }
+}
+
+type CharacterState = ReturnType<typeof useCharacterState>
+
+/** Character sheet and action JSON loading; the grid follows frame sizes declared in the JSON. */
+function useCharacterLoaders(state: CharacterState, images: OwnedImages, copy: ComposerCopy) {
+  const { message } = App.useApp()
+  const { character, setCharacter, actions, setActions, setActionName, setCols, setRows, setFps } = state
+  const { adopt, drop } = images
 
   const selectAction = useCallback((name: string) => {
     setActionName(name)
     const clip = actions?.clips.find(item => item.name === name)
-    if (clip?.fps) setFpsState(clampInt(clip.fps, 1, 60))
-  }, [actions])
+    if (clip?.fps) setFps(clip.fps)
+  }, [actions, setActionName, setFps])
 
   const loadCharacter = useCallback(async (file: File) => {
     try {
       const image = adopt(await loadSheetImage(file))
       drop(character)
       setCharacter(image)
-      if (actions?.frameWidth && !actions.columns) setColsState(clampInt(Math.floor(image.width / actions.frameWidth), 1, MAX_GRID))
-      if (actions?.frameHeight && !actions.rows) setRowsState(clampInt(Math.floor(image.height / actions.frameHeight), 1, MAX_GRID))
+      if (actions?.frameWidth && !actions.columns) setCols(Math.floor(image.width / actions.frameWidth))
+      if (actions?.frameHeight && !actions.rows) setRows(Math.floor(image.height / actions.frameHeight))
     } catch (error) {
       message.error(imageErrorText(copy, error))
     }
-  }, [actions, adopt, character, copy, drop, message])
+  }, [actions, adopt, character, copy, drop, message, setCharacter, setCols, setRows])
 
   const loadActions = useCallback(async (file: File) => {
     try {
@@ -96,24 +109,33 @@ export function useComposerSources(copy: ComposerCopy): ComposerSources {
       setActionName(name)
       const columns = parsed.columns ?? (parsed.frameWidth && character ? Math.floor(character.width / parsed.frameWidth) : undefined)
       const rowCount = parsed.rows ?? (parsed.frameHeight && character ? Math.floor(character.height / parsed.frameHeight) : undefined)
-      if (columns) setColsState(clampInt(columns, 1, MAX_GRID))
-      if (rowCount) setRowsState(clampInt(rowCount, 1, MAX_GRID))
-      setFpsState(clampInt(parsed.clips.find(clip => clip.name === name)?.fps ?? parsed.fps ?? 8, 1, 60))
+      if (columns) setCols(columns)
+      if (rowCount) setRows(rowCount)
+      setFps(parsed.clips.find(clip => clip.name === name)?.fps ?? parsed.fps ?? DEFAULT_FPS)
       message.success(copy.jsonLoaded(parsed.clips.length))
       return true
     } catch {
       message.error(copy.jsonFailed)
       return false
     }
-  }, [character, copy, message])
+  }, [character, copy, message, setActionName, setActions, setCols, setFps, setRows])
+  return { selectAction, loadCharacter, loadActions }
+}
 
+/** Weapon and effect sheets: add (up to MAX_ASSETS_PER_KIND), replace, remove and grid/frame-mode edits. */
+function useAssetSources(images: OwnedImages, copy: ComposerCopy) {
+  const { message } = App.useApp()
+  const { adopt, drop } = images
+  const [weapons, setWeapons] = useState<SheetAsset[]>([])
+  const [effects, setEffects] = useState<SheetAsset[]>([])
+  const listOf = (kind: LayerKind) => (kind === 'weapon' ? weapons : effects)
   const setList = useCallback((kind: LayerKind, change: (list: SheetAsset[]) => SheetAsset[]) => {
     if (kind === 'weapon') setWeapons(change)
     else setEffects(change)
   }, [])
 
-  const addAssets = useCallback(async (kind: LayerKind, files: File[]) => {
-    const current = kind === 'weapon' ? weapons : effects
+  const addAssets = async (kind: LayerKind, files: File[]) => {
+    const current = listOf(kind)
     const added: SheetAsset[] = []
     for (const file of files.slice(0, Math.max(0, MAX_ASSETS_PER_KIND - current.length))) {
       try {
@@ -125,10 +147,10 @@ export function useComposerSources(copy: ComposerCopy): ComposerSources {
       }
     }
     if (added.length) setList(kind, list => [...list, ...added])
-  }, [adopt, copy, effects, message, setList, weapons])
+  }
 
-  const replaceAsset = useCallback(async (kind: LayerKind, id: string, file: File) => {
-    const target = (kind === 'weapon' ? weapons : effects).find(item => item.id === id)
+  const replaceAsset = async (kind: LayerKind, id: string, file: File) => {
+    const target = listOf(kind).find(item => item.id === id)
     if (!target) return
     try {
       const sheet = adopt(await loadSheetImage(file))
@@ -138,33 +160,44 @@ export function useComposerSources(copy: ComposerCopy): ComposerSources {
     } catch (error) {
       message.error(imageErrorText(copy, error))
     }
-  }, [adopt, copy, drop, effects, message, setList, weapons])
+  }
 
-  const removeAsset = useCallback((kind: LayerKind, id: string) => {
-    drop((kind === 'weapon' ? weapons : effects).find(item => item.id === id)?.sheet)
+  const removeAsset = (kind: LayerKind, id: string) => {
+    drop(listOf(kind).find(item => item.id === id)?.sheet)
     setList(kind, list => list.filter(item => item.id !== id))
-  }, [drop, effects, setList, weapons])
+  }
 
   const patchAsset = useCallback((kind: LayerKind, id: string, patch: Partial<Pick<SheetAsset, 'cols' | 'rows' | 'frameMode'>>) => {
     setList(kind, list => list.map(item => (item.id === id ? { ...item, ...patch } : item)))
   }, [setList])
+  return { weapons, setWeapons, effects, setEffects, addAssets, replaceAsset, removeAsset, patchAsset }
+}
 
-  const adoptProject = useCallback((project: LoadedProject) => {
-    drop(character)
-    for (const item of [...weapons, ...effects]) drop(item.sheet)
+export function useComposerSources(copy: ComposerCopy): ComposerSources {
+  const images = useOwnedImages()
+  const state = useCharacterState()
+  const loaders = useCharacterLoaders(state, images, copy)
+  const assets = useAssetSources(images, copy)
+  const { adopt, drop } = images
+
+  const adoptProject = (project: LoadedProject) => {
+    drop(state.character)
+    for (const item of [...assets.weapons, ...assets.effects]) drop(item.sheet)
     for (const image of [project.character, ...project.weapons.map(item => item.sheet), ...project.effects.map(item => item.sheet)]) adopt(image)
-    setCharacter(project.character)
-    setColsState(project.cols)
-    setRowsState(project.rows)
-    setActions(project.actions)
-    setActionName(project.actionName)
-    setFpsState(project.fps)
-    setWeapons(project.weapons)
-    setEffects(project.effects)
-  }, [adopt, character, drop, effects, weapons])
+    state.setCharacter(project.character)
+    state.setCols(project.cols)
+    state.setRows(project.rows)
+    state.setActions(project.actions)
+    state.setActionName(project.actionName)
+    state.setFps(project.fps)
+    assets.setWeapons(project.weapons)
+    assets.setEffects(project.effects)
+  }
 
+  const { character, cols, rows, actions, actionName, fps, setCols, setRows, setFps } = state
+  const { weapons, effects, addAssets, replaceAsset, removeAsset, patchAsset } = assets
   return {
     character, cols, rows, actions, actionName, fps, weapons, effects,
-    setCols, setRows, setFps, selectAction, loadCharacter, loadActions, addAssets, replaceAsset, removeAsset, patchAsset, adoptProject,
+    setCols, setRows, setFps, ...loaders, addAssets, replaceAsset, removeAsset, patchAsset, adoptProject,
   }
 }

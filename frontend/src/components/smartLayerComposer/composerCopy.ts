@@ -111,6 +111,10 @@ const en = {
   previewDone: 'Composite preview generated.',
   exportDone: 'Download started.',
   exportFailed: 'Export failed',
+  viewportTooLarge: 'The layers are spread too far apart: the output frame would exceed 8192 px per side or 32 MP. Move the weapon or effect closer to the character, or undo.',
+  sheetTooLarge: 'The output frames do not fit an 8192 px sheet. Use fewer or smaller frames.',
+  renderTooLarge: 'Too many pixels to render at once (frames × frame size × layers). Use fewer frames, smaller frames, or move the layers closer.',
+  columnsRaised: (n: number) => `Raised to ${n} columns so each sheet stays within 8192 px (Godot texture limit).`,
   applied: 'Applied to all frames.',
   appliedRemaining: 'Applied to remaining frames.',
   imageType: 'Use a PNG, JPG, WebP, GIF or BMP image.',
@@ -229,6 +233,10 @@ const zh: ComposerCopy = {
   previewDone: '已生成合成预览。',
   exportDone: '已开始下载。',
   exportFailed: '导出失败',
+  viewportTooLarge: '图层分布过远：输出帧会超过每边 8192 px 或 3200 万像素。请把武器或特效移近人物，或撤销。',
+  sheetTooLarge: '输出帧无法放进 8192 px 的序列图，请减少帧数或缩小帧尺寸。',
+  renderTooLarge: '一次渲染的像素过多（帧数 × 帧尺寸 × 图层数）。请减少帧数、缩小帧，或把图层移近。',
+  columnsRaised: n => `已自动增加到 ${n} 列，使每张序列图不超过 8192 px（Godot 纹理上限）。`,
   applied: '已应用到全部帧。',
   appliedRemaining: '已应用到剩余帧。',
   imageType: '请使用 PNG、JPG、WebP、GIF 或 BMP 图片。',
@@ -345,6 +353,10 @@ const ja: ComposerCopy = {
   previewDone: '合成プレビューを生成しました。',
   exportDone: 'ダウンロードを開始しました。',
   exportFailed: '書き出しに失敗しました',
+  viewportTooLarge: 'レイヤーが離れすぎています。出力フレームが 1 辺 8192 px または 3200 万画素を超えます。武器やエフェクトをキャラクターに近づけるか、元に戻してください。',
+  sheetTooLarge: '出力フレームが 8192 px のシートに収まりません。フレーム数を減らすか小さくしてください。',
+  renderTooLarge: '一度に描画するピクセルが多すぎます（フレーム数 × フレームサイズ × レイヤー数）。フレームを減らす・小さくする・レイヤーを近づけてください。',
+  columnsRaised: n => `各シートが 8192 px（Godot のテクスチャ上限）以内になるよう ${n} 列に増やしました。`,
   applied: '全フレームへ適用しました。',
   appliedRemaining: '残りフレームへ適用しました。',
   imageType: 'PNG、JPG、WebP、GIF、BMP 画像を使用してください。',
@@ -359,4 +371,12 @@ export function imageErrorText(copy: ComposerCopy, error: unknown): string {
   if (code === 'ERR_IMAGE_TYPE') return copy.imageType
   if (code === 'ERR_IMAGE_SIZE') return copy.imageSize
   return copy.imageDecode
+}
+
+/** Readable text for render and export failures (size limits get their own messages). */
+export function exportErrorText(copy: ComposerCopy, error: unknown): string {
+  const code = error instanceof Error ? error.message : String(error)
+  if (code === 'SHEET_TOO_LARGE') return copy.sheetTooLarge
+  if (code === 'RENDER_TOO_LARGE') return copy.renderTooLarge
+  return `${copy.exportFailed}: ${code}`
 }

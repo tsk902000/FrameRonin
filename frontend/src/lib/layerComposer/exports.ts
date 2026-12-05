@@ -7,7 +7,9 @@ import {
 import {
   ACTIONS_PROJECT_PATH, assetProjectPath, buildProjectJson, characterProjectPath, PROJECT_FILE, type ProjectMeta,
 } from './project'
-import { canvasPng, gridFrame, type LayerName, type RenderedSheets } from './render'
+import {
+  canvasPng, gridFrame, renderedSheet, renderSheets, sheetFrame, type LayerName, type RenderedSheets,
+} from './render'
 import type { ComposeInput, ResolvedAsset } from './types'
 import { buildWeaponJson } from './weaponLibrary'
 
@@ -28,8 +30,9 @@ export function addProjectSources(zip: JSZip, input: ComposeInput, meta: Project
   zip.file(PROJECT_FILE, buildProjectJson(input, meta))
 }
 
+/** Encodes one frame at a time, cut from the layer sheet, so only one frame canvas is alive. */
 async function addFrames(zip: JSZip, rendered: RenderedSheets, layer: LayerName): Promise<void> {
-  for (const [i, frame] of rendered.frames.entries()) zip.file(`frames/${layer}/${layer}_${pad(i)}.png`, await canvasPng(frame[layer]))
+  for (let i = 0; i < rendered.frameCount; i++) zip.file(`frames/${layer}/${layer}_${pad(i)}.png`, await canvasPng(sheetFrame(rendered, layer, i)))
 }
 
 function presentLayers(input: ComposeInput): GodotLayer[] {
@@ -37,19 +40,22 @@ function presentLayers(input: ComposeInput): GodotLayer[] {
 }
 
 /** Per-layer sheets and per-frame layer PNGs (character, weapon, effect, occlusion) plus the composite. */
-export async function buildLayersZip(input: ComposeInput, meta: ProjectMeta, rendered: RenderedSheets): Promise<Blob> {
+export async function buildLayersZip(input: ComposeInput, meta: ProjectMeta, columns: number): Promise<Blob> {
+  const layers: LayerName[] = [...presentLayers(input), 'composite']
+  const rendered = await renderSheets(input, columns, layers)
   const zip = new JSZip()
-  for (const layer of [...presentLayers(input), 'composite'] as LayerName[]) {
-    zip.file(`${layer}_layer_sheet.png`, await canvasPng(rendered.sheets[layer]))
+  for (const layer of layers) {
+    zip.file(`${layer}_layer_sheet.png`, await canvasPng(renderedSheet(rendered, layer)))
     await addFrames(zip, rendered, layer)
   }
   addProjectSources(zip, input, meta)
   return zipBlob(zip)
 }
 
-export async function buildCompositeZip(input: ComposeInput, meta: ProjectMeta, rendered: RenderedSheets): Promise<Blob> {
+export async function buildCompositeZip(input: ComposeInput, meta: ProjectMeta, columns: number): Promise<Blob> {
+  const rendered = await renderSheets(input, columns, ['composite'])
   const zip = new JSZip()
-  zip.file('composite_sheet.png', await canvasPng(rendered.sheets.composite))
+  zip.file('composite_sheet.png', await canvasPng(renderedSheet(rendered, 'composite')))
   await addFrames(zip, rendered, 'composite')
   addProjectSources(zip, input, meta)
   return zipBlob(zip)
@@ -78,13 +84,17 @@ async function addWeaponScene(zip: JSZip, input: ComposeInput, frame: number): P
   return true
 }
 
-/** Godot 4 project: one SpriteFrames per layer, a combined synced scene and the current frame's weapon scene. */
-export async function buildGodotZip(input: ComposeInput, meta: ProjectMeta, rendered: RenderedSheets, currentFrame: number): Promise<Blob> {
+/**
+ * Godot 4 project: one SpriteFrames per layer, a combined synced scene and the current frame's weapon scene.
+ * Layer sheets gain columns when needed so each texture stays within MAX_SHEET_SIDE.
+ */
+export async function buildGodotZip(input: ComposeInput, meta: ProjectMeta, columns: number, currentFrame: number): Promise<Blob> {
+  const layers = presentLayers(input)
+  const rendered = await renderSheets(input, columns, layers)
   const zip = new JSZip()
   const anim = animationOf(input, meta, rendered)
-  const layers = presentLayers(input)
   for (const layer of layers) {
-    zip.file(`layers/${layer}.png`, await canvasPng(rendered.sheets[layer]))
+    zip.file(`layers/${layer}.png`, await canvasPng(renderedSheet(rendered, layer)))
     zip.file(`layers/${layer}.tres`, layerSpriteFrames(anim, `res://layers/${layer}.png`))
   }
   zip.file('LayerComposite.tscn', layerCompositeScene(anim, layers))

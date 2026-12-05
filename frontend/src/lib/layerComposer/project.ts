@@ -1,6 +1,6 @@
 import {
-  clampInt, clampNumber, defaultPlacement, frameRefRect, makeId, pickAsset, resolveTransform, round3, SCALE_MAX, SCALE_MIN,
-  sourceFrameIndex,
+  clampCoord, clampInt, clampNumber, clampPosition, defaultPlacement, frameRefRect, makeId, pickAsset, POSITION_LIMIT,
+  resolveTransform, round3, SCALE_MAX, SCALE_MIN, sourceFrameIndex,
 } from './geometry'
 import type {
   BrushStroke, CharacterActions, ComposeInput, OcclusionRect, Placement, ResolvedAsset, SheetAsset,
@@ -10,6 +10,8 @@ import type {
 export const PROJECT_FORMAT = 'frameronin-layer-composer'
 export const PROJECT_FILE = 'layer_composer.json'
 const COMPATIBLE_TOOLS = new Set(['frameronin-smart-layer-composer', 'roninProLayerComposer'])
+/** Same range as the rotation field of the transform panel. */
+const ROTATION_LIMIT = 360
 
 type Json = Record<string, unknown>
 
@@ -189,21 +191,22 @@ function pick<T>(value: T | undefined, fallback: T): T {
   return value === undefined ? fallback : value
 }
 
+/** Applies a loaded transform; positions and pivots are clamped like the editor fields. */
 export function applyPatch(p: Placement, patch: TransformPatch | null): Placement {
   if (!patch) return p
   const hidden = patch.visible === false || patch.assetId === null
-  return {
+  return clampPosition({
     ...p,
-    x: Math.round(pick(patch.x, p.x)),
-    y: Math.round(pick(patch.y, p.y)),
-    pivotX: patch.pivotX === undefined ? p.pivotX : Math.round(patch.pivotX),
-    pivotY: patch.pivotY === undefined ? p.pivotY : Math.round(patch.pivotY),
-    rotation: round3(pick(patch.rotation, p.rotation)),
+    x: pick(patch.x, p.x),
+    y: pick(patch.y, p.y),
+    pivotX: pick(patch.pivotX, p.pivotX),
+    pivotY: pick(patch.pivotY, p.pivotY),
+    rotation: round3(clampNumber(pick(patch.rotation, p.rotation), -ROTATION_LIMIT, ROTATION_LIMIT)),
     scale: round3(clampNumber(pick(patch.scale, p.scale), SCALE_MIN, SCALE_MAX)),
     opacity: round3(clampNumber(pick(patch.opacity, p.opacity), 0, 1)),
     visible: hidden ? false : pick(patch.visible, p.visible),
     assetId: typeof patch.assetId === 'string' ? patch.assetId : p.assetId,
-  }
+  })
 }
 
 function readRects(value: unknown): OcclusionRect[] {
@@ -212,7 +215,7 @@ function readRects(value: unknown): OcclusionRect[] {
     const r = obj(entry)
     const x = num(r?.x), y = num(r?.y), w = num(r?.w) ?? num(r?.width), h = num(r?.h) ?? num(r?.height)
     if (x === undefined || y === undefined || !w || !h || w <= 0 || h <= 0) return []
-    return [{ id: makeId('rect'), x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }]
+    return [{ id: makeId('rect'), x: clampCoord(x), y: clampCoord(y), w: clampInt(w, 1, POSITION_LIMIT), h: clampInt(h, 1, POSITION_LIMIT) }]
   })
 }
 
@@ -223,7 +226,7 @@ function readStrokes(value: unknown): BrushStroke[] {
     if (!s || !Array.isArray(s.points)) return []
     const points = s.points.slice(0, 4096).flatMap(point => {
       const x = num(obj(point)?.x), y = num(obj(point)?.y)
-      return x === undefined || y === undefined ? [] : [{ x: Math.round(x), y: Math.round(y) }]
+      return x === undefined || y === undefined ? [] : [{ x: clampCoord(x), y: clampCoord(y) }]
     })
     return points.length ? [{ id: makeId('stroke'), size: clampInt(num(s.size) ?? 8, 1, 256), points }] : []
   })

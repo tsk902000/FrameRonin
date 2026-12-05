@@ -154,34 +154,92 @@ export function composeFrame(input: ComposeInput, index: number): FrameLayers {
   return { character, weapon: weapon.canvas, effect: effect.canvas, occlusion, composite, weaponFrame: weapon.frame, effectFrame: effect.frame }
 }
 
-export function packSheet(frames: readonly HTMLCanvasElement[], columns: number, width: number, height: number): HTMLCanvasElement {
-  const cols = Math.max(1, Math.min(Math.floor(columns), Math.max(1, frames.length)))
-  const rows = Math.max(1, Math.ceil(frames.length / cols))
-  const sheet = blankCanvas(cols * width, rows * height)
-  const ctx = context2d(sheet)
-  frames.forEach((frame, i) => ctx.drawImage(frame, (i % cols) * width, Math.floor(i / cols) * height))
-  return sheet
-}
+/**
+ * Largest packed sheet side. Godot's GL Compatibility renderer (used by the exported project) often
+ * caps textures at 8192 px, and larger canvases fail silently in some browsers.
+ */
+export const MAX_SHEET_SIDE = 8192
+/** Pixels of all layer sheets rendered for one export (about 640 MB of RGBA). */
+export const MAX_RENDER_PIXELS = 160_000_000
+/** Rendering yields to the browser after this much work so the page stays responsive. */
+const YIELD_AFTER_MS = 12
 
-export type LayerName = 'character' | 'weapon' | 'effect' | 'occlusion' | 'composite'
-
-export interface RenderedSheets {
-  frames: FrameLayers[]
-  sheets: Record<LayerName, HTMLCanvasElement>
+export interface SheetLayout {
   columns: number
   rows: number
 }
 
-export function renderAll(input: ComposeInput, columns: number): RenderedSheets {
-  const frames = input.frames.map((_, i) => composeFrame(input, i))
-  const cols = Math.max(1, Math.min(Math.floor(columns), Math.max(1, frames.length)))
-  const pack = (key: LayerName) => packSheet(frames.map(frame => frame[key]), cols, input.viewport.width, input.viewport.height)
-  return {
-    frames,
-    sheets: { character: pack('character'), weapon: pack('weapon'), effect: pack('effect'), occlusion: pack('occlusion'), composite: pack('composite') },
-    columns: cols,
-    rows: Math.max(1, Math.ceil(frames.length / cols)),
+/**
+ * Sheet grid for `count` frames of `width`×`height`: at least `requested` columns, raised until the
+ * sheet is at most MAX_SHEET_SIDE tall. Null when no column count keeps both sides within the limit.
+ */
+export function fitSheetLayout(count: number, width: number, height: number, requested: number): SheetLayout | null {
+  const frames = Math.max(1, count)
+  const maxRows = Math.floor(MAX_SHEET_SIDE / Math.max(1, height))
+  if (maxRows < 1) return null
+  const asked = Math.max(1, Math.min(Number.isFinite(requested) ? Math.floor(requested) : 1, frames))
+  const columns = Math.max(asked, Math.ceil(frames / maxRows))
+  if (columns * width > MAX_SHEET_SIDE) return null
+  return { columns, rows: Math.ceil(frames / columns) }
+}
+
+export type LayerName = 'character' | 'weapon' | 'effect' | 'occlusion' | 'composite'
+
+/** Packed sheets of the requested layers; single frames are cut from them on demand (see `sheetFrame`). */
+export interface RenderedSheets {
+  sheets: Partial<Record<LayerName, HTMLCanvasElement>>
+  columns: number
+  rows: number
+  frameCount: number
+  frameWidth: number
+  frameHeight: number
+}
+
+/** Throws when the requested layer sheets would exceed the pixel budget or the sheet size limit. */
+export function planRender(input: ComposeInput, columns: number, layerCount: number): SheetLayout {
+  const { width, height } = input.viewport
+  const layout = fitSheetLayout(input.frames.length, width, height, columns)
+  if (!layout) throw new Error('SHEET_TOO_LARGE')
+  if (layout.columns * width * layout.rows * height * Math.max(1, layerCount) > MAX_RENDER_PIXELS) throw new Error('RENDER_TOO_LARGE')
+  return layout
+}
+
+function nextTask(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0))
+}
+
+/** Renders the given layers frame by frame straight into their sheets, yielding between frames. */
+export async function renderSheets(input: ComposeInput, columns: number, layers: readonly LayerName[]): Promise<RenderedSheets> {
+  const { width, height } = input.viewport
+  const layout = planRender(input, columns, layers.length)
+  const sheets: Partial<Record<LayerName, HTMLCanvasElement>> = {}
+  for (const layer of layers) sheets[layer] = blankCanvas(layout.columns * width, layout.rows * height)
+  let started = performance.now()
+  for (let i = 0; i < input.frames.length; i++) {
+    const frame = composeFrame(input, i)
+    const x = (i % layout.columns) * width
+    const y = Math.floor(i / layout.columns) * height
+    for (const layer of layers) context2d(sheets[layer] as HTMLCanvasElement).drawImage(frame[layer], x, y)
+    if (performance.now() - started > YIELD_AFTER_MS) {
+      await nextTask()
+      started = performance.now()
+    }
   }
+  return { sheets, ...layout, frameCount: input.frames.length, frameWidth: width, frameHeight: height }
+}
+
+export function renderedSheet(rendered: RenderedSheets, layer: LayerName): HTMLCanvasElement {
+  const sheet = rendered.sheets[layer]
+  if (!sheet) throw new Error(`Layer ${layer} was not rendered`)
+  return sheet
+}
+
+/** One output frame of a rendered layer, cut from its sheet. */
+export function sheetFrame(rendered: RenderedSheets, layer: LayerName, index: number): HTMLCanvasElement {
+  const { columns, frameWidth: w, frameHeight: h } = rendered
+  const canvas = blankCanvas(w, h)
+  context2d(canvas).drawImage(renderedSheet(rendered, layer), (index % columns) * w, Math.floor(index / columns) * h, w, h, 0, 0, w, h)
+  return canvas
 }
 
 export function canvasPng(canvas: HTMLCanvasElement): Promise<Blob> {

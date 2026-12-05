@@ -1,3 +1,4 @@
+import { rasterDimensions } from '../rasterDimensions'
 import { readMotionGifWithMetadata, readSequenceSheet } from '../sequenceFrames'
 import {
   MAX_FILE_BYTES, MAX_FRAME_PIXELS, MAX_FRAME_SIDE, MAX_SOURCE_FRAMES, type ComposerFrame, type LayerSourceKind,
@@ -6,6 +7,8 @@ import {
 /** Reads GIFs, image sequences and sprite sheets into layer frames within the composer limits. */
 
 const STILL_PATTERN = /\.(png|jpe?g|jfif|webp|bmp)$/i
+/** Enough bytes for the PNG IHDR, a WebP header or the JPEG SOF after typical metadata. */
+const HEADER_BYTES = 256 * 1024
 
 export interface SheetOptions {
   cols: number
@@ -46,9 +49,21 @@ function delayFor(fps: number): number {
   return Math.max(10, Math.round(1000 / Math.min(50, Math.max(1, fps))))
 }
 
+/** Rejects oversized frames from the encoded header, before a decode can allocate them. */
+async function checkEncodedFrame(file: File): Promise<void> {
+  let size: { width: number; height: number }
+  try {
+    size = rasterDimensions(await file.slice(0, HEADER_BYTES).arrayBuffer(), file.type)
+  } catch {
+    return // Unknown or truncated headers (BMP, unusual JPEG layouts) are checked again after decoding.
+  }
+  checkFrame(size.width, size.height)
+}
+
 async function readStill(file: File): Promise<HTMLCanvasElement> {
   if (!STILL_PATTERN.test(file.name) && !/^image\/(png|jpeg|webp|bmp)$/.test(file.type)) throw new Error('UNSUPPORTED_IMAGE')
   checkFile(file)
+  await checkEncodedFrame(file)
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('UNSUPPORTED_IMAGE') })
   try {
     checkFrame(bitmap.width, bitmap.height)

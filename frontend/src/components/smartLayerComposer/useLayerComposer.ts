@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { App } from 'antd'
 import {
-  clampInt, computeViewport, defaultPlacement, fitPlacements, frameRefSize, frameRefValid, makeId, MAX_FRAMES, pickAsset,
-  pivotAt, resolveAsset, resolveTransform, round3, sheetGrid, toWorldPoint,
+  clampInt, clampPosition, computeViewport, defaultPlacement, fitPlacements, frameRefSize, frameRefValid, makeId, MAX_FRAMES,
+  pickAsset, pivotAt, resolveAsset, resolveTransform, round3, sheetGrid, toWorldPoint, viewportFits,
 } from '../../lib/layerComposer/geometry'
 import { applyPatch, readWeaponTransforms } from '../../lib/layerComposer/project'
 import { loadProjectZip } from '../../lib/layerComposer/projectZip'
@@ -22,20 +22,27 @@ export interface ComposerDerived {
   effects: ResolvedAsset[]
   placements: Placement[]
   effectPlacements: Placement[]
+  /** Null without frames, or when the layers spread wider than the viewport limits. */
   viewport: Viewport | null
+  viewportTooLarge: boolean
   input: ComposeInput | null
 }
 
-function useDerived(sources: ComposerSources, lists: { placements: Placement[]; effectPlacements: Placement[] }): ComposerDerived {
-  const { character, cols, rows, actions, actionName } = sources
-  const grid = useMemo(() => (character ? sheetGrid(character.width, character.height, cols, rows) : null), [character, cols, rows])
-  const frames = useMemo<FrameRef[]>(() => {
+function useFrames(sources: ComposerSources, grid: Grid | null): FrameRef[] {
+  const { character, actions, actionName } = sources
+  return useMemo<FrameRef[]>(() => {
     if (!character) return []
     const all: FrameRef[] = grid ? Array.from({ length: grid.frameCount }, (_, index) => ({ kind: 'grid', index })) : []
     const clip = actions?.clips.find(item => item.name === actionName)
     const valid = clip ? clip.frames.filter(ref => frameRefValid(ref, grid, character.width, character.height)) : []
     return (valid.length ? valid : all).slice(0, MAX_FRAMES)
   }, [actionName, actions, character, grid])
+}
+
+function useDerived(sources: ComposerSources, lists: { placements: Placement[]; effectPlacements: Placement[] }): ComposerDerived {
+  const { character, cols, rows } = sources
+  const grid = useMemo(() => (character ? sheetGrid(character.width, character.height, cols, rows) : null), [character, cols, rows])
+  const frames = useFrames(sources, grid)
   const weapons = useMemo(() => sources.weapons.flatMap(asset => resolveAsset(asset) ?? []), [sources.weapons])
   const effects = useMemo(() => sources.effects.flatMap(asset => resolveAsset(asset) ?? []), [sources.effects])
   const placements = useMemo(() => fitPlacements(lists.placements, frames.length), [frames.length, lists.placements])
@@ -44,13 +51,15 @@ function useDerived(sources: ComposerSources, lists: { placements: Placement[]; 
     const sizes = frames.flatMap(ref => frameRefSize(ref, grid) ?? [])
     const frameW = Math.max(0, ...sizes.map(size => size.w))
     const frameH = Math.max(0, ...sizes.map(size => size.h))
-    const viewport = frames.length && frameW && frameH
+    const computed = frames.length && frameW && frameH
       ? computeViewport({ frameW, frameH, frameCount: frames.length, weapons, effects, placements, effectPlacements })
       : null
+    const viewportTooLarge = !!computed && !viewportFits(computed)
+    const viewport = viewportTooLarge ? null : computed
     const input = character && viewport
       ? { character, characterGrid: grid, frames, frameW, frameH, weapons, effects, placements, effectPlacements, viewport }
       : null
-    return { grid, frames, frameW, frameH, weapons, effects, placements, effectPlacements, viewport, input }
+    return { grid, frames, frameW, frameH, weapons, effects, placements, effectPlacements, viewport, viewportTooLarge, input }
   }, [character, effectPlacements, effects, frames, grid, placements, weapons])
 }
 
@@ -70,48 +79,28 @@ function transformFrom(source: Placement, item: ResolvedAsset | null, kind: Laye
   })
 }
 
-export function useLayerComposer(copy: ComposerCopy) {
+type EditLayer = (layer: LayerKind, change: (p: Placement, i: number) => Placement | null, record?: boolean) => void
+type UpdateFrame = (change: (p: Placement) => Placement, record?: boolean) => void
+
+interface EditContext {
+  copy: ComposerCopy
+  frame: number
+  kind: LayerKind
+  current: Placement
+  currentAsset: ResolvedAsset | null
+  weaponPlacement: Placement
+  editLayer: EditLayer
+  update: UpdateFrame
+}
+
+/** Transform edits of the current layer: copy to other frames, pivot, reset, nudge and rotate. */
+function useTransformActions({ copy, frame, kind, current, currentAsset, editLayer, update }: EditContext) {
   const { message } = App.useApp()
-  const sources = useComposerSources(copy)
-  const history = usePlacementHistory()
-  const derived = useDerived(sources, history.lists)
-  const [frameState, setFrameState] = useState(0)
-  const [target, setTarget] = useState<LayerKind>('weapon')
-  const [outputCols, setOutputCols] = useState(4)
-  const [busy, setBusy] = useState<string | null>(null)
-  const frameCount = derived.frames.length
-  const frame = Math.min(frameState, Math.max(0, frameCount - 1))
-  const kind: LayerKind = target === 'effect' && derived.effects.length ? 'effect' : 'weapon'
-  const lists = kind === 'effect' ? derived.effectPlacements : derived.placements
-  const current = lists[frame] ?? defaultPlacement()
-  const currentAsset = pickAsset(current, kind === 'effect' ? derived.effects : derived.weapons)
-  const weaponPlacement = derived.placements[frame] ?? defaultPlacement()
-
-  const setFrame = useCallback((value: number) => setFrameState(clampInt(value, 0, Math.max(0, frameCount - 1))), [frameCount])
-
-  const { edit, reset } = history
-  const editLayer = useCallback((layer: LayerKind, change: (p: Placement, i: number) => Placement | null, record = true) => {
-    edit(layer, frameCount, list => list.map((p, i) => change(p, i) ?? p), record)
-  }, [edit, frameCount])
-
-  const update = useCallback((change: (p: Placement) => Placement, record = true) => {
-    editLayer(kind, (p, i) => (i === frame ? change(p) : null), record)
-  }, [editLayer, frame, kind])
-
-  const updateOcclusion = useCallback((change: (p: Placement) => Placement, record = true) => {
-    editLayer('weapon', (p, i) => (i === frame ? change(p) : null), record)
-  }, [editLayer, frame])
-
   const applyTransform = useCallback((remainingOnly: boolean) => {
     const apply = transformFrom(current, currentAsset, kind)
     editLayer(kind, (p, i) => (remainingOnly && i < frame ? null : apply(p)))
     message.success(remainingOnly ? copy.appliedRemaining : copy.applied)
   }, [copy, current, currentAsset, editLayer, frame, kind, message])
-
-  const applyOcclusion = useCallback((remainingOnly: boolean) => {
-    editLayer('weapon', (p, i) => (i === frame || (remainingOnly && i < frame) ? null : copyOcclusion(weaponPlacement, p)))
-    message.success(remainingOnly ? copy.appliedRemaining : copy.applied)
-  }, [copy, editLayer, frame, message, weaponPlacement])
 
   const centerPivot = useCallback(() => {
     if (!currentAsset) return
@@ -133,6 +122,20 @@ export function useLayerComposer(copy: ComposerCopy) {
 
   const nudge = useCallback((dx: number, dy: number) => update(p => ({ ...p, x: p.x + dx, y: p.y + dy })), [update])
   const rotateBy = useCallback((deg: number) => update(p => ({ ...p, rotation: round3(p.rotation + deg) })), [update])
+  return { applyTransform, centerPivot, setPivotAt, resetFrame, nudge, rotateBy }
+}
+
+/** Occlusion edits, always on the weapon placement of the current frame. */
+function useOcclusionActions({ copy, frame, weaponPlacement, editLayer }: EditContext) {
+  const { message } = App.useApp()
+  const updateOcclusion = useCallback((change: (p: Placement) => Placement, record = true) => {
+    editLayer('weapon', (p, i) => (i === frame ? change(p) : null), record)
+  }, [editLayer, frame])
+
+  const applyOcclusion = useCallback((remainingOnly: boolean) => {
+    editLayer('weapon', (p, i) => (i === frame || (remainingOnly && i < frame) ? null : copyOcclusion(weaponPlacement, p)))
+    message.success(remainingOnly ? copy.appliedRemaining : copy.applied)
+  }, [copy, editLayer, frame, message, weaponPlacement])
 
   const beginStroke = useCallback((point: Point, size: number): string => {
     const id = makeId('stroke')
@@ -150,12 +153,24 @@ export function useLayerComposer(copy: ComposerCopy) {
       }),
     }), false)
   }, [updateOcclusion])
+  return { updateOcclusion, applyOcclusion, beginStroke, extendStroke }
+}
 
-  const removeAsset = useCallback((layer: LayerKind, id: string) => {
-    sources.removeAsset(layer, id)
-    editLayer(layer, p => (p.assetId === id ? { ...p, assetId: undefined, visible: false } : null), false)
-  }, [editLayer, sources])
+interface LoaderContext {
+  copy: ComposerCopy
+  sources: ComposerSources
+  history: ReturnType<typeof usePlacementHistory>
+  frameCount: number
+  editLayer: EditLayer
+  setOutputCols: (value: number) => void
+  setFrameState: (value: number) => void
+  setBusy: (value: string | null) => void
+}
 
+/** Project ZIP and weapon placement JSON loading. */
+function useProjectLoaders({ copy, sources, history, frameCount, editLayer, setOutputCols, setFrameState, setBusy }: LoaderContext) {
+  const { message } = App.useApp()
+  const { reset } = history
   const loadProject = useCallback(async (file: File) => {
     setBusy('project')
     try {
@@ -170,7 +185,7 @@ export function useLayerComposer(copy: ComposerCopy) {
     } finally {
       setBusy(null)
     }
-  }, [copy, message, reset, sources])
+  }, [copy, message, reset, setBusy, setFrameState, setOutputCols, sources])
 
   const loadWeaponJson = useCallback(async (file: File) => {
     try {
@@ -181,12 +196,50 @@ export function useLayerComposer(copy: ComposerCopy) {
       message.error(copy.weaponJsonFailed)
     }
   }, [copy, editLayer, frameCount, message])
+  return { loadProject, loadWeaponJson }
+}
+
+export function useLayerComposer(copy: ComposerCopy) {
+  const sources = useComposerSources(copy)
+  const history = usePlacementHistory()
+  const derived = useDerived(sources, history.lists)
+  const [frameState, setFrameState] = useState(0)
+  const [target, setTarget] = useState<LayerKind>('weapon')
+  const [outputCols, setOutputCols] = useState(4)
+  const [busy, setBusy] = useState<string | null>(null)
+  const frameCount = derived.frames.length
+  const frame = Math.min(frameState, Math.max(0, frameCount - 1))
+  const kind: LayerKind = target === 'effect' && derived.effects.length ? 'effect' : 'weapon'
+  const current = (kind === 'effect' ? derived.effectPlacements : derived.placements)[frame] ?? defaultPlacement()
+  const currentAsset = pickAsset(current, kind === 'effect' ? derived.effects : derived.weapons)
+  const weaponPlacement = derived.placements[frame] ?? defaultPlacement()
+  const setFrame = useCallback((value: number) => setFrameState(clampInt(value, 0, Math.max(0, frameCount - 1))), [frameCount])
+
+  const { edit } = history
+  // Every edit (drag, nudge, pivot, typed values) keeps positions inside ±POSITION_LIMIT.
+  const editLayer = useCallback<EditLayer>((layer, change, record = true) => {
+    edit(layer, frameCount, list => list.map((p, i) => {
+      const next = change(p, i)
+      return next ? clampPosition(next) : p
+    }), record)
+  }, [edit, frameCount])
+  const update = useCallback<UpdateFrame>((change, record = true) => {
+    editLayer(kind, (p, i) => (i === frame ? change(p) : null), record)
+  }, [editLayer, frame, kind])
+
+  const context: EditContext = { copy, frame, kind, current, currentAsset, weaponPlacement, editLayer, update }
+  const transforms = useTransformActions(context)
+  const occlusion = useOcclusionActions(context)
+  const loaders = useProjectLoaders({ copy, sources, history, frameCount, editLayer, setOutputCols, setFrameState, setBusy })
+  const removeAsset = useCallback((layer: LayerKind, id: string) => {
+    sources.removeAsset(layer, id)
+    editLayer(layer, p => (p.assetId === id ? { ...p, assetId: undefined, visible: false } : null), false)
+  }, [editLayer, sources])
 
   return {
     sources, derived, history, frame, frameCount, setFrame,
     target: kind, setTarget, current, currentAsset, weaponPlacement, outputCols, setOutputCols, busy, setBusy,
-    update, updateOcclusion, applyTransform, applyOcclusion, centerPivot, setPivotAt, resetFrame, nudge, rotateBy,
-    beginStroke, extendStroke, removeAsset, loadProject, loadWeaponJson,
+    update, ...transforms, ...occlusion, ...loaders, removeAsset,
   }
 }
 

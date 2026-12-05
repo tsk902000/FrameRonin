@@ -4,14 +4,15 @@ import {
   AimOutlined, ArrowDownOutlined, ArrowLeftOutlined, ArrowRightOutlined, ArrowUpOutlined, CopyOutlined, RotateLeftOutlined,
   RotateRightOutlined, UndoOutlined,
 } from '@ant-design/icons'
-import { clampInt, clampNumber, resolveTransform, round3, SCALE_MAX, SCALE_MIN } from '../../lib/layerComposer/geometry'
+import {
+  clampInt, clampNumber, POSITION_LIMIT, resolveTransform, round3, SCALE_MAX, SCALE_MIN,
+} from '../../lib/layerComposer/geometry'
 import type { Placement } from '../../lib/layerComposer/types'
 import type { ComposerCopy } from './composerCopy'
 import { PANEL_STYLE } from './panelStyle'
 import type { LayerComposerController } from './useLayerComposer'
 
 const MAX_FRAME_BUTTONS = 96
-const POSITION_LIMIT = 8192
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test'
+import { decompressFrames, parseGIF } from 'gifuct-js'
 import JSZip from 'jszip'
 
 type Rgba = [number, number, number, number]
@@ -268,6 +269,212 @@ test('home tile 27 opens the smart composer with the PSD composer as a second ta
   expect(requests).toContain('https://frameronin.com/weapon-presets/weapon-6510.png?v=light-gray')
   await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
   await expect(page.getByText('Choose or drop images', { exact: true })).toBeVisible()
+})
+
+const spin = (page: Page, name: string): Locator => page.getByRole('spinbutton', { name, exact: true })
+
+async function downloadFile(page: Page, button: string): Promise<Buffer> {
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: button }).click()
+  return readFile(await (await downloading).path())
+}
+
+async function projectJson(page: Page) {
+  return JSON.parse((await downloadFile(page, 'Download JSON')).toString('utf8'))
+}
+
+/** Width and height from a PNG's IHDR chunk. */
+function pngSize(file: Buffer): [number, number] {
+  return [file.readUInt32BE(16), file.readUInt32BE(20)]
+}
+
+async function loadCharacter(page: Page, name: string, cols: number, w: number, h: number, cells: string[]) {
+  await region(page, 'Character sheet').locator('input[type=file]').first()
+    .setInputFiles({ name, mimeType: 'image/png', buffer: await png(page, cols, w, h, cells) })
+  await spin(page, 'Columns').fill(String(cols))
+  await expect(page.getByText(`Frame ${w} × ${h}px · ${cells.length} frames`)).toBeVisible()
+}
+
+async function loadWeapon(page: Page, name: string, cols: number, w: number, h: number, cells: string[]) {
+  await region(page, 'Weapon sheet / single frame').locator('input[type=file]').first()
+    .setInputFiles({ name, mimeType: 'image/png', buffer: await png(page, cols, w, h, cells) })
+  await page.getByRole('spinbutton', { name: `${name.replace(/\.png$/, '')} columns` }).fill(String(cols))
+}
+
+test('generates the composite preview and downloads it as PNG and GIF', async ({ page }) => {
+  await openComposer(page)
+  await loadFixtures(page)
+  await placeLayers(page)
+  const { output } = await projectJson(page)
+  const { originX, originY } = output.viewport
+  await page.getByRole('button', { name: 'Generate preview' }).click()
+  await expect(page.getByText('Composite preview generated.')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Composite sheet' })).toBeVisible()
+  const sheet = await downloadFile(page, 'Download preview PNG')
+  expect(pngSize(sheet)).toEqual([2 * output.frameWidth, output.frameHeight])
+  // Frame 1: occluded corner and weapon; frame 2 (next column): weapon behind the character.
+  expect(await pixels(page, sheet, [[1 - originX, 1 - originY], [2 - originX, 2 - originY], [output.frameWidth + 1 - originX, 1 - originY]]))
+    .toEqual([RED, BLUE, GREEN])
+  const gif = parseGIF(Uint8Array.from(await downloadFile(page, 'Export preview GIF')).buffer)
+  expect([gif.lsd.width, gif.lsd.height]).toEqual([output.frameWidth, output.frameHeight])
+  expect(decompressFrames(gif, true)).toHaveLength(2)
+})
+
+test('centres the pivot, nudges by the step size, resets the frame, toggles guides and plays the frames', async ({ page }) => {
+  await openComposer(page)
+  await loadFixtures(page)
+  const { originX, originY } = (await projectJson(page)).output.viewport
+  await spin(page, 'Pivot X').fill('0')
+  await spin(page, 'Pivot Y').fill('0')
+  await page.getByRole('button', { name: 'Center pivot' }).click()
+  await expect(spin(page, 'Pivot X')).toHaveValue('1')
+  await expect(spin(page, 'Pivot Y')).toHaveValue('1')
+  await expect(spin(page, 'X')).toHaveValue('0')
+  await spin(page, 'Nudge (px)').fill('3')
+  await page.getByRole('button', { name: 'Move right' }).click()
+  await page.getByRole('button', { name: 'Move down' }).click()
+  await expect(spin(page, 'X')).toHaveValue('3')
+  await expect(spin(page, 'Y')).toHaveValue('3')
+  await page.getByRole('button', { name: 'Move left' }).click()
+  await page.getByRole('button', { name: 'Move up' }).click()
+  await page.getByRole('button', { name: 'Move up' }).click()
+  await expect(spin(page, 'X')).toHaveValue('0')
+  await expect(spin(page, 'Y')).toHaveValue('-3')
+  await page.getByRole('button', { name: 'Rotate right 15°' }).click()
+  await spin(page, 'Scale %').fill('150')
+  await expect(spin(page, 'Rotation (°)')).toHaveValue('15')
+  await page.getByRole('button', { name: 'Reset frame' }).click()
+  await expect(spin(page, 'Y')).toHaveValue('0')
+  await expect(spin(page, 'Rotation (°)')).toHaveValue('0')
+  await expect(spin(page, 'Scale %')).toHaveValue('100')
+  // The guide box around the weapon touches the transparent pixel left of the character.
+  const canvas = page.locator('canvas[aria-label="Layer preview"]')
+  const guideAlpha = () => canvas.evaluate((element: HTMLCanvasElement, [x, y]) => element.getContext('2d')!.getImageData(x, y, 1, 1).data[3], [-1 - originX, 1 - originY])
+  await expect.poll(guideAlpha).toBeGreaterThan(0)
+  const preview = region(page, 'Layer preview')
+  await preview.getByRole('button', { name: 'Hide guides' }).click()
+  await expect.poll(guideAlpha).toBe(0)
+  await preview.getByRole('button', { name: 'Show guides' }).click()
+  await expect.poll(guideAlpha).toBeGreaterThan(0)
+  await preview.getByRole('button', { name: 'Play' }).click()
+  await expect(preview.getByText(/^Frame 2 \/ 2 ·/)).toBeVisible()
+  await preview.getByRole('button', { name: 'Pause' }).click()
+  await expect(preview.getByRole('button', { name: 'Play' })).toBeVisible()
+})
+
+test('loop and hold-last-frame matching choose the weapon frame written to layer_composer.json', async ({ page }) => {
+  await openComposer(page)
+  await loadCharacter(page, 'hero.png', 3, 4, 4, ['#ff0000', '#00ff00', '#0000ff'])
+  await loadWeapon(page, 'blade.png', 2, 2, 2, ['#0000ff', '#00ffff'])
+  const weaponFrames = async () => (await projectJson(page)).frames.map((frame: { weapon: { frame: number } }) => frame.weapon.frame)
+  expect(await weaponFrames()).toEqual([1, 2, 1])
+  await page.getByRole('combobox', { name: 'blade frame matching' }).click()
+  await page.getByTitle('Hold last frame', { exact: true }).click()
+  expect(await weaponFrames()).toEqual([1, 2, 2])
+  await spin(page, 'Frame').fill('3')
+  await expect(page.getByText('Frame 3 / 3 · weapon frame 2')).toBeVisible()
+})
+
+test('replaces a weapon image in place, keeping its id and placements', async ({ page }) => {
+  await openComposer(page)
+  await loadFixtures(page)
+  await spin(page, 'X').fill('2')
+  // Inputs of the weapon panel: the drop area, then "Replace image" of the blade card.
+  await region(page, 'Weapon sheet / single frame').locator('input[type=file]').nth(1)
+    .setInputFiles({ name: 'sword.png', mimeType: 'image/png', buffer: await png(page, 1, 3, 3, ['#00ff00']) })
+  await expect(page.getByText('Image replaced.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove sword' })).toBeVisible()
+  await expect(spin(page, 'X')).toHaveValue('2')
+  const doc = await projectJson(page)
+  expect(doc.weapons).toEqual([expect.objectContaining({ id: 'weapon_blade', name: 'sword', fileName: 'sword.png', sheetWidth: 3, frameWidth: 3 })])
+  expect(doc.frames[0].weapon).toMatchObject({ assetId: 'weapon_blade', x: 2 })
+})
+
+test('copies frame occlusion to all frames and to the remaining frames', async ({ page }) => {
+  await openComposer(page)
+  await loadCharacter(page, 'hero.png', 3, 4, 4, ['#ff0000', '#00ff00', '#0000ff'])
+  await loadWeapon(page, 'blade.png', 1, 2, 2, ['#0000ff'])
+  await page.getByRole('button', { name: 'Add region' }).click()
+  await spin(page, 'Region 1 w').fill('3')
+  await page.getByRole('button', { name: 'Occlusion to all frames' }).click()
+  await expect(page.getByText('Applied to all frames.')).toBeVisible()
+  await spin(page, 'Frame').fill('2')
+  await page.getByRole('checkbox', { name: 'Whole weapon behind the character on this frame' }).check()
+  await page.getByRole('button', { name: 'Occlusion to remaining frames' }).click()
+  await expect(page.getByText('Applied to remaining frames.')).toBeVisible()
+  const { frames } = await projectJson(page)
+  expect(frames.map((frame: { occlusionBehind: boolean }) => frame.occlusionBehind)).toEqual([false, true, true])
+  expect(frames.map((frame: { occlusionRects: { w: number }[] }) => frame.occlusionRects.map(rect => rect.w))).toEqual([[3], [3], [3]])
+})
+
+test('loads a Max / NPC Godot project ZIP with animation-data.json, and falls back to the Max layout without it', async ({ page }) => {
+  await openComposer(page)
+  const zipInput = page.locator('input[accept=".zip,application/zip,application/x-zip-compressed"]')
+  const withData = new JSZip()
+  withData.file('npc/project.godot', 'config_version=5\n')
+  withData.file('npc/character.png', await png(page, 2, 4, 4, ['#ff0000', '#00ff00']))
+  withData.file('npc/animation-data.json', JSON.stringify({
+    version: 1, image: { file: 'character.png', width: 8, height: 4 }, animations: [
+      { name: 'attack', fps: 12, loop: false, frames: [{ x: 4, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: 4, height: 4 }] },
+      { name: 'idle', fps: 4, loop: true, frames: [{ x: 0, y: 0, width: 4, height: 4 }] },
+    ],
+  }))
+  await zipInput.setInputFiles({ name: 'npc.zip', mimeType: 'application/zip', buffer: await withData.generateAsync({ type: 'nodebuffer' }) })
+  await expect(page.getByText('Action attack: 2 frames')).toBeVisible()
+  await expect(spin(page, 'FPS')).toHaveValue('12')
+  await loadWeapon(page, 'blade.png', 1, 2, 2, ['#0000ff'])
+  const doc = await projectJson(page)
+  expect(doc.character.selectedAnimation).toMatchObject({ name: 'attack', frameCount: 2, fps: 12, loop: false })
+  expect(doc.frames.map((frame: { sourceRect: { x: number } }) => frame.sourceRect.x)).toEqual([4, 0])
+  // Without animation data, a 384×832 character.png is read with the standard Max+1 layout.
+  const maxOnly = new JSZip()
+  maxOnly.file('project.godot', 'config_version=5\n')
+  maxOnly.file('character.png', await png(page, 1, 384, 832, ['#808080']))
+  await zipInput.setInputFiles({ name: 'max.zip', mimeType: 'application/zip', buffer: await maxOnly.generateAsync({ type: 'nodebuffer' }) })
+  await expect(page.getByText('Action 攻击: 6 frames')).toBeVisible()
+  await expect(page.getByText('Frame 1 / 6')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Action', exact: true }).click()
+  await expect(page.getByTitle('待机 (6)')).toBeVisible()
+})
+
+test('clamps far-away placements from JSON and refuses a viewport beyond 8192 px until undone', async ({ page }) => {
+  await openComposer(page)
+  await loadFixtures(page)
+  await region(page, 'Weapon sheet / single frame').locator('input[accept=".json,application/json"]').setInputFiles({
+    name: 'far.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ frames: [{ weapon: { x: 30000, y: -30000, pivot: { x: 99999, y: -99999 } } }] })),
+  })
+  await expect(spin(page, 'X')).toHaveValue('8192')
+  await expect(spin(page, 'Y')).toHaveValue('-8192')
+  await expect(spin(page, 'Pivot X')).toHaveValue('8192')
+  const preview = region(page, 'Layer preview')
+  await expect(preview.getByRole('alert')).toContainText('The layers are spread too far apart')
+  await expect(preview.locator('canvas')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Export layer ZIP' }).click()
+  await expect(page.locator('.ant-message').getByText(/spread too far apart/)).toBeVisible()
+  await page.getByRole('button', { name: 'Undo step' }).click()
+  await expect(spin(page, 'X')).toHaveValue('0')
+  await expect(preview.locator('canvas')).toBeVisible()
+})
+
+test('raises the output columns so tall layer sheets stay within the 8192 px Godot texture limit', async ({ page }) => {
+  await openComposer(page)
+  await loadCharacter(page, 'tall.png', 3, 4, 3000, ['#ff0000', '#00ff00', '#0000ff'])
+  await loadWeapon(page, 'blade.png', 1, 2, 2, ['#0000ff'])
+  await spin(page, 'Output columns').fill('1')
+  await expect(page.getByText('Output 2 columns × 2 rows')).toBeVisible()
+  await expect(page.getByText('Raised to 2 columns so each sheet stays within 8192 px (Godot texture limit).')).toBeVisible()
+  const { zip } = await downloadZip(page, 'Export Godot project')
+  const { output } = JSON.parse(await zip.file('layer_composer.json')!.async('text'))
+  expect(output).toMatchObject({ cols: 2, rows: 2 })
+  const { frameWidth: w, frameHeight: h } = output
+  for (const layer of ['character', 'weapon', 'occlusion']) {
+    const size = pngSize(await zip.file(`layers/${layer}.png`)!.async('nodebuffer'))
+    expect(size, layer).toEqual([2 * w, 2 * h])
+    expect(Math.max(...size)).toBeLessThanOrEqual(8192)
+  }
+  // Frame 3 starts the second row of the atlas.
+  expect(await zip.file('layers/character.tres')!.async('text')).toContain(`region = Rect2(0, ${h}, ${w}, ${h})`)
 })
 
 // ---------- Godot export (set FRAMERONIN_GODOT to a Godot 4 console binary for the headless run) ----------

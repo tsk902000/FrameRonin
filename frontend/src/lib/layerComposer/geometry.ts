@@ -6,6 +6,11 @@ export const SCALE_MIN = 0.1
 export const SCALE_MAX = 8
 export const MAX_GRID = 64
 export const MAX_FRAMES = 512
+/** Largest |x|, |y| and |pivot| of a placed layer, in character-frame pixels (UI and loaded files alike). */
+export const POSITION_LIMIT = 8192
+/** Largest shared output frame; beyond this the preview canvas and exported sheets stop working. */
+export const MAX_VIEWPORT_SIDE = 8192
+export const MAX_VIEWPORT_PIXELS = 32_000_000
 
 export function clampInt(value: number, min: number, max: number): number {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : min
@@ -17,6 +22,17 @@ export function clampNumber(value: number, min: number, max: number): number {
 
 export function round3(value: number): number {
   return Math.round(value * 1000) / 1000
+}
+
+/** A whole-pixel coordinate within ±POSITION_LIMIT; non-finite values become 0. */
+export function clampCoord(value: number): number {
+  return Number.isFinite(value) ? Math.min(POSITION_LIMIT, Math.max(-POSITION_LIMIT, Math.round(value))) : 0
+}
+
+/** Keeps position and pivot inside ±POSITION_LIMIT so a placement cannot blow up the shared viewport. */
+export function clampPosition(p: Placement): Placement {
+  const pivot = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? undefined : clampCoord(value))
+  return { ...p, x: clampCoord(p.x), y: clampCoord(p.y), pivotX: pivot(p.pivotX), pivotY: pivot(p.pivotY) }
 }
 
 export function sheetGrid(width: number, height: number, cols: number, rows: number): Grid | null {
@@ -177,6 +193,11 @@ export function computeViewport(input: ViewportInput): Viewport {
     height: Math.max(1, Math.ceil(maxY + padding) - originY),
     padding,
   }
+}
+
+/** Whether every per-frame canvas of this viewport stays within the browser and export limits. */
+export function viewportFits(viewport: Viewport): boolean {
+  return viewport.width <= MAX_VIEWPORT_SIDE && viewport.height <= MAX_VIEWPORT_SIDE && viewport.width * viewport.height <= MAX_VIEWPORT_PIXELS
 }
 
 export function makeId(prefix: string): string {

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject,
+} from 'react'
 import { Button } from 'antd'
 import { AimOutlined } from '@ant-design/icons'
 import { resolveTransform } from '../../lib/layerComposer/geometry'
@@ -9,6 +11,8 @@ import type { ComposerCopy } from './composerCopy'
 const CHECKER = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'
 export const ZOOM_MIN = 0.25
 export const ZOOM_MAX = 8
+const WHEEL_IN = 1.1
+const WHEEL_OUT = 0.9
 
 export interface PreviewCanvasProps {
   copy: ComposerCopy
@@ -27,6 +31,14 @@ export interface PreviewCanvasProps {
   onBeginStroke: (point: Point) => string
   onExtendStroke: (id: string, point: Point) => void
   onSetPivot: (point: Point) => void
+}
+
+type CanvasPointer = { clientX: number; clientY: number; currentTarget: HTMLCanvasElement }
+
+interface PivotMenuState {
+  left: number
+  top: number
+  point: Point
 }
 
 function drawGuides(ctx: CanvasRenderingContext2D, p: Placement, asset: ResolvedAsset, originX: number, originY: number) {
@@ -65,20 +77,10 @@ function drawOcclusionOverlay(ctx: CanvasRenderingContext2D, p: Placement, origi
   ctx.restore()
 }
 
-export default function PreviewCanvas(props: PreviewCanvasProps) {
-  const { copy, input, frame, current, currentAsset, weaponPlacement, showGuides, painting, brush, zoom, onZoom } = props
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const frameRef = useRef<HTMLDivElement>(null)
-  // Screen-space start and canvas px per CSS px: the viewport (and so the canvas box) can grow while dragging.
-  const drag = useRef<{ pointer: number; start: Point; origin: Point; ratio: number } | null>(null)
-  const stroke = useRef<{ pointer: number; id: string } | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const [cursor, setCursor] = useState<Point | null>(null)
-  const [menu, setMenu] = useState<{ left: number; top: number; point: Point } | null>(null)
+/** Redraws the composite of the current frame plus guides, occlusion overlay and brush cursor. */
+function usePreviewDrawing(canvasRef: RefObject<HTMLCanvasElement | null>, props: PreviewCanvasProps, cursor: Point | null) {
+  const { input, frame, current, currentAsset, weaponPlacement, showGuides, painting, brush } = props
   const { viewport } = input
-  const fit = Math.max(1, Math.min(4, 640 / viewport.width, 480 / viewport.height))
-  const scale = fit * zoom
-
   useEffect(() => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
@@ -96,19 +98,26 @@ export default function PreviewCanvas(props: PreviewCanvasProps) {
       ctx.arc(cursor.x - viewport.originX, cursor.y - viewport.originY, Math.max(1, brush / 2), 0, Math.PI * 2)
       ctx.stroke()
     }
-  }, [brush, current, currentAsset, cursor, frame, input, painting, showGuides, viewport, weaponPlacement])
+  }, [brush, canvasRef, current, currentAsset, cursor, frame, input, painting, showGuides, viewport, weaponPlacement])
+}
 
+/** Wheel zoom on the preview frame (a non-passive listener, so the page does not scroll). */
+function useWheelZoom(frameRef: RefObject<HTMLDivElement | null>, zoom: number, onZoom: (zoom: number) => void) {
   useEffect(() => {
     const element = frameRef.current
     if (!element) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      onZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * (event.deltaY > 0 ? 0.9 : 1.1))))
+      onZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * (event.deltaY > 0 ? WHEEL_OUT : WHEEL_IN))))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
-  }, [onZoom, zoom])
+  }, [frameRef, onZoom, zoom])
+}
 
+/** The "set pivot here" context menu, closed by any outside click or Escape. */
+function usePivotMenu() {
+  const [menu, setMenu] = useState<PivotMenuState | null>(null)
   useEffect(() => {
     if (!menu) return
     const close = () => setMenu(null)
@@ -120,20 +129,25 @@ export default function PreviewCanvas(props: PreviewCanvasProps) {
       window.removeEventListener('keydown', onKey)
     }
   }, [menu])
+  return { menu, setMenu }
+}
 
-  /** Pointer → character-frame coordinates. */
-  const toCharacter = useCallback((event: { clientX: number; clientY: number; currentTarget: HTMLCanvasElement }): Point => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const x = ((event.clientX - rect.left) * event.currentTarget.width) / Math.max(1, rect.width)
-    const y = ((event.clientY - rect.top) * event.currentTarget.height) / Math.max(1, rect.height)
-    return { x: Math.floor(x + viewport.originX), y: Math.floor(y + viewport.originY) }
-  }, [viewport.originX, viewport.originY])
+function insideFrame(input: ComposeInput, point: Point): boolean {
+  return point.x >= 0 && point.y >= 0 && point.x < input.frameW && point.y < input.frameH
+}
 
-  const insideCharacter = (point: Point) => point.x >= 0 && point.y >= 0 && point.x < input.frameW && point.y < input.frameH
-
+/** Drag moves the current layer; with painting on, strokes are recorded inside the character frame. */
+function usePreviewPointer(props: PreviewCanvasProps, toCharacter: (event: CanvasPointer) => Point, closeMenu: () => void) {
+  const { input, current, currentAsset, painting } = props
+  // Screen-space start and canvas px per CSS px: the viewport (and so the canvas box) can grow while dragging.
+  const drag = useRef<{ pointer: number; start: Point; origin: Point; ratio: number } | null>(null)
+  const stroke = useRef<{ pointer: number; id: string } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [cursor, setCursor] = useState<Point | null>(null)
+  const insideCharacter = (point: Point) => insideFrame(input, point)
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return
-    setMenu(null)
+    closeMenu()
     const point = toCharacter(event)
     if (painting) {
       if (!insideCharacter(point)) return
@@ -158,12 +172,8 @@ export default function PreviewCanvas(props: PreviewCanvasProps) {
     }
     const active = drag.current
     if (!active || active.pointer !== event.pointerId) return
-    props.onMove(
-      active.origin.x + Math.round((event.clientX - active.start.x) * active.ratio),
-      active.origin.y + Math.round((event.clientY - active.start.y) * active.ratio),
-    )
+    props.onMove(active.origin.x + Math.round((event.clientX - active.start.x) * active.ratio), active.origin.y + Math.round((event.clientY - active.start.y) * active.ratio))
   }
-
   const endPointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (stroke.current?.pointer === event.pointerId) stroke.current = null
     if (drag.current?.pointer === event.pointerId) {
@@ -172,6 +182,36 @@ export default function PreviewCanvas(props: PreviewCanvasProps) {
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
+  const onPointerLeave = () => { if (!stroke.current) setCursor(null) }
+  return { dragging, cursor, handlers: { onPointerDown, onPointerMove, onPointerUp: endPointer, onPointerCancel: endPointer, onPointerLeave } }
+}
+
+function PivotMenu({ copy, menu, onPick }: { copy: ComposerCopy; menu: PivotMenuState; onPick: (point: Point) => void }) {
+  return (
+    <div role="menu" onClick={event => event.stopPropagation()}
+      style={{ position: 'absolute', left: menu.left, top: menu.top, zIndex: 20, background: 'var(--ant-color-bg-elevated, #fff)', border: '1px solid var(--ant-color-border-secondary, #ddd)', borderRadius: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.16)', padding: 4 }}>
+      <Button type="text" size="small" role="menuitem" icon={<AimOutlined />} onClick={() => onPick(menu.point)}>{copy.setPivotHere}</Button>
+    </div>
+  )
+}
+
+export default function PreviewCanvas(props: PreviewCanvasProps) {
+  const { copy, input, currentAsset, painting, zoom, onZoom } = props
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const { viewport } = input
+  const scale = Math.max(1, Math.min(4, 640 / viewport.width, 480 / viewport.height)) * zoom
+  /** Pointer → character-frame coordinates. */
+  const toCharacter = useCallback((event: CanvasPointer): Point => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = ((event.clientX - rect.left) * event.currentTarget.width) / Math.max(1, rect.width)
+    const y = ((event.clientY - rect.top) * event.currentTarget.height) / Math.max(1, rect.height)
+    return { x: Math.floor(x + viewport.originX), y: Math.floor(y + viewport.originY) }
+  }, [viewport.originX, viewport.originY])
+  const { menu, setMenu } = usePivotMenu()
+  const pointer = usePreviewPointer(props, toCharacter, () => setMenu(null))
+  usePreviewDrawing(canvasRef, props, pointer.cursor)
+  useWheelZoom(frameRef, zoom, onZoom)
 
   const onContextMenu = (event: ReactMouseEvent<HTMLCanvasElement>) => {
     event.preventDefault()
@@ -179,39 +219,19 @@ export default function PreviewCanvas(props: PreviewCanvasProps) {
     const box = frameRef.current?.getBoundingClientRect()
     setMenu({ left: event.clientX - (box?.left ?? 0), top: event.clientY - (box?.top ?? 0), point: toCharacter(event) })
   }
-
   return (
     <div ref={frameRef} style={{ position: 'relative', overflow: 'auto', maxHeight: 560, background: CHECKER, border: '1px solid #9a8b78', borderRadius: 8, padding: 8 }}>
-      <canvas
-        ref={canvasRef}
-        aria-label={copy.preview}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endPointer}
-        onPointerCancel={endPointer}
-        onPointerLeave={() => { if (!stroke.current) setCursor(null) }}
-        onContextMenu={onContextMenu}
+      <canvas ref={canvasRef} aria-label={copy.preview} {...pointer.handlers} onContextMenu={onContextMenu}
         style={{
           width: Math.max(1, Math.round(viewport.width * scale)),
           height: Math.max(1, Math.round(viewport.height * scale)),
           display: 'block',
           margin: '0 auto',
           imageRendering: 'pixelated',
-          cursor: painting ? 'crosshair' : dragging ? 'grabbing' : 'grab',
+          cursor: painting ? 'crosshair' : pointer.dragging ? 'grabbing' : 'grab',
           touchAction: 'none',
-        }}
-      />
-      {menu && (
-        <div
-          role="menu"
-          onClick={event => event.stopPropagation()}
-          style={{ position: 'absolute', left: menu.left, top: menu.top, zIndex: 20, background: 'var(--ant-color-bg-elevated, #fff)', border: '1px solid var(--ant-color-border-secondary, #ddd)', borderRadius: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.16)', padding: 4 }}
-        >
-          <Button type="text" size="small" role="menuitem" icon={<AimOutlined />} onClick={() => { props.onSetPivot(menu.point); setMenu(null) }}>
-            {copy.setPivotHere}
-          </Button>
-        </div>
-      )}
+        }} />
+      {menu && <PivotMenu copy={copy} menu={menu} onPick={point => { props.onSetPivot(point); setMenu(null) }} />}
     </div>
   )
 }

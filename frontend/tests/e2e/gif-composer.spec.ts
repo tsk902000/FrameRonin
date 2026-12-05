@@ -154,6 +154,8 @@ test('layer order, scale, centring, frame reversal and the frame-cell timeline w
 
 test('GIF multi-select adds one layer each, the 16-layer cap, save/restore across reloads and the stash bar', async ({ page }) => {
   await openComposer(page)
+  // Nothing to save yet: an empty composition must never replace a saved one.
+  await expect(page.getByRole('button', { name: 'Save state' })).toBeDisabled()
   const gif = tinyGif()
   await page.getByLabel('Add layer').setInputFiles([
     { name: 'a.gif', mimeType: 'image/gif', buffer: gif },
@@ -179,4 +181,26 @@ test('GIF multi-select adds one layer each, the 16-layer cap, save/restore acros
   await page.getByRole('button', { name: 'Add layers.gif as a layer' }).click()
   await expect(page.getByText('3 / 16 · upper layers cover lower ones')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Layer name' })).toHaveValue('layers.gif')
+})
+
+/** Just a PNG signature and an IHDR chunk declaring width × height; there is no image data to decode. */
+function pngHeader(width: number, height: number): Buffer {
+  const header = Buffer.alloc(64)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0)
+  header.writeUInt32BE(13, 8)
+  header.write('IHDR', 12, 'ascii')
+  header.writeUInt32BE(width, 16)
+  header.writeUInt32BE(height, 20)
+  header.writeUInt8(8, 24)
+  header.writeUInt8(6, 25)
+  return header
+}
+
+test('a sequence frame whose header declares a huge image is refused before decoding', async ({ page }) => {
+  await openComposer(page)
+  await chooseSource(page, 'Image sequence')
+  await page.getByLabel('Add layer').setInputFiles({ name: 'huge.png', mimeType: 'image/png', buffer: pngHeader(30000, 30000) })
+  // A decode attempt would fail as "unsupported image"; the header check reports the size limit instead.
+  await expect(page.getByRole('alert').filter({ hasText: 'Frames must be at most 4096 px per side and 4 MP.' })).toBeVisible()
+  await expect(page.getByText('Add material to start composing')).toBeVisible()
 })

@@ -132,7 +132,7 @@ function PreviewToolbar({ c, copy, zoom, onZoom, onClear }: { c: GifComposition;
       </Flex>
       <Flex gap={4} align="center">
         <Button size="small" icon={<ClearOutlined />} disabled={!!c.busy || !c.layers.length} onClick={onClear}>{copy.clear}</Button>
-        <Button size="small" icon={<SaveOutlined />} loading={c.busy === 'save'} disabled={!!c.busy && c.busy !== 'save'} onClick={() => void c.save()}>{copy.save}</Button>
+        <Button size="small" icon={<SaveOutlined />} loading={c.busy === 'save'} disabled={!c.canSave || (!!c.busy && c.busy !== 'save')} onClick={() => void c.save()}>{copy.save}</Button>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>{copy.info(c.settings.width, c.settings.height, frameCount)}</Typography.Text>
       </Flex>
     </Flex>
