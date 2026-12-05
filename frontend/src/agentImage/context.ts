@@ -1,5 +1,7 @@
-import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
+import { createContext, useContext, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
+import type { ImageJobRunner } from './jobRunner'
+import type { ImageJob } from './jobs'
 import type { TemplateHistoryEntry } from './templateHistory'
 
 export class AgentImageImportError extends Error {}
@@ -59,6 +61,15 @@ interface AgentImageSession {
 
 export const AgentImageLauncherContext = createContext<AgentImageLauncher | null>(null)
 export const AgentImageSessionContext = createContext<AgentImageSession | null>(null)
+export const AgentImageJobsContext = createContext<ImageJobRunner | null>(null)
+
+/** The app-wide background job queue and its current jobs. */
+export function useAgentImageJobs(): { runner: ImageJobRunner; jobs: readonly ImageJob[] } {
+  const runner = useContext(AgentImageJobsContext)
+  if (!runner) throw new Error('Image generation requires AgentImageProvider.')
+  const jobs = useSyncExternalStore(runner.subscribe, runner.snapshot)
+  return { runner, jobs }
+}
 
 export function useAgentImageGenerator() {
   const value = useContext(AgentImageLauncherContext)

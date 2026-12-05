@@ -1,0 +1,75 @@
+import type { Lang } from './locales'
+
+const strings = {
+  fill: ['填入画面描述', 'Fill image description', '画像の説明に入力'],
+  applied: ['已把预设写入画面描述', 'Preset written to the image description', 'プリセットを説明欄に入力しました'],
+  keepAvoid: ['预设不会修改负面提示词，应用后仍可继续编辑。', 'Presets never change the things-to-avoid field; you can keep editing after applying.', 'プリセットは「避けたい要素」を変更しません。適用後も編集できます。'],
+  composed: ['组合提示词', 'Composed prompt', '組み立てたプロンプト'],
+  pickOrType: ['选择推荐项或直接输入', 'Pick a suggestion or type your own', '候補を選ぶか入力'],
+  mapTitle: ['地图预设 · 风格与世界观', 'Map preset · style and world', 'マッププリセット · 画風と世界観'],
+  worldPreset: ['风格与世界观预设', 'Style and world preset', '画風と世界観のプリセット'],
+  medium: ['美术媒介', 'Art medium', '表現媒体'],
+  visualStyle: ['视觉风格', 'Visual style', 'ビジュアルスタイル'],
+  atmosphere: ['氛围', 'Atmosphere', '雰囲気'],
+  world: ['世界观', 'World setting', '世界観'],
+  mapView: ['地图视角', 'Map view', 'マップの視点'],
+  ortho: ['正交俯视', 'Orthographic top-down', '正射投影の見下ろし'],
+  angled: ['45° 视角', '45° view', '45° 視点'],
+  viewLocked: ['此预设固定使用 45° 等距视角。', 'This preset always uses the 45° isometric view.', 'このプリセットは 45° アイソメ視点に固定です。'],
+  content: ['生成内容', 'Content to generate', '生成する内容'],
+  contentHint: ['只写本次要画的地点或主体，风格会自动组合。', 'Write only the place or subject; the style is added for you.', '場所や主題だけを入力すると、画風は自動で組み合わされます。'],
+  templateHint: ['填写的内容会替换模板中的环境类型；暗黑写实风格与 45° 视角保持固定。', 'Your text replaces the environment type in this preset\'s template; the dark realistic look and 45° view stay fixed.', '入力はテンプレートの環境部分を置き換えます。ダークな写実調と 45° 視点は固定です。'],
+  contentPlaceholder: ['例如：海上东西走向的跨海大桥，两端延伸出画面', 'e.g. a concrete sea bridge running east to west, both ends leaving the frame', '例：海を東西に渡るコンクリート橋。両端は画面外へ続く'],
+  uiTitle: ['UI 预设 · 游戏界面素材套装', 'UI preset · game interface kit', 'UI プリセット · ゲーム UI 素材セット'],
+  direction: ['UI 美术方向', 'UI visual direction', 'UI のビジュアル方針'],
+  render: ['UI 渲染风格', 'UI render style', 'UI レンダリング'],
+  theme: ['UI 游戏题材', 'UI game theme', 'UI ゲームジャンル'],
+  solid: ['纯色背景', 'Solid background', '単色背景'],
+  bgColor: ['UI 背景颜色', 'UI background colour', 'UI 背景色'],
+  bgHint: ['勾选纯色背景后可选颜色；否则请求透明背景。', 'Tick solid background to choose a colour; otherwise a transparent background is requested.', '単色背景をオンにすると色を選べます。オフなら透過背景を指定します。'],
+  noShadow: ['无投影', 'No drop shadow', 'ドロップシャドウなし'],
+  manualUi: ['手动填入 UI 内容', 'Paste UI content manually', 'UI 内容を手入力'],
+  manualUiText: ['UI 素材清单或整段描述', 'UI asset list or description', 'UI 素材リストまたは説明'],
+  assets: ['选择需要生成的 UI 素材', 'UI assets to generate', '生成する UI 素材'],
+  selected: ['已选', 'Selected', '選択中'],
+  selectAll: ['全选', 'Select all', 'すべて選択'],
+  defaults: ['默认 5 项', 'Default five', '既定の 5 項目'],
+  customAssets: ['自定义 UI 素材（每行一种）', 'Custom UI assets (one per line)', 'カスタム UI 素材（1 行に 1 つ）'],
+  itemTitle: ['道具预设 · 等分网格素材表', 'Item preset · equal-grid sheet', 'アイテムプリセット · 均等グリッド'],
+  itemRender: ['道具渲染风格', 'Item render style', 'アイテムのレンダリング'],
+  itemTheme: ['道具游戏题材', 'Item game theme', 'アイテムのジャンル'],
+  gridSize: ['道具网格规格', 'Item grid size', 'アイテムグリッドのサイズ'],
+  cells: ['格', 'cells', 'マス'],
+  itemBg: ['道具背景颜色', 'Item background colour', 'アイテム背景色'],
+  transparentBg: ['透明背景', 'Transparent', '透過'],
+  manualItems: ['手动填入道具内容', 'Paste the item list manually', 'アイテムを手入力'],
+  manualItemsText: ['道具清单或整段描述', 'Item list or description', 'アイテムリストまたは説明'],
+  filled: ['已填写', 'Filled', '入力済み'],
+  restore: ['恢复默认', 'Restore defaults', '既定に戻す'],
+  row: ['行', 'row', '行'],
+  col: ['列', 'column', '列'],
+  itemCell: ['道具', 'Item', 'アイテム'],
+  splitHint: ['生成后可在图片卡片上用“拆分”按行列切成单独卡片。', 'After generating, use Split on the card to cut the sheet into separate cards.', '生成後、カードの「分割」で 1 マスずつのカードにできます。'],
+  charTitle: ['角色预设', 'Character preset', 'キャラクタープリセット'],
+  charStyle: ['角色风格', 'Character style', 'キャラクターの画風'],
+  charDesc: ['角色描述', 'Character description', 'キャラクターの説明'],
+  charDescHint: ['填写身份、年龄、体型、发型、服装、配色和装备。', 'Describe role, age, build, hair, outfit, colours and gear.', '役割、年齢、体格、髪型、服装、配色、装備を書いてください。'],
+  charPlaceholder: ['例如：年轻女机械师，棕色短发，橙色工装夹克，工具腰带', 'e.g. young mechanic, short brown hair, orange work jacket, tool belt', '例：若い女性整備士、茶色の短髪、オレンジの作業着、工具ベルト'],
+  charOutput: ['输出', 'Output', '出力'],
+  single: ['单人正面全身立绘', 'Single front full-body figure', '正面全身の立ち絵 1 体'],
+  threeView: ['正面 / 侧面 / 背面三视图', 'Front / side / back three-view', '正面・側面・背面の三面図'],
+  needContent: ['请填写本次要生成的内容', 'Enter what to generate', '生成する内容を入力してください'],
+  needUi: ['请选择题材并至少选择一种 UI 素材', 'Choose a theme and at least one UI asset', 'ジャンルと UI 素材を 1 つ以上選んでください'],
+  needItems: ['请选择题材并至少填写一个道具', 'Choose a theme and fill at least one item', 'ジャンルを選び、アイテムを 1 つ以上入力してください'],
+  needCharacter: ['请填写角色描述', 'Describe the character', 'キャラクターを説明してください'],
+} as const
+
+export type PresetTextKey = keyof typeof strings
+
+export function presetText(lang: Lang, key: PresetTextKey): string {
+  return strings[key][{ zh: 0, en: 1, ja: 2 }[lang]]
+}
+
+export function langIndex(lang: Lang): 0 | 1 | 2 {
+  return lang === 'zh' ? 0 : lang === 'en' ? 1 : 2
+}

@@ -2,7 +2,9 @@ import { AgentImageImportError } from '../agentImage/context'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
-import { useAgentImageSession, type AgentImageDraw, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
+import { useAgentImageJobs, useAgentImageSession, type AgentImageDraw, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
+import { buildBackgroundRequests } from '../agentImage/backgroundRequests'
+import EngineSettingsButtons from '../agentImage/EngineSettingsButtons'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
@@ -43,6 +45,16 @@ interface AgentImageGeneratorProps {
   onUseImage?: UseAgentImage
   onBusyChange?: (busy: boolean) => void
   showTitle?: boolean
+  /** Title for background job cards; the background action is offered when `onBackground` is given. */
+  jobTitle?: string
+  /** Called after jobs were queued in the global dock so the host can close its dialog. */
+  onBackground?: () => void
+}
+
+const backgroundLabels = {
+  en: { run: 'Run in background', hint: 'Queues the remaining images in the job dock and closes this dialog. Results arrive in this tool when they finish.' },
+  zh: { run: '后台生成', hint: '把剩余图片加入右下角生成进程并关闭此窗口；完成后自动加入当前工具。' },
+  ja: { run: 'バックグラウンドで生成', hint: '残りの画像をジョブ欄に追加してこのダイアログを閉じます。完了するとこのツールに追加されます。' },
 }
 
 export default function AgentImageGenerator({
@@ -53,6 +65,8 @@ export default function AgentImageGenerator({
   onUseImage,
   onBusyChange,
   showTitle = true,
+  jobTitle,
+  onBackground,
 }: AgentImageGeneratorProps) {
   const { t, lang } = useLanguage()
   const [repaint, setRepaint] = useState(false)
@@ -60,6 +74,7 @@ export default function AgentImageGenerator({
   const { message } = App.useApp()
   const { addImage } = useImageStash()
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
+  const { runner } = useAgentImageJobs()
   const { token, agents } = connection
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -206,6 +221,17 @@ export default function AgentImageGenerator({
     }
   }
 
+  /** Queues the remaining draws in the global job dock so the dialog can close while they run. */
+  function runInBackground() {
+    if (!onBackground || !localAgentHost || requestRef.current || using || pending || repaint) return
+    const requests = buildBackgroundRequests({
+      title: jobTitle ?? t('agentImageTitle'), description, provider, token: token.trim(), references, batch, completed, onUseImage,
+    })
+    if (!requests.length) return
+    void runner.enqueue(requests)
+    onBackground()
+  }
+
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(desktopPrompt)
@@ -265,6 +291,7 @@ export default function AgentImageGenerator({
             }}
           />
         </Flex>
+        {onBackground && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
 
         <Flex vertical gap={4}>
           <Text strong><label htmlFor={`${id}-prompt`}>{t('agentImagePrompt')}</label></Text>
@@ -354,7 +381,15 @@ export default function AgentImageGenerator({
                     stopAfterDraw.current = true
                     setStopping(true)
                   }}>{stopLabel}</Button>}
+                  {onBackground && !repaint && <Button
+                    style={{ marginInlineStart: 8 }}
+                    disabled={!!pending || (batchRun && batchFull) || !agents?.[provider] || !description || invalidReferences || busy !== null || using}
+                    onClick={runInBackground}
+                  >
+                    {backgroundLabels[lang].run}{batch && ` (${batch.count - completed})`}
+                  </Button>}
                 </div>
+                {onBackground && !repaint && <Text type="secondary">{backgroundLabels[lang].hint}</Text>}
               </Flex>
             ),
           },

@@ -667,7 +667,11 @@ function App() {
               goHome()
             }} /></>
           ) : mode === 'freeImage' ? (
-            <FreeImageCanvas onBack={() => goHome()} />
+            <FreeImageCanvas onBack={() => goHome()} onHandoff={(target, card) => {
+              if (target === 'fine') { setImageHandoffToFine(card); setImageSubMode('fine'); setMode('image'); return }
+              setSequenceReference(card)
+              setMode(target)
+            }} />
           ) : mode === 'starterCharacter' ? (
             <StarterCharacter onBack={() => goHome()} onUseCandidate={(file, next) => { setSequenceReference(file); setMode(next) }} />
           ) : mode === 'layerComposer' ? (

@@ -1,38 +1,88 @@
-import { useRef, useState } from 'react'
-import { App, Button, Card, Flex, Input, Modal, Typography } from 'antd'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { App, Button, Card, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useImageStash, type StashItem } from '../stash/context'
 import { useLocalWorkspace } from '../localWorkspace/context'
 import { canvasText } from '../i18n/freeImageCanvas'
-import { useAgentImageGenerator } from '../agentImage/context'
-import { aspectRatios, drawCounts, edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type CanvasPreset, type ResolutionGoal, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
+import {
+  asFile, buildGenerationPrompt, checkCapacity, emptyProject, fetchImageLink, imageTypes, importCard, lineageOrder, readProject, removeCard,
+  serializeProject, withHistory, withoutFailedHistory, type ImageCard, type ImageProject,
+} from '../lib/freeImageCanvas'
+import { setCanvasSink } from './freeImage/canvasSink'
+import CanvasDropZone from './freeImage/CanvasDropZone'
+import CanvasWorkspace from './freeImage/CanvasWorkspace'
+import { AlphaDialog, NodeDialog, SplitDialog, type CardDialogProps } from './freeImage/CardDialogs'
+import CardTile, { type CardAction, type CardHandoff } from './freeImage/CardTile'
+import ExtractDialog from './freeImage/ExtractDialog'
+import FolderArchives from './freeImage/FolderArchives'
+import GenerationForm from './freeImage/GenerationForm'
+import HistoryPanel from './freeImage/HistoryPanel'
+import ProcessDialog from './freeImage/ProcessDialog'
+import RepaintDialog, { type GenerateDialogProps } from './freeImage/RepaintDialog'
+import ReplaceDialog from './freeImage/ReplaceDialog'
+import { useCanvasGeneration, type CanvasGenerationRequest } from './freeImage/useCanvasGeneration'
+import { useCardText } from './freeImage/useCardText'
 
-export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
+type DialogKind = 'process' | 'node' | 'split' | 'extract' | 'alpha' | 'repaint' | 'replace'
+const produceDialogs = { process: ProcessDialog, node: NodeDialog, split: SplitDialog, extract: ExtractDialog, alpha: AlphaDialog } as const
+const generateDialogs = { repaint: RepaintDialog, replace: ReplaceDialog } as const
+const MAX_REFERENCE_BYTES = 20 * 1024 * 1024
+
+interface FreeImageCanvasProps {
+  onBack: () => void
+  /** Sends a card to another tool (turnaround, free sequence or the fine editor). */
+  onHandoff?: (target: CardHandoff, file: File) => void
+}
+
+/** Registers this canvas as the destination for generated images, including background jobs. */
+function useCanvasSink(projectRef: RefObject<ImageProject>, setProject: Dispatch<SetStateAction<ImageProject>>) {
+  useEffect(() => {
+    setCanvasSink({
+      addGenerated: async (file, meta) => {
+        const parent = meta.parent && projectRef.current.cards.some(card => card.id === meta.parent) ? meta.parent : null
+        const card: ImageCard = { ...(await importCard(file, parent)), prompt: meta.prompt.slice(0, 4000) }
+        const cards = [...projectRef.current.cards, card]
+        checkCapacity(cards)
+        projectRef.current = { ...projectRef.current, cards }
+        setProject(current => ({ ...current, cards: [...current.cards, card], history: withHistory(current.history, { prompt: meta.prompt, status: 'done', cardId: card.id }) }))
+      },
+      recordFailure: (prompt, detail) => setProject(current => ({ ...current, history: withHistory(current.history, { prompt, status: 'failed', detail }) })),
+    })
+    return () => setCanvasSink(null)
+  }, [projectRef, setProject])
+}
+
+function downloadText(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasProps) {
   const { lang, t } = useLanguage()
   const tr = (key: Parameters<typeof canvasText>[1]) => canvasText(lang, key)
-  const { message } = App.useApp()
+  const ct = useCardText()
+  const { message, modal } = App.useApp()
   const { items, addImage } = useImageStash()
   const { localFolderItems } = useLocalWorkspace()
-  const { openGenerator } = useAgentImageGenerator()
+  const generation = useCanvasGeneration()
   const [project, setProject] = useState(emptyProject)
-  const [source, setSource] = useState<ImageCard | null>(null)
-  const [nodes, setNodes] = useState<NodeKind[]>([])
-  const [margin, setMargin] = useState(0)
-  const [crop, setCrop] = useState(zeroEdges)
-  const [region, setRegion] = useState({ x: 0, y: 0, w: 1, h: 1 })
-  const [padding, setPadding] = useState(zeroEdges)
-  const [extra, setExtra] = useState({ splitCols: 4, splitRows: 4, mergeCols: 4, frameCount: 16, quality: 85 })
-  const [width, setWidth] = useState(128)
-  const [height, setHeight] = useState(128)
-  const [colors, setColors] = useState(16)
-  const [matte, setMatte] = useState({
-    matteContiguous: { tolerance: 24, feather: 0 }, matteGlobal: { tolerance: 24, feather: 0 }, matteRegion: { tolerance: 24, feather: 0 },
-  })
+  const projectRef = useRef(project)
+  const [dialog, setDialog] = useState<{ kind: DialogKind; card: ImageCard; key: number } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPrompts, setShowPrompts] = useState(true)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
   const lock = useRef(false)
   const importInput = useRef<HTMLInputElement>(null)
   const projectInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { projectRef.current = project }, [project])
+  useCanvasSink(projectRef, setProject)
+  const togglePrompts = useCallback(() => setShowPrompts(value => !value), [])
+
   async function run(action: () => Promise<void>) {
     if (lock.current) return
     lock.current = true
@@ -40,15 +90,25 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
     setError('')
     try { await action() }
     catch (e) {
-      const message = e instanceof Error ? e.message : String(e)
-      setError(message === 'ERR_PERFECT_PIXEL_GRID' ? tr('noGrid') : message)
+      const text = e instanceof Error ? e.message : String(e)
+      setError(text === 'ERR_PERFECT_PIXEL_GRID' ? tr('noGrid') : text)
     }
     finally { lock.current = false; setBusy(false) }
   }
   function append(cards: ImageCard[]) {
-    const next = [...project.cards, ...cards]
+    const next = [...projectRef.current.cards, ...cards]
     checkCapacity(next)
-    setProject(p => ({ ...p, cards: next }))
+    projectRef.current = { ...projectRef.current, cards: next }
+    setProject(p => ({ ...p, cards: [...p.cards, ...cards] }))
+  }
+  async function addFiles(files: readonly File[], parent: string | null) {
+    checkCapacity(projectRef.current.cards, files.length)
+    const cards: ImageCard[] = []
+    for (const file of files) {
+      cards.push(await importCard(file, parent))
+      checkCapacity([...projectRef.current.cards, ...cards])
+    }
+    append(cards)
   }
   function importStashed(item: StashItem) {
     return run(async () => {
@@ -60,209 +120,112 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
       append([await importCard(new File([blob], item.name || `stash.${extension}`, { type: blob.type }))])
     })
   }
-  function generate() {
-    const refs: File[] = []
-    const instructions = [project.prompt]
-    if (project.artStyle.trim()) instructions.push('Art direction: ' + project.artStyle.trim())
-    if (project.avoid.trim()) instructions.push('Avoid: ' + project.avoid.trim())
-    if (project.resolution) instructions.push('Requested resolution: ' + project.resolution + '.')
-    if (project.aspect) instructions.push('Requested aspect ratio: ' + project.aspect + '.')
-    if (project.transparent) instructions.push('Return a PNG with transparent background pixels in its alpha channel.')
-    for (const role of ['content', 'style'] as const) {
-      const ref = project.cards.find(c => c.id === project[role])
-      if (ref) {
-        refs.push(asFile(ref))
-        instructions.push('Use reference image ' + refs.length + ' for ' + role + '.')
-      }
-    }
-    const prompt = instructions.join('\n')
-    if (prompt.length > 4000) {
-      setError(tr('promptLimit'))
-      return
-    }
-    if (refs.reduce((bytes, file) => bytes + file.size, 0) > 20 * 1024 * 1024) {
-      setError(t('hd2dReferenceTotalLimit'))
-      return
-    }
+  function generationRequest(): CanvasGenerationRequest | null {
+    const { prompt, references } = buildGenerationPrompt(project)
+    if (prompt.length > 4000) { setError(tr('promptLimit')); return null }
+    const files = references.map(asFile)
+    if (files.reduce((bytes, file) => bytes + file.size, 0) > MAX_REFERENCE_BYTES) { setError(t('hd2dReferenceTotalLimit')); return null }
     try { checkCapacity(project.cards, project.draws) }
-    catch (error) { setError(String(error)); return }
-    const cards = [...project.cards]
-    const onImage = async (file: File) => {
-      const card = await importCard(file, project.content ?? project.style)
-      checkCapacity([...cards, card])
-      cards.push(card)
-      setProject(current => ({ ...current, cards: [...current.cards, card] }))
-    }
+    catch (cause) { setError(String(cause)); return null }
     setError('')
-    openGenerator({ title: tr('freeImageTitle'), initialPrompt: prompt, referenceImages: refs,
-      batch: project.draws > 1 ? { count: project.draws, onImage } : undefined,
-      onUseImage: onImage,
-    })
+    return { title: tr('freeImageTitle'), prompt, references: files, count: project.draws, parent: project.content ?? project.style }
   }
-  function save() {
-    const json = JSON.stringify({ format: 'frameronin-image-canvas/1', ...project })
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'free-image-canvas.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  function generate() {
+    const request = generationRequest()
+    if (request) generation.openDialog(request)
   }
+  function queueGeneration() {
+    const request = generationRequest()
+    if (request) void generation.queue(request).then(() => message.success(ct('queued')))
+  }
+  async function submitCardGeneration(request: CanvasGenerationRequest) {
+    checkCapacity(projectRef.current.cards, request.count)
+    if (!generation.connected) { generation.openDialog(request); return }
+    await generation.queue(request)
+    void message.success(ct('queued'))
+  }
+  function loadProjectFile(file: File) {
+    const load = () => void run(async () => setProject(await readProject(file)))
+    if (!projectRef.current.cards.length) load()
+    else modal.confirm({ content: ct('loadConfirm'), onOk: load, zIndex: 1200 })
+  }
+  function newCanvas() {
+    const reset = () => { setProject(emptyProject); setError('') }
+    if (!project.cards.length) reset()
+    else modal.confirm({ content: ct('newConfirm'), onOk: reset, zIndex: 1200 })
+  }
+  async function copyPrompt(card: ImageCard) {
+    if (!card.prompt) { void message.info(ct('noPrompt')); return }
+    try {
+      await navigator.clipboard.writeText(card.prompt)
+      void message.success(ct('copied'))
+    } catch { void message.error(ct('copyFailed')) }
+  }
+  function cardAction(action: CardAction, card: ImageCard) {
+    setError('')
+    if (action === 'stash') { addImage(card.data, card.name); void message.success(t('agentImageStashed')); return }
+    if (action === 'copy') { void copyPrompt(card); return }
+    if (action === 'delete') { setProject(current => removeCard(current, card.id)); return }
+    setDialog({ kind: action, card, key: Date.now() })
+  }
+  function focusCard(id: string) {
+    setFocusedId(id)
+    requestAnimationFrame(() => document.querySelector(`[data-card-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center' }))
+  }
+  function focusNewest() {
+    const newest = [...project.cards].reverse().find(card => card.prompt) ?? project.cards[project.cards.length - 1]
+    if (newest) focusCard(newest.id)
+    else void message.info(ct('noNewest'))
+  }
+
+  const dialogProps: CardDialogProps | null = dialog && {
+    card: dialog.card, busy, error, onClose: () => { setDialog(null); setError('') },
+    onProduce: produce => void run(async () => { await addFiles(await produce(), dialog.card.id); setDialog(null) }),
+  }
+  const generateProps: GenerateDialogProps | null = dialog && {
+    card: dialog.card, cards: project.cards, onClose: () => setDialog(null), onSubmit: submitCardGeneration,
+  }
+  const ProduceDialog = dialog && dialog.kind in produceDialogs ? produceDialogs[dialog.kind as keyof typeof produceDialogs] : null
+  const GenerateDialog = dialog && dialog.kind in generateDialogs ? generateDialogs[dialog.kind as keyof typeof generateDialogs] : null
   return <Card>
     <Button type="text" onClick={onBack}>{t('backToHome')}</Button>
     <section aria-label={tr('freeImageTitle')}>
       <Typography.Title level={3}>{tr('freeImageTitle')}</Typography.Title>
       <Flex vertical gap={12}>
-        <label>{tr('preset')}{' '}
-          <select value={project.preset} onChange={e => {
-            const preset = e.target.value as CanvasPreset
-            setProject(p => ({ ...p, preset,
-              artStyle: preset === 'ui' ? tr('uiBrief') : preset === 'character' ? tr('characterBrief') : '',
-              resolution: preset === 'ui' ? '4K' : preset === 'character' ? '1K' : '',
-              transparent: preset === 'ui',
-            }))
-          }}>
-            <option value="custom">{tr('customPreset')}</option>
-            <option value="ui">{tr('uiPreset')}</option>
-            <option value="character">{tr('characterPreset')}</option>
-          </select>
-        </label>
-        <label>{tr('prompt')}<Input.TextArea value={project.prompt} maxLength={4000}
-          onChange={e => setProject({ ...project, prompt: e.target.value })} /></label>
-        <label>{tr('artStyle')}<Input.TextArea value={project.artStyle} maxLength={1200} rows={2}
-          onChange={e => setProject({ ...project, artStyle: e.target.value })} /></label>
-        <label>{tr('avoid')}<Input value={project.avoid} maxLength={1200}
-          onChange={e => setProject({ ...project, avoid: e.target.value })} /></label>
-        <Flex gap={12} wrap="wrap">
-          <label>{tr('ratioGoal')}{' '}
-            <select value={project.aspect} onChange={e => setProject({ ...project, aspect: e.target.value as typeof project.aspect })}>
-              {aspectRatios.map(ratio => <option key={ratio} value={ratio}>{ratio || tr('unspecified')}</option>)}
-            </select>
-          </label>
-          <label>{tr('draws')}{' '}
-            <select value={project.draws} onChange={e => setProject({ ...project, draws: Number(e.target.value) as typeof project.draws })}>
-              {drawCounts.map(count => <option key={count}>{count}</option>)}
-            </select>
-          </label>
-          <label>{tr('resolutionGoal')}{' '}
-            <select value={project.resolution} onChange={e => setProject({ ...project, resolution: e.target.value as ResolutionGoal })}>
-              <option value="">{tr('unspecified')}</option><option>1K</option><option>4K</option>
-            </select>
-          </label>
-          <label><input type="checkbox" checked={project.transparent}
-            onChange={e => setProject({ ...project, transparent: e.target.checked })} /> {tr('alphaGoal')}</label>
-        </Flex>
-        <Typography.Text type="secondary">{tr('outputHint')}</Typography.Text>
-        <Flex gap={8} wrap="wrap">
-          <Button type="primary" disabled={busy || !project.prompt.trim()} onClick={generate}>{tr(project.style ? 'refStyle' : 'generate')}</Button>
-          <Button disabled={busy} onClick={() => importInput.current?.click()}>{tr('import')}</Button>
-          <Button disabled={busy} onClick={save}>{tr('save')}</Button>
-          <Button disabled={busy} onClick={() => projectInput.current?.click()}>{tr('load')}</Button>
-        </Flex>
-        <div role="region" aria-label={tr('stashDrop')} style={{ border: '1px dashed currentColor', borderRadius: 6, padding: 10 }}
-          onDragOver={event => {
-            if (event.dataTransfer.types.includes('application/x-frameronin-stash-url')) {
-              event.preventDefault()
-              event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-            }
-          }}
-          onDrop={event => {
-            const url = event.dataTransfer.getData('application/x-frameronin-stash-url')
-            if (!url) return
-            event.preventDefault()
-            const name = event.dataTransfer.getData('application/x-frameronin-stash-name')
-            const matching = [...items, ...localFolderItems].filter(item => item.url === url)
-            const item = matching.find(item => item.name === name) ?? matching[0]
-            if (item) void importStashed(item)
-            else setError(tr('stashReadError'))
-          }}>
-          <Flex align="center" gap={8} wrap>
-            {tr('stashDrop')}
-            {items.length > 0 && <select aria-label={tr('stashPick')} disabled={busy} value="" onChange={event => {
-              const item = items.find(item => item.id === event.target.value)
-              if (item) void importStashed(item)
-            }}>
-              <option value="">{tr('stashPick')}</option>
-              {items.map((item, index) => <option key={item.id} value={item.id}>{item.name || tr('card') + ' ' + (index + 1)}</option>)}
-            </select>}
-          </Flex>
-        </div>
+        <GenerationForm project={project} setProject={setProject} busy={busy} connected={generation.connected}
+          onGenerate={generate} onQueue={queueGeneration} onImport={() => importInput.current?.click()}
+          onSave={() => downloadText(serializeProject(project), 'free-image-canvas.json')}
+          onLoad={() => projectInput.current?.click()} onNew={newCanvas} />
+        <FolderArchives busy={busy} empty={!project.cards.length} serialize={() => serializeProject(project)} onLoad={loadProjectFile} />
+        <CanvasDropZone busy={busy} stashItems={items} folderItems={localFolderItems} onStash={item => void importStashed(item)}
+          onFiles={files => void run(() => addFiles(files, null))} onError={setError}
+          onUrl={url => void run(async () => {
+            const file = await fetchImageLink(url).catch(() => { throw new Error(ct('urlInvalid')) })
+            await addFiles([file], null)
+          })} />
         <input hidden ref={importInput} type="file" multiple accept={imageTypes.join(',')} onChange={e => {
           const files = Array.from(e.target.files ?? [])
           e.target.value = ''
-          void run(async () => {
-            checkCapacity(project.cards, files.length)
-            const cards: ImageCard[] = []
-            for (const file of files) {
-              cards.push(await importCard(file))
-              checkCapacity([...project.cards, ...cards])
-            }
-            append(cards)
-          })
+          void run(() => addFiles(files, null))
         }} />
         <input hidden ref={projectInput} type="file" accept=".json" onChange={e => {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (file) void run(async () => setProject(await readProject(file)))
         }} />
-        {error && <div role="alert">{tr('failed')} · {error}</div>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,240px),1fr))', gap: 12 }}>
-          {project.cards.map(c => <article key={c.id} aria-label={tr('card') + '：' + c.name}
-            data-card-id={c.id} data-parent-card-id={c.parent ?? undefined} data-status="done" aria-busy={false}>
-            <Card size="small" title={c.name}>
-              <img src={c.data} alt={c.name} style={{ width: '100%', height: 146, objectFit: 'contain', imageRendering: 'pixelated' }} />
-              <p>{c.width} × {c.height}{c.parent && ' · ' + tr('from') + ' ' + project.cards.find(p => p.id === c.parent)?.name}</p>
-              <Flex gap={5} wrap="wrap">
-                <Button size="small" disabled={busy} onClick={() => { setSource(c); setNodes([]); setError(''); setMargin(0); setRegion({ x: 0, y: 0, w: c.width, h: c.height }); setCrop(zeroEdges); setPadding(zeroEdges); setWidth(c.width); setHeight(c.height) }}>{tr('process')}</Button>
-                {(['content', 'style'] as const).map(role => <Button key={role} size="small" disabled={busy}
-                  type={project[role] === c.id ? 'primary' : 'default'} aria-pressed={project[role] === c.id}
-                  onClick={() => setProject(p => ({ ...p, [role]: p[role] === c.id ? null : c.id }))}>{tr(role)}</Button>)}
-                <Button size="small" disabled={busy} onClick={() => {
-                  addImage(c.data, c.name)
-                  void message.success(t('agentImageStashed'))
-                }}>{t('agentImageStash')}</Button>
-                <Button size="small" href={c.data} download={c.name}>{t('agentImageDownload')}</Button>
-              </Flex>
-            </Card>
-          </article>)}
-        </div>
+        {error && !dialog && <div role="alert">{tr('failed')} · {error}</div>}
+        <HistoryPanel history={project.history} onShowCard={focusCard} onDeleteFailed={() => setProject(withoutFailedHistory)} />
+        <CanvasWorkspace showPrompts={showPrompts} onTogglePrompts={togglePrompts} onFocusNewest={focusNewest}
+          onTidy={() => setProject(p => ({ ...p, cards: lineageOrder(p.cards) }))}>
+          {project.cards.map(card => <CardTile key={card.id} card={card} busy={busy} showPrompt={showPrompts} focused={card.id === focusedId}
+            parentName={card.parent ? project.cards.find(other => other.id === card.parent)?.name : undefined}
+            roles={{ content: project.content === card.id, style: project.style === card.id }} canHandoff={!!onHandoff}
+            onToggleRole={(role, target) => setProject(p => ({ ...p, [role]: p[role] === target.id ? null : target.id }))}
+            onAction={cardAction} onHandoff={(target, source) => onHandoff?.(target, asFile(source))} />)}
+        </CanvasWorkspace>
       </Flex>
     </section>
-    <Modal open={!!source} title={tr('dialog')} okText={tr('run')} cancelText={tr('cancel')}
-      okButtonProps={{ disabled: !nodes.length }} confirmLoading={busy} onCancel={() => { if (!busy) setSource(null) }}
-      onOk={() => source && void run(async () => {
-        append([await processCard(source, nodes, { margin, crop, padding, region, ...extra, width, height, colors, matte, tolerance: 24 })])
-        setSource(null)
-      })}>
-      {source && <Flex vertical gap={10}>
-        <img src={source.data} alt={source.name} style={{ height: 100, objectFit: 'contain' }} />
-        <strong>{source.name}</strong>
-        <Flex gap={8} wrap>{(['crop', 'padExpand', 'resize', 'perfectPixel', 'colorQuantize', 'matteContiguous', 'matteGlobal', 'matteRegion', 'evenSplitStrip', 'mergeStrip', 'pngToJpg', 'toPng'] as const).map(n => <Button key={n} aria-pressed={nodes.includes(n)}
-          onClick={() => setNodes(old => old.includes(n) ? old.filter(v => v !== n) : [...old,n])}>{tr(n)}</Button>)}</Flex>
-        <div>{nodes.map(tr).join(' → ')}</div>
-        {nodes.includes('colorQuantize') && <label>{tr('colors')} <input type="number" min={2} max={256} value={Number.isNaN(colors) ? '' : colors} onChange={e => setColors(e.target.valueAsNumber)} /></label>}
-        {(['matteContiguous', 'matteGlobal', 'matteRegion'] as const).filter(n => nodes.includes(n)).map(n =>
-          <Flex gap={8} key={n} wrap>{(['tolerance','feather'] as const).map(key => <label key={key}>{tr(n)} · {tr(key)} <input type="number"
-            min={0} max={key === 'tolerance' ? 255 : 100} value={matte[n][key]}
-            onChange={e => { const value = Number(e.target.value); setMatte(old => ({ ...old, [n]: { ...old[n], [key]: value } })) }} /></label>)}</Flex>)}
-        {nodes.includes('matteRegion') && <Flex gap={8} wrap>{(['x','y','w','h'] as const).map(key =>
-          <label key={key}>{tr('matteRegion')} · {key.toUpperCase()} <input type="number" min={key === 'w' || key === 'h' ? 1 : 0} value={region[key]}
-            onChange={e => setRegion(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}</Flex>}
-        {nodes.includes('crop') && <label>{tr('margin')} <input type="number" min={0} value={Number.isNaN(margin) ? '' : margin} onChange={e => { const v = e.target.valueAsNumber; setMargin(v); setCrop({ left:v,right:v,top:v,bottom:v }) }} /></label>}
-        {(['crop', 'padExpand'] as const).filter(n => nodes.includes(n)).map(n => <Flex key={n} gap={8} wrap>
-          {edgeNames.map(edge => <label key={edge}>{tr(n)} · {tr(edge)} <input type="number" min={0}
-            value={(n === 'crop' ? crop : padding)[edge]} onChange={e => {
-              const v = Number(e.target.value)
-              const update = n === 'crop' ? setCrop : setPadding
-              update(old => ({ ...old, [edge]: v }))
-            }} /></label>)}</Flex>)}
-        {(Object.keys(extra) as (keyof typeof extra)[]).filter(key => key === 'quality' ? nodes.includes('pngToJpg') : key.startsWith('split') ? nodes.includes('evenSplitStrip') : nodes.includes('mergeStrip'))
-          .map(key => <label key={key}>{tr(key)} <input type="number" value={extra[key]} min={1}
-            onChange={e => setExtra(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}
-        {nodes.includes('resize') && <><label>{tr('width')} <input type="number" min={1} value={Number.isNaN(width) ? '' : width} onChange={e => setWidth(e.target.valueAsNumber)} /></label>
-          <label>{tr('height')} <input type="number" min={1} value={Number.isNaN(height) ? '' : height} onChange={e => setHeight(e.target.valueAsNumber)} /></label></>}
-        {error && <div role="alert">{tr('failed')} · {error}</div>}
-      </Flex>}
-    </Modal>
+    {ProduceDialog && dialogProps && <ProduceDialog key={dialog?.key} {...dialogProps} />}
+    {GenerateDialog && generateProps && <GenerateDialog key={dialog?.key} {...generateProps} />}
   </Card>
 }
