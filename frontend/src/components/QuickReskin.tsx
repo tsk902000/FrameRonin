@@ -1,4 +1,5 @@
 import SequenceMatteOption from './SequenceMatteOption'
+import { HostedJobRecovery } from './HostedJobRecovery'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
@@ -40,7 +41,7 @@ function Preview({ source }: {source: ReskinSource}) {
   return <img ref={image} alt={source.file.name} style={{maxWidth: '100%', maxHeight: 192, objectFit: 'contain', imageRendering: 'pixelated'}} />
 }
 
-export default function QuickReskin({ onBack }: {onBack: () => void}) {
+export default function QuickReskin({ onBack, backLabel }: {onBack: () => void; backLabel?: string}) {
   const {t, lang} = useLanguage()
   const copy = labels[lang]
   const { openGenerator } = useAgentImageGenerator()
@@ -97,6 +98,19 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
     finally { setBusy(false) }
   }
 
+  async function applyAtlas(file: File, packed: { width: number; height: number }, color: Exclude<ReskinBackground, 'auto'>) {
+    activeMatte.current?.abort()
+    const controller = new AbortController()
+    activeMatte.current = controller
+    const { results, generatedSize } = await unpackReskin(file, sources, packed.width, packed.height, effect,
+      aiMatte ? 'ai' : color !== 'transparent' && removeBackground ? color : undefined, controller.signal)
+    controller.signal.throwIfAborted()
+    setResults(results)
+    setResizeNotice(generatedSize.width === packed.width ? '' :
+      `${copy.resize}: ${generatedSize.width} × ${generatedSize.height} → ${packed.width} × ${packed.height} px`)
+    setVersion(v => v + 1)
+  }
+
   async function generate() {
     setBusy(true)
     try {
@@ -124,17 +138,9 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
           noHeldItems ? 'Draw the character with empty hands in every frame.' : 'Preserve equipment intent.',
           'Return ' + backdrop + ' at exactly ' + packed.width + ' × ' + packed.height + ' pixels.'].join('\n'),
         onUseImage: async file => {
-          activeMatte.current?.abort()
-          const controller = new AbortController()
-          activeMatte.current = controller
           setRaw(file)
           try {
-            const {results, generatedSize} = await unpackReskin(file, sources, packed.width, packed.height, effect,
-              aiMatte ? 'ai' : color !== 'transparent' && removeBackground ? color : undefined, controller.signal)
-            setResults(results)
-            setResizeNotice(generatedSize.width === packed.width ? '' :
-              `${copy.resize}: ${generatedSize.width} × ${generatedSize.height} → ${packed.width} × ${packed.height} px`)
-            setVersion(v => v + 1)
+            await applyAtlas(file, packed, color)
             return true
           } catch (cause) {
             throw new AgentImageImportError(cause instanceof Error ? cause.message : String(cause))
@@ -144,8 +150,24 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
     finally { setBusy(false) }
   }
 
-  return <Card><Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>{t('backToHome')}</Button>
+  return <Card><Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>{backLabel ?? t('backToHome')}</Button>
     <Typography.Title level={4}>{t('sequenceReskinTitle')}</Typography.Title>
+    {!sources.length && <Typography.Paragraph>{{
+      en: 'To edit a recovered atlas, add the original motion sources in the same order and with the same grids used for the hosted job. You can download the recovered files at any time.',
+      zh: '要编辑领取的图集，请按云端任务中的顺序添加原始动作素材，并使用相同的网格。领取的文件可随时下载。',
+      ja: '取得したアトラスを編集するには、クラウドジョブと同じ順序とグリッドで元のモーション素材を追加してください。取得したファイルはいつでもダウンロードできます。',
+    }[lang]}</Typography.Paragraph>}
+    <HostedJobRecovery kind="reskin" canOpen={() => sources.length > 0 && !busy} onOpenImage={async file => {
+      setBusy(true)
+      try {
+        const packed = await packReskinSources(sources)
+        if (effect) await validateReskinOverlay(effect, packed.width, packed.height)
+        const color = background === 'auto' ? await chooseReskinColor([packed.file, ...Object.values(refs).filter((ref): ref is File => !!ref)]) : background
+        await applyAtlas(file, packed, color)
+        setRaw(file)
+        setError('')
+      } finally { setBusy(false) }
+    }} />
     <Flex vertical gap={12} style={{maxWidth: 700}}>
       <label>{t('sequenceAppearance')}<Input.TextArea value={appearance} maxLength={1200} onChange={e => setAppearance(e.target.value)} /></label>
       <Flex gap={12} align="center" wrap>

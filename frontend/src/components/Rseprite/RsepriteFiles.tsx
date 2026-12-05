@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Button, Space } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { ProjectCapacityError, projectCapacityText } from './projectCapacity'
-import { exportPng, openPng, openProject, saveProject } from './projectFiles'
+import { exportPng, exportPngSequence, openPng, openProject, saveProject } from './projectFiles'
 import type { Document } from './types'
 
 const labels = {
@@ -57,6 +57,9 @@ export default function RsepriteFiles({ doc, activeFrame, onOpen }: {
       })}>{save}</Button>
       <Button disabled={busy} onClick={() => void run(async () => download(await exportPng(doc, activeFrame), 'frame-' + (activeFrame + 1) + '.png'))}>{frame}</Button>
       <Button disabled={busy} onClick={() => void run(async () => download(await exportPng(doc), 'animation-sheet.png'))}>{sheet}</Button>
+      <Button disabled={busy} onClick={() => void run(async () => download(await exportPngSequence(doc), 'animation-frames.zip'))}>
+        {{ en: 'Export PNG sequence', zh: '导出 PNG 序列', ja: 'PNG連番を出力' }[lang]}
+      </Button>
     </Space>
     <input hidden ref={pngInput} aria-label={png} type="file" accept=".png,image/png" onChange={e => { read(e.target.files?.[0], true); e.target.value = '' }} />
     <input hidden ref={projectInput} aria-label={open} type="file" accept=".rseprite" onChange={e => { read(e.target.files?.[0], false); e.target.value = '' }} />

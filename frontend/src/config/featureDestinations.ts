@@ -5,7 +5,7 @@ export type Destination = { mode: Exclude<AppMode, null>; feature?: string } | {
 
 // Numbers follow the hosted Periodic Table. Several products have more than one entry.
 export const destinations: Partial<Record<number, Destination>> = {
-  1: { mode: 'freeImage' }, 2: { action: 'stash' }, 3: { action: 'generate' }, 4: { mode: 'freeSequence' },
+  1: { mode: 'freeImage' }, 2: { action: 'stash' }, 3: { mode: 'apiImage' }, 4: { mode: 'freeSequence' },
   5: { mode: 'turnaround' }, 7: { mode: 'starterCharacter' }, 8: { action: 'presets' },
   9: { mode: 'resourceLibrary' }, 10: { mode: 'characterLibrary' },
   11: { hosted: '/wuxia-dream/index.html' }, 12: { hosted: '/building-generator' }, 13: { action: 'scenePreset' },

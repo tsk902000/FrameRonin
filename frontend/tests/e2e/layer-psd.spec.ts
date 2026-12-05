@@ -48,6 +48,8 @@ test('rejects saved-selection and spot channels while preserving the working can
   const doc = { width: 1, height: 1, imageData: { ...imageData, data: new Uint8ClampedArray([255, 0, 0, 128]) },
     children: [{ name: 'kept', imageData }] }
   const rgba = writePsdBuffer(doc, { noBackground: true })
+  // Ant Design pauses message dismissal while the pointer hovers over the toast.
+  await page.mouse.move(1, 700)
   const unnamed = Buffer.from(rgba)
   // Change the signed layer count from -1 to +1 to designate the fourth plane as an extra channel.
   const resourcesOffset = 30 + unnamed.readUInt32BE(26)
@@ -67,7 +69,7 @@ test('rejects saved-selection and spot channels while preserving the working can
     await expect(notice).toBeVisible()
     await expect(page.getByLabel('Canvas width')).toHaveValue('64')
     await expect(page.getByRole('button', { name: 'Export layered PSD' })).toBeDisabled()
-    await expect(notice).toHaveCount(0)
+    await expect(notice).toHaveCount(0, { timeout: 15_000 })
   }
   await picker.setInputFiles({ name: 'rgba.psd', mimeType: 'application/octet-stream', buffer: rgba })
   await expect(page.getByLabel('Layer name')).toHaveValue('kept')

@@ -60,6 +60,7 @@ const GEM_CHAR_V2_2_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIC
 const GEM_CHAR_V23OT_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('v2.3ot案例.gif')}`
 const GEM_CHAR_V3_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('常规角色V3案例.gif')}`
 const IMAGE_WORKFLOW_CARDS = [
+  { mode: 'apiImage', title: 'apiCatalogTitle', description: 'apiCatalogIntro', Icon: PictureOutlined },
   { mode: 'freeImage', title: 'freeImageTitle', description: 'freeImageIntro', Icon: PictureOutlined },
   { mode: 'starterCharacter', title: 'starterCharacterTitle', description: 'starterCharacterIntro', Icon: PictureOutlined },
   { mode: 'turnaround', title: 'sequenceTurnaroundTitle', description: 'sequenceTurnaroundIntro', Icon: ArrowsAltOutlined },
@@ -120,7 +121,9 @@ interface Props {
 
 export default function ModeSelector({ onSelect }: Props) {
   const { t, lang } = useLanguage()
-  const cardText = (key: string) => key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
+  const cardText = (key: string) => key === 'apiCatalogTitle' ? {en:'API generation', zh:'API 生图', ja:'API 画像生成'}[lang] :
+    key === 'apiCatalogIntro' ? {en:'One Image action sheets, Free Sequence and Quick Reskin.',zh:'一图系列动作图集、自由序列与快速换皮。',ja:'1枚絵アクションシート、自由シーケンス、クイック着せ替え。'}[lang] :
+    key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
   const openPreset = useGemImagePreset()
   const { openGenerator } = useAgentImageGenerator()
   const climbTitle = { en: 'Zombie B1 · Climb', zh: '僵尸 B1 · 攀爬', ja: 'ゾンビ B1 · はしご登り' }[lang]

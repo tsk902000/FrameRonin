@@ -1,4 +1,5 @@
 import { SequenceArchive } from './SequenceArchive'
+import { HostedJobRecovery } from './HostedJobRecovery'
 import { rememberSequencePrompt, type SequenceResultArchive } from '../lib/sequenceResultArchive'
 import { SequenceColorKeyOption } from './SequenceColorKeyOption'
 import { defaultSequenceColorKey, keySequenceSheet } from '../lib/sequenceColorKey'
@@ -19,6 +20,7 @@ import SequencePosePreview from './SequencePosePreview'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import QuickReskin from './QuickReskin'
 import GatheringMotions from './GatheringMotions'
+import { motions } from '../lib/gatheringMotions'
 import SequenceMotionLibrary from './SequenceMotionLibrary'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
@@ -75,6 +77,8 @@ interface ImageSequenceStudioProps {
   onBack: () => void
   effectTemplate?: EffectTemplateHandoff
   onOpenEffectTemplate?: (template: EffectTemplateHandoff) => void
+  backLabel?: string
+  initialMotion?: typeof motions[number]['id']
   initialReference?: File
 }
 
@@ -133,11 +137,12 @@ function sequencePrompt(
 }
 
 export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
-  return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} /> : <SequenceStudio {...props} />
+  return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} backLabel={props.backLabel} /> : <SequenceStudio {...props} />
 }
 
-function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate }: ImageSequenceStudioProps) {
+function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate }: ImageSequenceStudioProps) {
   const { t, lang } = useLanguage()
+  const preset = motions.find(m => m.id === initialMotion)
   const template = mode === 'freeSequence' ? incomingTemplate : undefined
   const copy = sequenceCopy[lang]
   const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
@@ -174,11 +179,11 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
     lang === 'ja' ? ['余白と位置', '左', '右', '上', '下', '横位置', '縦位置', '背景', '自動選択', '透明', '指定色', '元のシートを保存'] :
     ['Motion padding and placement', 'Left', 'Right', 'Top', 'Bottom', 'Horizontal offset', 'Vertical offset', 'Background', 'Auto color', 'Transparent', 'Custom', 'Download original sheet']
   const [character, setCharacter] = useState('')
-  const [description, setDescription] = useState(template?.name ?? '')
+  const [description, setDescription] = useState(template?.name ?? preset?.description[lang] ?? '')
   const [effect, setEffect] = useState<Effect>('fire')
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
-  const [frameCount, setFrameCount] = useState(template?.delays.length ?? 8)
-  const [preferredColumns, setPreferredColumns] = useState(template?.columns ?? 4)
+  const [frameCount, setFrameCount] = useState(template?.delays.length ?? (preset ? preset.columns * preset.rows : 8))
+  const [preferredColumns, setPreferredColumns] = useState(template?.columns ?? preset?.columns ?? 4)
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
   const [variants, setVariants] = useState<{ sheet: AcceptedSheet; frames: SequenceFrame[] }[]>([])
   const batchVersion = useRef(0)
@@ -232,12 +237,12 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
     && (mode === 'turnaround' || Boolean(activeDescription))
     && (mode !== 'freeSequence' || resultCount + variants.length <= 20)
 
-  async function acceptSheet(file: File, layout: SheetGrid, archive?: SequenceResultArchive) {
+  async function acceptSheet(file: File, layout: SheetGrid, restore?: Pick<SequenceResultArchive, 'frames' | 'view' | 'processed'>) {
     const version = ++resultVersion.current
     activeMatte.current?.abort()
     const controller = new AbortController()
     activeMatte.current = controller
-    setProcessingMatte(!archive && mode === 'freeSequence' && (aiMatte || traditional))
+    setProcessingMatte(!restore?.processed && mode === 'freeSequence' && (aiMatte || traditional))
     let processed = file
     let frames: SequenceFrame[] = []
     let pixels = 0
@@ -256,7 +261,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
         if (file.type === 'image/jpeg') pixels = Math.max(pixels, padded(height, width))
         if (previous.reduce((sum, [, entry]) => sum + entry.pixels, pixels) > 32_000_000) throw Error(capacityError)
       }
-      if (archive) processed = archive.processed ?? file
+      if (restore?.processed) processed = restore.processed
       else if (mode === 'freeSequence' && aiMatte) processed = await matteSheet(file, layout.columns, layout.rows, controller.signal)
       else if (mode === 'freeSequence' && traditional) processed = await keySequenceSheet(file, layout.columns, layout.rows, colorKey, controller.signal)
       if (mode === 'freeSequence' && retainedBytes + file.size + (processed === file ? 0 : processed.size) > 128 * 1024 ** 2) throw Error(capacityError)
@@ -274,15 +279,15 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       }
       frames = frames.map((f, i) => ({ ...f, delay: template.delays[i] }))
     }
-    if (archive) {
-      frames = archive.frames.map(({ sourceIndex, delay }) => {
+    if (restore) {
+      frames = restore.frames.map(({ sourceIndex, delay }) => {
         const frame = frames[sourceIndex]
         if (!frame) throw Error(copy.failure)
         return { ...frame, delay }
       })
     }
     setResultFrames(frames)
-    const accepted = { file:processed, original:file, ...layout, version, archiveView: archive?.view }
+    const accepted = { file:processed, original:file, ...layout, version, archiveView: restore?.view }
     setSheet(accepted)
     if (mode === 'freeSequence') retained.current.set(file, {pixels, bytes: file.size + (processed === file ? 0 : processed.size)})
     if (mode === 'freeSequence') setVariants(previous => {
@@ -380,7 +385,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   return (
     <Card>
       <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack} style={{ marginBottom: 16 }}>
-        {t('backToHome')}
+        {backLabel ?? t('backToHome')}
       </Button>
       <Typography.Title level={4} style={{ marginTop: 0 }}>{t(title)}</Typography.Title>
       <Typography.Paragraph type="secondary">{t(intro)}</Typography.Paragraph>
@@ -581,7 +586,10 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
           <SequenceColorKeyOption enabled={traditional} settings={colorKey} change={setColorKey}
             toggle={value => { setTraditional(value); if (value) setAiMatte(false) }} />
           {sheet?.original && <Button disabled={processingMatte} onClick={() => {
-            void acceptSheet(sheet.original!, { columns: sheet.columns, rows: sheet.rows })
+            void acceptSheet(sheet.original!, { columns: sheet.columns, rows: sheet.rows }, {
+              view: { ...archiveView.current },
+              frames: resultFrames.map(({sourceIndex, delay}) => ({ sourceIndex: sourceIndex!, delay })),
+            })
               .catch(cause => setReferenceError(copy.failure + ' (' + String(cause) + ')'))
           }}>{{ en: 'Rebuild frames from original with current settings', zh: '按当前设置从原图重建帧', ja: '現在の設定で元画像からコマを再作成' }[lang]}</Button>}
         </>}
@@ -645,6 +653,28 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
           <SpriteSheetTool key={`sheet-${sheet.version}`} initialSheet={sheet} />
         </section>
       )}
+      {mode === 'freeSequence' && <HostedJobRecovery kind="sequence" canOpen={job => !!job.layout && (!template ||
+        job.layout.columns === template.columns && job.layout.rows === template.rows && job.layout.frames === template.delays.length)}
+        onOpenImage={async (file, job) => {
+          const layout = job.layout!
+          const { columns, rows, frames } = layout
+          if (![columns, rows, frames].every(n => Number.isInteger(n) && n > 0) || columns * rows > 512 || frames > columns * rows) throw Error(copy.failure)
+          const { width, height } = rasterDimensions(await file.arrayBuffer(), file.type)
+          if (width % columns || height % rows || (layout.frameWidth && width !== layout.frameWidth * columns) ||
+              (layout.frameHeight && height !== layout.frameHeight * rows)) throw Error(copy.failure)
+          const restored = {
+            processed: file, view: { index: 0, columns }, frames: Array.from({length: frames}, (_, i) => ({
+              sourceIndex: i, delay: layout.durationsMs?.[i] ?? template?.delays[i] ?? 100,
+            })),
+          }
+          if (await acceptSheet(file, {columns, rows}, restored)) {
+            setOutputSettings(defaultSequenceOutput)
+            if (!template && columns <= 16 && columns * rows >= 2 && columns * rows <= 256) {
+              setFrameCount(columns * rows)
+              setPreferredColumns(columns)
+            }
+          }
+        }} />}
       {mode === 'freeSequence' && <SequenceArchive ready={!!sheet && resultFrames.length > 0 && !processingMatte}
         prompt={description} changePrompt={setDescription}
         capture={() => sheet && ({
@@ -654,7 +684,9 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
         })}
         restore={async entry => {
           ++batchVersion.current
-          if (!await acceptSheet(entry.original, { columns: entry.columns, rows: entry.rows }, entry)) return
+          if (!await acceptSheet(entry.original, { columns: entry.columns, rows: entry.rows }, {
+            ...entry, processed: entry.processed ?? entry.original,
+          })) return
           setDescription(entry.description)
           setCharacter(entry.character)
           setFrameCount(entry.columns * entry.rows)

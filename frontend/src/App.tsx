@@ -14,6 +14,7 @@ import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
 import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
+import { apiImageURL, isApiImageURL } from './config/apiImageRoute'
 import { homeKeys } from './config/featureDestinations'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import GifFrameConverter from './components/GifFrameConverter'
@@ -26,6 +27,7 @@ import LayerComposer from './components/LayerComposer'
 import ImageResizeStroke from './components/ImageResizeStroke'
 import ImageModuleEntry, { type ImageSubMode } from './components/ImageResizeStroke/ImageModuleEntry'
 import ImageFineProcess from './components/ImageResizeStroke/ImageFineProcess'
+import ApiImageCatalog from './components/ApiImageCatalog'
 import ModeSelector, { type AppMode } from './components/ModeSelector'
 import SpriteSheetTool from './components/SpriteSheetTool'
 import SpriteSheetAdjust from './components/SpriteSheetAdjust'
@@ -130,7 +132,7 @@ function AppHeaderRight({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
 function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
-  const [mode, setMode] = useState<AppMode>(null)
+  const [mode, setMode] = useState<AppMode>(() => isApiImageURL() ? 'apiImage' : null)
   const [theme, setTheme] = useState<HomeTheme>(() => {
     try { const v = localStorage.getItem('frameronin-theme'); if (v === 'forest' || v === 'ocean') return v } catch { /* use default theme */ }
     return 'wasteland'
@@ -151,7 +153,16 @@ function App() {
     setTavernNpc(undefined)
     setEffectTemplate(undefined)
     setSequenceReference(undefined)
+    if (isApiImageURL()) window.history.replaceState(null, '', import.meta.env.BASE_URL)
     setMode(null)
+  }, [])
+  useEffect(() => {
+    const restore = () => {
+      if (isApiImageURL()) setMode('apiImage')
+      else if (window.location.pathname === import.meta.env.BASE_URL) setMode(null)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
   }, [])
   const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
@@ -314,7 +325,7 @@ function App() {
           </div>
         </Header>
         <Content
-          className="app-content"
+          className={mode === 'apiImage' ? 'app-content api-image-content' : 'app-content'}
           style={
             mode === 'spriteadjust'
               ? { maxWidth: 1120, width: '100%' }
@@ -343,6 +354,7 @@ function App() {
           {mode === null ? (
             <Card>
               <FeatureIndex onSelect={(m, feature) => {
+                if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
                 setHd2dLayout(m === 'hd2d' && (feature === 'max1' || feature === 'actions') ? feature : undefined)
                 setWallTiles(m === 'tileMap' && feature === 'wall16')
                 setRoninProDeepLink(m === 'roninPro' ? feature ?? null : null)
@@ -355,6 +367,7 @@ function App() {
               }}>
               <ModeSelector
                 onSelect={(m, layout) => {
+                  if (m === 'apiImage') window.history.pushState(null, '', apiImageURL())
                   setHd2dLayout(layout)
                   setSequenceReference(undefined)
                   setMode(m)
@@ -367,6 +380,8 @@ function App() {
               />
               </FeatureIndex>
             </Card>
+          ) : mode === 'apiImage' ? (
+            <ApiImageCatalog onBack={goHome} />
           ) : mode === 'image' ? (
             <Card>
               <div style={{ marginBottom: 16 }}>

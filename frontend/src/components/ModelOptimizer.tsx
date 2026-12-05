@@ -1,3 +1,4 @@
+import ModelIslandDiagnostics from './ModelIslandDiagnostics'
 import { useRef, useState } from 'react'
 import { Alert, Button, Card, Checkbox, Flex, Segmented, Select, Slider, Typography } from 'antd'
 import { ArrowLeftOutlined, DownloadOutlined } from '@ant-design/icons'
@@ -7,6 +8,8 @@ import { loadLocalModel, optimizeLocalModel } from '../lib/modelOptimizer'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import type { TextureCompression } from '../lib/modelKtx'
 import ModelUVPicker from './ModelUVPicker'
+import ModelFaceImageTools from './ModelFaceImageTools'
+import type { FaceImageEdit } from '../lib/modelFaceImages'
 import ModelPreview from './ModelPreview'
 import { faceKey, type Face, type FaceEdit } from '../lib/modelFaceProjection'
 
@@ -55,7 +58,11 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [jpegQuality, setJpegQuality] = useState(88)
   const [pixelated, setPixelated] = useState(false)
   const [compress, setCompress] = useState(false)
+  const [densityPacking, setDensityPacking] = useState(false)
+  const [snapAtlas, setSnapAtlas] = useState(false)
   const [atlasSize, setAtlasSize] = useState(0)
+  const [straightenDegrees, setStraightenDegrees] = useState(0)
+  const [alignUV, setAlignUV] = useState(false)
   const [repairUV, setRepairUV] = useState(false)
   const [planarUV, setPlanarUV] = useState(false)
   const [bakeTint, setBakeTint] = useState(false)
@@ -69,6 +76,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [projection, setProjection] = useState<FaceEdit['projection']>('planar')
   const [axis, setAxis] = useState<FaceEdit['axis']>('auto')
   const [edits, setEdits] = useState<FaceEdit[]>([])
+  const [faceImages, setFaceImages] = useState<FaceImageEdit[]>([])
   const labels = {
     en: ['Select faces', 'selected faces', 'Clear selection', 'Planar', 'Box', 'Cylindrical', 'Auto axis', 'Queue UV projection', 'Undo projection', 'queued projections'],
     zh: ['选择面', '个已选面', '清除选择', '平面', '盒式', '圆柱', '自动轴', '添加 UV 投影', '撤销投影', '个待应用投影'],
@@ -88,7 +96,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     setBusy(true); setError('')
     try {
       const next = await loadLocalModel(files)
-      setFaces([]); setEdits([]); setEditing(false)
+      setFaces([]); setEdits([]); setFaceImages([]); setEditing(false)
       setSource(next); setResult(undefined); setReplacements(new Map()); setTextureIndex(0); setView('original')
       setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
@@ -98,7 +106,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     if (!source) return
     setBusy(true); setError('')
     try {
-      const output = await optimizeLocalModel(source.bytes, { retain, repairUV, faceEdits: edits, textureCompression, jpegQuality, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV: planarUV && !atlasSize, atlasSize, replacements })
+      const output = await optimizeLocalModel(source.bytes, { retain, straightenDegrees, alignUV, repairUV, faceEdits: edits, faceImages, textureCompression, jpegQuality, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV: planarUV && !atlasSize, atlasSize, densityPacking, snapAtlas, replacements })
       setResult(output); setView('optimized'); setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
@@ -165,6 +173,11 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
           </>}
           {!!edits.length && <><span>{edits.length} {labels[9]}</span><Button disabled={busy} onClick={() => changeEdits(edits.slice(0, -1))}>{labels[8]}</Button></>}
         </Flex>
+        {editing && view === 'original' && <ModelFaceImageTools key={revision} faces={faces} edits={faceImages}
+          busy={busy} onError={setError} onChange={update => { setFaceImages(update); setResult(undefined); setView('original') }} />}
+        <ModelIslandDiagnostics report={active.islands} correction={view === 'optimized' ? result?.correction : undefined}
+          tolerance={straightenDegrees} setTolerance={value=>{ setStraightenDegrees(value); setResult(undefined); setView('original') }}
+          align={alignUV} lang={lang} disabled={busy} change={value=>{ setAlignUV(value); setResult(undefined); setView('original') }} />
         <Flex align="end" gap={24} wrap>
           <div style={{ width: 225 }}>{c.retain} · {retain}%<Slider aria-label={c.retain} min={5} max={100} step={5} value={retain} onChange={setRetain} disabled={busy} /></div>
           <label>{c.edge} <Select aria-label={c.edge} value={edge} disabled={busy} onChange={setEdge}
@@ -182,8 +195,10 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             ? `Repaired ${result.repair.repaired} faces · ${result.repair.skipped} zero-area faces skipped`
             : lang === 'zh' ? `已修复 ${result.repair.repaired} 个面 · 已跳过 ${result.repair.skipped} 个零面积面`
             : `修復 ${result.repair.repaired} 面 · ゼロ面積 ${result.repair.skipped} 面をスキップ`}</span>}
+          {!!atlasSize && <Checkbox checked={densityPacking} disabled={busy} onChange={e=>{setDensityPacking(e.target.checked); setResult(undefined); setView('original')}}>{lang==='en'?'Pack existing islands at uniform density':lang==='zh'?'按统一密度重排现有 UV 岛':'既存の島を均一密度でパック'}</Checkbox>}
+          {!!atlasSize && densityPacking && <Checkbox checked={snapAtlas} disabled={busy} onChange={e=>{setSnapAtlas(e.target.checked); setResult(undefined); setView('original')}}>{lang==='en'?'Snap packed UVs to whole texels':lang==='zh'?'将重排 UV 吸附到整纹素':'パックした UV をテクセルにスナップ'}</Checkbox>}
           <Checkbox checked={planarUV && !atlasSize} disabled={busy || !!atlasSize} onChange={e=>setPlanarUV(e.target.checked)}>{lang==='en'?'Generate missing planar UV coordinates':lang==='zh'?'为缺少 UV 的表面生成平面 UV':'不足する平面 UV 座標を生成'}</Checkbox>
-          <label>{lang === 'en' ? 'Unwrap UV charts and rebake base color' : lang === 'zh' ? '展开 UV 岛并重烘焙基础色' : 'UV チャート展開とベースカラーの再ベイク'} <Select aria-label="UV chart atlas" value={atlasSize} disabled={busy} onChange={setAtlasSize}
+          <label>{lang === 'en' ? 'Unwrap UV charts and rebake base color' : lang === 'zh' ? '展开 UV 岛并重烘焙基础色' : 'UV チャート展開とベースカラーの再ベイク'} <Select aria-label="UV chart atlas" value={atlasSize} disabled={busy} onChange={value=>{setAtlasSize(value); setResult(undefined); setView('original')}}
             options={[{ value: 0, label: lang === 'en' ? 'Off' : lang === 'zh' ? '关闭' : 'オフ' }, ...[128, 256, 512, 1024].map(n => ({ value: n, label: n + ' × ' + n }))]} /></label>
           <Checkbox checked={bakeTint} disabled={busy} onChange={e => setBakeTint(e.target.checked)}>{c.tint}</Checkbox>
         </Flex>

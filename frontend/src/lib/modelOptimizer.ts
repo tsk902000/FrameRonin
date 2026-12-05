@@ -1,3 +1,5 @@
+import { inspectUVIslands } from './modelUVIslands'
+import { applyFaceImages, type FaceImageEdit } from './modelFaceImages'
 import { applyFaceEdits, collectUVSurfaces, repairFaceUVs, type FaceEdit } from './modelFaceProjection'
 import { TextureInfo, WebIO, type Document, type JSONDocument, type Material, type Texture } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions'
@@ -130,10 +132,13 @@ export async function loadLocalModel(files: File[]) {
   doc.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_texture_basisu')?.dispose()
   const preview = await io.writeBinary(doc)
   return { name: models[0].name.replace(/\.(glb|gltf)$/i, ''), bytes: sourceBytes ?? preview, previewBytes: hasBasis ? preview : undefined, textures,
-    uvSurfaces: collectUVSurfaces(doc), materials: untexturedMaterials(doc), stats: modelStats(doc) }
+    islands: inspectUVIslands(doc), uvSurfaces: collectUVSurfaces(doc), materials: untexturedMaterials(doc), stats: modelStats(doc) }
 }
 
 export interface OptimizeOptions {
+  faceImages?: FaceImageEdit[]
+  straightenDegrees?: number
+  alignUV?: boolean
   repairUV?: boolean
   faceEdits?: FaceEdit[]
   retain: number
@@ -143,6 +148,8 @@ export interface OptimizeOptions {
   pixelated: boolean
   bakeTint?: boolean
   draco?: boolean
+  densityPacking?: boolean
+  snapAtlas?: boolean
   atlasSize?: number
   planarUV?: boolean
   replacements: ReadonlyMap<number, File>
@@ -184,11 +191,13 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
     generated.add(material)
     edits.set(doc.getRoot().listTextures().indexOf(texture), file)
   }
+  const correction = (options.alignUV || options.straightenDegrees) ? inspectUVIslands(doc, options.alignUV, options.straightenDegrees) : undefined
   const repair = options.repairUV ? repairFaceUVs(doc) : undefined
   if (options.planarUV) {
     for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) addPlanarUVs(doc, prim)
   }
   if (options.faceEdits?.length) applyFaceEdits(doc, options.faceEdits)
+  if (options.faceImages?.length) await applyFaceImages(doc, options.faceImages)
   if (options.retain < 100) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: options.retain / 100, error: 0.01 }))
   const textures = doc.getRoot().listTextures()
   let totalPixels = 0
@@ -217,7 +226,7 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
     } finally { bitmap.close() }
   }
   if (options.bakeTint) await bakeMaterialTints(doc, totalPixels, inheritFormat)
-  if (options.atlasSize) await unwrapAtlas(doc, options.atlasSize, generated, inheritFormat)
+  if (options.atlasSize) await unwrapAtlas(doc, options.atlasSize, generated, inheritFormat, options.densityPacking, options.snapAtlas)
   if (rasterFormat) {
     for (const texture of doc.getRoot().listTextures()) {
       if (rasterFormat === 'image/png' && texture.getMimeType() === rasterFormat) continue
@@ -271,7 +280,7 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
       await decodeKtxTexture(texture, width, height)
     }
     decoded.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_texture_basisu')?.dispose()
-    return { bytes, repair, previewBytes: await io.writeBinary(decoded), stats: modelStats(decoded) }
+    return { bytes, correction, islands: inspectUVIslands(decoded), repair, previewBytes: await io.writeBinary(decoded), stats: modelStats(decoded) }
   }
-  return { bytes, repair, stats: modelStats(doc), previewBytes: undefined }
+  return { bytes, correction, islands: inspectUVIslands(doc), repair, stats: modelStats(doc), previewBytes: undefined }
 }

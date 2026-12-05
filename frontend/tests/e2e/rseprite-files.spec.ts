@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import JSZip from 'jszip'
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
@@ -79,6 +80,13 @@ test('imports pixel art, restores editable cels and exports visible animation fr
   }
   expect(await pixels(await download('Export frame PNG'))).toEqual([2,1, 255,0,0,255, 0,0,0,0])
   expect(await pixels(await download('Export animation sheet'))).toEqual([4,1, 255,0,0,255, 0,0,0,0, 0,0,0,0, 0,255,0,255])
+  const archive = await JSZip.loadAsync(await download('Export PNG sequence'))
+  const manifest = JSON.parse(await archive.file('animation.json')!.async('string'))
+  expect(manifest).toEqual({ width: 2, height: 1, frames: [
+    { file: 'frame-1.png', durationMs: 170 }, { file: 'frame-2.png', durationMs: 230 },
+  ] })
+  expect(await pixels(await archive.file('frame-1.png')!.async('nodebuffer'))).toEqual([2,1, 255,0,0,255, 0,0,0,0])
+  expect(await pixels(await archive.file('frame-2.png')!.async('nodebuffer'))).toEqual([2,1, 0,0,0,0, 0,255,0,255])
 })
 
 test('rejects a tiny-pixel project exceeding the cel count before creating individual cels', async ({ page }) => {

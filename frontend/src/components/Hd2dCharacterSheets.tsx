@@ -3,9 +3,11 @@ import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { drawCharacterBrief } from '../lib/sceneCharacterDraw'
 import SpriteSheetTool from './SpriteSheetTool'
 
 import Hd2dCutout from './Hd2dCutout'
+import { HostedJobRecovery } from './HostedJobRecovery'
 import Hd2dMaxBatch from './Hd2dMaxBatch'
 import Npc2000 from './Npc2000'
 import { npc2000Copy } from '../i18n/npc2000'
@@ -102,6 +104,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
 
   const [maxSource, setMaxSource] = useState<File | null>(null)
   const [character, setCharacter] = useState('')
+  const [randomIdentity, setRandomIdentity] = useState(false)
+  const hasFixedIdentity = Boolean(character.trim() || Object.values(references).some(Boolean))
   const [noWeapons, setNoWeapons] = useState(true)
   const [background, setBackground] = useState('#ffffff')
   const [solidBackground, setSolidBackground] = useState(false)
@@ -154,6 +158,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       setReferenceError(t('hd2dReferenceTotalLimit'))
       return
     }
+    if (file) setRandomIdentity(false)
     setReferences(old => ({ ...old, [view]: file }))
   }
 
@@ -173,11 +178,12 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
     const selection = ++sourceSelection.current
     let valid = false
     try { valid = await validMaxSource(file, version) } catch { /* Invalid or damaged PNG. */ }
-    if (sourceSelection.current !== selection) return
+    if (sourceSelection.current !== selection) return false
     setSourceError(valid ? false : version)
-    if (!valid) return
+    if (!valid) return false
     if (version === 1) setMaxSource(file)
     acceptSheet(file, version === 1 ? 6 : 10, maxRows(version === 1 ? 13 : 14))
+    return true
   }
 
   function convertSheet() {
@@ -213,6 +219,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       `Create one ${max && solidBackground ? '' : 'transparent '}PNG sprite sheet of an original HD-2D game character.`,
       max && character.trim() ? `Character: ${character.trim()}. ${views}` : selected.length
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
+        : max && randomIdentity ? `Character: ${drawCharacterBrief(false)}`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
       'Use detailed hand-painted pixel art, hard edges, warm lighting, and the same proportions, costume, and palette in every frame.',
       max && noWeapons ? 'No weapons.' : '',
@@ -258,6 +265,12 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       </Button>
       <Typography.Title level={4} style={{ marginTop: 0 }}>{t('hd2dTitle')}</Typography.Title>
       <Typography.Paragraph type="secondary">{t('hd2dIntro')}</Typography.Paragraph>
+      {max && <HostedJobRecovery kind="max" canOpen={job => job.template === 'yitu-pro' || job.template === 'wushui-v2'}
+        onOpenImage={async (file, job) => {
+          const version = job.template === 'yitu-pro' ? 1 : 2
+          if (!await importMaxSource(file, version)) throw Error(version === 1 ? copy.error : copy.errorMax2)
+          setLayout(version === 1 ? 'max1' : 'max2')
+        }} />}
 
       <Flex gap={16} wrap="wrap" style={{ marginBottom: 16 }}>
         <Flex vertical gap={4}>
@@ -313,7 +326,11 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       {max && <Flex vertical align="start" gap={8} style={{ marginBottom: 16 }}>
         <Typography.Text>{copy.info}</Typography.Text>
         <label htmlFor={`${id}-character`}>{copy.description}</label>
-        <Input.TextArea id={`${id}-character`} value={character} onChange={event => setCharacter(event.target.value)} />
+        <Input.TextArea id={`${id}-character`} value={character} onChange={event => {
+          setCharacter(event.target.value)
+          if (event.target.value.trim()) setRandomIdentity(false)
+        }} />
+        <Checkbox checked={randomIdentity} disabled={hasFixedIdentity} onChange={event => setRandomIdentity(event.target.checked)}>{copy.randomIdentity}</Checkbox>
         <Checkbox checked={noWeapons} onChange={event => setNoWeapons(event.target.checked)}>{copy.noWeapons}</Checkbox>
         <Checkbox checked={solidBackground} onChange={e => setSolidBackground(e.target.checked)}>{npc2000Copy[lang].color}</Checkbox>
         {solidBackground && <input aria-label={npc2000Copy[lang].color} type="color" value={background} onChange={e => setBackground(e.target.value)} />}
@@ -397,7 +414,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         </tbody>
       </table>
 
-      <Button type="primary" disabled={Object.values(checking).some(Boolean) || (max && !character.trim() && !Object.values(references).some(Boolean))} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
+      <Button type="primary" disabled={Object.values(checking).some(Boolean) || (max && !randomIdentity && !hasFixedIdentity)} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
 
       {sheet && displayed && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>

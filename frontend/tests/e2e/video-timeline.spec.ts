@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // Validate the actual encoded artifact in the browser that produced it.
-test('encodes two trimmed shots and a delayed soundtrack into playable media', async ({page}) => {
+test('encodes two trimmed shots and independently delayed music and voiceover into playable media', async ({page}) => {
   await page.goto('/')
   const result = await page.evaluate(async () => {
     const modulePath = '/src/lib/videoTimeline.ts'
@@ -25,18 +25,23 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
     for(let i=0;i<8000;i++)wav.setInt16(44+2*i,Math.sin(i*Math.PI/10)*16000,true)
     const sound = await timeline.loadSound(new File([tone],'tone.wav',{type:'audio/wav'}))
     sound.offset=0.55; sound.volume=0.5
+    for(let i=0;i<8000;i++)wav.setInt16(44+2*i,Math.sin(i*Math.PI/5)*16000,true)
+    const voiceover=await timeline.loadSound(new File([tone],'voice.wav',{type:'audio/wav'}))
+    voiceover.offset=0.15; voiceover.volume=0.25
     const canvas = document.createElement('canvas')
     const path='/src/lib/videoProject.ts'
     const projects:typeof import('../../src/lib/videoProject')=await import(path)
     blue.transition=true
     const titles=[{id:'test',text:'Title',start:0.4,end:0.8}]
-    const restored=await projects.openTimeline(new File([projects.saveTimeline([red,blue],sound,titles,1920)],'test.ronincut'))
+    const legacy=await projects.openTimeline(new File([projects.saveTimeline([red],sound,[],640)],'legacy.ronincut'))
+    const legacyMusic=legacy.sound?.name==='tone.wav' && legacy.voiceover===null
+    const restored=await projects.openTimeline(new File([projects.saveTimeline([red,blue],sound,titles,1920,[],voiceover)],'test.ronincut'))
     canvas.width=restored.width;canvas.height=restored.width*9/16
     const mime=timeline.recordingType()!
     await timeline.still(canvas,restored.clips,0.5,()=>true,restored.titles)
     const titlePixels=canvas.getContext('2d')!.getImageData(0,canvas.height*0.38,canvas.width,canvas.height*0.15).data
     const whiteTitle=titlePixels.some((v,i)=>i%4===1 && v>240)
-    const blob = (await timeline.playTimeline(canvas,restored.clips,restored.sound,0,new AbortController().signal,()=>{},mime,restored.titles))!
+    const blob = (await timeline.playTimeline(canvas,restored.clips,restored.sound,0,new AbortController().signal,()=>{},mime,restored.titles,[],restored.voiceover))!
     const video=document.createElement('video')
     const loaded=new Promise<void>((resolve,reject)=>{video.onloadeddata=()=>resolve();video.onerror=()=>reject(Error('Output video could not be decoded'))})
     video.src=URL.createObjectURL(blob)
@@ -52,18 +57,28 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
     const context=new AudioContext()
     const samples=await context.decodeAudioData(await blob.arrayBuffer())
     const channel=samples.getChannelData(0)
-    const rms=(t:number)=>Math.sqrt(channel.slice(t*samples.sampleRate,(t+0.1)*samples.sampleRate).reduce((sum,v)=>sum+v*v,0)/(samples.sampleRate*.1))
-    const quiet=rms(0.18), loud=rms(0.9)
+    function amplitude(time:number,frequency:number) {
+      const window=channel.subarray(time*samples.sampleRate,(time+0.1)*samples.sampleRate)
+      let cosine=0,sine=0
+      window.forEach((value,i)=>{
+        const phase=2*Math.PI*i*frequency/samples.sampleRate
+        cosine+=value*Math.cos(phase);sine+=value*Math.sin(phase)
+      })
+      return 2*Math.hypot(cosine,sine)/window.length
+    }
+    const earlyMusic=amplitude(0.35,400),earlyVoice=amplitude(0.35,800)
+    const mixedMusic=amplitude(0.85,400),mixedVoice=amplitude(0.85,800)
     // Import an exported video and trim it across the cut to verify video-source rendering.
     const reloaded=await timeline.loadClip(new File([blob],'cut.mp4',{type:blob.type.split(';')[0]}))
     reloaded.start=1.13
     await timeline.still(canvas,[reloaded],0,()=>true)
     const trimmed=Array.from(canvas.getContext('2d')!.getImageData(320,180,1,1).data)
     for(const clip of [red,blue,reloaded]) timeline.release(clip.source)
-    timeline.release(sound.source)
+    for (const c of [...legacy.clips,...restored.clips]) timeline.release(c.source)
+    for (const track of [legacy.sound,restored.sound,restored.voiceover,sound,voiceover]) if (track) timeline.release(track.source)
     URL.revokeObjectURL(video.src)
     await context.close()
-    return {mime,cut,whiteTitle,width:video.videoWidth,height:video.videoHeight,duration:video.duration,first,second,trimmed,quiet,loud}
+    return {mime,cut,whiteTitle,width:video.videoWidth,height:video.videoHeight,duration:video.duration,first,second,trimmed,legacyMusic,earlyMusic,earlyVoice,mixedMusic,mixedVoice}
   })
   expect(result.whiteTitle).toBe(true)
   expect([result.width,result.height]).toEqual([1920,1080])
@@ -74,8 +89,11 @@ test('encodes two trimmed shots and a delayed soundtrack into playable media', a
   expect(result.first[0]).toBeGreaterThan(200)
   expect(result.second[2]).toBeGreaterThan(200)
   expect(result.trimmed[2]).toBeGreaterThan(200)
-  expect(result.quiet).toBeLessThan(0.01)
-  expect(result.loud).toBeGreaterThan(0.06)
+  expect(result.legacyMusic).toBe(true)
+  expect(result.earlyMusic).toBeLessThan(0.01)
+  expect(result.earlyVoice).toBeGreaterThan(0.04)
+  expect(result.mixedVoice).toBeGreaterThan(0.04)
+  expect(result.mixedMusic/result.mixedVoice).toBeCloseTo(2,0)
 })
 
 test('edits clip order, trims, effect and captions and preserves the timeline on import failure', async ({page}) => {

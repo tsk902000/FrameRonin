@@ -3,7 +3,9 @@ import { Alert, Button, Checkbox, Flex, Input, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import Hd2dCutout from './Hd2dCutout'
-import NpcMotionEditor from './NpcMotionEditor'
+import NpcMotionEditor, { type MetadataSource } from './NpcMotionEditor'
+import { readMotionData } from '../lib/npcMotion'
+import { HostedJobRecovery } from './HostedJobRecovery'
 import Hd2dGodotExport from './Hd2dGodotExport'
 import { validMaxReference } from './hd2dMax'
 
@@ -23,8 +25,11 @@ export default function Npc2000({ references, checking }: { references: Partial<
   const [emptyHands, setEmptyHands] = useState(false)
   const [invalidSelection, setInvalidSelection] = useState<typeof references | null>(null)
   const [grid, setGrid] = useState({ columns: 0, rows: 0 })
-  const [result, setResult] = useState<{ file: File; url: string; width: number; height: number } | null>(null)
-  useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
+  const [result, setResult] = useState<{ file: File; url: string; width: number; height: number; metadata?: MetadataSource } | null>(null)
+  useEffect(() => () => {
+    if (result) URL.revokeObjectURL(result.url)
+    if (result?.metadata) URL.revokeObjectURL(result.metadata.url)
+  }, [result])
 
   const revision = useRef(0)
   const currentResult = useRef<File | null>(null)
@@ -35,7 +40,7 @@ export default function Npc2000({ references, checking }: { references: Partial<
   useEffect(() => () => { if (processed) URL.revokeObjectURL(processed.url) }, [processed])
   useEffect(() => () => { revision.current++ }, [])
 
-  async function accept(file: File) {
+  async function accept(file: File, json?: File) {
     const token = ++revision.current
     const bitmap = await decodeBoundedRaster(file, 20 * 1024 * 1024, 32 * 1024 * 1024)
     try {
@@ -49,13 +54,16 @@ export default function Npc2000({ references, checking }: { references: Partial<
         ctx.drawImage(bitmap, 0, 0)
         png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
       }
+      if (json && json.size > 8 * 1024 * 1024) throw Error('Maximum metadata size: 8 MiB')
+      const data = json && readMotionData(JSON.parse(await json.text()), bitmap.width, bitmap.height)
       if (token !== revision.current) return
       setProcessed(null)
       setUseCutout(false)
       setError('')
       setGrid({ columns: 0, rows: 0 })
       currentResult.current = new File([png], 'result.png', { type: 'image/png' })
-      setResult({ file: currentResult.current, url: URL.createObjectURL(png), width: bitmap.width, height: bitmap.height })
+      setResult({ file: currentResult.current, url: URL.createObjectURL(png), width: bitmap.width, height: bitmap.height,
+        metadata: json && data ? { file: json, url: URL.createObjectURL(json), data } : undefined })
     } finally { bitmap.close() }
   }
 
@@ -81,6 +89,9 @@ export default function Npc2000({ references, checking }: { references: Partial<
   }
 
   return <Flex vertical align="start" gap={8}>
+    <HostedJobRecovery kind="npc2000" onOpenImage={async (file, job, getFile) => {
+      await accept(file, job.files?.includes('animation-data.json') ? await getFile('animation-data.json') : undefined)
+    }} />
     <Typography.Text type="secondary">{copy.info}</Typography.Text>
     <label htmlFor={id}>{copy.brief}</label>
     <Input.TextArea id={id} value={brief ?? copy.initial} onChange={event => setBrief(event.target.value)} />
@@ -108,7 +119,7 @@ export default function Npc2000({ references, checking }: { references: Partial<
       {processed && <label>{copy.source} <select value={useCutout ? 'cutout' : 'original'} onChange={event => setUseCutout(event.target.value === 'cutout')}>
         <option value="original">{copy.original}</option><option value="cutout">{copy.cutout}</option>
       </select></label>}
-      <NpcMotionEditor key={result.url} file={active.file} url={active.url} width={result.width} height={result.height}>
+      <NpcMotionEditor key={result.url} file={active.file} url={active.url} width={result.width} height={result.height} initialMetadata={result.metadata}>
         <Flex gap={8} wrap="wrap">{(['columns', 'rows'] as const).map(axis => <label key={axis}>{copy[axis]} <input type="number" min={1} max={Math.min(64, axis === 'columns' ? result.width : result.height)} value={grid[axis] || ''}
           onChange={e => setGrid({ ...grid, [axis]: Number(e.target.value) })} /></label>)}</Flex>
         {Number.isInteger(grid.columns) && Number.isInteger(grid.rows) && grid.columns > 0 && grid.columns <= Math.min(64, result.width) && grid.rows > 0 && grid.rows <= Math.min(64, result.height) &&

@@ -214,6 +214,14 @@
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
 }
 
+@media (min-width: 800px) {
+  .image-stash-panel[data-collapsed='false'] ~ .app-layout .api-image-content {
+    width: min(980px, calc(100% - 252px));
+    margin-left: max(252px, calc((100% - 980px) / 2));
+    margin-right: auto;
+  }
+}
+
 .migration-notice {
   padding: 44px 42px 36px;
   text-align: center;

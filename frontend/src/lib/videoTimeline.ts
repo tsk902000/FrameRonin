@@ -188,7 +188,7 @@ export function recordingType() {
 
 // Each run owns its media elements so simultaneous scrubs and canceled renders cannot alter the output.
 export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sound: Sound | null, start: number,
-  signal: AbortSignal, progress: (t:number) => void, mime?: string, titles: Title[] = [], overlays: Overlay[] = []): Promise<Blob | undefined> {
+  signal: AbortSignal, progress: (t:number) => void, mime?: string, titles: Title[] = [], overlays: Overlay[] = [], voiceover: Sound | null = null): Promise<Blob | undefined> {
   // WebM encoders can preserve a canvas alpha plane even for fully opaque
   // shots. Use an opaque recording surface for reliable WebM playback.
   const recordingCanvas = mime?.startsWith('video/webm') ? document.createElement('canvas') : canvas
@@ -222,7 +222,9 @@ export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sou
     const layers = await Promise.all(overlays.filter(o=>o.end>start).map(async o=>({
       ...o,source:o.source instanceof ImageBitmap ? o.source : await prepare(o.source,Math.max(0,start-o.start),0) as HTMLVideoElement
     })))
-    const audio = sound && await prepare(sound.source,Math.min(sound.source.duration,Math.max(0,start-sound.offset)),sound.volume)
+    const audioTracks = await Promise.all([sound,voiceover].filter((track): track is Sound => track !== null && start < track.offset + track.source.duration).map(async track => ({
+      offset:track.offset, started:false, media:await prepare(track.source,Math.max(0,start-track.offset),track.volume)
+    })))
     signal.throwIfAborted()
     draw(canvas,first.clip,sources[first.index])
     composite(canvas,clips,start,titles,layers)
@@ -249,7 +251,6 @@ export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sou
     const epoch = context.currentTime
     const total = lengthOf(clips)
     let previous = -1
-    let audioStarted = false
     while (true) {
       signal.throwIfAborted()
       if (recordingError) throw new Error('Browser encoder failed.')
@@ -262,10 +263,12 @@ export async function playTimeline(canvas: HTMLCanvasElement, clips: Clip[], sou
         if (source instanceof HTMLVideoElement) await source.play()
         previous = index
       }
-      if (sound && audio && !audioStarted && t >= sound.offset && t-sound.offset < audio.duration) {
-        audioStarted = true
-        await audio.play()
-      }
+      await Promise.all(audioTracks.map(track => {
+        if (!track.started && t >= track.offset && t-track.offset < track.media.duration) {
+          track.started = true
+          return track.media.play()
+        }
+      }))
       await Promise.all(layers.map(o=>{
         if (!(o.source instanceof HTMLVideoElement)) return
         if (t>=o.start && t<o.end && o.source.paused && !o.source.ended) return o.source.play()

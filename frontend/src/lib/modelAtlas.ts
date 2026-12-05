@@ -1,9 +1,10 @@
 import type { Accessor, Document, Material, Primitive, Texture, TextureInfo, TypedArray, TypedArrayConstructor } from '@gltf-transform/core'
 
+import { packDensityCharts } from './modelUVIslands'
 import { textureUVChannel } from './modelMaterials'
 import type { Transform } from '@gltf-transform/extensions'
 
-interface AtlasMesh {
+export interface AtlasMesh {
   uv: Float32Array<ArrayBuffer>
   source: Uint32Array<ArrayBuffer>
   indices: Uint32Array<ArrayBuffer>
@@ -117,7 +118,7 @@ async function bakeBaseColor(material: Material, oldUV: Accessor, { uv, source, 
   return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
 }
 
-export async function unwrapAtlas(doc: Document, size: number, generated: Set<Material>, inheritFormat: (texture: Texture, original: Texture) => void) {
+export async function unwrapAtlas(doc: Document, size: number, generated: Set<Material>, inheritFormat: (texture: Texture, original: Texture) => void, densityPacking=false, snap=false) {
   if (![128, 256, 512, 1024].includes(size)) throw new Error('Unsupported UV atlas size.')
   const primitives = doc.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
   let triangles = 0, pixels = 0
@@ -137,7 +138,7 @@ export async function unwrapAtlas(doc: Document, size: number, generated: Set<Ma
       if (pixels > 48_000_000) throw new Error('Baked UV atlases exceed 48 megapixels.')
     }
   }
-  const results = await charts(primitives, size)
+  const results = densityPacking ? packDensityCharts(primitives, size, snap) : await charts(primitives, size)
   const unused = new Set<Accessor | Material>()
   for (const [i, prim] of primitives.entries()) {
     const chart = results[i]

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, Input } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { drawCharacterBrief } from '../lib/sceneCharacterDraw'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 
 const prompts = {
@@ -32,11 +33,21 @@ async function extractPose(image: ImageBitmap, cols: number, rows: number, frame
   return new File([blob], name, { type: 'image/png' })
 }
 
-export default function CharacterActionTemplates() {
+export default function CharacterActionTemplates({ selected }: { selected?: "pro" | "battle" } = {}) {
   const { lang } = useLanguage()
   const l = labels[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [sheet, setSheet] = useState<File>()
+  const [count, setCount] = useState(1)
+  const [aspect, setAspect] = useState('auto')
+  const [resolution, setResolution] = useState('1K')
+  const [backdrop, setBackdrop] = useState('transparent')
+  const [style, setStyle] = useState('pixel art')
+  const [items, setItems] = useState(false)
+  const label = (en: string, zh: string, ja: string) => ({en,zh,ja})[lang]
+  const [draws, setDraws] = useState<File[]>([])
+  const retained = useRef<File[]>([])
+  const drawLabel = {en:'Result count', zh:'生成数量', ja:'生成数'}[lang]
   const [character, setCharacter] = useState('')
   const [appearance, setAppearance] = useState<File>()
   const [cols, setCols] = useState(4)
@@ -56,13 +67,27 @@ export default function CharacterActionTemplates() {
     return () => URL.revokeObjectURL(url)
   }, [sheet])
 
-  const promptFor = (key: keyof typeof prompts) => [prompts[key] + format, character.trim() && 'Target character: ' + character.trim()].filter(Boolean).join('\n')
+  function promptFor(key: keyof typeof prompts) {
+    const layout = selected ? format.replace('a transparent background', 'a ' + backdrop + ' background') : format
+    return [prompts[key] + layout, character.trim() && 'Target character: ' + character.trim(),
+      selected && `Requested resolution: ${resolution}. Style: ${style}.`,
+      selected && aspect !== 'auto' && 'Requested sheet aspect ratio: ' + aspect + '.',
+      selected && items && 'Include the character’s held item consistently across poses.',
+    ].filter(Boolean).join('\n')
+  }
 
   async function accept(file: File) {
     const image = await decodeBoundedRaster(file, 20 * 1024 ** 2, 16 * 1024 ** 2)
     image.close()
     setSheet(file)
     setError('')
+  }
+  async function acceptDraw(file: File) {
+    if (retained.current.length >= 20 || retained.current.reduce((sum, draw) => sum + draw.size, file.size) > 128 * 1024 ** 2)
+      throw new Error({en:'Remove a result variant to free space.',zh:'请移除一个结果候选以腾出空间。',ja:'結果の候補を削除して空きを確保してください。'}[lang])
+    await accept(file)
+    retained.current = [...retained.current, file]
+    setDraws(retained.current)
   }
   async function continueBattle() {
     if (!sheet) return
@@ -82,6 +107,9 @@ export default function CharacterActionTemplates() {
     <label>{{ en: 'Target character', zh: '目标角色', ja: '対象キャラクター' }[lang]}
       <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
     </label>
+    {selected && <Button disabled={Boolean(appearance)} onClick={() => setCharacter(drawCharacterBrief(false))}>
+      {label('Suggest a random appearance', '随机生成外观描述', '外見をランダムに提案')}
+    </Button>}
     <label>{{en: 'Character reference (optional)', zh: '角色参考图（可选）', ja: 'キャラクターの参考画像（任意）'}[lang]} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e => {
       const file = e.currentTarget.files?.[0]
       if (!file) { setAppearance(undefined); return }
@@ -92,26 +120,45 @@ export default function CharacterActionTemplates() {
         setError('')
       } catch { setAppearance(undefined); setError(fileError) }
     }} /></label>
+    {selected && <Flex gap={12} wrap>
+      <label>{label('Sheet aspect ratio','图片比例','縦横比')} <select value={aspect} onChange={e => setAspect(e.target.value)}>
+        {['auto','1:1','16:9','9:16','4:3','3:4','3:2','2:3','5:4','4:5'].map(v => <option key={v}>{v}</option>)}</select></label>
+      <label>{label('Requested resolution','期望分辨率','希望解像度')} <select value={resolution} onChange={e => setResolution(e.target.value)}>
+        {['1K','2K','4K'].map(v => <option key={v}>{v}</option>)}</select></label>
+      <label>{label('Background','背景','背景')} <select value={backdrop} onChange={e => setBackdrop(e.target.value)}>
+        {([['transparent',label('Transparent','透明','透明')],['white',label('White','白色','白')],['black',label('Black','黑色','黒')],['green',label('Green','绿色','緑')]]).map(([v,text]) => <option key={v} value={v}>{text}</option>)}</select></label>
+      <label>{label('Drawing style','生成风格','描画スタイル')} <select value={style} onChange={e => setStyle(e.target.value)}>
+        {([['pixel art',label('Pixel art','像素画','ドット絵')],['cartoon',label('Cartoon','卡通','漫画風')],['realistic',label('Realistic','写实','写実風')]]).map(([v,text]) => <option key={v} value={v}>{text}</option>)}</select></label>
+      <label><input type="checkbox" checked={items} onChange={e => setItems(e.target.checked)} /> {label('Include held item','包含手持物','持ち物を含める')}</label>
+      <label>{drawLabel} <input type="number" min={1} max={20} value={count || ''} onChange={e => setCount(Number(e.target.value))} /></label></Flex>}
     <Flex gap={8} wrap="wrap">
-      {(Object.keys(prompts) as (keyof typeof prompts)[]).map(key => <Button key={key} onClick={() => openGenerator({
-        title: l[key], initialPrompt: promptFor(key), referenceImages: appearance ? [appearance] : [], onUseImage: key === 'pro' ? accept : undefined,
+      {(Object.keys(prompts) as (keyof typeof prompts)[]).filter(key => !selected || key === selected).map(key => <Button key={key} disabled={!Number.isInteger(count) || count < 1 || count > 20} onClick={() => openGenerator({
+        title: l[key], initialPrompt: promptFor(key), referenceImages: appearance ? [appearance] : [], onUseImage: selected ? acceptDraw : key === 'pro' ? accept : undefined,
+        batch: selected && count > 1 ? { count, onImage: acceptDraw } : undefined,
       })}>{l[key]}</Button>)}
-      <label>{l.load} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
+      {selected !== 'battle' && <label>{l.load} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
         const file = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
         if (file) void accept(file).catch(() => setError(fileError))
-      }} /></label>
+      }} /></label>}
     </Flex>
+    {!!draws.length && <Flex gap={8}><label>{{en:'Result variant',zh:'结果候选',ja:'結果の候補'}[lang]} <select value={draws.indexOf(sheet!)} onChange={e => setSheet(draws[Number(e.target.value)])}>
+      {draws.map((file, i) => <option value={i} key={i}>{i + 1} · {file.name}</option>)}
+    </select></label><Button disabled={!sheet || !draws.includes(sheet)} onClick={() => {
+      retained.current = draws.filter(file => file !== sheet)
+      setDraws(retained.current)
+      setSheet(retained.current.at(-1))
+    }}>{{en:'Remove result variant',zh:'移除结果候选',ja:'結果の候補を削除'}[lang]}</Button></Flex>}
     {sheet && <>
       <img ref={preview} alt={sheet.name} style={{ maxWidth: 280, maxHeight: 240, objectFit: 'contain', alignSelf: 'start', imageRendering: 'pixelated' }} />
-      <a ref={link} download={sheet.name}>{l.raw}</a>
-      <span>{l.hint}</span>
+      <a ref={link} download={sheet.name}>{selected === 'battle' ? {en:'Download battle original',zh:'下载战斗原图',ja:'バトル元画像を保存'}[lang] : l.raw}</a>
+      {selected !== 'battle' && <><span>{l.hint}</span>
       <Flex gap={12} wrap="wrap">{([
         [l.cols, cols, setCols, 64], [l.rows, rows, setRows, 64],
         [l.front, front, setFront, cols * rows], [l.back, back, setBack, cols * rows],
       ] as const).map(([label, value, change, max]) => <label key={label}>{label} <input type="number" min={1} max={max} value={value || ''} onChange={e => change(Number(e.target.value))} /></label>)}
         <Button disabled={busy} onClick={() => void continueBattle()}>{l.next}</Button>
-      </Flex>
+      </Flex></>}
     </>}
     {error && <span role="alert">{error}</span>}
   </Flex>

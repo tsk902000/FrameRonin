@@ -115,3 +115,17 @@ export async function exportPng(doc: Document, frameIndex?: number): Promise<Blo
   }
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG export failed.')), 'image/png'))
 }
+
+export async function exportPngSequence(doc: Document): Promise<Blob> {
+  const { default: JSZip } = await import('jszip')
+  const archive = new JSZip()
+  const digits = String(doc.frames.length).length
+  const frames = []
+  for (const [index, frame] of doc.frames.entries()) {
+    const file = 'frame-' + String(index + 1).padStart(digits, '0') + '.png'
+    archive.file(file, await (await exportPng(doc, index)).arrayBuffer())
+    frames.push({ file, durationMs: frame.durationMs ?? 100 })
+  }
+  archive.file('animation.json', JSON.stringify({ width: doc.width, height: doc.height, frames }, null, 2))
+  return archive.generateAsync({ type: 'blob' })
+}

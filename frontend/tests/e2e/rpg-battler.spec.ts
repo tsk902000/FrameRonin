@@ -17,16 +17,16 @@ test('both battler variants use the MV/MZ motion layout and preserve the source 
     return canvas.toDataURL().split(',')[1]
   }, count), 'base64')
   const source = await makeSheet(54)
-  const variant = 'V3A / V3B'
-  {
-    await page.getByRole('button', { name: /V3A \/ V3B/ }).click()
+  for (const variant of ['V3A', 'V3B']) {
+    await page.getByRole('button', { name: variant, exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'RPG Maker ' + variant + ' · Side-view battler' })).toBeVisible()
     await page.getByLabel('Character reference (optional)').setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: source })
     await page.getByRole('button', { name: 'Generate battler' }).click()
     await expect(page.getByLabel('Image description')).toHaveValue(/Row 6: evade, item, dead/)
     await page.getByRole('dialog', { name: 'RPG Maker ' + variant, exact: true }).getByRole('button', { name: 'Close' }).click()
     await page.getByRole('dialog', { name: /Side-view battler/ }).getByRole('button', { name: 'Close' }).click()
   }
-  await page.getByRole('button', { name: /V3A \/ V3B/ }).click()
+  await page.getByRole('button', { name: 'V3B', exact: true }).click()
   const input = page.getByLabel('Import a sheet')
   await input.setInputFiles({ name: 'source.png', mimeType: 'image/png', buffer: source })
   const png = page.getByRole('link', { name: 'Export PNG' })

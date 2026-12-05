@@ -3,6 +3,7 @@ import { Alert, App, Button, Flex, Modal, Spin, Typography } from 'antd'
 import { historyChanges, listGeneratedImages, removeGeneratedImage, type GeneratedImageEntry } from '../agentImage/history'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
+import { HostedJobRecovery } from './HostedJobRecovery'
 
 function HistoryItem({ entry }: { entry: GeneratedImageEntry }) {
   const { t, lang } = useLanguage()
@@ -77,7 +78,7 @@ export default function AgentImageHistory({ open, onClose }: { open: boolean; on
   return (
     <Modal open={open} title={t('agentImageHistoryTitle')} footer={null} onCancel={onClose} zIndex={2200}>
       <Typography.Paragraph type="secondary">{t('agentImageHistoryHint')}</Typography.Paragraph>
-      {open && <HistoryList />}
+      {open && <><HistoryList /><HostedJobRecovery /></>}
     </Modal>
   )
 }

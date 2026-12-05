@@ -61,7 +61,11 @@ export default function RpgBattlerStudio() {
   }
 
   return <>
-    <Button type="primary" size="small" onClick={() => setVariant('V3A / V3B')}>V3A / V3B · {l[0]}</Button>
+    {['V3A', 'V3B'].map(version => (
+      <Button key={version} type="primary" size="small" title={l[0]} onClick={() => setVariant(version)}>
+        {version}
+      </Button>
+    ))}
     <Modal open={!!variant} title={'RPG Maker ' + variant + ' · ' + l[0]} onCancel={() => setVariant('')} footer={null} width={680}>
       <Flex vertical gap={12}>
         <div>MV / MZ · 576 × 384 px · 9 × 6 · 64 × 64 px</div>

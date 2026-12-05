@@ -7,6 +7,8 @@ description: Generate FrameRonin artwork from the local fork using Codex, Antigr
 
 Use the checked-out fork for requests that specify local FrameRonin or a signed-in image agent. The helper uses the same renderer and reference validation as the local web app. It runs without a web server or a FrameRonin API key. Claude Code requires its configured image MCP renderer.
 
+If the user already has an official Free Sequence, Effects, One Image Max, Quick Reskin or Full Action 2000 job ID, open **Local generation history → Recover a hosted job** in the localhost app. Choose the job type and enter the job ID, local connection token and matching recharge key in the form. The native backend sends the recharge key to `https://api.geminironin.com` and saves returned files under `~/Downloads/FrameRonin/Recovered jobs`. The corresponding editor can open a recovered sequence, Max sheet or NPC animation. For reskinning, load the original motion layout to open a recovered variant. A status check and recovery act on the existing task.
+
 From the fork, run the helper bundled with this skill using the Python environment that has the backend requirements installed. Pass the checkout using `--repo` when working from another directory.
 
 If the backend Python environment is unavailable, `uv run --with fastapi --with python-multipart --with pillow --with "mcp>=1.13,<2" python` can run the same helper in an isolated environment.

@@ -24,6 +24,7 @@ from .config import (
 from .image_agents import router as image_agents_router
 from .local_matte_api import router as local_matte_router
 from .model_studio import router as model_studio_router
+from .hosted_results import router as hosted_results_router
 from .grsai_video import router as grsai_video_router
 
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -89,6 +90,7 @@ app.add_middleware(
 )
 app.include_router(image_agents_router)
 app.include_router(model_studio_router)
+app.include_router(hosted_results_router)
 app.include_router(local_matte_router)
 app.include_router(grsai_video_router)
 

@@ -3,6 +3,7 @@ import { createWorkflowNode, runWorkflowOnBlob } from '../lib/roninProWorkflow'
 
 export const maxCopy = {
   en: {
+    randomIdentity: 'Draw a random identity for each new sheet',
     importMax2: 'Import completed Max+2 PNG', errorMax2: 'Choose a complete 640×896 PNG up to 4 MiB.',
     beforeAlignment: 'Download atlas before alignment',
     original: 'Download original generated image',
@@ -14,6 +15,7 @@ export const maxCopy = {
     converted: 'Generate Max+2 from Max+1', source: 'Conversion source', row: 'Row',
   },
   zh: {
+    randomIdentity: '每次新绘图集时随机生成角色身份',
     importMax2: '导入已完成的 Max+2 PNG', errorMax2: '请选择完整的 640×896 PNG，大小不超过 4 MiB。',
     beforeAlignment: '下载对齐前的图集',
     original: '下载生成原图',
@@ -25,6 +27,7 @@ export const maxCopy = {
     converted: '从 Max+1 生成 Max+2', source: '转生原图', row: '行',
   },
   ja: {
+    randomIdentity: '新しいシートごとにキャラクターをランダムに生成',
     importMax2: '完成した Max+2 PNG を読み込む', errorMax2: '4 MiB 以下の完全な 640×896 PNG を選択してください。',
     beforeAlignment: '整列前のアトラスを保存',
     original: '生成した元画像を保存',

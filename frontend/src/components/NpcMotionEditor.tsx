@@ -5,15 +5,17 @@ import { npc2000Copy } from '../i18n/npc2000'
 import { readMotionData, type MotionData } from '../lib/npcMotion'
 import { packMotionProject } from '../lib/hd2dGodotProject'
 
-type MetadataSource = { file: File; url: string; data?: MotionData; error?: string }
+export type MetadataSource = { file: File; url: string; data?: MotionData; error?: string }
 
-export default function NpcMotionEditor({ file, url, width, height, children, preset }: {
+export default function NpcMotionEditor({ file, url, width, height, children, preset, initialMetadata }: {
   file: File; url: string; width: number; height: number; children: ReactNode; preset?: { label: string; data: MotionData }
+  initialMetadata?: MetadataSource
 }) {
   const { t, lang } = useLanguage()
   const copy = npc2000Copy[lang]
   const revision = useRef(0)
-  const [imported, setImported] = useState<MetadataSource | null>(null)
+  const [override, setImported] = useState<MetadataSource | null>(null)
+  const imported = override ?? initialMetadata
   const [template, setTemplate] = useState<MetadataSource | null>(null)
   const [usingTemplate, setUsingTemplate] = useState(false)
   const source = usingTemplate ? template : imported
@@ -24,7 +26,7 @@ export default function NpcMotionEditor({ file, url, width, height, children, pr
   const [busy, setBusy] = useState(false)
   const clip = source?.data?.animations[index]
   const current = clip?.frames[frame]
-  useEffect(() => () => { if (imported) URL.revokeObjectURL(imported.url) }, [imported])
+  useEffect(() => () => { if (override) URL.revokeObjectURL(override.url) }, [override])
   useEffect(() => () => { if (template) URL.revokeObjectURL(template.url) }, [template])
   useEffect(() => () => { revision.current++ }, [])
   useEffect(() => {

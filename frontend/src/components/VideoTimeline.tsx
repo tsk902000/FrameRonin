@@ -11,6 +11,7 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
   const [clips,setClips] = useState<Clip[]>([])
   const [selected,select] = useState('')
   const [sound,setSound] = useState<Sound | null>(null)
+  const [voiceover,setVoiceover] = useState<Sound | null>(null)
   const [width,setWidth] = useState(640)
   const [titles,setTitles] = useState<Title[]>([])
   const [overlays,setOverlays] = useState<Overlay[]>([])
@@ -44,16 +45,18 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
     try { validate(next,overlays); setClips(next); setTime(t => Math.min(t,lengthOf(next))); setError(''); return true }
     catch (e) { report(e); return false }
   }
-  async function importFiles(files: File[], target: 'clips'|'audio'|'overlays' = 'clips') {
+  async function importFiles(files: File[], target: 'clips'|'music'|'voiceover'|'overlays' = 'clips') {
     if (busy || importing.current || !files.length) return false
     importing.current=true; setMode('import'); setError('')
     const pending: Clip[] = []
     try {
-      if (target==='audio') {
+      if (target==='music' || target==='voiceover') {
+        const previous = target==='music' ? sound : voiceover
         const next = await loadSound(files[0])
         if (!alive.current) {release(next.source); return false}
-        resources.current.add(next.source); setSound(next)
-        if (sound) discard(sound.source)
+        resources.current.add(next.source)
+        if (target==='music') setSound(next); else setVoiceover(next)
+        if (previous) discard(previous.source)
       } else if (target==='overlays') {
         if (!clips.length || overlays.length+files.length>8) throw new Error('Add a base clip first. Maximum 8 overlays.')
         const next = [...overlays]
@@ -90,17 +93,17 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
     importing.current=true; setMode('import'); setError('')
     try {
       const project=await openTimeline(file)
-      const sources=[...[...project.clips,...project.overlays].map(c=>c.source),...(project.sound?[project.sound.source]:[])]
+      const sources=[...[...project.clips,...project.overlays].map(c=>c.source),...[project.sound,project.voiceover].flatMap(track=>track?[track.source]:[])]
       if (!alive.current) { sources.forEach(release); return }
       resources.current.forEach(release); resources.current.clear()
       sources.forEach(s=>resources.current.add(s))
       setClips(project.clips); select(project.clips[0]?.id ?? ''); setTime(0)
-      setTitles(project.titles); setWidth(project.width); setSound(project.sound); setOverlays(project.overlays)
+      setTitles(project.titles); setWidth(project.width); setSound(project.sound); setVoiceover(project.voiceover); setOverlays(project.overlays)
     } catch(e) { if(alive.current) report(e) }
     finally { importing.current=false; if(alive.current) setMode('idle') }
   }
   function save() {
-    const url=URL.createObjectURL(saveTimeline(clips,sound,titles,width,overlays))
+    const url=URL.createObjectURL(saveTimeline(clips,sound,titles,width,overlays,voiceover))
     const a=document.createElement('a')
     a.download='timeline.ronincut'; a.href=url; a.click()
     setTimeout(()=>URL.revokeObjectURL(url),60000)
@@ -131,7 +134,7 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
     const controller = new AbortController()
     run.current=controller; setMode(exporting ? 'export' : 'preview'); setError('')
     try {
-      const blob = await playTimeline(canvas.current,clips,sound,exporting || time >= total-0.01 ? 0 : time,controller.signal,setTime,exporting ? mime : undefined,titles,overlays)
+      const blob = await playTimeline(canvas.current,clips,sound,exporting || time >= total-0.01 ? 0 : time,controller.signal,setTime,exporting ? mime : undefined,titles,overlays,voiceover)
       if (blob && alive.current && !controller.signal.aborted) {
         const a = document.createElement('a')
         a.href=URL.createObjectURL(blob); a.download='ronincut.'+format.toLowerCase(); a.click()
@@ -142,10 +145,16 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
   }
   const button = (en:string,zh:string,ja:string,fn:()=>void,disabled=false) =>
     <Button disabled={disabled} onClick={fn}>{l(en,zh,ja)}</Button>
-  const mediaInput = (audio:boolean) => <label>{audio ? l('Audio track','音轨','音声トラック') : l('Add clips','添加片段','クリップを追加')} <input type="file" disabled={busy} multiple={!audio}
-    accept={audio ? 'audio/*' : 'video/*,image/png,image/jpeg,image/webp'} onChange={e => {
-      const files=Array.from(e.target.files ?? []); e.target.value=''; void importFiles(files,audio ? 'audio' : 'clips')
-    }}/></label>
+  function audioTrack(role:'music'|'voiceover', label:string, track:Sound|null, update:(track:Sound|null)=>void) {
+    return <fieldset disabled={busy}><legend>{label}</legend><Flex gap={12} wrap align="center">
+      <label>{label} <input type="file" accept="audio/*" onChange={e=>{
+        const files=Array.from(e.target.files??[]); e.target.value=''; void importFiles(files,role)
+      }}/></label>
+      {track && <><span>{track.name}</span><label>{l('Offset (s)','偏移（秒）','オフセット（秒）')} <InputNumber disabled={busy} value={track.offset} min={0} max={120} step={0.1} onChange={v=>v!==null&&v>=0&&v<=120&&update({...track,offset:v})}/></label>
+        <label>{l('Volume','音量','音量')} <input type="range" min={0} max={1} step={0.01} value={track.volume} onChange={e=>update({...track,volume:Number(e.target.value)})}/></label>
+        {button('Remove audio','移除音轨','音声を削除',()=>{update(null);discard(track.source)},busy)}</>}
+    </Flex></fieldset>
+  }
   return <Card style={{maxWidth:980,margin:'16px auto'}}>
     <Flex vertical gap={12}>
       <Flex justify="space-between"><Typography.Title level={3} style={{margin:0}}>RoninCut · {l('Video Timeline','视频时间线','動画タイムライン')}</Typography.Title>
@@ -154,7 +163,7 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
         {button('Save project','保存项目','プロジェクトを保存',save,busy||(!clips.length&&!overlays.length))}
         <label>{l('Open project','打开项目','プロジェクトを開く')} <input type="file" disabled={busy} accept=".ronincut" onChange={e=>{const f=e.target.files?.[0]; e.target.value=''; if(f) void open(f)}}/></label>
       </Flex>
-      <Flex gap={12} wrap align="center">{mediaInput(false)}
+      <Flex gap={12} wrap align="center"><label>{l('Add clips','添加片段','クリップを追加')} <input type="file" disabled={busy} multiple accept="video/*,image/png,image/jpeg,image/webp" onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void importFiles(files)}}/></label>
         {button('Generate still','生成静帧','静止画を生成',()=>showGenerator(!generator),busy)}</Flex>
       {generator && <AgentImageGenerator initialPrompt="Create a cinematic still frame for a short film." onUseImage={file=>importFiles([file])}/>}
       <canvas ref={canvas} width={width} height={width*9/16} aria-label={l('Timeline preview','时间线预览','タイムラインプレビュー')} style={{width:'100%',maxWidth:640,background:'#111',alignSelf:'center'}}/>
@@ -203,11 +212,8 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
         </Flex>)}
         {button('Add title','添加文字','文字を追加',()=>{const start=Math.max(0,Math.min(time,total-0.1)); setTitles([...titles,{id:crypto.randomUUID(),text:l('Title','标题','タイトル'),start,end:Math.min(total,start+3)}])},busy||!clips.length||titles.length>=32)}
       </fieldset>
-      <Flex gap={12} wrap align="center">{mediaInput(true)}
-        {sound && <><span>{sound.name}</span><label>{l('Offset (s)','偏移（秒）','オフセット（秒）')} <InputNumber disabled={busy} value={sound.offset} min={0} max={120} step={0.1} onChange={v=>v!==null&&setSound({...sound,offset:v})}/></label>
-        <label>{l('Volume','音量','音量')} <input type="range" min={0} max={1} step={0.01} value={sound.volume} disabled={busy} onChange={e=>setSound({...sound,volume:Number(e.target.value)})}/></label>
-        {button('Remove audio','移除音轨','音声を削除',()=>{setSound(null);discard(sound.source)},busy)}</>}
-      </Flex>
+      {audioTrack('music',l('Music','音乐','音楽'),sound,setSound)}
+      {audioTrack('voiceover',l('Voiceover','配音','ナレーション'),voiceover,setVoiceover)}
       <Flex gap={12} align="center" wrap><label>{l('Resolution','分辨率','解像度')} <select disabled={busy} value={width} onChange={e=>setWidth(+e.target.value)}>{resolutions.map(w=><option key={w} value={w}>{w} × {w*9/16}</option>)}</select></label><Button type="primary" disabled={busy||!clips.length} onClick={()=>void play(true)}>
         {mime ? l('Export','导出','書き出し')+' '+format : l('Export video','导出视频','動画を書き出す')}</Button>
         {mode==='export'&&l('Rendering in real time. Keep this tab active.','正在实时渲染，请保持此页面在前台。','書き出し中はこのタブを開いたままにしてください。')}

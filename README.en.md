@@ -123,6 +123,8 @@ The home **Feature index** searches the 79 entries in the hosted catalogue and i
 
 For conversational generation, copy the `skills/frameronin-local` folder into your Codex skills directory or your Antigravity skills directory. On Windows the default destinations are `%USERPROFILE%/.codex/skills/frameronin-local` and `%USERPROFILE%/.gemini/config/skills/frameronin-local`. The local skill can run signed-in renderers directly. FrameRonin hosted API credentials and Alibaba Model Studio credentials belong to their respective services. [Local skill](skills/frameronin-local/SKILL.md)
 
+On localhost, use **Local generation history → Recover a hosted job** or open recovery in Free Sequence, One Image Max, Quick Reskin or Full Action 2000. Enter the official job ID, FrameRonin recharge key and local connection token. The native API sends the recharge key only to `https://api.geminironin.com` and saves recovered originals under `~/Downloads/FrameRonin/Recovered jobs`. Checking status or retrieving an existing result does not submit a new draw. Local agent generation needs only the local connection token and the selected CLI sign-in.
+
 Install current versions of the CLIs you want to use and sign in on the machine running FrameRonin.
 
 | Agent | Image generator |
@@ -177,7 +179,7 @@ In **Effects**, download an original shockwave, comet or frost animation, edit i
 
 **Terrain Editor** starts from a seed, an imported heightmap or a CLI-generated heightmap. Sculpt the surface and save the editable project, grayscale heightmap or GLB mesh. Open **Full OpenTerrain studio** to use the upstream editor on its own loopback address. Run `npm run terrain:studio` from the checkout to install and start it. The initial download is about 1.1 GiB and the built installation uses about 4 GiB of disk. The studio includes procedural tiles, planets, infinite worlds, editable graphs, stamps and geographic imports. Place searches and geographic imports contact their respective map providers. [Terrain source](https://github.com/ZyFou/ProceduralTerrains/tree/v2.1.0)
 
-**Video Timeline** combines videos and stills with trims, timed overlays, captions and a soundtrack. Export at 360p, 720p or 1080p using the browser’s encoder. Keep the tab active until the download finishes.
+**Video Timeline** combines videos and stills with trims, timed overlays, captions, music and voiceover. Set a separate start time and volume for each audio track. Export at 360p, 720p or 1080p using the browser’s encoder. Keep the tab active until the download finishes.
 
 **Scene Playground** lets you place a player and other characters on an imported or generated map. Give the characters dialogue, walk with the arrow keys or WASD, and press E to talk. The scene file includes the artwork and character positions.
 
