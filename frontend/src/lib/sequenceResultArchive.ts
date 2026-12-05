@@ -38,6 +38,8 @@ export const listSequenceResults = () => access('readonly', store => store.getAl
 export const saveSequenceResult = (entry: SequenceResultArchive) => access('readwrite', store => store.add(entry))
 export const openSequenceResult = (name: string): Promise<SequenceResultArchive | undefined> => access('readonly', store => store.get(name))
 export const deleteSequenceResult = (name: string) => access('readwrite', store => store.delete(name))
+export const listSequenceResultEntries = (): Promise<SequenceResultArchive[]> => access('readonly', store => store.getAll())
+export const clearSequenceResults = () => access('readwrite', store => store.clear())
 
 const promptKey = 'frameronin-sequence-motion-history'
 export function sequencePrompts(): string[] {

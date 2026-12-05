@@ -47,13 +47,12 @@ test('reopens the named current variant with its original, selected frames, timi
   const before = await JSZip.loadAsync(await download(page, zipButton))
   await page.getByLabel('Archive name').fill('Swing edit')
   await page.getByRole('button', { name: 'Archive current result' }).click()
-  await expect(page.getByLabel('Archived results')).toHaveValue('Swing edit')
+  await expect(page.getByRole('list', { name: 'Archived results' })).toContainText('Swing edit')
   await enter()
   await page.getByLabel('Prompt history').selectOption(prompt)
   await expect(page.getByLabel('Motion', { exact: true })).toHaveValue(prompt)
   await page.getByLabel('Motion', { exact: true }).fill('Another motion')
-  await page.getByLabel('Archived results').selectOption('Swing edit')
-  await page.getByRole('button', { name: 'Reopen result' }).click()
+  await page.getByRole('button', { name: 'Open Swing edit' }).click()
   await expect(frame).toHaveValue('4')
   await expect(page.getByLabel('Export columns')).toHaveValue('3')
   await expect(page.getByLabel('Motion', { exact: true })).toHaveValue(prompt)
@@ -67,4 +66,86 @@ test('reopens the named current variant with its original, selected frames, timi
   for (const file of Object.keys(before.files)) {
     expect(await after.file(file)!.async('nodebuffer')).toEqual(await before.file(file)!.async('nodebuffer'))
   }
+})
+
+test('browses, searches, sorts and pages archived results, backs them up, clears the cache and re-imports without duplicates', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  const notice = page.locator('.migration-notice-secondary')
+  if (await notice.isVisible()) await notice.click()
+  await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
+  const sheet = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 16
+    c.height = 8
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = 'teal'
+    ctx.fillRect(0, 0, 16, 8)
+    return c.toDataURL().split(',')[1]
+  })
+  await page.getByLabel('Import sheet to edit with this layout').setInputFiles({ name: 'cycle.png', mimeType: 'image/png', buffer: Buffer.from(sheet, 'base64') })
+  const motion = page.getByLabel('Motion', { exact: true })
+  for (const [name, prompt] of [['Alpha walk', 'calm walk cycle'], ['Beta jump', 'high jump with landing']]) {
+    await motion.fill(prompt)
+    await page.getByLabel('Archive name').fill(name)
+    await page.getByRole('button', { name: 'Archive current result' }).click()
+    await expect(page.getByRole('button', { name: 'Open ' + name })).toBeVisible()
+  }
+  const list = page.getByRole('list', { name: 'Archived results' })
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(list.getByRole('listitem').first()).toContainText('Beta jump')
+  await page.getByText('Oldest first', { exact: true }).click()
+  await expect(list.getByRole('listitem').first()).toContainText('Alpha walk')
+  await page.getByRole('searchbox', { name: 'Search prompts / names' }).fill('landing')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list).toContainText('Beta jump')
+  await page.getByRole('searchbox', { name: 'Search prompts / names' }).fill('nothing like this')
+  await expect(page.getByText('No matching results')).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search prompts / names' }).fill('')
+  await page.getByRole('button', { name: 'Details Beta jump' }).click()
+  const details = page.getByTestId('archive-details')
+  await expect(details).toContainText('high jump with landing')
+  await expect(details).toContainText('4 × 2 grid · 8 frames')
+  await expect(details.getByRole('img', { name: 'Original sheet' })).toBeVisible()
+  await details.getByRole('button', { name: 'Back to all results' }).click()
+
+  const backup = await JSZip.loadAsync(await download(page, page.getByRole('button', { name: 'Export locally' })))
+  const manifest = JSON.parse(await backup.file('manifest.json')!.async('string'))
+  expect(manifest).toMatchObject({ format: 'frameronin-sequence-archive', version: 1 })
+  expect(manifest.entries.map((entry: { name: string }) => entry.name).sort()).toEqual(['Alpha walk', 'Beta jump'])
+  expect(backup.file(manifest.entries[0].original)).toBeTruthy()
+  const backupBytes = await backup.generateAsync({ type: 'nodebuffer' })
+
+  await page.getByRole('button', { name: 'Clear module cache' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear cache' }).click()
+  await expect(page.getByText('No archived results')).toBeVisible()
+  await expect(page.getByLabel('Prompt history').locator('option')).toHaveCount(1)
+
+  const importInput = page.getByLabel('Import locally')
+  await importInput.setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backupBytes })
+  await expect(page.getByText('Imported 2 results; skipped 0 duplicates.')).toBeVisible()
+  await importInput.setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backupBytes })
+  await expect(page.getByText('Imported 0 results; skipped 2 duplicates.')).toBeVisible()
+
+  const evil = await JSZip.loadAsync(backupBytes)
+  const evilManifest = JSON.parse(await evil.file('manifest.json')!.async('string'))
+  evilManifest.entries[0].original = '../../outside.png'
+  evil.file('manifest.json', JSON.stringify(evilManifest))
+  await importInput.setInputFiles({ name: 'evil.zip', mimeType: 'application/zip', buffer: await evil.generateAsync({ type: 'nodebuffer' }) })
+  await expect(page.getByRole('alert')).toContainText('Existing results were not changed')
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+
+  const many = await JSZip.loadAsync(backupBytes)
+  const base = manifest.entries[0]
+  many.file('manifest.json', JSON.stringify({ ...manifest, entries: Array.from({ length: 7 }, (_, i) => ({ ...base, name: `Pose ${i + 1}`, description: `pose ${i + 1}`, createdAt: 1_000 + i })) }))
+  await importInput.setInputFiles({ name: 'many.zip', mimeType: 'application/zip', buffer: await many.generateAsync({ type: 'nodebuffer' }) })
+  await expect(page.getByText('Imported 7 results; skipped 0 duplicates.')).toBeVisible()
+  await expect(page.getByText('9 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Page 1 / 2')).toBeVisible()
+  await expect(list.getByRole('listitem').first()).toContainText('Pose 1')
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Page 2 / 2')).toBeVisible()
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Delete Pose 7' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(2)
 })

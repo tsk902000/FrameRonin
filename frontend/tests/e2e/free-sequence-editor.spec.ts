@@ -249,11 +249,11 @@ test('rebuilds frames with the translucent effect cutout and keeps edits in the 
 
   await page.getByLabel('Archive name').fill('Glow cut')
   await page.getByRole('button', { name: 'Archive current result' }).click()
-  await expect(page.getByLabel('Archived results')).toHaveValue('Glow cut')
+  await expect(page.getByRole('list', { name: 'Archived results' })).toContainText('Glow cut')
   await page.getByRole('button', { name: 'Undo last adjustment (1)' }).click()
   const undone = await decode(page, (await download(page, png)).bytes)
   expect(pixel(undone, 1, 1)[3]).toBe(255)
-  await page.getByRole('button', { name: 'Reopen result' }).click()
+  await page.getByRole('button', { name: 'Open Glow cut' }).click()
   await expect(page.getByRole('button', { name: 'Undo last adjustment (1)' })).toHaveCount(0)
   const reopened = await decode(page, (await download(page, png)).bytes)
   expect(pixel(reopened, 1, 1)[3]).toBe(0)
