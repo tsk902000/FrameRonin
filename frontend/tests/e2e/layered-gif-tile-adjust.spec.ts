@@ -37,15 +37,18 @@ test('layers preserve source timing and transparency across an offset overlay', 
   await page
     .getByLabel('Add layer')
     .setInputFiles({ name: 'sheet.png', mimeType: 'image/png', buffer: Buffer.from(sheet, 'base64') })
-  await expect(page.getByText('sheet.png (2)')).toBeVisible()
+  await expect(page.getByText('2 frames · 0.20 s')).toBeVisible()
   await choose('Image sequence')
   await page
     .getByLabel('Add layer')
     .setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(dot, 'base64') })
-  await page.getByRole('spinbutton', { name: 'X', exact: true }).nth(1).fill('1')
-  await page.getByRole('spinbutton', { name: 'Start (ms)' }).nth(1).fill('100')
-  const downloaded = page.waitForEvent('download')
+  // A new layer is added on top and selected; its settings drive the X / Start fields.
+  await expect(page.getByRole('textbox', { name: 'Layer name' })).toHaveValue('dot.png')
+  await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('1')
+  await page.getByRole('spinbutton', { name: 'Start (ms)' }).fill('100')
   await page.getByRole('button', { name: 'Export layered GIF' }).click()
+  const downloaded = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download GIF' }).click()
   const file = await readFile(await (await downloaded).path())
   const frames = decompressFrames(parseGIF(Uint8Array.from(file).buffer), true)
   expect(frames.map((frame) => frame.delay)).toEqual([100, 100])

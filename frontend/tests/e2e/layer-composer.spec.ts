@@ -20,6 +20,7 @@ test('composes an imported and a generated layer and exports a transparent PNG',
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByText('Layer Composer', { exact: true }).click()
+  await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
   await page.getByLabel('Canvas width').fill('8')
   await page.getByLabel('Canvas height').fill('8')
 

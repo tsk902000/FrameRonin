@@ -146,22 +146,38 @@ export async function posePair(start: File, end: File) {
   return new File([blob], 'start-and-end-poses.png', { type: 'image/png' })
 }
 
-export function sequenceGif(frames: SequenceFrame[], repeat = 0) {
+export interface GifWriter {
+  add: (source: HTMLCanvasElement, delay: number) => void
+  finish: () => Blob
+}
+
+/** Encodes frames one at a time (alpha < 128 becomes transparent); `repeat` 0 loops forever, -1 plays once. */
+export function createGifWriter(repeat = 0): GifWriter {
   const encoder = GIFEncoder()
-  for (const {canvas: source, delay} of frames) {
-    const {width, height} = source
-    const rgba = source.getContext('2d')!.getImageData(0, 0, width, height).data
-    const palette: number[][] = quantize(rgba, 255)
-    const indices: Uint8Array = applyPalette(rgba, palette)
-    const transparentIndex = 0
-    palette.unshift([0, 0, 0])
-    for (let i = 0; i < indices.length; i++) {
-      indices[i] = rgba[4 * i + 3] < 128 ? transparentIndex : indices[i] + 1
-    }
-    encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat})
+  return {
+    add(source, delay) {
+      const {width, height} = source
+      const rgba = source.getContext('2d')!.getImageData(0, 0, width, height).data
+      const palette: number[][] = quantize(rgba, 255)
+      const indices: Uint8Array = applyPalette(rgba, palette)
+      const transparentIndex = 0
+      palette.unshift([0, 0, 0])
+      for (let i = 0; i < indices.length; i++) {
+        indices[i] = rgba[4 * i + 3] < 128 ? transparentIndex : indices[i] + 1
+      }
+      encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat})
+    },
+    finish() {
+      encoder.finish()
+      return new Blob([encoder.bytes()], { type: 'image/gif' })
+    },
   }
-  encoder.finish()
-  return new Blob([encoder.bytes()], { type: 'image/gif' })
+}
+
+export function sequenceGif(frames: SequenceFrame[], repeat = 0) {
+  const writer = createGifWriter(repeat)
+  for (const {canvas: source, delay} of frames) writer.add(source, delay)
+  return writer.finish()
 }
 
 export async function sequenceArchive(frames: SequenceFrame[], columns: number, gifLoopCount?: number | null) {

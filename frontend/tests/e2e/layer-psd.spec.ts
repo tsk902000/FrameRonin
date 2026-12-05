@@ -12,6 +12,7 @@ test('opens raster PSD, edits layers, round trips fields and retains original by
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByText('Layer Composer', { exact: true }).click()
+  await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
   const picker = page.locator('input[accept=".psd"]')
   await picker.setInputFiles({ name: 'group.psd', mimeType: 'application/octet-stream',
     buffer: fixture([{ name: 'group', children: [{ name: 'nested', imageData }] }]) })
@@ -43,6 +44,7 @@ test('rejects saved-selection and spot channels while preserving the working can
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByText('Layer Composer', { exact: true }).click()
+  await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
   await page.getByLabel('Canvas width').fill('64')
   const picker = page.locator('input[accept=".psd"]')
   const doc = { width: 1, height: 1, imageData: { ...imageData, data: new Uint8ClampedArray([255, 0, 0, 128]) },
