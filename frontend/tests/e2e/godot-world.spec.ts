@@ -300,7 +300,7 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   expect(await text('overview.tscn')).toContain('res://world/environment.tscn')
   const scene = await text('world/world.tscn')
   for (const part of ['HeightMapShape3D', 'type="Path3D" parent="RoadPaths"', 'type="Curve3D"', 'parent="Hotspots"', 'metadata/footprint_width',
-    'metadata/entrances = PackedVector3Array(', 'type="MultiMeshInstance3D"', 'res://world/terrain_data.gd', 'res://world/water.gdshader', '[node name="Site1"']) {
+    'metadata/entrances = PackedVector3Array(', 'type="MultiMeshInstance3D"', 'res://world/terrain_layers.gd', 'res://world/water.gdshader', '[node name="Site1"']) {
     expect(scene).toContain(part)
   }
   for (const match of scene.matchAll(/instance_count = (\d+)\nmesh = SubResource\("[^"]+"\)\nbuffer = PackedFloat32Array\(([^)]*)\)/g)) {

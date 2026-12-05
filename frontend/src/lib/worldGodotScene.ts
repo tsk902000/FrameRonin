@@ -1,7 +1,11 @@
 // Text .tscn builders for the exported world, its environment and the overview scene.
+import { GODOT_ADDON_DIRS } from './godotAddons'
+import { addVegetationNodes, type VegetationExportOptions } from './vegetationGodot'
 import { addNavigation } from './worldNavigation'
 import { CLOUD_COVER } from './worldSky'
-import type { GeneratedWorld, VegetationInstance, WorldPoint, WorldWeather } from './worldTypes'
+import type { GeneratedWorld, WorldPoint, WorldWeather } from './worldTypes'
+
+export { addVegetationNodes, FLOATS_PER_INSTANCE, type VegetationNodeOptions } from './vegetationGodot'
 
 const num = (n: number): string => {
   const v = Math.round(n * 1000) / 1000
@@ -94,139 +98,73 @@ function addMarkers(scene: SceneText, world: GeneratedWorld): void {
   }
 }
 
-type Part = 'conifer' | 'broadleaf' | 'trunk' | 'shrub' | 'rock'
-interface PartShape { mesh: string[]; type: 'CylinderMesh' | 'SphereMesh'; offset: number; far: boolean }
-
-const PART_ORDER: readonly Part[] = ['conifer', 'broadleaf', 'trunk', 'shrub', 'rock']
-const PARTS: Record<Part, PartShape> = {
-  conifer: { type: 'CylinderMesh', mesh: ['top_radius = 0.0', 'bottom_radius = 1.3', 'height = 4.2', 'radial_segments = 7', 'rings = 1'], offset: 2.9, far: true },
-  broadleaf: { type: 'SphereMesh', mesh: ['radius = 1.6', 'height = 2.8', 'radial_segments = 8', 'rings = 4'], offset: 3.2, far: true },
-  trunk: { type: 'CylinderMesh', mesh: ['top_radius = 0.14', 'bottom_radius = 0.22', 'height = 2.0', 'radial_segments = 5', 'rings = 1'], offset: 1, far: true },
-  shrub: { type: 'SphereMesh', mesh: ['radius = 0.8', 'height = 1.0', 'radial_segments = 6', 'rings = 3'], offset: 0.4, far: false },
-  rock: { type: 'SphereMesh', mesh: ['radius = 0.7', 'height = 0.8', 'radial_segments = 5', 'rings = 2'], offset: 0.15, far: false },
-}
-const TRUNK_TINT: readonly [number, number, number] = [0.33, 0.24, 0.17]
-export const FLOATS_PER_INSTANCE = 16
-
-/** 16 floats per instance: a 3x4 row-major transform (rotation about Y, scale) then RGBA. */
-function instanceFloats(v: VegetationInstance, part: Part, heightScale: number): number[] {
-  const s = v.scale, sy = s * heightScale, c = Math.cos(v.rotation), n = Math.sin(v.rotation)
-  const tint = part === 'trunk' ? TRUNK_TINT : v.tint
-  return [c * s, 0, n * s, v.x, 0, sy, 0, v.y + PARTS[part].offset * sy, -n * s, 0, c * s, v.z, tint[0], tint[1], tint[2], 1]
+export interface WorldSceneFiles {
+  water: boolean
+  roads: boolean
+  /** Terrain is the FrameRonin Terrain add-on's FrameRoninTerrain node, built from terrain.project.json (editable in Godot). */
+  editable?: boolean
+  /** Plant assets and far-level shadows of the vegetation. */
+  vegetation?: VegetationExportOptions
 }
 
-const chunks = (span: number) => Math.min(6, Math.max(1, Math.round(span / 64)))
-
-/** "cx_cz" chunk of a plant on a chunks × chunks grid over the map. */
-function chunkOf(v: VegetationInstance, span: number, count: number): string {
-  const cx = Math.min(count - 1, Math.max(0, Math.floor((v.x / span + 0.5) * count)))
-  const cz = Math.min(count - 1, Math.max(0, Math.floor((v.z / span + 0.5) * count)))
-  return `${cx}_${cz}`
-}
-
-/** Plants in the chunk of a group key such as "trunk_2_3". */
-function chunkMembers(vegetation: readonly VegetationInstance[], span: number, count: number, key: string): VegetationInstance[] {
-  const chunk = key.split('_').slice(1).join('_')
-  return vegetation.filter(v => chunkOf(v, span, count) === chunk)
-}
-
-function groupVegetation(vegetation: readonly VegetationInstance[], span: number, count: number): Map<string, number[]> {
-  const groups = new Map<string, number[]>()
-  const push = (part: Part, v: VegetationInstance, heightScale: number) => {
-    const key = `${part}_${chunkOf(v, span, count)}`
-    const list = groups.get(key) ?? []
-    list.push(...instanceFloats(v, part, heightScale))
-    groups.set(key, list)
-  }
-  for (const v of vegetation) {
-    push(v.kind, v, 1)
-    if (v.kind === 'conifer' || v.kind === 'broadleaf') push('trunk', v, v.kind === 'conifer' ? 0.5 : 1)
-  }
-  return groups
-}
-
-/** Collision of trunks (cylinders) and rocks (spheres): x, y, z, radius, height per plant; height 0 is a sphere. */
-function colliderFloats(vegetation: readonly VegetationInstance[], part: Part): number[] {
-  if (part !== 'trunk' && part !== 'rock') return []
-  return vegetation.filter(v => part === 'rock' ? v.kind === 'rock' : v.kind === 'conifer' || v.kind === 'broadleaf').flatMap(v => {
-    if (part === 'rock') return [v.x, v.y + 0.15 * v.scale, v.z, 0.5 * v.scale, 0]
-    const sy = v.scale * (v.kind === 'conifer' ? 0.5 : 1)
-    return [v.x, v.y + sy, v.z, 0.25 * v.scale, 2 * sy]
-  })
-}
-
-export interface VegetationNodeOptions {
-  span: number
-  /** res:// folder holding vegetation.gd (trunk and rock collision). */
-  dir: string
-}
-
-/**
- * Vegetation node: chunked MultiMeshInstance3D per plant part. Trunk and rock instances carry metadata/colliders,
- * from which vegetation.gd builds static collision when the scene starts.
- */
-export function addVegetationNodes(scene: SceneText, vegetation: readonly VegetationInstance[], options: VegetationNodeOptions): void {
-  const script = vegetation.length ? scene.ext('Script', `res://${options.dir}/vegetation.gd`) : ''
-  scene.node('Vegetation', { type: 'Node3D' }, '.', script ? ['script = ' + script] : [])
-  if (!vegetation.length) return
-  const span = options.span
-  const groups = groupVegetation(vegetation, span, chunks(span))
-  const material = scene.sub('StandardMaterial3D', 'VegetationMaterial', ['vertex_color_use_as_albedo = true', 'roughness = 0.9'])
-  const meshes = new Map<Part, string>()
-  const near = Math.max(60, span * 0.5)
-  const rank = (key: string) => PART_ORDER.indexOf(key.split('_')[0] as Part)
-  for (const key of [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
-    const part = key.split('_')[0] as Part, floats = groups.get(key)!
-    if (!meshes.has(part)) meshes.set(part, scene.sub(PARTS[part].type, 'Mesh_' + part, ['material = ' + material, ...PARTS[part].mesh]))
-    const multimesh = scene.sub('MultiMesh', 'MultiMesh_' + key, [
-      'transform_format = 1', 'use_colors = true', 'instance_count = ' + floats.length / FLOATS_PER_INSTANCE,
-      'mesh = ' + meshes.get(part), 'buffer = PackedFloat32Array(' + floats.map(num).join(', ') + ')',
-    ])
-    const colliders = colliderFloats(chunkMembers(vegetation, span, chunks(span), key), part)
-    scene.node(part[0].toUpperCase() + key.slice(1), { type: 'MultiMeshInstance3D' }, 'Vegetation', [
-      'multimesh = ' + multimesh, ...(PARTS[part].far ? [] : ['visibility_range_end = ' + num(near), 'visibility_range_end_margin = 8.0']),
-      'metadata/kind = ' + text(part),
-      ...(colliders.length ? ['metadata/colliders = PackedFloat32Array(' + colliders.map(num).join(', ') + ')'] : []),
-    ])
-  }
-}
-
-export interface WorldSceneFiles { water: boolean; roads: boolean }
-
-/** A refined world with paint layers reads them (holes, materials) through terrain_layers.gd. */
+/** TerrainData reads the paint layers (materials, holes, wetness) through terrain_layers.gd in every world export. */
 const WORLD_LAYER_PROPS: readonly string[] = ['data_path = "res://world/terrain.project.json"', 'world_data_path = "res://world/world.data.json"']
+/** Collision node the FrameRonin Terrain add-on generates under its FrameRoninTerrain node. */
+export const EDITABLE_TERRAIN_COLLISION = 'Terrain/TerrainBody/Shape'
 
-/** world/world.tscn: terrain, collision, data node, water, roads, paths, markers and vegetation. */
-export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
+/** The imported terrain.glb with the splat material, and a HeightMapShape3D on Ground; returns the collision path. */
+function addStaticTerrain(scene: SceneText, world: GeneratedWorld, material: string): string {
   const { side, span, heights, relief } = world.terrain
   const step = span / (side - 1)
-  const scene = new SceneText()
   const terrain = scene.ext('PackedScene', 'res://world/terrain.glb')
   const terrainScript = scene.ext('Script', 'res://world/terrain_material.gd')
-  const terrainMaterial = scene.ext('Material', 'res://world/terrain_splat.tres')
-  const rootScript = scene.ext('Script', 'res://world/world.gd')
-  const dataScript = scene.ext('Script', world.terrain.paint ? 'res://world/terrain_layers.gd' : 'res://world/terrain_data.gd')
-  const shader = scene.ext('Shader', 'res://world/water.gdshader')
-  const waterScene = files.water ? scene.ext('PackedScene', 'res://world/water.glb') : ''
-  const roadScene = files.roads ? scene.ext('PackedScene', 'res://world/roads.glb') : ''
   const ground = scene.sub('HeightMapShape3D', 'GroundShape', ['map_width = ' + side, 'map_depth = ' + side,
     'map_data = PackedFloat32Array(' + Array.from(heights, h => (h * relief / step).toFixed(6)).join(',') + ')'])
+  scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + material])
+  scene.node('Ground', { type: 'StaticBody3D' }, '.')
+  scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
+  return 'Ground/Shape'
+}
+
+/** A FrameRoninTerrain node that builds its mesh and collision from terrain.project.json; returns the collision path. */
+function addEditableTerrain(scene: SceneText, material: string): string {
+  const node = scene.ext('Script', `res://addons/${GODOT_ADDON_DIRS.terrain}/terrain_node.gd`)
+  scene.node('Terrain', { type: 'Node3D' }, '.', ['script = ' + node, 'data_path = "res://world/terrain.project.json"', 'material = ' + material])
+  return EDITABLE_TERRAIN_COLLISION
+}
+
+function addSea(scene: SceneText, world: GeneratedWorld): void {
+  const span = world.terrain.span
+  const shader = scene.ext('Shader', 'res://world/water.gdshader')
   const waterMaterial = scene.sub('ShaderMaterial', 'WaterMaterial', ['render_priority = 0', 'shader = ' + shader,
     'shader_parameter/wave_scale = ' + num(0.08 * 192 / Math.max(32, span))])
   const sea = scene.sub('PlaneMesh', 'SeaMesh', ['material = ' + waterMaterial, `size = Vector2(${num(span)}, ${num(span)})`,
     'subdivide_width = 48', 'subdivide_depth = 48'])
-  scene.node('World', { type: 'Node3D' }, null, ['script = ' + rootScript])
-  scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + terrainMaterial])
-  scene.node('Ground', { type: 'StaticBody3D' }, '.')
-  scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
-  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...(world.terrain.paint ? WORLD_LAYER_PROPS : []),
-    'collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")'])
   scene.node('Sea', { type: 'MeshInstance3D' }, '.', ['position = ' + vec3(0, world.seaLevel, 0), 'mesh = ' + sea])
+}
+
+/**
+ * world/world.tscn: terrain (static GLB, or the add-on's editable FrameRoninTerrain), collision, the data node with
+ * the paint layers, water, roads, paths, markers, vegetation and navigation.
+ */
+export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
+  const { span, relief } = world.terrain
+  const scene = new SceneText()
+  const material = scene.ext('Material', 'res://world/terrain_splat.tres')
+  const rootScript = scene.ext('Script', 'res://world/world.gd')
+  const dataScript = scene.ext('Script', 'res://world/terrain_layers.gd')
+  const waterScene = files.water ? scene.ext('PackedScene', 'res://world/water.glb') : ''
+  const roadScene = files.roads ? scene.ext('PackedScene', 'res://world/roads.glb') : ''
+  scene.node('World', { type: 'Node3D' }, null, ['script = ' + rootScript])
+  const collision = files.editable ? addEditableTerrain(scene, material) : addStaticTerrain(scene, world, material)
+  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...WORLD_LAYER_PROPS,
+    `collision_path = NodePath("../${collision}")`, 'mesh_path = NodePath("../Terrain")'])
+  addSea(scene, world)
   if (waterScene) scene.node('Water', { instance: waterScene }, '.')
   if (roadScene) scene.node('Roads', { instance: roadScene }, '.')
   addPaths(scene, world)
   addMarkers(scene, world)
-  addVegetationNodes(scene, world.vegetation, { span, dir: 'world' })
+  addVegetationNodes(scene, world.vegetation, { span, dir: 'world', ...files.vegetation })
   addNavigation(scene, { dir: 'world', parent: '.', span, relief, waterLevel: world.seaLevel })
   return scene.toString()
 }

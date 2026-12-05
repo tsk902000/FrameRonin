@@ -1,6 +1,6 @@
-// Painted vegetation and props of a Terrain Editor project: trees, shrubs and rocks placed by the plant brush (or
+// Painted vegetation and props of a Terrain Editor project: trees, shrubs, flowers and rocks placed by the plant brush (or
 // carried over from a generated world), stored as positions relative to the terrain so a grid resize keeps them.
-import { VEGETATION_COLORS, VEGETATION_SCALE } from './worldVegetation'
+import { flowerTint, VEGETATION_COLORS, VEGETATION_SCALE } from './worldVegetation'
 import { VEGETATION_KINDS, type VegetationInstance, type VegetationKind } from './worldTypes'
 
 export const PLANT_KINDS = VEGETATION_KINDS
@@ -12,6 +12,9 @@ export const MAX_PLANTS = 12_000
 /** Plants per 100 m² the brush settles at (density slider bounds). */
 export const MIN_PLANT_DENSITY = 0.2
 export const MAX_PLANT_DENSITY = 20
+/** Size factor bounds of a saved plant. */
+export const MIN_PLANT_SCALE = 0.05
+export const MAX_PLANT_SCALE = 20
 
 /** One plant: kind, position as a fraction (0-1) of the terrain width along x and z, size factor and yaw in radians. */
 export interface PlantInstance { kind: PlantKind; u: number; v: number; scale: number; rotation: number }
@@ -81,7 +84,7 @@ export type GroundAt = (x: number, z: number) => number
 export function plantsToVegetation(plants: readonly PlantInstance[], span: number, groundAt: GroundAt): VegetationInstance[] {
   return plants.map((p, i) => {
     const x = (p.u - 0.5) * span, z = (p.v - 0.5) * span, shade = 0.85 + variation(i) * 0.3
-    const tint = VEGETATION_COLORS[p.kind].map(c => Math.min(1, c * shade)) as [number, number, number]
+    const tint = p.kind === 'flower' ? flowerTint(variation(i)) : VEGETATION_COLORS[p.kind].map(c => Math.min(1, c * shade)) as [number, number, number]
     return { kind: p.kind, x, y: groundAt(x, z), z, rotation: p.rotation, scale: p.scale, tint }
   })
 }
@@ -110,7 +113,7 @@ export function readPlants(value: unknown): PlantInstance[] {
     if (!Array.isArray(entry) || entry.length !== 5) throw new Error('Invalid terrain paint: plant')
     const [kind, u, v, scale, rotation] = entry as unknown[]
     if (!Number.isInteger(kind) || !finite(kind, 0, PLANT_KINDS.length - 1) || !finite(u, 0, 1) || !finite(v, 0, 1) ||
-      !finite(scale, 0.05, 20) || !finite(rotation, -10, 10)) throw new Error('Invalid terrain paint: plant')
+      !finite(scale, MIN_PLANT_SCALE, MAX_PLANT_SCALE) || !finite(rotation, -10, 10)) throw new Error('Invalid terrain paint: plant')
     return { kind: PLANT_KINDS[kind], u, v, scale, rotation }
   })
 }

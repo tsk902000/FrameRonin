@@ -1,40 +1,34 @@
 // Versioned Terrain Editor project files. Version 2 adds the paint layers (base64, one byte per sample)
-// to the version 1 height grid; version 3 adds painted plants. Version 1 files still load without paint and
-// version 2 files load with no plants.
+// to the version 1 height grid; version 3 adds painted plants; version 4 adds the flower plant kind and plant assets
+// (GLB meshes and sprites of the Asset Dock). Version 1 files still load without paint, version 2 files load with no
+// plants, and a file is only written as version 4 when it uses what version 4 adds.
+import { BASE64, base64ToBytes, bytesToBase64 } from './base64'
 import type { Terrain } from './terrain'
-import { plantsJson, readPlants } from './terrainPlants'
+import { assetsJson, hasAssets } from './plantAssets'
+import { PLANT_KINDS, plantsJson, readPlants } from './terrainPlants'
 import {
   MAX_NAME_LENGTH, MAX_REGIONS, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES,
   type MaterialSlot, type Rgb, type TerrainPaint, type TerrainRegion,
 } from './terrainPaint'
 
 export const TERRAIN_FORMAT = 'frameronin-terrain-3'
+/** Flower plants or plant assets (Asset Dock), which version 3 readers do not know. */
+export const ASSET_TERRAIN_FORMAT = 'frameronin-terrain-4'
 /** Paint layers without plants. */
 export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
 export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
 /** Formats whose files may carry a paint block. */
-export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT]
-/** Upper bound for a project file: a 257 × 257 grid, its layers and up to 16 embedded textures. */
+export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT, ASSET_TERRAIN_FORMAT]
+/** Plant kinds a version 3 file can hold (kind indices below this). */
+const VERSION_3_PLANT_KINDS = 4
+/** Upper bound for a project file: a 257 × 257 grid, its layers, up to 16 embedded textures and the plant assets. */
 export const MAX_PROJECT_BYTES = 48_000_000
 export const MAX_TEXTURE_CHARS = 3_000_000
 export const MAX_TEXTURE_SIDE = 1024
 export const PNG_DATA_URL = 'data:image/png;base64,'
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const REGION_ID = /^r\d{1,6}$/
 
-export function bytesToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(binary)
-}
-
-export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
-  if (text.length % 4 || !BASE64.test(text)) throw new Error('Invalid base64 data')
-  const binary = atob(text)
-  const out = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
-  return out
-}
+export { base64ToBytes, bytesToBase64 } from './base64'
 
 /** PNG bytes of a texture data URL. */
 export function textureBytes(dataUrl: string): Uint8Array<ArrayBuffer> {
@@ -66,10 +60,17 @@ export function paintJson(paint: TerrainPaint) {
   }
 }
 
-/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3). */
+/** The format a terrain is saved as: version 4 only when it has flowers or plant assets. */
+export function terrainFormat(t: Pick<Terrain, 'paint' | 'plantAssets'>): string {
+  const newer = hasAssets(t.plantAssets) || !!t.paint?.plants.some(p => PLANT_KINDS.indexOf(p.kind) >= VERSION_3_PLANT_KINDS)
+  return newer ? ASSET_TERRAIN_FORMAT : TERRAIN_FORMAT
+}
+
+/** The project file the editor saves and the World Generator exports (format frameronin-terrain-3, or -4). */
 export function terrainProjectJson(t: Terrain): string {
-  const { surface, side, seed, span, relief, heights, paint } = t
-  return JSON.stringify({ format: TERRAIN_FORMAT, surface, side, seed, span, relief, heights: Array.from(heights), ...(paint ? { paint: paintJson(paint) } : {}) })
+  const { surface, side, seed, span, relief, heights, paint, plantAssets } = t
+  return JSON.stringify({ format: terrainFormat(t), surface, side, seed, span, relief, heights: Array.from(heights),
+    ...(paint ? { paint: paintJson(paint) } : {}), ...(hasAssets(plantAssets) ? { plantAssets: assetsJson(plantAssets) } : {}) })
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)

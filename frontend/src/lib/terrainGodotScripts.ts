@@ -29,8 +29,10 @@ var _weights := PackedFloat32Array()
 
 func _ready() -> void:
 \tsuper._ready()
-\t# A FrameRoninTerrain parent (Terrain add-on) builds its collision in its own _ready, after this one.
-\tif not collision_path.is_empty() and get_node_or_null(collision_path) == null and get_parent().has_method("end_stroke"):
+\t# A FrameRoninTerrain (Terrain add-on) as parent or at mesh_path may build its collision after this _ready.
+\tvar terrain := get_node_or_null(mesh_path)
+\tvar addon := get_parent().has_method("end_stroke") or (terrain != null and terrain.has_method("end_stroke"))
+\tif not collision_path.is_empty() and get_node_or_null(collision_path) == null and addon:
 \t\t_bind_collision.call_deferred()
 \t\treturn
 \t_bind_collision()
@@ -186,7 +188,14 @@ func _update_collision(rect: Rect2i) -> void:
 \t\t\tshape_node.transform = Transform3D.IDENTITY
 \t\t\tshape_node.shape = trimesh
 \t\treturn
-\tif _height_shape and shape_node.shape != _height_shape:
+\tif _height_shape == null:
+\t\t# The terrain started with holes (a trimesh); the last hole was filled, so build the height map now.
+\t\t_height_shape = HeightMapShape3D.new()
+\t\t_height_shape.map_width = side
+\t\t_height_shape.map_depth = side
+\t\tvar step := span / maxf(1.0, side - 1.0)
+\t\t_height_transform = Transform3D(Basis.IDENTITY.scaled(Vector3(step, step, step)), Vector3.ZERO)
+\tif shape_node.shape != _height_shape:
 \t\tshape_node.shape = _height_shape
 \t\tshape_node.transform = _height_transform
 \t\trect = Rect2i(0, 0, side, side)
@@ -279,6 +288,8 @@ export function terrainLayersScript(dir: string): string {
 export interface TerrainReadmeInfo {
   side: number; heightmap: number; slots: number; textures: number; droppedTextures: number; regions: number; holes: number
   plants: number; textureArray: boolean; water: boolean
+  /** Plant asset files bundled in terrain/vegetation/. */
+  assets?: number
 }
 
 export function terrainReadme(info: TerrainReadmeInfo): string {
@@ -299,8 +310,11 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     '                             run-time edits: set_height, deform, flatten, paint_material and set_hole (mesh and collision follow).',
     'terrain/environment.tscn     Cloud sky, fog, a day/night sun and rain or snow; environment.gd set_weather() and set_cloud_cover().',
     'terrain/navigation.gd        NavigationRegion3D baked at start from the ground, trunks and rocks; it bakes again after terrain edits.',
-    'terrain/vegetation.gd        ' + info.plants + ' painted plant(s) as MultiMesh; trunks and rocks get static collision.',
-    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-3); reopen it in FrameRonin to keep editing.',
+    'terrain/vegetation.gd        ' + info.plants + ' painted plant(s) as MultiMesh with detail levels (trees are culled beyond the last);',
+    '                             trunks and rocks get static collision.',
+    ...(info.assets ? ['terrain/vegetation/           ' + info.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs);'
+      + ' terrain.project.json leaves them out, so import them again after "Load project".'] : []),
+    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-3, or -4 with flowers); reopen it in FrameRonin to keep editing.',
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes

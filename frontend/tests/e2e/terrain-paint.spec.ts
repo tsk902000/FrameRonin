@@ -305,7 +305,7 @@ test('a painted terrain export imports and runs in Godot with the splat material
   test.setTimeout(8 * 60_000)
   const t = paintedTerrain()
   const { blob, summary } = await terrainGodotProject(t, 512)
-  expect(summary).toEqual({ slots: 8, textures: 1, droppedTextures: 0, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512, plants: 0, textureArray: false })
+  expect(summary).toEqual({ slots: 8, textures: 1, droppedTextures: 0, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512, plants: 0, textureArray: false, assets: 0 })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
   const text = (name: string) => zip.file(name)!.async('string')
   for (const name of ['project.godot', 'main.tscn', 'terrain/terrain.tscn', 'terrain/terrain.glb', 'terrain/control.png', 'terrain/control2.png', 'terrain/tint.png',

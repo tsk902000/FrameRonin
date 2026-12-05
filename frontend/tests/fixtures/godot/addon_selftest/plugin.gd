@@ -99,9 +99,11 @@ func _top_camera(terrain: Variant) -> Camera3D:
 	return camera
 
 
+## The terrain task edits config.terrain (default "Terrain") in config.scene (default res://main.tscn).
 func _terrain(config: Dictionary) -> void:
-	var root := await _open("res://main.tscn")
-	var terrain = root.get_node_or_null("Terrain")
+	var scene := str(config.get("scene", "res://main.tscn"))
+	var root := await _open(scene)
+	var terrain = root.get_node_or_null(str(config.get("terrain", "Terrain")))
 	var plugin = _plugin("frameronin_terrain/plugin.gd")
 	_expect(plugin != null and terrain != null and terrain.has_method("is_loaded") and terrain.is_loaded(), "terrain or terrain plugin missing")
 	if plugin == null or terrain == null or not terrain.has_method("is_loaded") or not terrain.is_loaded():
@@ -134,12 +136,12 @@ func _terrain(config: Dictionary) -> void:
 	_history(terrain).redo()
 	_expect(is_equal_approx(terrain.heights[index], after), "redo did not reapply the stroke")
 	await _terrain_paint_and_save(config, plugin, terrain, camera, centre, index, after)
-	await _terrain_save_from_other_tab(plugin, terrain, camera, centre, index)
+	await _terrain_save_from_other_tab(plugin, terrain, camera, centre, index, scene)
 	camera.get_parent().queue_free()
 
 
 ## Edits left in a scene tab that is no longer shown are still reported (quit, closing that tab) and Save All writes them.
-func _terrain_save_from_other_tab(plugin: Variant, terrain: Variant, camera: Camera3D, centre: Vector2, index: int) -> void:
+func _terrain_save_from_other_tab(plugin: Variant, terrain: Variant, camera: Camera3D, centre: Vector2, index: int, scene: String) -> void:
 	var height: float = terrain.heights[index]
 	plugin.toolbar.set_tool("lower")
 	_stroke(plugin, camera, centre, centre)
@@ -148,7 +150,7 @@ func _terrain_save_from_other_tab(plugin: Variant, terrain: Variant, camera: Cam
 	var other := await _open("res://other.tscn")
 	_expect(other != null and other.scene_file_path == "res://other.tscn" and not terrain.is_inside_tree(), "other.tscn did not replace main.tscn in the editor")
 	_expect(plugin._get_unsaved_status("") != "", "terrain edits in a hidden scene tab are not reported on quit")
-	_expect(plugin._get_unsaved_status("res://main.tscn") != "", "closing main.tscn does not report its terrain edits")
+	_expect(plugin._get_unsaved_status(scene) != "", "closing %s does not report its terrain edits" % scene)
 	_expect(plugin._get_unsaved_status("res://other.tscn") == "", "closing other.tscn reports the terrain edits of main.tscn")
 	EditorInterface.save_all_scenes()
 	await _frames(2)

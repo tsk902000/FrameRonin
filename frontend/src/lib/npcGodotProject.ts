@@ -6,6 +6,7 @@ import { switchRole, type NpcRole } from './npcLibrary'
 import type { NpcRecord } from './npcLibraryArchive'
 import { godotOrigin, NPC_RUNTIME_DIR, writeNpcScene, type NpcSceneDimension, type NpcSceneInfo } from './npcGodotScene'
 import { NPC_PROXY_SCRIPTS, UNPROXIED_ROLES } from './npcGodotProxy'
+import { navigation2dScene } from './npcNavigation2d'
 
 export interface NpcProjectOptions {
   /** Enemies, merchants and talkers are placed as runtime proxies that load the NPC only near the camera. */
@@ -155,19 +156,61 @@ ${nodes.join('\n')}
 ${overview}`
 }
 
+/** Stone wall between the enemy row and the rest (metres): centre z, width and thickness. */
+const WALL_2D = { z: -4.5, width: 8, depth: 0.8 }
+/** Navigation is baked this far (metres) around the placed NPCs. */
+const NAVIGATION_MARGIN = 12
+
+/** The global pixel rectangle the 2D level's navigation polygon covers: every NPC spot plus a margin. */
+export function navigationRect2d(roles: readonly NpcRole[]): [number, number, number, number] {
+  const places = layoutNpcs(roles)
+  const xs = places.map(p => p.x), zs = [...places.map(p => p.z), WALL_2D.z]
+  const x0 = Math.min(...xs) - NAVIGATION_MARGIN, z0 = Math.min(...zs) - NAVIGATION_MARGIN
+  const x1 = Math.max(...xs) + NAVIGATION_MARGIN, z1 = Math.max(...zs) + NAVIGATION_MARGIN
+  return [x0 * PIXELS_PER_METER, z0 * PIXELS_PER_METER, (x1 - x0) * PIXELS_PER_METER, (z1 - z0) * PIXELS_PER_METER]
+}
+
+/** A low stone wall (StaticBody2D) that enemies path around on the navigation polygon. */
+function wall2d(): { sub: string; node: string } {
+  const w = WALL_2D.width * PIXELS_PER_METER, d = WALL_2D.depth * PIXELS_PER_METER
+  const corners = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => `${x}, ${y}`).join(', ')
+  return {
+    sub: `[sub_resource type="RectangleShape2D" id="WallShape"]\nsize = Vector2(${w}, ${d})\n`,
+    node: `[node name="Obstacles" type="Node2D" parent="."]
+
+[node name="Wall" type="StaticBody2D" parent="Obstacles"]
+position = Vector2(0, ${WALL_2D.z * PIXELS_PER_METER})
+
+[node name="Shape" type="CollisionShape2D" parent="Obstacles/Wall"]
+shape = SubResource("WallShape")
+
+[node name="Stones" type="Polygon2D" parent="Obstacles/Wall"]
+color = Color(0.46, 0.44, 0.4, 1)
+polygon = PackedVector2Array(${corners})
+`,
+  }
+}
+
 function mainScene2d(scenes: readonly NpcSceneInfo[], options: NpcProjectOptions): string {
   const { resources, nodes } = instances(scenes, '2d', options)
+  const navigation = navigation2dScene({ runtimeDir: NPC_RUNTIME_DIR, rect: navigationRect2d(scenes.map(scene => scene.role)) })
+  const wall = wall2d()
   const overview = scenes.some(scene => scene.role === 'player') ? '' : `
 [node name="OverviewCamera" type="Camera2D" parent="."]
 zoom = Vector2(1.5, 1.5)
 `
-  return `[gd_scene load_steps=${resources.length + 2} format=3]
+  return `[gd_scene load_steps=${resources.length + 5} format=3]
 
 ${resources.join('\n')}
 [ext_resource type="PackedScene" path="res://${NPC_RUNTIME_DIR}/npc_hud.tscn" id="hud"]
+${navigation.ext}
 
+${navigation.sub}
+${wall.sub}
 [node name="Main" type="Node2D"]
 
+${wall.node}
+${navigation.node}
 [node name="NPCs" type="Node2D" parent="."]
 y_sort_enabled = true
 
@@ -189,6 +232,10 @@ Keys 1-5 or the action bar: attack, talk, use a healing item, party hold/follow,
 Emote bubbles appear on greetings, alerts, hits, trades and victories; a dialogue line that starts with
 [happy], [love], [alert]... shows that emote on its page.
 Text-to-speech voice lines use the operating system voices for each NPC's language.
+Navigation: the 2D level bakes a NavigationRegion2D (npc_runtime/npc_navigation_2d.gd) at start from its static
+colliders, such as the stone wall; enemies and party members path around obstacles with NavigationAgent2D and walk
+straight in levels without a navigation region. 3D NPCs path with NavigationAgent3D in levels that have a
+NavigationRegion3D (FrameRonin world, terrain and Wuxia Dream exports).
 `
 
 const ADDON_README = `

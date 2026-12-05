@@ -2,6 +2,7 @@
 // the roster as NPC scenes with role scripts, the runtime HUD and a main scene that grounds every actor.
 import JSZip from 'jszip'
 import { renderTownScene } from './buildingGenerator'
+import { enableEditorPlugins, type GodotAddonFiles } from './godotAddons'
 import type { NpcRecord } from './npcLibraryArchive'
 import { godotOrigin, NPC_RUNTIME_DIR, writeNpcScene, type NpcSceneInfo } from './npcGodotScene'
 import { writeGodotWorld } from './worldGodotExport'
@@ -25,7 +26,18 @@ export interface WuxiaExportInput {
   lang: WuxiaLang
   /** Upturned eaves as curved ArrayMesh surfaces (default) or as primitive skirts and corner pieces. */
   curvedEaves?: boolean
+  /**
+   * FrameRonin Terrain add-on files: included and enabled, and the world terrain becomes an editable FrameRoninTerrain
+   * (sculpt and paint it in the Godot editor; the town, water, roads, vegetation and navigation stay).
+   */
+  addon?: GodotAddonFiles
 }
+
+const ADDON_README = `
+Editable terrain (addons/frameronin_terrain, enabled in project.godot): open world/world.tscn, select Terrain and
+sculpt or paint it in the 3D viewport; saving writes world/terrain.project.json. The town under World/Sites keeps
+its position, so re-level its pad with the flatten brush if you reshape the ground under it.
+`
 
 export interface WuxiaExportSummary { site: string; placeholders: WuxiaSlot[]; actors: Record<WuxiaSlot, string> }
 
@@ -89,7 +101,7 @@ export async function writeWuxiaProject(zip: JSZip, input: WuxiaExportInput): Pr
   if (input.world.options.exportScale !== 1) throw new Error('Wuxia Dream exports the world at scale 1')
   const placed = placeTown(input.world, project.town)
   if (!placed) throw new Error('This world has no town site')
-  await writeGodotWorld(zip, placed.world)
+  await writeGodotWorld(zip, placed.world, { addon: input.addon })
   zip.file(WUXIA_TOWN_SCENE, renderTownScene(placed.town, {
     heightAt: localGround(placed), rootName: 'Settlement', night: project.town.recipe.night, dayNight: true, curvedEaves: input.curvedEaves ?? true,
   }))
@@ -101,8 +113,8 @@ export async function writeWuxiaProject(zip: JSZip, input: WuxiaExportInput): Pr
   zip.file('main.tscn', wuxiaMainScene(placed, scenes, hints, project.town.recipe.night))
   zip.file('wuxia/wuxia_main.gd', WUXIA_MAIN_GD)
   zip.file('wuxia/project.wuxia.json', wuxiaProjectJson(project))
-  zip.file('project.godot', wuxiaProjectGodot())
-  zip.file('README.txt', WUXIA_README)
+  zip.file('project.godot', input.addon ? enableEditorPlugins(wuxiaProjectGodot(), ['terrain']) : wuxiaProjectGodot())
+  zip.file('README.txt', WUXIA_README + (input.addon ? ADDON_README : ''))
   return {
     site: placed.site.id, placeholders: records.filter(r => r.placeholder).map(r => r.slot),
     actors: Object.fromEntries(scenes.map(({ slot, info }) => [slot, info.scenePath])) as Record<WuxiaSlot, string>,

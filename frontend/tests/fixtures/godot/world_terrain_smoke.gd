@@ -5,7 +5,11 @@ extends Node
 ##   scene, terrain (node with TerrainData, Ground and the mesh), mesh, environment, colliders,
 ##   nav {from, to}, deform {x, z, radius, amount}, paint {x, z, slot, name}, hole {x, z, radius},
 ##   chase {enemy, target}: node paths under the scene; the enemy role must path to the target with a NavigationAgent3D;
-##   array_layers: slot textures expected in the splat material's texture array (an imported CompressedTexture2DArray).
+##   array_layers: slot textures expected in the splat material's texture array (an imported CompressedTexture2DArray);
+##   collision: ground CollisionShape3D under the terrain node (default "Ground/Shape"; an editable add-on terrain has
+##   "Terrain/TerrainBody/Shape");
+##   levels {far_shadows, asset_levels, sprite}: vegetation detail levels built by vegetation.gd, the levels of a GLB
+##   plant asset (0 when there is none) and whether a sprite asset is expected.
 
 const HEIGHT_TOLERANCE := 0.05
 const NAV_FRAMES := 1200
@@ -33,6 +37,8 @@ func _run() -> void:
 		await _check_chase(main, expect["chase"])
 	_check_environment(main, terrain, expect)
 	_check_vegetation(terrain, expect)
+	if expect.has("levels"):
+		_check_levels(terrain, expect["levels"])
 	await _check_deform(terrain, expect)
 	if expect.has("paint"):
 		_check_paint(terrain, expect)
@@ -175,13 +181,56 @@ func _check_hole(terrain: Node3D, expect: Dictionary) -> void:
 	data.commit_edits()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	var collision := str(expect.get("collision", "Ground/Shape"))
 	_expect(data.is_hole(point), "set_hole did not cut")
 	_expect(_ray(point).is_empty(), "collision remains inside a new hole")
-	_expect((terrain.get_node("Ground/Shape") as CollisionShape3D).shape is ConcavePolygonShape3D, "holes need a trimesh collision")
+	_expect((terrain.get_node(collision) as CollisionShape3D).shape is ConcavePolygonShape3D, "holes need a trimesh collision")
 	data.set_hole(point, radius, false)
 	data.commit_edits()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_expect(not data.is_hole(point), "set_hole(false) did not fill")
 	_expect(not _ray(point).is_empty(), "filled hole has no collision")
-	_expect((terrain.get_node("Ground/Shape") as CollisionShape3D).shape is HeightMapShape3D, "a terrain without holes should use its HeightMapShape3D again")
+	_expect((terrain.get_node(collision) as CollisionShape3D).shape is HeightMapShape3D, "a terrain without holes should use its HeightMapShape3D again")
+
+
+## Detail levels (internal children named LOD<n>) of each vegetation MultiMesh: trees are culled beyond their last
+## level, far levels cast no shadows when far_shadows is false, a GLB asset brings its own levels, a sprite is a quad.
+func _check_levels(terrain: Node3D, levels: Dictionary) -> void:
+	var seen := {"tree": false, "asset": int(levels.get("asset_levels", 0)) == 0, "sprite": not bool(levels.get("sprite", false))}
+	for child in terrain.get_node("Vegetation").get_children():
+		var source := child as MultiMeshInstance3D
+		if source == null:
+			continue
+		var built: Array[MultiMeshInstance3D] = []
+		for node in source.get_children(true):
+			if node.has_meta("frameronin_level"):
+				built.append(node as MultiMeshInstance3D)
+		for level in built:
+			_expect(level.visibility_range_end > 0.0 and level.multimesh.instance_count == source.multimesh.instance_count, "%s/%s is never culled or lost instances" % [source.name, level.name])
+			if not bool(levels["far_shadows"]) and int(level.get_meta("frameronin_level")) > 0:
+				_expect(level.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s/%s casts shadows" % [source.name, level.name])
+		if source.has_meta("asset"):
+			seen["asset"] = true
+			_check_asset_levels(source, built, int(levels["asset_levels"]))
+		elif source.multimesh.mesh is QuadMesh:
+			seen["sprite"] = true
+			var material := (source.multimesh.mesh as QuadMesh).material as StandardMaterial3D
+			_expect(material != null and material.albedo_texture != null and material.billboard_mode == BaseMaterial3D.BILLBOARD_FIXED_Y, "sprite plant has no billboard texture")
+			_expect(source.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and source.visibility_range_end > 0.0, "sprite plant casts shadows or is never culled")
+		elif ["conifer", "broadleaf", "trunk"].has(str(source.get_meta("kind"))):
+			seen["tree"] = true
+			_expect(source.visibility_range_end > 0.0, "%s level 0 is never culled" % source.name)
+			_expect(built.size() == (1 if str(source.get_meta("kind")) == "trunk" else 2), "%s has %d lower levels" % [source.name, built.size()])
+	for key in seen:
+		_expect(seen[key], "no %s vegetation found" % key)
+
+
+func _check_asset_levels(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3D], wanted: int) -> void:
+	_expect(source.multimesh.mesh == null, "%s keeps a stand-in mesh next to its asset" % source.name)
+	_expect(built.size() >= wanted, "%s has %d asset levels, expected %d" % [source.name, built.size(), wanted])
+	if built.size() >= 2:
+		var near := built[0].multimesh.mesh as ArrayMesh
+		var far := built[1].multimesh.mesh as ArrayMesh
+		_expect(near != null and far != null and near != far and near.get_faces().size() > far.get_faces().size(), "%s LOD0 and LOD1 are not the GLB's own levels" % source.name)
+		_expect(built[0].visibility_range_begin == 0.0 and built[1].visibility_range_begin > 0.0, "%s levels do not hand over by distance" % source.name)

@@ -9,6 +9,7 @@ import { plantsToVegetation } from './terrainPlants'
 import { terrainProjectJson, textureBytes } from './terrainProject'
 import { controlMapsFromMaterials, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
 import { prepareSlotTextures } from './terrainTextureArray'
+import { writeVegetationAssets, type VegetationExportOptions } from './vegetationGodot'
 import { cloudSettings, writeEnvironmentFiles } from './worldEnvironment'
 import { addVegetationNodes, SceneText } from './worldGodotScene'
 import { TERRAIN_DATA_GD, VEGETATION_GD, WATER_SHADER } from './worldGodotScripts'
@@ -32,10 +33,12 @@ const ADDON_COLLISION_NODE = 'TerrainBody/Shape'
 export interface TerrainGodotOptions extends Partial<TerrainEnvironmentOptions> {
   /** FrameRonin Terrain add-on files: included and enabled, and terrain.tscn becomes an editable FrameRoninTerrain. */
   addon?: GodotAddonFiles
+  /** False: only the nearest vegetation detail level casts shadows. Default true. */
+  farShadows?: boolean
 }
 
-/** writeGodotTerrain settings: the environment and whether terrain.tscn is the add-on's editable FrameRoninTerrain. */
-export interface TerrainWriteOptions extends Partial<TerrainEnvironmentOptions> { editable?: boolean }
+/** writeGodotTerrain settings: the environment, whether terrain.tscn is the add-on's FrameRoninTerrain, far shadows. */
+export interface TerrainWriteOptions extends Partial<TerrainEnvironmentOptions> { editable?: boolean; farShadows?: boolean }
 
 const environmentOf = (o: Partial<TerrainEnvironmentOptions>): TerrainEnvironmentOptions => ({
   weather: o.weather ?? DEFAULT_TERRAIN_ENVIRONMENT.weather, waterLevel: o.waterLevel ?? DEFAULT_TERRAIN_ENVIRONMENT.waterLevel,
@@ -48,6 +51,8 @@ const environmentOf = (o: Partial<TerrainEnvironmentOptions>): TerrainEnvironmen
 export interface TerrainExportSummary {
   slots: number; textures: number; droppedTextures: number; regions: number; holes: number; heightmap: number
   plants: number; textureArray: boolean
+  /** Plant asset files bundled in terrain/vegetation/. */
+  assets: number
 }
 
 const num = (n: number): string => {
@@ -104,10 +109,10 @@ export function terrainVegetation(t: Terrain & { paint: TerrainPaint }): Vegetat
 }
 
 /** Water plane (when the level is above 0), painted vegetation and the navigation region of a terrain scene. */
-function addSurroundings(scene: SceneText, t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions): void {
+function addSurroundings(scene: SceneText, t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions, vegetation: VegetationExportOptions): void {
   const water = waterHeight(t, env)
   if (water > 0) addSea(scene, t, water)
-  addVegetationNodes(scene, terrainVegetation({ ...t, paint }), { span: t.span, dir: 'terrain' })
+  addVegetationNodes(scene, terrainVegetation({ ...t, paint }), { span: t.span, dir: 'terrain', assets: t.plantAssets, ...vegetation })
   addNavigation(scene, { dir: 'terrain', parent: '.', span: t.span, relief: t.relief, waterLevel: water })
 }
 
@@ -117,7 +122,8 @@ function addSurroundings(scene: SceneText, t: Terrain, paint: TerrainPaint, env:
  * the editor and when a script fails to load; with holes, TerrainData replaces it at run time with a trimesh of the
  * imported terrain.glb triangles (mesh_path also lets run-time edits rebuild the mesh).
  */
-export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT): string {
+export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT,
+  vegetation: VegetationExportOptions = {}): string {
   const { side, span, heights, relief } = t, step = span / (side - 1)
   const scene = new SceneText()
   const glb = scene.ext('PackedScene', 'res://terrain/terrain.glb')
@@ -133,7 +139,7 @@ export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnviro
   scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + layers, 'data_path = "res://terrain/terrain.project.json"',
     'world_data_path = ""', 'collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Mesh")'])
   addRegions(scene, t, paint)
-  addSurroundings(scene, t, paint, env)
+  addSurroundings(scene, t, paint, env, vegetation)
   return scene.toString()
 }
 
@@ -143,7 +149,8 @@ export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnviro
  * TerrainData, regions, water, painted vegetation and navigation as terrainScene. TerrainData's run-time edits reach
  * the generated mesh (mesh_path) and collision (collision_path) of the FrameRoninTerrain.
  */
-export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT): string {
+export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT,
+  vegetation: VegetationExportOptions = {}): string {
   const scene = new SceneText()
   const node = scene.ext('Script', `res://addons/${GODOT_ADDON_DIRS.terrain}/terrain_node.gd`)
   const material = scene.ext('Material', 'res://terrain/' + SPLAT_MATERIAL_FILE)
@@ -152,7 +159,7 @@ export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: Terra
   scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + layers, 'data_path = "res://terrain/terrain.project.json"',
     'world_data_path = ""', `collision_path = NodePath("../${ADDON_COLLISION_NODE}")`, 'mesh_path = NodePath("..")'])
   addRegions(scene, t, paint)
-  addSurroundings(scene, t, paint, env)
+  addSurroundings(scene, t, paint, env, vegetation)
   return scene.toString()
 }
 
@@ -207,7 +214,9 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const heightmap = heightmap16(t.heights, side, heightmapSize)
   const settings = { dir: 'terrain', span: t.span, relief: t.relief, weather: env.weather }
   zip.file('terrain/terrain.glb', await terrainGLB(t))
-  zip.file('terrain/terrain.project.json', terrainProjectJson(t))
+  // The asset files go to terrain/vegetation/; the project file read at run time stays small without them.
+  zip.file('terrain/terrain.project.json', terrainProjectJson({ ...t, plantAssets: undefined }))
+  const assets = writeVegetationAssets(zip, 'terrain', t.plantAssets)
   zip.file('terrain/heightmap.r16', heightmap.r16)
   zip.file('terrain/heightmap16.png', heightmap.png)
   const splat = await writePaintedSplat(zip, 'terrain', t, cloudSettings(settings))
@@ -218,9 +227,10 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const water = waterHeight(t, env) > 0
   if (water) zip.file('terrain/water.gdshader', WATER_SHADER)
   writeEnvironmentFiles(zip, settings)
-  zip.file('terrain/terrain.tscn', options.editable ? editableTerrainScene(t, paint, env) : terrainScene(t, paint, env))
+  const vegetation = { farShadows: options.farShadows }
+  zip.file('terrain/terrain.tscn', options.editable ? editableTerrainScene(t, paint, env, vegetation) : terrainScene(t, paint, env, vegetation))
   const summary: TerrainExportSummary = {
-    ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length,
+    ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length, assets,
   }
   zip.file('terrain/README.txt', terrainReadme({ ...summary, side, water }) + (options.editable ? EDITABLE_NOTE : ''))
   return summary
@@ -236,8 +246,8 @@ const PROJECT_GODOT = 'config_version=5\n[application]\nconfig/name="FrameRonin 
 export async function terrainGodotProject(t: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[],
   options: TerrainGodotOptions = {}): Promise<{ blob: Blob; summary: TerrainExportSummary }> {
   const zip = new JSZip()
-  const { addon, ...environment } = options
-  const summary = await writeGodotTerrain(zip, t, heightmapSize, slotNames, { ...environment, editable: !!addon })
+  const { addon, ...rest } = options
+  const summary = await writeGodotTerrain(zip, t, heightmapSize, slotNames, { ...rest, editable: !!addon })
   if (addon) writeGodotAddon(zip, 'terrain', addon)
   zip.file('project.godot', addon ? enableEditorPlugins(PROJECT_GODOT, ['terrain']) : PROJECT_GODOT)
   zip.file('main.tscn', terrainMainScene(t))

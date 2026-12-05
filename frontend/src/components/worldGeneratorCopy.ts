@@ -18,6 +18,8 @@ interface WorldCopy {
   recipeError: string; generateError: string; publisher: string; hotspotList: string; score: string
   /** Shown while the world is generated on a terrain refined in the Terrain Editor. */
   refined: string; discardRefined: string
+  /** The FrameRonin Terrain add-on option of the Godot export. */
+  includeAddon: string; addonHint: string
   shapes: Record<WorldShape, string>; climates: Record<WorldClimate, string>; weathers: Record<WorldWeather, string>
   biomes: Record<BiomeName, string>; hotspotTypes: Record<HotspotType, string>
 }
@@ -41,6 +43,8 @@ const en: WorldCopy = {
   export: 'Export Godot 4 world', saveTerrain: 'Save Terrain Editor project', editTerrain: 'Edit this terrain',
   refined: 'This world uses the terrain refined in the Terrain Editor: rivers, towns, hotspots and roads follow it, its paint and plants are kept, and the landform settings are not used.',
   discardRefined: 'Discard refined terrain',
+  includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
+  addonHint: 'The world terrain becomes a FrameRoninTerrain node: open world/world.tscn, select Terrain and sculpt or paint it in the Godot editor. Water, roads, sites, vegetation and navigation stay in the scene.',
   saveRecipe: 'Save world recipe', loadRecipe: 'Load world recipe', recipeError: 'This file is not a valid world recipe.',
   generateError: 'These settings cannot produce a world. Showing the last valid world.',
   publisher: 'Publisher’s terrain plugin and DLC', hotspotList: 'Hotspot list', score: 'score',
@@ -70,6 +74,8 @@ const zh: WorldCopy = {
   export: '导出 Godot 4 世界', saveTerrain: '保存地形编辑器工程', editTerrain: '编辑此地形',
   refined: '此世界使用在地形编辑器中精修的地形：河流、城镇、热点和道路随之重新生成，绘制的材质与植物会保留，地貌参数不再使用。',
   discardRefined: '放弃精修地形',
+  includeAddon: '附带 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
+  addonHint: '世界地形会变成 FrameRoninTerrain 节点：打开 world/world.tscn，选中 Terrain，即可在 Godot 编辑器里雕刻坡面、绘制地表。水体、道路、站点、植被与导航仍保留在场景中。',
   saveRecipe: '保存世界参数', loadRecipe: '载入世界参数', recipeError: '此文件不是有效的世界参数。',
   generateError: '当前参数无法生成世界，正在显示上一个有效结果。',
   publisher: '原版地形插件与 DLC', hotspotList: '热点列表', score: '评分',
@@ -99,6 +105,8 @@ const ja: WorldCopy = {
   export: 'Godot 4 ワールドを書き出す', saveTerrain: '地形編集用に保存', editTerrain: 'この地形を編集',
   refined: 'このワールドは地形エディターで仕上げた地形を使っています。川・町・ホットスポット・道はそれに合わせて作り直され、塗ったマテリアルと植物は残り、地形の設定は使われません。',
   discardRefined: '仕上げた地形を破棄',
+  includeAddon: 'Godot エディター用アドオンを同梱（Godot で彫刻・ペイント）',
+  addonHint: 'ワールドの地形が FrameRoninTerrain ノードになります。world/world.tscn を開いて Terrain を選ぶと、Godot エディターで斜面の彫刻や地表のペイントができます。水、道路、サイト、植生、ナビゲーションはシーンに残ります。',
   saveRecipe: 'ワールド設定を保存', loadRecipe: 'ワールド設定を読み込む', recipeError: '有効なワールド設定ファイルではありません。',
   generateError: 'この設定ではワールドを作れません。最後に有効だったワールドを表示しています。',
   publisher: '公式地形プラグインと DLC', hotspotList: 'スポット一覧', score: '評価',
