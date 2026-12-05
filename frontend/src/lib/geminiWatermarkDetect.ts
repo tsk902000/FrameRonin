@@ -4,7 +4,14 @@
  * is scored by normalised cross-correlation of the logo alpha with the image luminance and of
  * their Sobel gradient magnitudes, and only a confident match is removed.
  */
-import { getWatermarkParams, getWatermarkSize, type WatermarkSize } from './geminiWatermark'
+import {
+  createApproxAlphaMap,
+  getEmbeddedAlphaMask,
+  getWatermarkParams,
+  getWatermarkSize,
+  removeWatermarkReverseAlpha,
+  type WatermarkSize,
+} from './geminiWatermark'
 
 export interface LogoPlacement { logoSize: number; marginRight: number; marginBottom: number }
 export interface WatermarkMatch { size: number; x: number; y: number; confidence: number; source: 'catalogue' | 'scaled' | 'fallback' }
@@ -167,4 +174,43 @@ export function detectWatermark(image: ImageData, baseAlpha: Float32Array, baseS
     }
   }
   return best && best.confidence >= threshold ? best : undefined
+}
+
+/** Detection works on the 48 px logo alpha; a 96 px logo is modelled as that mask at 85 % strength. */
+const BASE_LOGO = 48
+const LARGE_LOGO_STRENGTH = 0.85
+
+export interface WatermarkRemoval {
+  blob: Blob
+  /** The removed logo, or undefined when none passed the threshold (the input is returned unchanged). */
+  match?: WatermarkMatch
+}
+
+/**
+ * Find the Gemini logo and remove it only when the match is confident; otherwise return the input untouched.
+ * Used by every one-click pipeline, so a clean image is never erased at a guessed corner.
+ */
+export async function detectAndRemoveGeminiWatermark(blob: Blob): Promise<WatermarkRemoval> {
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) { bitmap.close(); throw new Error('ERR_CANVAS') }
+  ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const base = await getEmbeddedAlphaMask(BASE_LOGO).catch(() => ({ alpha: createApproxAlphaMap(BASE_LOGO), width: BASE_LOGO, height: BASE_LOGO }))
+  const match = detectWatermark(image, base.alpha, base.width)
+  if (!match) return { blob }
+  const alpha = resizeAlpha(base.alpha, base.width, match.size)
+  removeWatermarkReverseAlpha(image, alpha, match.size, match.size, match.x, match.y, 255, match.size >= 96 ? LARGE_LOGO_STRENGTH : 1)
+  ctx.putImageData(image, 0, 0)
+  const cleaned = await new Promise<Blob>((resolve, reject) => canvas.toBlob(out => (out ? resolve(out) : reject(new Error('ERR_TOBLOB'))), 'image/png'))
+  return { blob: cleaned, match }
+}
+
+/** Blob-to-blob form of detectAndRemoveGeminiWatermark for the one-click pipelines. */
+export async function removeDetectedGeminiWatermark(blob: Blob): Promise<Blob> {
+  return (await detectAndRemoveGeminiWatermark(blob)).blob
 }

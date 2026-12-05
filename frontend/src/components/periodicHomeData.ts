@@ -81,3 +81,15 @@ export function writePeriodicView(active: boolean): void {
     else sessionStorage.removeItem(PERIODIC_VIEW_KEY)
   } catch { /* The view still switches for this page load. */ }
 }
+
+/** Tiles 58–79 are the RoninPro sub-tools; tiles 50–57 are the Pixel Lab tools. */
+const RONIN_PRO_TILES = { first: 58, last: 79 } as const
+const PIXEL_LAB_TILES = { first: 50, last: 57 } as const
+const PIXEL_LAB_NAMES = ['Pixel Lab', '像素实验区', 'ピクセルラボ', 'ピクセル実験区'] as const
+
+/** Extra search words for a tile, so "RoninPro" or "Pixel Lab" also find the tools inside those modules. */
+export function searchKeywords(id: number): readonly string[] {
+  if (id >= RONIN_PRO_TILES.first && id <= RONIN_PRO_TILES.last) return ['RoninPro']
+  if (id >= PIXEL_LAB_TILES.first && id <= PIXEL_LAB_TILES.last) return PIXEL_LAB_NAMES
+  return []
+}

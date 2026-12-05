@@ -1,4 +1,4 @@
-import { removeGeminiWatermarkFromBlob } from './geminiWatermark'
+import { removeDetectedGeminiWatermark } from './geminiWatermarkDetect'
 import { PIXEL_ENGINE_DEFAULTS, runPixelEngine } from './pixelEngine'
 import { cropImageBlob } from '../components/ParamsStep/utils'
 
@@ -13,7 +13,7 @@ export const ADVANCED_EDGE_TRIM = 4
  * one pixel per detected cell → trim 4 px from the right and bottom.
  */
 export async function oneImageAllActionsAdvanced(source: Blob): Promise<Blob> {
-  const cleaned = await removeGeminiWatermarkFromBlob(source)
+  const cleaned = await removeDetectedGeminiWatermark(source)
   const engine = await runPixelEngine(cleaned, { ...PIXEL_ENGINE_DEFAULTS, matte: true, matteTolerance: ADVANCED_MATTE_TOLERANCE })
   return cropImageBlob(engine.cells, { left: 0, top: 0, right: ADVANCED_EDGE_TRIM, bottom: ADVANCED_EDGE_TRIM })
 }

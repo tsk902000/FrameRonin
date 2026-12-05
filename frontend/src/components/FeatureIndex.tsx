@@ -14,7 +14,8 @@ import AgentImageHistory from './AgentImageHistory'
 import type { AppMode } from './ModeSelector'
 import PeriodicHome from './PeriodicHome'
 import HomeShortcutGuide from './HomeShortcutGuide'
-import { readPeriodicView, shortcutLabel, writePeriodicView } from './periodicHomeData'
+import HomeQuickRail from './HomeQuickRail'
+import { readPeriodicView, searchKeywords, shortcutLabel, writePeriodicView } from './periodicHomeData'
 
 const groups = {
   ai: ['AI generation','AI 生成','AI 生成'], characters: ['Characters & reskin','角色与换皮','キャラクター・着せ替え'],
@@ -89,7 +90,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
   }
   const query = search.trim().toLowerCase()
   const shown = inventory.filter(r => (!group || (group === 'lab' ? labIds.includes(r.id) : group === r.group))
-    && [String(r.id).padStart(2, '0'), r.symbol, r.en, r.zh, r.ja].some(v => v.toLowerCase().includes(query)))
+    && [String(r.id).padStart(2, '0'), r.symbol, r.en, r.zh, r.ja, ...searchKeywords(r.id)].some(v => v.toLowerCase().includes(query)))
   return <>
     <Flex data-feature-home gap={8} align="center" wrap="wrap" style={{ marginBottom: 12 }}>
       <Button type="primary" onClick={() => setOpen(true)}>{l('Feature index','功能周期表','機能一覧')}</Button>
@@ -108,7 +109,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       })}
     </Flex>
     {periodic ? <PeriodicHome onLaunch={launch} onExit={() => showPeriodic(false)} />
-      : <><HomeShortcutGuide /><HomeLayout launch={id => launch(destinations[id]!)}>{children}</HomeLayout></>}
+      : <><HomeQuickRail launch={launch} /><HomeShortcutGuide /><HomeLayout launch={id => launch(destinations[id]!)}>{children}</HomeLayout></>}
     <Modal title={l('Feature index','功能周期表','機能一覧')} open={open} onCancel={() => setOpen(false)} footer={null} width={880}>
       <Flex gap={8} wrap="wrap"><input type="search" aria-label={l('Search features','搜索功能','機能を検索')} value={search} onChange={e => setSearch(e.target.value)}
         placeholder={l('Name, symbol or number','名称、符号或编号','名前・記号・番号')} />

@@ -1,0 +1,98 @@
+.home-quick-rail {
+  --rail-ink: #3d3428;
+  --rail-surface: rgba(255, 253, 248, 0.88);
+  --rail-border: rgba(61, 52, 40, 0.28);
+  --rail-accent: #b55233;
+}
+
+.home-quick-rail-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+}
+
+.home-quick-rail-left {
+  left: 12px;
+}
+
+.home-quick-rail-right {
+  right: 12px;
+  align-items: flex-end;
+}
+
+.home-quick-rail-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rail-ink);
+  background: var(--rail-surface);
+  border: 1px solid var(--rail-border);
+  border-radius: 18px;
+  box-shadow: 0 2px 8px rgba(61, 52, 40, 0.16);
+  cursor: pointer;
+  transition: transform 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.home-quick-rail-right .home-quick-rail-button {
+  flex-direction: row-reverse;
+  padding: 0 12px 0 14px;
+}
+
+.home-quick-rail-button:hover {
+  color: var(--rail-accent);
+  border-color: var(--rail-accent);
+  transform: translateX(2px);
+}
+
+.home-quick-rail-right .home-quick-rail-button:hover {
+  transform: translateX(-2px);
+}
+
+.home-quick-rail-button:focus-visible {
+  outline: 2px solid var(--rail-accent);
+  outline-offset: 2px;
+}
+
+.home-quick-rail-button:active {
+  transform: scale(0.97);
+}
+
+/* Below 1400px the 980px home column leaves no room beside it, so both stacks fold into one wrapping row. */
+@media (max-width: 1400px) {
+  .home-quick-rail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .home-quick-rail-stack {
+    position: static;
+    transform: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .home-quick-rail-right .home-quick-rail-button {
+    flex-direction: row;
+    padding: 0 14px 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-quick-rail-button {
+    transition: none;
+  }
+}

@@ -5,7 +5,7 @@ import inventory from '../config/hostedIndex.json'
 import { destinations, type Destination } from '../config/featureDestinations'
 import { PERIODIC_COLUMNS, PERIODIC_GROUPS, periodicPosition, type PeriodicGroup } from '../config/periodicLayout'
 import { useLanguage } from '../i18n/context'
-import { MODULE_OPTIONS, PERIODIC_COPY } from './periodicHomeData'
+import { MODULE_OPTIONS, PERIODIC_COPY, searchKeywords } from './periodicHomeData'
 import './PeriodicHome.css'
 
 type Row = (typeof inventory)[number]
@@ -30,7 +30,7 @@ function groupColor(group: string): string {
 
 function matches(row: Row, query: string, groupName: string): boolean {
   if (!query) return true
-  return [String(row.id).padStart(2, '0'), row.symbol, row.en, row.zh, row.ja, groupName]
+  return [String(row.id).padStart(2, '0'), row.symbol, row.en, row.zh, row.ja, groupName, ...searchKeywords(row.id)]
     .some(value => value.toLocaleLowerCase().includes(query))
 }
 

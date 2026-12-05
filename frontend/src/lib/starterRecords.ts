@@ -19,6 +19,8 @@ export interface StarterRecord extends StoredRecord {
   raw: Blob
   rawName: string
   outputs: StarterRecordOutput[]
+  /** Set when the character was drawn in Scene Character Draw, which shares this store. */
+  origin?: 'sceneDraw'
 }
 
 export const starterRecords = createRecordStore<StarterRecord>('frameronin-starter-records', {
