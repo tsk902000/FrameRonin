@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import JSZip from 'jszip'
 
@@ -200,4 +200,72 @@ test('lets an Effects preset be edited and sends the edited effect to Claude Cod
   await page.getByRole('button', { name: 'Generate sheet' }).click()
   await generate(page, 'Effects', 'Claude Code', 16)
   await expectGrid(page, 2, 3)
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download Godot 4 scene (ZIP)' }).last().click()
+  const zip = await JSZip.loadAsync(await readFile(await (await pending).path()))
+  expect((await zip.file('effect.tscn')!.async('string')).match(/type="AtlasTexture"/g)).toHaveLength(6)
+})
+
+test('downloads original Effects library artwork and preserves frame timing in Godot', async ({ page }) => {
+  await page.getByRole('button', { name: 'Effects', exact: true }).click()
+  await page.getByLabel('Library effect').click()
+  await page.getByRole('option', { name: 'Orbiting comet' }).click()
+  await page.getByLabel('Duration (ms)', { exact: true }).fill('130')
+  async function download(button: string) {
+    const pending = page.waitForEvent('download')
+    await page.getByRole('button', { name: button, exact: true }).click()
+    return readFile(await (await pending).path())
+  }
+  const atlas = await download('Download sequence PNG')
+  expect(atlas.readUInt32BE(16)).toBe(256)
+  expect(atlas.readUInt32BE(20)).toBe(192)
+  const gif = await download('Download animated GIF')
+  expect(gif.toString('ascii', 0, 3)).toBe('GIF')
+  const archive = await download('Download Godot 4 scene (ZIP)')
+  await writeFile(test.info().outputPath('comet-godot4.zip'), archive)
+  const zip = await JSZip.loadAsync(archive)
+  expect(await zip.file('effect.png')!.async('nodebuffer')).toEqual(atlas)
+  const scene = await zip.file('effect.tscn')!.async('string')
+  expect(scene).toContain('"duration": 1.3')
+  expect(scene).toContain('"loop": true')
+  expect(scene.match(/type="AtlasTexture"/g)).toHaveLength(12)
+
+  const variation = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1024
+    canvas.height = 768
+    const ctx = canvas.getContext('2d')!
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = 'rgba(' + (i + 1) * 10 + ', 0, 0, 0.5)'
+      ctx.fillRect(i % 4 * 256 + 64, Math.floor(i / 4) * 256 + 64, 128, 128)
+    }
+    return canvas.toDataURL().split(',')[1]
+  }), 'base64')
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const body = referenceRequest(route, 'antigravity', 'comet-reference.png', atlas)
+    expect(body).toContain('Orbiting comet')
+    expect(body).toContain('130, 70, 70')
+    await route.fulfill({ contentType: 'image/png', body: variation })
+  })
+  await page.getByRole('button', { name: 'Customize selected effect' }).click()
+  await generate(page, 'Customize selected effect', 'Antigravity', 1024)
+  await expect(page.getByLabel('Duration (ms)', { exact: true })).toHaveValue('130')
+  const customized = await download('Download sequence PNG')
+  expect(customized.readUInt32BE(16)).toBe(256)
+  expect(customized.readUInt32BE(20)).toBe(192)
+  const pixels = await page.evaluate(async base64 => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    return Array.from({ length: 12 }, (_, i) => {
+      const x = i % 4 * 64, y = Math.floor(i / 4) * 64
+      return [ctx.getImageData(x, y, 1, 1).data[3], ...ctx.getImageData(x + 32, y + 32, 1, 1).data]
+    })
+  }, customized.toString('base64'))
+  expect(pixels).toEqual(Array.from({ length: 12 }, (_, i) => [0, (i + 1) * 10, 0, 0, 128]))
 })

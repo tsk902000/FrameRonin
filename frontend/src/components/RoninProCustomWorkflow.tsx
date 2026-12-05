@@ -23,6 +23,7 @@ import {
   DEFAULT_WORKFLOW_AGENT_IMAGE,
   WORKFLOW_DRAG_INPUT_IMAGE_INDEX,
   WORKFLOW_PALETTE,
+  batchConfigurationKey,
   buildDefaultRearrangeGrid,
   computeWorkflowRunStrategy,
   createGraphNode,
@@ -145,12 +146,23 @@ class WorkflowAgentError extends Error {}
 function workflowImportErrorKey(error: unknown, fallback: string): string {
   const keys: Record<string, string> = {
     HOSTED_CARDINALITY: 'roninProWorkflowGraphErr_HOSTED_CARDINALITY',
-    HOSTED_SETTINGS_INVALID: 'hostedWorkflowInvalid', HOSTED_BATCH_UNSUPPORTED: 'hostedWorkflowBatch',
+    HOSTED_SETTINGS_INVALID: 'hostedWorkflowInvalid',
     WORKFLOW_NODE_UNSUPPORTED: 'hostedWorkflowUnknown', HOSTED_CONNECTION_INVALID: 'hostedWorkflowLink',
   }
   return error instanceof Error ? keys[error.message] ?? fallback : fallback
 }
 
+const batchLabels = {
+  en: { mode: 'One prompt per line', count: 'Generation requests', limit: 'Use one image agent, up to one input file and 1–32 nonempty prompt lines per batch.', upload: 'Upload a reference for this node', retry: 'Retry line' },
+  zh: { mode: '每行一个提示词', count: '生成请求数', limit: '每批使用一个生图节点、最多一个输入文件和 1–32 行非空提示词。', upload: '为此节点上传参考图', retry: '重试行' },
+  ja: { mode: '1行につき1プロンプト', count: '生成リクエスト数', limit: 'バッチには画像生成ノード1個、入力ファイル最大1個、空行を除いて1〜32行のプロンプトを使用してください。', upload: '参照画像をアップロード', retry: '再試行する行' },
+}
+
+function promptLines(prompt: string) {
+  return prompt.split(/\r\n?|\n/).map((text, index) => ({ prompt: text.trim(), line: index + 1 })).filter(item => item.prompt)
+}
+
+type BatchRow = { prompt: string; line: number; generated?: Blob; error?: string }
 type WorkflowInputFile = { id: string; file: File; thumbUrl: string }
 
 function createWorkflowInputFile(file: File): WorkflowInputFile {
@@ -167,7 +179,8 @@ export interface RoninProCustomWorkflowProps {
 }
 
 export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninProCustomWorkflowProps = {}) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const labels = batchLabels[lang]
   const { openGenerator } = useAgentImageGenerator()
   const { connection } = useAgentImageSession()
   const isLocalAgentHost = LOCAL_AGENT_HOSTS.includes(window.location.hostname)
@@ -178,6 +191,9 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   const fileItemsRef = useRef(fileItems)
   fileItemsRef.current = fileItems
   const [results, setResults] = useState<{ name: string; url: string }[]>([])
+  const [failedBatch, setFailedBatch] = useState<{
+    configuration: string; edges: WorkflowEdge[]; files: WorkflowInputFile[]; uploads: Map<string, File>; rows: BatchRow[]
+  } | null>(null)
   const [running, setRunning] = useState(false)
   const activeRun = useRef<AbortController | null>(null)
   /** 导出预设名：写入 JSON 的 presetName，并用于下载文件名 */
@@ -372,7 +388,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
   )
 
   const executeParsedWorkflow = useCallback(
-    async (nodes: GraphNode[], edges: WorkflowEdge[], allowImageGeneration = false) => {
+    async (nodes: GraphNode[], edges: WorkflowEdge[], allowImageGeneration = false, retry?: BatchRow) => {
       if (activeRun.current) return
       if (nodes.length === 0) {
         message.warning(t('roninProWorkflowNoNodes'))
@@ -400,6 +416,14 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         : 'order' in strategy ? strategy.order : strategy.topo
       const agentSettings = executedNodes.filter((node) => node.type === 'agentImageGenerate')
         .map((node) => node.agentImage ?? DEFAULT_WORKFLOW_AGENT_IMAGE)
+      const batch = nodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage
+      const rows: BatchRow[] = batch ? promptLines(batch.prompt) : []
+      if (batch && (nodes.filter(node => node.type === 'agentImageGenerate').length !== 1 ||
+          agentSettings.length !== 1 || fileItems.length > 1 || rows.length < 1 || rows.length > 32 ||
+          (strategy.kind === 'targeted' && strategy.plans.length !== 1))) {
+        message.warning(labels.limit)
+        return
+      }
       if (agentSettings.length > 0) {
         if (!allowImageGeneration) {
           message.info(t('roninProWorkflowAgentInfo'))
@@ -452,7 +476,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
         out.push({ name: `${base}${suffix}.${ext}`, url: URL.createObjectURL(blob) })
       }
-      try {
+      async function executeStrategy(generateImage: WorkflowImageGenerator | undefined) {
         if (strategy.kind === 'all') {
           for (const { file } of fileItems) {
             addOutput(await runWorkflowOnBlob(file, strategy.order, generateImage), file.name)
@@ -502,6 +526,38 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           const suffix = strategy.topo.some((x) => x.type === 'matteDoubleBackground') ? '_workflow_doublebg' : '_workflow'
           addOutput(blob, refFile?.name ?? 'generated', suffix)
         }
+      }
+      try {
+        if (batch && generateImage) {
+          const configuration = batchConfigurationKey(nodes, edges)
+          if (!retry) {
+            setFailedBatch(null)
+            setResults(previous => {
+              previous.forEach(({ url }) => URL.revokeObjectURL(url))
+              return []
+            })
+          }
+          for (const row of retry ? [retry] : rows) {
+            try {
+              await executeStrategy(async (settings, reference, id) => {
+                row.generated ??= await generateImage({ ...settings, prompt: row.prompt }, reference, id)
+                return row.generated
+              })
+              const output = out.pop()!
+              output.name = `line-${row.line}-${output.name}`
+              setResults(prev => [...prev, output])
+              if (retry) setFailedBatch(prev => prev && ({ ...prev, rows: prev.rows.filter(item => item.line !== row.line) }))
+            } catch (error) {
+              if (controller.signal.aborted) return
+              const failed = { ...row, error: error instanceof Error ? error.message : String(error) }
+              setFailedBatch(prev => ({ configuration, edges, files: fileItems, uploads,
+                rows: [...(prev?.rows ?? []).filter(item => item.line !== row.line), failed] }))
+            }
+          }
+          return
+        }
+        setFailedBatch(null)
+        await executeStrategy(generateImage)
         setResults((prev) => {
           prev.forEach(({ url }) => URL.revokeObjectURL(url))
           return out
@@ -526,7 +582,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         if (!controller.signal.aborted) setRunning(false)
       }
     },
-    [connection, fileItems, isLocalAgentHost, t, uploads]
+    [connection, fileItems, isLocalAgentHost, labels, t, uploads]
   )
 
   const handleRunAll = () => {
@@ -741,7 +797,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                 value={settings.prompt}
                 onChange={(e) => updateAgentImage(id, { prompt: e.target.value })}
               />
+              <Checkbox disabled={running} checked={!!settings.onePromptPerLine}
+                onChange={(event) => updateAgentImage(id, { onePromptPerLine: event.target.checked })}>{labels.mode}</Checkbox>
               {settings.hosted && <small>{t('hostedWorkflowConversion', settings.hosted)}</small>}
+              <Checkbox disabled={running} checked={!!settings.uploadReference}
+                onChange={(event) => updateAgentImage(id, { uploadReference: event.target.checked, useReference: false })}>
+                {labels.upload}
+              </Checkbox>
               {settings.uploadReference ? <label>{t('hostedWorkflowUpload')}
                 <input type="file" accept="image/*" disabled={running} style={INPUT_FULL}
                   onChange={(event) => {
@@ -1497,9 +1559,13 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
+    [t, labels, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems]
   )
 
+  const batchSettings = graphNodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage
+  const batchCount = batchSettings ? promptLines(batchSettings.prompt).length : 0
+  const invalidBatch = !!batchSettings && (batchCount < 1 || batchCount > 32 || fileItems.length > 1 ||
+    graphNodes.filter(node => node.type === 'agentImageGenerate').length !== 1)
   const hasAgentNodes = graphNodes.some((node) => node.type === 'agentImageGenerate')
   const hasAgentReferences = graphNodes.some((node) => node.type === 'agentImageGenerate' && (node.agentImage?.useReference || node.agentImage?.uploadReference))
 
@@ -1739,7 +1805,14 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           ) : undefined}
         />
       )}
-      <Button type="primary" loading={running} onClick={handleRunAll} block>
+      {batchSettings && <div>{invalidBatch ? labels.limit : `${labels.count}: ${batchCount}`}</div>}
+      {failedBatch && failedBatch.configuration === batchConfigurationKey(graphNodes, graphEdges) && failedBatch.edges === graphEdges && failedBatch.files === fileItems &&
+        failedBatch.uploads === uploads && failedBatch.rows.map(row => <div key={row.line}>
+          <Button disabled={running} onClick={() => void executeParsedWorkflow(graphNodes, graphEdges, true, row)}>
+            {labels.retry} {row.line}
+          </Button> {row.prompt} — {row.error}
+        </div>)}
+      <Button type="primary" disabled={invalidBatch} loading={running} onClick={handleRunAll} block>
         {t(
           hasAgentNodes ? 'roninProWorkflowAgentRun' : graphNodes.some((n) => n.type === 'workflowInputImage')
             ? 'roninProWorkflowRunTargeted' : 'roninProWorkflowRunAll'

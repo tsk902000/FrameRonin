@@ -76,6 +76,7 @@ export type WorkflowNodeType =
 export interface WorkflowAgentImageSettings {
   provider: ImageAgent
   prompt: string
+  onePromptPerLine?: boolean
   uploadReference?: boolean
   hosted?: { model: string; size: string; ratio: string }
   useReference: boolean
@@ -360,6 +361,17 @@ function orderIncomingEdgesForVerticalStitch(
     if (xa !== xb) return xa - xb
     return ea.source.localeCompare(eb.source)
   })
+}
+
+/** Canvas positions affect execution only for unlinked chains and unslotted stitch inputs. */
+export function batchConfigurationKey(nodes: GraphNode[], edges: WorkflowEdge[]): string {
+  const ordered = edges.length ? nodes : [...nodes].sort((a, b) => a.x - b.x || a.y - b.y)
+  return JSON.stringify(ordered.map(({ id, type, params, agentImage, rearrangeGrid }) => ({
+    id, type, params, agentImage, rearrangeGrid,
+    stitchInputs: type === 'simpleStitchVertical'
+      ? orderIncomingEdgesForVerticalStitch(id, edges, nodes).map(edge => edge.source)
+      : undefined,
+  })))
 }
 
 function isPromptOnlyAgent(node: WorkflowNode | undefined): boolean {
@@ -1167,10 +1179,10 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
         (api.imageToImage && api.referenceMode !== 'upload' && api.referenceMode !== 'connection')) {
       throw new Error('HOSTED_SETTINGS_INVALID')
     }
-    if (api.onePromptPerLine === true) throw new Error('HOSTED_BATCH_UNSUPPORTED')
     return parseOneNode({
       id: rec.id, x: rec.x, y: rec.y, type: 'agentImageGenerate',
       agentImage: {
+        onePromptPerLine: api.onePromptPerLine,
         prompt: api.prompt, useReference: api.imageToImage && api.referenceMode === 'connection',
         uploadReference: api.imageToImage && api.referenceMode === 'upload',
         hosted: hostedDescription(api.model, api.imageSize, api.aspectRatio),
@@ -1216,6 +1228,7 @@ function parseOneNode(n: unknown, index: number, docVersion: number): GraphNode 
       agentImage: {
         provider,
         prompt: typeof settings.prompt === 'string' ? settings.prompt.slice(0, 4000) : '',
+        ...(settings.onePromptPerLine === true ? { onePromptPerLine: true } : {}),
         useReference: settings.useReference === true,
         ...(settings.uploadReference === true && !settings.useReference ? { uploadReference: true } : {}),
         ...(hosted ? { hosted: hostedDescription(hosted.model, hosted.size, hosted.ratio) } : {}),

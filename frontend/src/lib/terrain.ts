@@ -1,0 +1,111 @@
+import { Document, WebIO } from '@gltf-transform/core'
+import { BufferAttribute, BufferGeometry } from 'three'
+import { rasterDimensions } from './rasterDimensions'
+
+export interface Terrain { side: number; seed: string; span: number; relief: number; heights: Float32Array }
+export type Brush = 'raise' | 'lower' | 'smooth' | 'flatten'
+const clamp = (x: number) => Math.min(1, Math.max(0, x))
+export const sides = [33, 65, 129, 257]
+export function generateTerrain(seed: string, side: number): Terrain {
+  if (!sides.includes(side)) throw new Error('Unsupported grid size')
+  let hash = 2166136261
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  function noise(x: number, z: number) {
+    let n = hash ^ Math.imul(x, 374761393) ^ Math.imul(z, 668265263)
+    n = Math.imul(n ^ n >>> 13, 1274126177)
+    return ((n ^ n >>> 16) >>> 0) / 4294967295
+  }
+  const heights = new Float32Array(side * side)
+  for (let z = 0; z < side; z++) for (let x = 0; x < side; x++) {
+    let h = 0
+    for (let octave = 0; octave < 5; octave++) {
+      const freq = 3 * 2 ** octave / (side - 1)
+      const u = x * freq, v = z * freq, i = Math.floor(u), j = Math.floor(v)
+      const dx = u-i, dz = v-j, a = dx*dx*(3-2*dx), b = dz*dz*(3-2*dz)
+      h += ((noise(i,j)*(1-a)+noise(i+1,j)*a)*(1-b) + (noise(i,j+1)*(1-a)+noise(i+1,j+1)*a)*b) / (2 ** octave)
+    }
+    heights[z * side + x] = h / 1.9375
+  }
+  return { seed, side, heights, span: 64, relief: 16 }
+}
+export function readProject(text: string): Terrain {
+  if (text.length > 2_000_000) throw new Error('Project too large')
+  const p = JSON.parse(text)
+  if (p?.format !== 'frameronin-terrain-1' || !sides.includes(p.side) || typeof p.seed !== 'string' ||
+    p.seed.length > 128 || !Number.isFinite(p.span) || p.span < 1 || p.span > 4096 ||
+    !Number.isFinite(p.relief) || p.relief < 0 || p.relief > 1024 || !Array.isArray(p.heights) ||
+    p.heights.length !== p.side ** 2 || !p.heights.every((h: unknown) => typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 1)) throw new Error('Invalid terrain project')
+  return { side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
+}
+export function applyBrush(t: Terrain, cx: number, cz: number, brush: Brush, radius: number, strength: number, target: number) {
+  const {side, heights} = t
+  const smoothed: [number,number][] = []
+  for (let z = Math.max(0, Math.ceil(cz-radius)); z <= Math.min(side-1, Math.floor(cz+radius)); z++) {
+    for (let x = Math.max(0, Math.ceil(cx-radius)); x <= Math.min(side-1, Math.floor(cx+radius)); x++) {
+      const weight = strength * Math.max(0, 1 - Math.hypot(x-cx,z-cz)/radius)
+      if (!weight) continue
+      const i = z*side+x, h = heights[i]
+      if (brush === 'smooth') {
+        let sum = 0, count = 0
+        for (let nz=Math.max(0,z-1); nz<=Math.min(side-1,z+1); nz++) for (let nx=Math.max(0,x-1); nx<=Math.min(side-1,x+1); nx++) {
+          sum += heights[nz*side+nx]; count++
+        }
+        smoothed.push([i, h + (sum/count-h)*weight])
+      } else heights[i] = clamp(h + weight * (brush === 'flatten' ? target-h : brush === 'raise' ? 1 : -1))
+    }
+  }
+  for (const [i,h] of smoothed) heights[i] = h
+}
+export async function importHeightmap(file: File, side: number) {
+  if (!sides.includes(side) || file.size > 20*1024*1024) throw new Error('Image too large')
+  const {width,height} = rasterDimensions(await file.arrayBuffer(),file.type)
+  if (!width || !height || width*height > 16_000_000 || Math.max(width,height)>16384) throw new Error('Invalid image size')
+  const bmp = await createImageBitmap(file)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = side
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(bmp,0,0,side,side)
+    const {data} = ctx.getImageData(0,0,side,side)
+    return Float32Array.from({length: side*side}, (_,i) => (data[i*4]*0.2126+data[i*4+1]*0.7152+data[i*4+2]*0.0722)*data[i*4+3]/65025)
+  } finally { bmp.close() }
+}
+export function renderTerrain(canvas: HTMLCanvasElement,t: Terrain, grayscale = false) {
+  const {side, heights, span, relief} = t
+  canvas.width = canvas.height = side
+  const ctx = canvas.getContext('2d')!, image = ctx.createImageData(side,side)
+  const gradient = (side-1)*relief/(2*span)
+  for (let i=0; i<heights.length; i++) {
+    const h=heights[i], x=i%side, z=Math.floor(i/side)
+    const dx=(heights[z*side+Math.min(side-1,x+1)]-heights[z*side+Math.max(0,x-1)])*gradient
+    const dz=(heights[Math.min(side-1,z+1)*side+x]-heights[Math.max(0,z-1)*side+x])*gradient
+    const light = 0.48+0.65*Math.max(0,(0.65+0.55*dx+0.52*dz)/Math.hypot(1,dx,dz))
+    const color = grayscale ? [255*h,255*h,255*h] : [(65+150*h)*light,(100+110*h)*light,(74+115*h)*light]
+    image.data.set([...color,255],i*4)
+  }
+  ctx.putImageData(image,0,0)
+}
+export async function terrainGLB({side, heights, span, relief}: Terrain) {
+  const positions = new Float32Array(side*side*3), uv = new Float32Array(side*side*2)
+  const indices = new Uint32Array((side-1)**2*6)
+  let offset = 0
+  for (let z=0;z<side;z++) for(let x=0;x<side;x++) {
+    const i=z*side+x, u=x/(side-1), v=z/(side-1)
+    positions.set([(u-0.5)*span,heights[i]*relief,(v-0.5)*span],i*3)
+    uv.set([u,v],i*2)
+    if (x+1<side && z+1<side) {
+      indices.set([i,i+side,i+1,i+1,i+side,i+side+1],offset); offset+=6
+    }
+  }
+  const geometry = new BufferGeometry().setAttribute('position',new BufferAttribute(positions,3)).setIndex(new BufferAttribute(indices,1))
+  geometry.computeVertexNormals()
+  const doc = new Document(), buffer = doc.createBuffer()
+  const prim = doc.createPrimitive()
+  for (const [key, type, data] of [
+    ['POSITION','VEC3',positions],['NORMAL','VEC3',new Float32Array(geometry.getAttribute('normal').array)],['TEXCOORD_0','VEC2',uv]
+  ] as const) prim.setAttribute(key,doc.createAccessor().setType(type).setArray(data).setBuffer(buffer))
+  prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(indices).setBuffer(buffer))
+  prim.setMaterial(doc.createMaterial('Terrain').setBaseColorFactor([0.38,0.53,0.35,1]).setMetallicFactor(0).setRoughnessFactor(1))
+  doc.createScene('Terrain').addChild(doc.createNode('Terrain').setMesh(doc.createMesh('Heightfield').addPrimitive(prim)))
+  return new Uint8Array(await new WebIO().writeBinary(doc))
+}

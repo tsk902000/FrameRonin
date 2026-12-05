@@ -7,6 +7,8 @@ import { sequenceCopy } from '../i18n/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 import { posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
 import QuickReskin from './QuickReskin'
+import GatheringMotions from './GatheringMotions'
+import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
@@ -59,6 +61,7 @@ const EMPTY_CENTER = [4] as const
 interface ImageSequenceStudioProps {
   mode: ImageSequenceMode
   onBack: () => void
+  initialReference?: File
 }
 
 interface SheetGrid {
@@ -116,7 +119,7 @@ export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
   return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} /> : <SequenceStudio {...props} />
 }
 
-function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
+function SequenceStudio({ mode, onBack, initialReference }: ImageSequenceStudioProps) {
   const { t, lang } = useLanguage()
   const copy = sequenceCopy[lang]
   const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
@@ -128,8 +131,15 @@ function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
   const id = useId()
   const referenceInput = useRef<HTMLInputElement>(null)
   const activeReferenceSlot = useRef<ReferenceSlot>('primary')
-  const [references, setReferences] = useState<Partial<Record<ReferenceSlot, File>>>({})
-  const [referenceError, setReferenceError] = useState('')
+  const [references, setReferences] = useState<Partial<Record<ReferenceSlot, File>>>(() => {
+    if (initialReference && REFERENCE_TYPES.includes(initialReference.type) && initialReference.size > 0
+      && initialReference.size <= REFERENCE_LIMIT_MB * 1024 * 1024) return { primary: initialReference }
+    return {}
+  })
+  const [referenceError, setReferenceError] = useState(() => {
+    if (!initialReference || references.primary) return ''
+    return t(initialReference.size > REFERENCE_LIMIT_MB * 1024 * 1024 ? 'hd2dReferenceTotalLimit' : 'agentImageImportInvalid')
+  })
   const [description, setDescription] = useState('')
   const [effect, setEffect] = useState<Effect>('fire')
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
@@ -175,7 +185,7 @@ function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
     const version = ++resultVersion.current
     let frames: SequenceFrame[] = []
     try {
-      if (mode === 'freeSequence') frames = await readSequenceSheet(file, layout.columns, layout.rows)
+      if (mode === 'freeSequence' || mode === 'effects') frames = await readSequenceSheet(file, layout.columns, layout.rows)
     } catch (cause) {
       if (version !== resultVersion.current) return false
       throw cause
@@ -237,6 +247,7 @@ function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
       <Typography.Paragraph type="secondary">{t(intro)}</Typography.Paragraph>
 
       <Flex vertical gap={16} style={{ maxWidth: 640 }}>
+        {mode === 'effects' && <EffectsLibrary />}
         {mode === 'effects' && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-effect`}>{t('sequenceEffect')}</label>
@@ -253,6 +264,11 @@ function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
             />
           </Flex>
         )}
+        {mode === 'freeSequence' && <GatheringMotions onSelect={motion => {
+          setDescription(motion)
+          setPreferredColumns(6)
+          setFrameCount(12)
+        }} />}
         {mode !== 'turnaround' && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-description`}>
@@ -415,6 +431,7 @@ function SequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
+          {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={sheet.version} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={sheet.version} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
           <SpriteSheetTool key={sheet.version} initialSheet={sheet} />
         </section>

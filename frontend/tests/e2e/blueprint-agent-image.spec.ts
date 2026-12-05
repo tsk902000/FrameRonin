@@ -153,13 +153,9 @@ for (const template of ['text-to-image', 'image-connection', 'image-upload']) {
   })
 }
 
-test('rejects batch prompts and unknown nodes while keeping the working graph', async ({ page }) => {
+test('rejects unknown nodes while keeping the working graph', async ({ page }) => {
   const agent = { id: 'keep', type: 'agentImageGenerate', agentImage: { provider: 'claude', prompt } }
   await importBlueprint(page, [agent])
-  await importBlueprint(page, [{ type: 'apiImageGenerate', apiImage: {
-    prompt: 'first\nsecond', imageToImage: false, onePromptPerLine: true,
-  } }])
-  await expect(page.getByText(/Local blueprints do not support one job per prompt line/)).toBeVisible()
   await importBlueprint(page, [agent, { type: 'missing-node' }])
   await expect(page.getByText(/contains a node this editor does not support/)).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Image description', exact: true })).toHaveValue(prompt)
@@ -223,5 +219,120 @@ test('rejects malformed hosted links before normalization', async ({ page }) => 
     await importBlueprint(page, [resize, agent], [{ source: 'resize', target: 'agent', ...invalid }])
     await expect(page.getByText(/Check the incoming connection/).last()).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Image description' })).toHaveCount(0)
+  }
+})
+
+for (const template of ['text-to-image', 'image-upload', 'image-connection']) {
+  test(`batches hosted ${template} by line and retries only the failed request`, async ({ page }) => {
+    const fixture = JSON.parse(await readFile(`tests/fixtures/hosted-workflows/api-${template}.json`, 'utf8'))
+    const hosted = fixture.nodes.find((node: {type: string}) => node.type === 'apiImageGenerate')
+    Object.assign(hosted.apiImage, { prompt: 'first\n \nsecond', onePromptPerLine: true })
+    await importBlueprint(page, fixture.nodes, fixture.edges)
+    await expect(page.getByRole('checkbox', {name: 'One prompt per line'})).toBeChecked()
+    if (template !== 'text-to-image') {
+      const input = template === 'image-upload' ? page.getByLabel('Choose a reference image for this node') :
+        page.locator('input[type="file"][multiple]')
+      await input.setInputFiles({ name: 'ref.png', mimeType: 'image/png', buffer: png })
+    }
+    await connect(page)
+    const requests: string[] = []
+    await page.route('**/api/image-agents/generate*', async route => {
+      const body = route.request().postDataBuffer()!
+      const line = body.toString().includes('first') ? 'first' : 'second'
+      if (template !== 'text-to-image') {
+        const offset = body.indexOf(Buffer.from([137, 80, 78, 71]))
+        expect(offset).toBeGreaterThan(0)
+        expect(body.readUInt32BE(offset + 16)).toBe(template === 'image-upload' ? 64 : 512)
+      } else expect(route.request().postDataJSON().prompt).toBe(line)
+      requests.push(line)
+      if (requests.length === 1) return route.fulfill({ status: 503, json: { detail: 'Fixture failure' } })
+      return route.fulfill({ contentType: 'image/png', body: png })
+    })
+    await expect(page.getByText('Generation requests: 2')).toBeVisible()
+    expect(requests).toEqual([])
+    await page.getByRole('button', { name: 'Run workflow', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Download PNG' })).toHaveCount(1)
+    await page.getByRole('button', { name: 'Retry line 1' }).click()
+    await expect(page.getByRole('button', { name: 'Download PNG' })).toHaveCount(2)
+    expect(requests).toEqual(['first', 'second', 'first'])
+  })
+}
+
+test('local batch is opt-in and rejects multiple agents or source files', async ({page}) => {
+  const node = { id: 'agent', type: 'agentImageGenerate', agentImage: { provider: 'claude', prompt: 'one\ntwo' } }
+  await importBlueprint(page, [node])
+  const option = page.getByRole('checkbox', {name: 'One prompt per line'})
+  await expect(option).not.toBeChecked()
+  await option.check()
+  await expect(page.getByText('Generation requests: 2')).toBeVisible()
+  const editor = page.getByRole('textbox', {name: 'Image description'})
+  await editor.fill(Array(33).fill('prompt').join('\n'))
+  await expect(page.getByRole('button', {name: 'Run workflow', exact: true})).toBeDisabled()
+  await editor.fill('one\ntwo')
+  await importBlueprint(page, [
+    {...node, agentImage: {...node.agentImage, onePromptPerLine: true}}, {...node, id: 'extra'},
+  ])
+  await expect(page.getByRole('button', {name: 'Run workflow', exact: true})).toBeDisabled()
+  await importBlueprint(page, [{...node, agentImage: {...node.agentImage, onePromptPerLine: true}}])
+  await page.locator('input[type="file"][multiple]').setInputFiles(
+    ['a.png','b.png'].map(name => ({name, mimeType: 'image/png', buffer: png})))
+  await expect(page.getByRole('button', {name: 'Run workflow', exact: true})).toBeDisabled()
+})
+
+test('retries downstream processing without resubmitting a generated image', async ({ page }) => {
+  await connect(page)
+  let submissions = 0
+  await page.route('**/api/image-agents/generate', async route => {
+    submissions++
+    expect(route.request().postDataJSON()).toEqual({ provider: 'claude', prompt: 'generate' })
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from('fixture decode error') })
+  })
+  await importBlueprint(page, [
+    { id: 'agent', type: 'agentImageGenerate', agentImage: { provider: 'claude', prompt: 'generate', onePromptPerLine: true }},
+    { id: 'resize', type: 'resize' },
+  ], [{source: 'agent', target: 'resize'}])
+  await page.getByRole('button', {name: 'Run workflow', exact: true}).click()
+  const retry = page.getByRole('button', {name: 'Retry line 1'})
+  await expect(retry).toBeEnabled()
+  await retry.click()
+  await expect(retry).toBeEnabled()
+  expect(submissions).toBe(1)
+})
+test('keeps retries after a canvas drag and replaces the previous batch on a fresh run', async ({ page }) => {
+  await connect(page)
+  await importBlueprint(page, [{ id: 'agent', type: 'agentImageGenerate', x: 150, y: 100,
+    agentImage: { provider: 'claude', prompt: 'one\ntwo', onePromptPerLine: true } }])
+  let submissions = 0
+  await page.route('**/api/image-agents/generate', route => {
+    submissions++
+    if (submissions === 1) return route.fulfill({ status: 503, json: { detail: 'fixture failure' } })
+    return route.fulfill({ contentType: 'image/png', body: png })
+  })
+  const run = page.getByRole('button', { name: 'Run workflow', exact: true })
+  const retry = page.getByRole('button', { name: 'Retry line 1' })
+  const images = page.getByRole('button', { name: 'Download PNG' }).locator('..').locator('img')
+  await run.click()
+  await expect(images).toHaveCount(1)
+  const header = page.locator('div[style*="cursor: grab;"]').filter({hasText: 'Generate with local agent'}).last()
+  await header.scrollIntoViewIfNeeded()
+  const box = (await header.boundingBox())!
+  await page.mouse.move(box.x + 45, box.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 85, box.y + 32, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await header.boundingBox())!.x).toBeGreaterThan(box.x + 5)
+  await expect(retry).toBeVisible()
+  const description = page.getByRole('textbox', { name: 'Image description' })
+  await description.fill('one\nchanged')
+  await expect(retry).toHaveCount(0)
+  await description.fill('one\ntwo')
+  await retry.click()
+  await expect(images).toHaveCount(2)
+  const oldURLs = await images.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).src))
+  await run.click()
+  await expect.poll(() => submissions).toBe(5)
+  await expect(images).toHaveCount(2)
+  for (const url of oldURLs) {
+    expect(await page.evaluate(async value => fetch(value).then(() => true, () => false), url)).toBe(false)
   }
 })

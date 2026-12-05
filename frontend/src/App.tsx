@@ -42,6 +42,10 @@ import MapStitch from './components/MapStitch'
 
 const ImageMatte = lazy(() => import('./components/ImageMatte'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
+const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
+const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
+const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
+const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
@@ -114,6 +118,7 @@ function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
   const [mode, setMode] = useState<AppMode>(null)
+  const [sequenceReference, setSequenceReference] = useState<File>()
   const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
   const [roninProDeepLink, setRoninProDeepLink] = useState<string | null>(null)
@@ -158,6 +163,7 @@ function App() {
         setImageSubMode('select')
       }
       setRoninProDeepLink(null)
+      setSequenceReference(undefined)
       setMode(null)
     }
     window.addEventListener('keydown', onKeyDown)
@@ -382,6 +388,7 @@ function App() {
             <Card>
               <ModeSelector
                 onSelect={(m) => {
+                  setSequenceReference(undefined)
                   setMode(m)
                   if (m === 'image') {
                     setImageSubMode('select')
@@ -581,12 +588,28 @@ function App() {
             <AiPixelAnimalsHub onBack={() => setMode(null)} />
           ) : mode === 'gemPixelPotpourri' ? (
             <GemPixelPotpourriHub onBack={() => setMode(null)} />
+          ) : mode === 'spriteEquipment' ? (
+            <Suspense fallback={<Spin />}>
+              <SpriteEquipment onBack={() => setMode(null)} onContinue={(next, reference) => {
+                setSequenceReference(reference)
+                setMode(next)
+              }} />
+            </Suspense>
+          ) : mode === 'videoTimeline' ? (
+            <Suspense fallback={<Spin />}><VideoTimeline onBack={() => setMode(null)} /></Suspense>
+          ) : mode === 'terrainEditor' ? (
+            <Suspense fallback={<Spin />}><TerrainEditor onBack={() => setMode(null)} /></Suspense>
+          ) : mode === 'skeletalAnimator' ? (
+            <Suspense fallback={<Spin />}><SkeletalAnimator onBack={() => setMode(null)} /></Suspense>
           ) : mode === 'actionPack' ? (
             <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => setMode(null)} /></Suspense>
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets onBack={() => setMode(null)} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
-            <ImageSequenceStudio key={mode} mode={mode} onBack={() => setMode(null)} />
+            <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} onBack={() => {
+              setSequenceReference(undefined)
+              setMode(null)
+            }} />
           ) : mode === 'freeImage' ? (
             <FreeImageCanvas onBack={() => setMode(null)} />
           ) : mode === 'starterCharacter' ? (

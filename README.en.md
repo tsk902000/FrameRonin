@@ -161,7 +161,19 @@ For a Max sheet with uneven row spacing, **Align pose rows** previews the correc
 
 **Eight-direction action pack** turns a 3×3 compass sheet into walk, run, idle or attack animations. Use five generated directions and mirror the other three, or generate each direction independently. Export the completed animations with PNG frames, GIFs and timing metadata.
 
+**Sprite Equipment** takes a character frame and an item sketch, description or preset. Choose a variation, download the PNG or send it directly into **Character Turnaround** or **Free Sequence**. Connected-background removal is optional.
+
+In **Free Sequence**, **Fishing and gathering** and **Mining and woodcutting** each set up a two-row atlas with six frames per action. You can edit the motion description and layout before generating.
+
+In **Effects**, download an original shockwave, comet or frost animation, edit its frames, or choose **Customize selected effect** to send the edited atlas to your CLI. Godot scene ZIPs preserve the frame timing and loop setting.
+
+**Skeletal Animator** imports transparent parts or generates them with your selected CLI. Set the pivots, attach parts to parents, and animate their positions and rotations with keyframes. Save the editable project or export a Godot 4 scene or Spine 4.2 skeleton, atlas and textures.
+
+**Terrain Editor** starts from a seed, an imported heightmap or a CLI-generated heightmap. Sculpt the surface and save the editable project, a grayscale heightmap or a GLB mesh. **Video Timeline** combines videos and stills with per-clip trims, captions and effects and an optional audio track. Export runs in real time at 640×360. Keep the tab active until the download finishes.
+
 Open **Free Image Canvas** from the home screen or press **Z**. Import or generate images, choose content and style references, and select a card to create edited versions. Save the canvas to reopen the images and their branches. In **RoninPro → Custom workflow**, the skill's text-to-image, uploaded-reference and connected-reference templates can run with a local CLI.
+
+Select **One prompt per line** on a blueprint image node to run up to 32 prompts with a shared reference or text alone. Check the request count, then click Run. Completed rows stay available while you retry individual failures.
 
 **Layer Composer** opens layered RGB raster PSD files and can export an edited PSD or a flattened PNG. **Map Stitch** can expand into multiple positions using successive overlap references. **Tile Map Editor** supports 16- and 47-tile terrain rules and 16-tile wall rules. Download its Godot ZIP for a runnable project with an editable map and a reusable TileSet.
 
