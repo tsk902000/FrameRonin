@@ -61,6 +61,13 @@ export function useStitchProject() {
     setUploads(prev => ({ ...prev, [key]: image }))
   }
 
+  /** Replace the main image in place: tiles, regions, feathering and order stay. */
+  function replaceSource(image: LoadedImage) {
+    const previous = latest.current.source
+    if (previous && previous.url !== image.url) URL.revokeObjectURL(previous.url)
+    setSource(image)
+  }
+
   function addGeneratedTile(key: TileKey, tile: Tile, image: LoadedImage) {
     setReplacePixel(prev => ({ ...prev, [key]: false }))
     setTiles(prev => ({ ...prev, [key]: tile }))
@@ -125,7 +132,7 @@ export function useStitchProject() {
   return {
     view, setView, source, tiles, setTiles, uploads, feathers, replacePixel, hidden, setHidden, order, regions,
     selectedKey, setSelectedKey, horizontalOverlapPercent, setHorizontalOverlapPercent, verticalOverlapPercent, setVerticalOverlapPercent,
-    expandSplit, setExpandSplit, startWithSource, setTileUpload, addGeneratedTile, unloadTile, changeFeather, changeOrder,
+    expandSplit, setExpandSplit, startWithSource, replaceSource, setTileUpload, addGeneratedTile, unloadTile, changeFeather, changeOrder,
     setTileRegions, applyContent, applySnapshot, replaceImages, overallFor,
   }
 }

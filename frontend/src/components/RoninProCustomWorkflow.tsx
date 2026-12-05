@@ -3,7 +3,9 @@ import {BLUEPRINT_INPUT_IMAGE_NODE_WIDTH,getBlueprintNodeWidth,getCustomRearrang
 import WorkflowSelectionEditor from './WorkflowSelectionEditor'
 import {planWorkflowBatch, renderWorkflowBatchOutput} from '../lib/workflowBatchStages'
 import { pixelGridControls, pixelGridDefaults } from '../lib/workflowPixelGrid'
-import { advancedRange, parseAdvancedFields } from '../lib/roninProWorkflowAdvanced'
+import { parseAdvancedFields } from '../lib/roninProWorkflowAdvanced'
+import { CopyTargetsEditor, PerfectMatteEditor, QuantizeAlphaEditor, SuperEraserEditor, TimeGateEditor, type NodePoint } from './workflow/AdvancedNodeEditors'
+import { ADVANCED_EDITOR_COPY } from './workflow/advancedEditorCopy'
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   Alert,
@@ -68,7 +70,7 @@ const { Dragger } = Upload
 const { Text } = Typography
 
 const STORAGE_KEY = 'roninProCustomWorkflow.v3'
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 const LOCAL_AGENT_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const IMAGE_AGENT_NAMES: Record<ImageAgent, string> = {
   codex: 'Codex',
@@ -252,6 +254,15 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
     }))
     if (key === 'copyOutCount') setGraphEdges(edges => edges.filter(edge =>
       edge.source !== id || Number(edge.sourcePort?.slice(3)) <= value))
+  }, [])
+
+  /** Replace a node's seed points or copy targets; the first one also mirrors into the numeric params. */
+  const updateNodePoints = useCallback((id: string, field: 'seedPoints' | 'copyOffsets', points: NodePoint[]) => {
+    const [xKey, yKey] = field === 'seedPoints' ? ['seedX', 'seedY'] : ['regionOffsetX', 'regionOffsetY']
+    setGraphNodes(list => list.map(node => {
+      if (node.id !== id || !points[0]) return node
+      return { ...node, [field]: points, params: { ...node.params, [xKey]: points[0].x, [yKey]: points[0].y } }
+    }))
   }, [])
 
   const updateAgentImage = useCallback((id: string, settings: Partial<WorkflowAgentImageSettings>) => {
@@ -796,17 +807,23 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
         case 'copyBranch':
           return numeric('copyOutCount', '输出数量', 2, 16, 2)
         case 'timeGate':
-          return numeric('expiresAtMs', '到期时间（Unix 毫秒，0 表示无限期）', 0, Number.MAX_SAFE_INTEGER, 0)
+          return <TimeGateEditor lang={lang} params={p} onParam={(key, value) => updateNodeParam(id, key, value)} />
         case 'perfectMatte':
+          return <PerfectMatteEditor lang={lang} params={p} onParam={(key, value) => updateNodeParam(id, key, value)} />
         case 'complexRegionCopy':
         case 'conditionalSuperEraser': {
           const extras = n.type === 'complexRegionCopy'
             ? { complexSelection: n.complexSelection, copyOffsets: n.copyOffsets }
             : { seedPoints: n.seedPoints }
+          const onParam = (key: string, value: number) => updateNodeParam(id, key, value)
           return <div style={{ display: 'grid', gap: 5 }}>
-            {Object.entries(p).map(([key, value]) => <Fragment key={key}>
-              {numeric(key, key, ...advancedRange(n.type, key), value)}
-            </Fragment>)}
+            {n.type === 'conditionalSuperEraser'
+              ? <SuperEraserEditor lang={lang} params={p} onParam={onParam}
+                points={n.seedPoints?.length ? n.seedPoints : [{ x: p.seedX ?? 0, y: p.seedY ?? 0 }]}
+                onPoints={points => updateNodePoints(id, 'seedPoints', points)} />
+              : <CopyTargetsEditor lang={lang} params={p} onParam={onParam}
+                points={n.copyOffsets?.length ? n.copyOffsets : [{ x: p.regionOffsetX ?? 0, y: p.regionOffsetY ?? 0 }]}
+                onPoints={points => updateNodePoints(id, 'copyOffsets', points)} />}
             {n.type==='complexRegionCopy' && <WorkflowSelectionEditor value={n.complexSelection} images={selectionPreviewSources(
               id, graphNodes, graphEdges, fileItems.map(item => item.file),
               async nodeId => {
@@ -822,7 +839,8 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
               }, { en: 'Processed input', zh: '处理后的输入', ja: '処理後の入力' }[lang],
             )}
               onSave={selection=>setGraphNodes(list=>list.map(node=>node.id===id?{...node,complexSelection:selection}:node))}/>}
-            {n.type !== 'perfectMatte' && <label>{nodeLabel(n.type === 'complexRegionCopy' ? '选区及偏移 JSON' : '种子坐标 JSON')}
+            <details><summary style={{ color: '#9aa3b5', cursor: 'pointer' }}>{ADVANCED_EDITOR_COPY[lang].advancedJson}</summary>
+            <label>{nodeLabel(n.type === 'complexRegionCopy' ? '选区及偏移 JSON' : '种子坐标 JSON')}
               <Input.TextArea key={JSON.stringify(extras)} defaultValue={JSON.stringify(extras)} autoSize
                 onBlur={event => {
                   try {
@@ -832,7 +850,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
                       ? { ...node, seedPoints: undefined, copyOffsets: undefined, complexSelection: undefined, ...fields, params } : node))
                   } catch (error) { message.error(String(error)) }
                 }} />
-            </label>}
+            </label></details>
           </div>
         }
         case 'regionCopy':
@@ -867,6 +885,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return <Space direction="vertical">
             {numeric('qColors', 'roninProWorkflowQuantizeColors', 2, 4096, 16)}
             {numeric('qDelta', 'roninProWorkflowQuantizeDelta', 0, 442, 2)}
+            <QuantizeAlphaEditor lang={lang} params={p} onParam={(key, value) => updateNodeParam(id, key, value)} />
           </Space>
         case 'perfectPixel':
           return <Space direction="vertical">
@@ -1677,7 +1696,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           return null
       }
     },
-    [t, lang, labels, nodeLabel, running, uploads, updateAgentImage, updateNodeParam, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems, graphNodes, graphEdges]
+    [t, lang, labels, nodeLabel, running, uploads, updateAgentImage, updateNodeParam, updateNodePoints, adjustStitchSlotCount, updateCustomRearrangeDimension, updateCustomRearrangeCell, fillRearrangeGridAutoSequence, fileItems, graphNodes, graphEdges]
   )
 
   const batchSettings = graphNodes.find(node => node.agentImage?.onePromptPerLine)?.agentImage

@@ -46,11 +46,10 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
   await expect(dialog.getByRole('status')).toHaveText('已停止，已完成 1 块。')
   expect(requests).toHaveLength(1)
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(1)
-  await dialog.getByRole('button', { name: '开始生成 1 块' }).click()
-  await expect(dialog.getByRole('status')).toContainText('temporary failure')
-  await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(1)
+  // A failed tile is retried (up to three attempts) instead of halting the run.
   await dialog.getByRole('button', { name: '开始生成 1 块' }).click()
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(2)
+  await expect(dialog.getByRole('status')).toHaveText('已完成 1 块。')
   expect(requests).toHaveLength(3)
   expect(requests.every(body => body.includes('side-scrolling camera'))).toBe(true)
   expect(requests[0]).toContain('filename="seed.png"')

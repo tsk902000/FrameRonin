@@ -44,6 +44,20 @@ test('indexes 64 unique module sections and registered destinations', () => {
   }
 })
 
+test('rebuilt tools are described as the local tools they open', () => {
+  const rows = Object.values(guideSections).flat()
+  const forLink = (link: number) => rows.filter(row => row[3].includes(link))
+  const stale = /publisher page|publisher’s NPC introduction|Open regular Image Processing|Compare full RGBA|edge erosion|Select the region/
+  for (const link of [17, 18, 35, 57, 64, 71, 78]) {
+    expect(forLink(link).length).toBeGreaterThan(0)
+    for (const row of forLink(link)) expect(row[4]).not.toMatch(stale)
+  }
+  expect(forLink(17)[0][4]).toContain('Godot 4 world')
+  expect(forLink(57)[0][4]).toMatch(/holes.*regions/)
+  expect(forLink(35)[0][4]).toContain('npc.json library')
+  expect(forLink(27)[0][4]).toContain('Smart Layer Composer')
+})
+
 for (const [languageIndex,locale] of locales.entries()) {
   test('opens a module in every guide family in ' + locale.lang, async ({page}) => {
     test.setTimeout(100_000)

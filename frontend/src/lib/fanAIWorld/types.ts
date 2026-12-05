@@ -52,7 +52,9 @@ export type FanActionType =
   | 'wander' | 'hold' | 'patrol' | 'gather_wood' | 'deliver_wood' | 'gather_herbs'
   | 'hail' | 'trade' | 'pact' | 'follow_ally' | 'attack_monster' | 'attack_boss'
   | 'flee' | 'rest_village' | 'level_up'
-  | 'br_rush_center' | 'br_skirt_inside' | 'br_seek_medkit' | 'br_use_medkit'
+  | 'br_rush_center' | 'br_skirt_inside' | 'br_seek_medkit' | 'br_use_medkit' | 'br_attack_rival'
+  | 'talk_player' | 'trade_player' | 'move_landmark' | 'approach_npc' | 'inspect_object'
+  | 'kite' | 'flank' | 'protect_ally'
 
 export type FanRisk = 'low' | 'medium' | 'high'
 
@@ -83,7 +85,11 @@ export interface FanDecision {
 }
 
 export type FanNpcStatus = 'active' | 'down' | 'eliminated'
-export type FanKiller = 'poison' | 'monster' | 'boss'
+/** 'rival' is another participant of a battle royale (an NPC or the player). */
+export type FanKiller = 'poison' | 'monster' | 'boss' | 'rival'
+
+/** Target id used by NPC options aimed at the player. */
+export const FAN_PLAYER_ID = 'player'
 
 /** A monster from the map scene; the sim may steer it (vx, vz, repathIn) while it chases. */
 export interface FanMonster { wx: number; wz: number; vx: number; vz: number; repathIn: number }
@@ -111,7 +117,7 @@ export interface FanEvent {
   id: number
   t: number
   clock: string
-  kind: 'level' | 'kill' | 'trade' | 'pact' | 'deliver' | 'down' | 'eliminated' | 'battle' | 'gear' | 'spawn'
+  kind: 'level' | 'kill' | 'trade' | 'pact' | 'deliver' | 'down' | 'eliminated' | 'battle' | 'gear' | 'spawn' | 'offer'
   text: string
   npcIds: string[]
 }

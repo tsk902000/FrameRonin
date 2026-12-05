@@ -8,11 +8,13 @@ import JSZip from 'jszip'
 import { useLanguage } from '../i18n/context'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
+import { IMAGE_UPLOAD_ACCEPT } from '../config/imageUpload'
 
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+/** Click-picker formats; JFIF is JPEG, and drag-and-drop already normalises it through StashDropZone. */
+const IMAGE_ACCEPT = IMAGE_UPLOAD_ACCEPT
 
 function splitSpriteSheet(
   img: HTMLImageElement,

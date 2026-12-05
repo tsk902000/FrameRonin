@@ -19,7 +19,7 @@ import RoninProL7SeamPreview from './RoninProL7SeamPreview'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 const REARRANGE_STORAGE_KEY = 'roninpro-customslice-rearrange'
 
 function frameFilename(index: number) {

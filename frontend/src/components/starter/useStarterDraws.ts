@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { processStarterImage, repairCutout, type StarterPiece } from '../../lib/starterImage'
-import { starterRecords, validStarterRecord, type StarterRecord } from '../../lib/starterRecords'
+import { listSharedStarterRecords, removeSharedRecord } from '../../lib/sceneCharacterRecords'
+import { starterRecords, type StarterRecord } from '../../lib/starterRecords'
 import { starterTemplate, type StarterTemplateId } from '../../lib/starterTemplates'
 import { canvasBlob, loadCanvas } from '../../lib/spriteCanvas'
 
@@ -89,7 +90,12 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
   const own = useCallback((url: string) => { urls.current.push(url); return url }, [])
   useEffect(() => {
     let active = true
-    starterRecords.list().then(rows => { if (active) setRecords(rows.filter(validStarterRecord)) }).catch(() => report.current('read'))
+    // Scene Character Draw's characters are listed too; they stay in their own store, outside Starter's budget.
+    listSharedStarterRecords().then(({ records: rows, failed }) => {
+      if (!active) return
+      setRecords(rows)
+      if (failed) report.current('read')
+    }).catch(() => report.current('read'))
     const owned = urls.current
     return () => { active = false; owned.forEach(url => URL.revokeObjectURL(url)) }
   }, [])
@@ -97,7 +103,7 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
   const persist = useCallback(async (draw: StarterDraw) => {
     try {
       await starterRecords.put(toRecord(draw))
-      setRecords((await starterRecords.list()).filter(validStarterRecord))
+      setRecords((await listSharedStarterRecords()).records)
     } catch { report.current('save') }
   }, [])
 
@@ -133,7 +139,7 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
     restore(record)
     try {
       await starterRecords.put(record)
-      setRecords((await starterRecords.list()).filter(validStarterRecord))
+      setRecords((await listSharedStarterRecords()).records)
     } catch { report.current('save') }
   }, [restore])
 
@@ -145,7 +151,7 @@ export function useStarterDraws(onStorageError: (kind: 'read' | 'save') => void)
 
   const removeRecord = useCallback(async (record: StarterRecord) => {
     try {
-      await starterRecords.remove(record.id)
+      await removeSharedRecord(record.id)
       setRecords(previous => previous.filter(entry => entry.id !== record.id))
     } catch { report.current('save') }
   }, [])

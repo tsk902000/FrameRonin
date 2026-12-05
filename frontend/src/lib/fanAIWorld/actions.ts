@@ -1,37 +1,17 @@
 // The legal action menu for one NPC and the rule brain's scores. The LLM brain
 // may only pick an id from this menu; the rule brain picks the best score.
-import { zoneRadius } from './battleRoyale'
+import { zonePhase, zoneRadius } from './battleRoyale'
 import { fill } from './copy'
+import { add, hpRatio, type Builder } from './menuBuilder'
+import { addPlaces, addPlayerOptions, addRivals, addTactics } from './menuExtras'
 import { distance, xpToNext, type FanNpcState } from './npcState'
 import type { FanPerception, FanWorldView } from './perception'
 import { FAN_ROLES } from './rosterData'
-import type { FanActionOption, FanActionType, FanPoint, FanRisk } from './types'
+import type { FanActionOption } from './types'
 
 const PARTNER_COOLDOWN_MS = 60_000
 const FLEE_RANGE = 90
 const MAX_CARRY = 4
-const JITTER = 0.12
-
-interface Builder {
-  view: FanWorldView
-  npc: FanNpcState
-  seen: FanPerception
-  bias: Partial<Record<FanActionType, number>>
-  rng: () => number
-  out: FanActionOption[]
-}
-
-interface OptionExtra { id?: string; target?: FanPoint | null; targetId?: string | null; label?: string; risk?: FanRisk }
-
-function add(b: Builder, type: FanActionType, score: number, extra: OptionExtra = {}): void {
-  const label = extra.label ?? b.view.text.actions[type]
-  b.out.push({
-    id: extra.id ?? type, type, label, targetId: extra.targetId ?? null, target: extra.target ?? null,
-    risk: extra.risk ?? 'low', score: Math.round((score + (b.bias[type] ?? 0) + b.rng() * JITTER) * 1000) / 1000,
-  })
-}
-
-const hpRatio = (npc: FanNpcState): number => npc.hp / Math.max(1, npc.maxHp)
 
 function addBasics(b: Builder): void {
   const { npc } = b
@@ -80,7 +60,9 @@ function addSocial(b: Builder): void {
     if (!view.br && fresh && goods && (npc.profile.canTrade || other.profile.canTrade)) {
       add(b, 'trade', npc.profile.temperament.greed * 0.4 + 0.2 + near, { id: `trade@${id}`, target, targetId: id, label: fill(t.actions.trade, { target: other.profile.name }) })
     }
-    if (!npc.allyId && !other.allyId && social > 0.35 && fresh) {
+    // In the battle-royale endgame nobody makes new allies.
+    const endgame = !!view.br && zonePhase(view.br, view.now) !== 'open'
+    if (!npc.allyId && !other.allyId && social > 0.35 && fresh && !endgame) {
       const threatened = seen.monsters.some(m => m.dist < 140) ? 0.15 : 0
       add(b, 'pact', social * 0.3 + threatened + near, { id: `pact@${id}`, target, targetId: id, label: fill(t.actions.pact, { target: other.profile.name }) })
     }
@@ -137,8 +119,12 @@ export function buildMenu(view: FanWorldView, npc: FanNpcState, seen: FanPercept
   addBasics(b)
   if (!view.br) addGathering(b)
   addSocial(b)
+  addPlayerOptions(b)
+  addPlaces(b)
   addCombat(b)
+  addTactics(b)
   addBattleRoyale(b)
+  addRivals(b)
   return b.out.sort((x, y) => y.score - x.score)
 }
 

@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Flex, InputNumber } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
-import { canParent, emptyRig, imagePart, poseAt, localPose, readRig, rigFileBytes, rigImageBytes, rigPartLimit, worldPoses, type RigPart, type RigPose } from '../lib/rig'
+import {
+  canParent, emptyRig, imagePart, poseAt, localPose, readRig, RIG_ROLES, RIG_SCALE_MAX, RIG_SCALE_MIN, rigFileBytes, rigImageBytes, rigPartLimit, worldPoses,
+  type RigPart, type RigPose, type RigRole,
+} from '../lib/rig'
 import { bindAnatomy, bindRigPart, createPreset, presets, projectClips, selectRigClip, type MotionPreset } from '../lib/rigMotions'
 import { exportRigGodot, exportRigSpine } from '../lib/skeletalExport'
+import RigMaterialsPicker from './skeletalAnimator/RigMaterialsPicker'
+import { fillRigCopy, RIG_PART_COPY, RIG_ROLE_LABELS } from './skeletalAnimator/rigPartCopy'
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -18,6 +23,7 @@ function download(blob: Blob, name: string) {
 export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: () => void; onOpenSkelForm?: () => void }) {
   const { lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
+  const partCopy = RIG_PART_COPY[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [project, setProject] = useState(emptyRig)
   const [selected, select] = useState('')
@@ -97,7 +103,7 @@ export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: (
     const current = poseAt(part, keyTime)
     const keys = part.keys.filter(k => k.time !== keyTime)
     if (keys.length >= 2000) { setError(l('Maximum 2000 keys per part', '每个部件最多 2000 个关键帧', '各パーツ最大2000キー')); return }
-    keys.push({ x: current.x, y: current.y, rotation: current.rotation, ...changes, time: keyTime })
+    keys.push({ ...current, ...changes, time: keyTime })
     patch({ keys: keys.sort((a,b) => a.time - b.time) })
     setTime(keyTime)
   }
@@ -123,6 +129,7 @@ export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: (
       <Button onClick={() => download(new Blob([JSON.stringify(project)], { type: 'application/json' }), 'animation.rig.json')}>{l('Save project', '保存工程', 'プロジェクトを保存')}</Button>
       {([['Godot', exportRigGodot], ['Spine 4.2', exportRigSpine]] as const).map(([label, fn]) => <Button key={label} disabled={!part && !project.parts.length} onClick={() => void run(async () => download(await fn(project), 'animation-' + label.split(' ')[0].toLowerCase() + '.zip'))}>{label} ZIP</Button>)}
     </Flex>
+    <RigMaterialsPicker lang={lang} disabled={busy} onImport={files => void addFiles(files)} onError={setError} />
     <input ref={partInput} aria-label="Part images" hidden type="file" multiple accept="image/png,image/webp,image/jpeg" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addFiles(files) }} />
     <input ref={projectInput} aria-label="Rig project" hidden type="file" accept=".json" onChange={e => {
       const file = e.target.files?.[0]; e.target.value = ''
@@ -143,7 +150,8 @@ export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: (
           const offset = { x:Math.max(-65536,Math.min(65536,Math.round(pos.x))), y:Math.max(-65536,Math.min(65536,Math.round(pos.y))) }
           if (animate) key(offset); else patch(offset)
         }}>
-        {project.parts.map(p => { const w = world.get(p.id)!; return <g key={p.id} transform={`translate(${w.x} ${w.y}) rotate(${w.rotation})`} onPointerDown={e => {
+        {project.parts.filter(p => p.visible !== false).map(p => { const w = world.get(p.id)!; return <g key={p.id} data-rig-part={p.name}
+          transform={`translate(${w.x} ${w.y}) rotate(${w.rotation}) scale(${w.scaleX ?? 1} ${w.scaleY ?? 1})`} onPointerDown={e => {
           if (playing || busy) return
           const svg = e.currentTarget.ownerSVGElement!
           const pt = pointer(svg,e.clientX,e.clientY)
@@ -181,11 +189,21 @@ export default function SkeletalAnimator({ onBack, onOpenSkelForm }: { onBack: (
           <option value="">{l('Scene root', '场景根节点', 'ルート')}</option>
           {project.parts.filter(p => canParent(project.parts, part.id, p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
+        <Flex gap={10} wrap align="center" style={{ marginTop: 8 }}>
+          <label>{partCopy.role} <select aria-label={partCopy.role} value={part.role ?? 'unknown'}
+            onChange={e => patch({ role: e.target.value as RigRole })}>
+            {RIG_ROLES.map(role => <option key={role} value={role}>{RIG_ROLE_LABELS[lang][role]}</option>)}</select></label>
+          <label><input type="checkbox" checked={part.visible !== false} onChange={e => patch({ visible: e.target.checked })} /> {partCopy.visible}</label>
+        </Flex>
         <Flex gap={10} wrap style={{ marginTop: 12 }}>
         {!animate && <>{number(l('Pivot X', '枢轴 X', '支点 X'), part.pivotX, 0, part.width, n => patch({ pivotX: n }))}
         {number(l('Pivot Y', '枢轴 Y', '支点 Y'), part.pivotY, 0, part.height, n => patch({ pivotY: n }))}</>}
         {(['x','y','rotation'] as const).map(k => number(k === 'rotation' ? l('Rotation °', '旋转 °', '回転 °') : k.toUpperCase(), pose[k], k === 'rotation' ? -36000 : -65536, k === 'rotation' ? 36000 : 65536, n => animate ? key({ [k]: n }) : patch({ [k]: n })))}
+        {(['scaleX','scaleY'] as const).map(k => number(partCopy[k], pose[k] ?? 1, RIG_SCALE_MIN, RIG_SCALE_MAX, n => animate ? key({ [k]: n }) : patch({ [k]: n })))}
         </Flex>
+        <output data-testid="spine-pose-readout" style={{ display: 'block', marginTop: 8 }}>{fillRigCopy(partCopy.poseOffset, {
+          x: (pose.x - part.x).toFixed(1), y: (pose.y - part.y).toFixed(1), rotation: (pose.rotation - part.rotation).toFixed(1),
+        })}</output>
       </fieldset>}
       </section>
     </Flex>

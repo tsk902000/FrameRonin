@@ -5,7 +5,7 @@ import { localMatteLabel } from '../lib/localMatte'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, ColorPicker, Segmented, Slider, Space, Spin, Typography, Upload } from 'antd'
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
-import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
+import { removeDetectedGeminiWatermark } from '../lib/geminiWatermarkDetect'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB, MATTE_PAIR_MAX_MB } from '../config/imageUpload'
@@ -529,8 +529,8 @@ export default function ImageMatte() {
               imageToBlob(white),
             ])
             const [blackClean, whiteClean] = await Promise.all([
-              removeGeminiWatermarkFromBlob(blackBlob),
-              removeGeminiWatermarkFromBlob(whiteBlob),
+              removeDetectedGeminiWatermark(blackBlob),
+              removeDetectedGeminiWatermark(whiteBlob),
             ])
             ;[blackImg, whiteImg] = await Promise.all([
               blobToImage(blackClean),

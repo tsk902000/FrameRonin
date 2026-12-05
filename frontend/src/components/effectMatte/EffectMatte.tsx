@@ -10,9 +10,11 @@ import {
 } from '../../lib/effectMatte'
 import { effectMatteCopy } from './effectMatteCopy'
 import EffectMatteControls from './EffectMatteControls'
+import { IMAGE_UPLOAD_MAX_MB } from '../../config/imageUpload'
 
 const { Text } = Typography
-const MAX_MB = 20
+/** Same limit as the Matte uploader that hands images to this tool. */
+const MAX_MB = IMAGE_UPLOAD_MAX_MB
 /** Live preview resolution; the full-resolution matte runs only for download and stash. */
 const PREVIEW_MAX_SIDE = 1024
 const CHECKER = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'

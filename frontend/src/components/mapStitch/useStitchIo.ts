@@ -157,6 +157,7 @@ export function useStitchIo(options: StitchIoOptions) {
     provider: options.provider, queuePrompt: options.queue.controls.prompt, styleId: options.queue.controls.styleId, view: project.view,
     aspect: ui.aspect, layerPrompts: ui.layerPrompts, concurrency: options.queue.controls.concurrency, expandSplit: project.expandSplit,
     horizontalOverlapPercent: project.horizontalOverlapPercent, verticalOverlapPercent: project.verticalOverlapPercent,
+    memoryGuard: options.queue.controls.memoryGuard, memoryLimitMb: options.queue.controls.memoryLimitMb,
   })
 
   const exportSettings = () => {
@@ -169,7 +170,10 @@ export function useStitchIo(options: StitchIoOptions) {
     try {
       const next = parseSettingsJson(await file.text(), currentSettings())
       options.setProvider(next.provider)
-      options.queue.setControls(previous => ({ ...previous, prompt: next.queuePrompt, styleId: next.styleId, concurrency: next.concurrency }))
+      options.queue.setControls(previous => ({
+        ...previous, prompt: next.queuePrompt, styleId: next.styleId, concurrency: next.concurrency,
+        memoryGuard: next.memoryGuard, memoryLimitMb: next.memoryLimitMb,
+      }))
       project.setView(next.view)
       ui.setAspect(next.aspect)
       ui.setLayerPrompts(next.layerPrompts)

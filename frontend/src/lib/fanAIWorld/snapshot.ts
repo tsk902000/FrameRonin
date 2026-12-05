@@ -2,6 +2,7 @@
 // runtime inspector for the nearest NPC, the event log and battle-royale status.
 import { insideZone, zoneRadius } from './battleRoyale'
 import { clockLabel, describeContext, type FanContext } from './context'
+import { fill } from './copy'
 import { distance, retrieveMemories, xpToNext, type FanNpcState } from './npcState'
 import type { FanWorldSim } from './sim'
 import type { FanActionOption, FanDecision, FanEvent, FanKiller, FanMemory, FanNpcStatus } from './types'
@@ -58,13 +59,17 @@ export interface FanBrSnapshot {
   medkits: number
   hold: { kind: 'pickup' | 'use'; progress: number } | null
   alive: number
-  eliminations: { name: string; killer: FanKiller }[]
+  eliminations: { name: string; killer: FanKiller; by?: string }[]
   winner: string | null
   over: boolean
   outside: boolean
 }
 
+/** An NPC waiting beside the player to talk or trade. */
+export interface FanOfferSnapshot { npcId: string; name: string; kind: 'talk' | 'trade'; text: string }
+
 export interface FanWorldSnapshot {
+  offer: FanOfferSnapshot | null
   clock: string
   townWood: number
   npcs: FanNpcSummary[]
@@ -113,7 +118,7 @@ function brSnapshot(sim: FanWorldSim): FanBrSnapshot | null {
     radius: Math.round(radius), hp: Math.round(p.hp), maxHp: p.maxHp, status: p.status, feigning: p.feigning, medkits: p.medkits,
     hold: p.hold ? { kind: p.hold.kind, progress: p.hold.progress } : null,
     alive: sim.npcs.filter(npc => npc.status === 'active').length,
-    eliminations: br.eliminations.slice(-8).reverse().map(({ name, killer }) => ({ name, killer })),
+    eliminations: br.eliminations.slice(-8).reverse().map(({ name, killer, by }) => ({ name, killer, ...(by ? { by } : {}) })),
     winner: br.winner,
     over: br.over,
     outside: !insideZone(br, sim.env.player, sim.now),
@@ -129,12 +134,21 @@ function summarise(npc: FanNpcState, player: { x: number; z: number }, talking: 
   }
 }
 
+function offerSnapshot(sim: FanWorldSim): FanOfferSnapshot | null {
+  const offer = sim.offer
+  const npc = offer ? sim.findNpc(offer.npcId) : null
+  if (!offer || !npc || npc.status !== 'active' || offer.until <= sim.now) return null
+  const template = offer.kind === 'talk' ? sim.text.events.offerTalk : sim.text.events.offerTrade
+  return { npcId: offer.npcId, name: npc.profile.name, kind: offer.kind, text: fill(template, { name: npc.profile.name }) }
+}
+
 /** `focusId` pins the inspector to one NPC (the dialogue partner); otherwise the nearest. */
 export function snapshotWorld(sim: FanWorldSim, focusId: string | null): FanWorldSnapshot {
   const player = sim.env.player
   const focused = focusId ? sim.findNpc(focusId) : null
   const target = focused?.status === 'active' ? focused : sim.nearestNpc(player)
   return {
+    offer: offerSnapshot(sim),
     clock: clockLabel(sim.clockMinutes),
     townWood: sim.townStock.wood,
     npcs: sim.npcs.map(npc => summarise(npc, player, sim.text.talking)).sort((a, b) => a.distance - b.distance),

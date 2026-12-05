@@ -13,7 +13,7 @@ import StashDropZone from './StashDropZone'
 const { Dragger } = Upload
 const { Text } = Typography
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 const CHECKER = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 16px 16px'
 const BADGE: React.CSSProperties = { position: 'absolute', left: 2, top: 2, fontSize: 10, fontWeight: 'bold', color: '#fff', textShadow: '0 0 2px #000' }
 

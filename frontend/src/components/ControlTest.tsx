@@ -16,7 +16,7 @@ interface ControlTestProps {
   variant?: ControlTestVariant
 }
 
-const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
+const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp']
 const AUDIO_ACCEPT = ['.mp3', '.wav', '.ogg', '.m4a', '.aac']
 const DEFAULT_BG_URL = `${import.meta.env.BASE_URL}debg.png`
 const DEFAULT_ARCADE_BG_URL = `${import.meta.env.BASE_URL}hou384.png`

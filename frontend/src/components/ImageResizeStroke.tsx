@@ -19,7 +19,7 @@ import {
   processAncientCostumeAllActions,
   resizeImageToBlob,
 } from './ParamsStep/utils'
-import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
+import { removeDetectedGeminiWatermark } from '../lib/geminiWatermarkDetect'
 import { oneImageAllActionsAdvanced } from '../lib/oneImageAdvanced'
 import ImageCropEditor from './ImageResizeStroke/ImageCropEditor'
 
@@ -255,7 +255,7 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
     setPreviewBlob(null)
     try {
       let blob = await file.arrayBuffer().then((b) => new Blob([b]))
-      blob = await removeGeminiWatermarkFromBlob(blob)
+      blob = await removeDetectedGeminiWatermark(blob)
       const { r, g, b } = await getTopLeftPixelColor(blob)
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const r2 = new FileReader()
@@ -284,7 +284,7 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
     setPreviewBlob(null)
     try {
       let blob = await file.arrayBuffer().then((b) => new Blob([b]))
-      blob = await removeGeminiWatermarkFromBlob(blob)
+      blob = await removeDetectedGeminiWatermark(blob)
       blob = await resizeImageToBlob(blob, 256, 256, false, true)
       const { r, g, b } = await getTopLeftPixelColor(blob)
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -330,7 +330,7 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
     setPreviewBlob(null)
     try {
       let blob = await file.arrayBuffer().then((b) => new Blob([b]))
-      blob = await removeGeminiWatermarkFromBlob(blob)
+      blob = await removeDetectedGeminiWatermark(blob)
       blob = await resizeImageToBlob(blob, 256, 256, false, true)
       const { r, g, b } = await getTopLeftPixelColor(blob)
       const dataUrl = await new Promise<string>((resolve, reject) => {

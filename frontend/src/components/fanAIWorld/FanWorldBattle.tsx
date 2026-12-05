@@ -30,7 +30,7 @@ function Status({ br, copy, text }: { br: FanBrSnapshot; copy: FanUiCopy; text: 
       <Typography.Text strong style={{ fontSize: 12 }}>{copy.brLog}</Typography.Text>
       <ol className="fan-world-log" aria-label={copy.brLog}>
         {br.eliminations.length === 0 && <li className="fan-world-empty">{copy.none}</li>}
-        {br.eliminations.map((item, index) => <li key={`${item.name}-${index}`}>{fill(copy.brKilledBy, { name: item.name, killer: text.killers[item.killer] })}</li>)}
+        {br.eliminations.map((item, index) => <li key={`${item.name}-${index}`}>{fill(copy.brKilledBy, { name: item.name, killer: item.by ?? text.killers[item.killer] })}</li>)}
       </ol>
     </Flex>
   )

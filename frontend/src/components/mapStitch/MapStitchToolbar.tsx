@@ -16,6 +16,8 @@ interface MapStitchToolbarProps {
   panMode: boolean
   cardsHidden: boolean
   memory: { count: number; bytes: number }
+  /** The memory guard's limit in bytes, or null while the guard is off. */
+  memoryLimit: number | null
   expandSplit: ExpandSplit
   horizontalOverlap: number
   verticalOverlap: number
@@ -29,6 +31,17 @@ interface MapStitchToolbarProps {
   onDownloadPsd: () => void
   onToggleCards: () => void
   onTogglePan: () => void
+}
+
+function MemoryChip({ copy, memory, limit }: { copy: MapStitchCopy; memory: { count: number; bytes: number }; limit: number | null }) {
+  const over = limit !== null && memory.bytes > limit
+  const values = { count: memory.count, bytes: formatBytes(memory.bytes) }
+  return (
+    <span className={over ? 'map-stitch-memory map-stitch-memory-over' : 'map-stitch-memory'} data-testid="map-stitch-memory"
+      title={over ? `${copy.memoryTitle} ${copy.memoryOver}` : copy.memoryTitle}>
+      {limit === null ? fill(copy.memory, values) : fill(copy.memoryWithLimit, { ...values, limit: formatBytes(limit) })}
+    </span>
+  )
 }
 
 /** Top toolbar of Map Stitch: navigation, expansion settings, import and image downloads, view toggles. */
@@ -59,7 +72,7 @@ export default function MapStitchToolbar(props: MapStitchToolbarProps) {
         <Button icon={<UploadOutlined />} disabled={busy} onClick={props.onImport}>{hasSource ? '重新导入图片' : '导入图片'}</Button>
         <Button icon={<DownloadOutlined />} disabled={!hasSource} onClick={props.onDownloadPng}>下载全部PNG</Button>
         <Button icon={<DownloadOutlined />} disabled={!hasSource} onClick={props.onDownloadPsd}>下载PSD</Button>
-        {hasSource && <span className="map-stitch-memory" title={copy.memoryTitle}>{fill(copy.memory, { count: props.memory.count, bytes: formatBytes(props.memory.bytes) })}</span>}
+        {hasSource && <MemoryChip copy={copy} memory={props.memory} limit={props.memoryLimit} />}
         <Button icon={props.cardsHidden ? <EyeOutlined /> : <EyeInvisibleOutlined />} disabled={!hasSource} aria-pressed={props.cardsHidden} onClick={props.onToggleCards}>
           {props.cardsHidden ? copy.showCards : copy.hideCards}
         </Button>

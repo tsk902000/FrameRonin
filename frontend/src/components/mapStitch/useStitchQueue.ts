@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateAgentImage, type ImageAgent } from '../../api'
-import { CENTER_KEY, loadImageFile, tileKey, type LoadedImage, type Tile, type TileKey } from '../../lib/mapStitchCore'
+import { CENTER_KEY, formatBytes, loadImageFile, tileKey, type LoadedImage, type Tile, type TileKey } from '../../lib/mapStitchCore'
 import { createTileTemplate, overallFor, type StitchModel } from '../../lib/mapStitchExport'
+import { DEFAULT_MEMORY_LIMIT_MB } from '../../lib/mapStitchSettings'
 import { bestReference, isBusyAgentError, pickDispatchable, styleReferenceSheet, tileGenerationPrompt } from '../../lib/mapStitchQueue'
 import { findMapStyle, styleSentence } from '../../lib/mapStylePresets'
 import { mapViewLabels, type MapView } from '../../lib/mapView'
@@ -13,9 +14,29 @@ const BUSY_RETRY_MS = 3000
 /** Polls allowed while none of this run's own requests is generating: about five minutes. */
 const IDLE_BUSY_RETRIES = 100
 const BUSY = Symbol('busy')
+/** Failed attempts after which a tile is skipped and the run moves on (hosted behaviour). */
+export const MAX_TILE_ATTEMPTS = 3
+const MB = 1024 * 1024
 
 export const DEFAULT_QUEUE_CONTROLS: QueueControls = {
   mode: 'grid', direction: 'right', columns: 2, rows: 1, positions: [], prompt: '', styleId: '', styleRefs: [], extra: '', concurrency: 1, autoStart: false,
+  memoryGuard: false, memoryLimitMb: DEFAULT_MEMORY_LIMIT_MB,
+}
+
+/** Messages of the run that follow the page language. */
+export interface QueueMessages {
+  memoryPaused: string
+  tileRetry: string
+  tilesSkipped: string
+}
+
+function fillText(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match))
+}
+
+/** True when the memory guard is on and decoded image memory is above its limit. */
+export function overMemoryLimit(controls: Pick<QueueControls, 'memoryGuard' | 'memoryLimitMb'>, bytes: number): boolean {
+  return controls.memoryGuard && bytes > controls.memoryLimitMb * MB
 }
 
 interface QueueOptions {
@@ -27,6 +48,12 @@ interface QueueOptions {
   provider: ImageAgent
   token: string
   onTile: (key: TileKey, tile: Tile, image: LoadedImage) => void
+  /**
+   * Decoded RGBA bytes of the images loaded on the page plus `finished` (tiles this run decoded, which the page may not
+   * have rendered yet), each image counted once. Read before each dispatch.
+   */
+  memoryBytes: (finished: readonly LoadedImage[]) => number
+  messages: QueueMessages
 }
 
 export function queueTargets(controls: QueueControls, tiles: Record<TileKey, Tile>, overlap: { horizontal: number; vertical: number }): Tile[] {
@@ -56,7 +83,11 @@ interface RunContext {
   waiters: Set<() => void>
   signal: AbortSignal
   styleSheet: File | null
-  failed: boolean
+  /** Failed attempts per tile; a tile reaching MAX_TILE_ATTEMPTS is skipped. */
+  attempts: Map<TileKey, number>
+  skipped: Set<TileKey>
+  /** Tiles this run generated. The memory guard counts them at once: the page's own count only updates after it re-renders. */
+  finished: LoadedImage[]
 }
 
 function wakeWaiters(ctx: RunContext): void {
@@ -124,7 +155,7 @@ export function useStitchQueue(options: QueueOptions) {
     ? promptFor(model, options.view, firstPending, bestReference(firstPending, options.tiles, key => overallFor(model, key))?.key ?? CENTER_KEY, true, controls.styleRefs.length > 0)
     : ''
 
-  const halted = (ctx: RunContext) => stopRef.current || ctx.failed || ctx.signal.aborted
+  const halted = (ctx: RunContext) => stopRef.current || ctx.signal.aborted
 
   /** One request to the bridge. Resolves to BUSY when the bridge answered that it is already generating. */
   async function attemptTile(ctx: RunContext, key: TileKey, prompt: string, refs: File[]): Promise<Blob | typeof BUSY> {
@@ -146,7 +177,7 @@ export function useStitchQueue(options: QueueOptions) {
   /**
    * The local bridge runs up to its configured limit (FRAMERONIN_IMAGE_AGENT_CONCURRENCY) and answers 409 when full.
    * A tile that gets 409 while another tile of this run is at the bridge sends nothing until that request finishes. Only when the bridge is busy with
-   * work this run did not send does it poll, with a cap. Resolves to null when the run stopped or failed meanwhile.
+   * work this run did not send does it poll, with a cap. Resolves to null when the run stopped meanwhile.
    */
   async function requestTile(ctx: RunContext, key: TileKey, prompt: string, refs: File[]): Promise<Blob | null> {
     let idlePolls = 0
@@ -178,6 +209,7 @@ export function useStitchQueue(options: QueueOptions) {
       ctx.signal.throwIfAborted()
     }
     ctx.uploads[key] = loaded
+    ctx.finished.push(loaded)
     ctx.completed.add(key)
     optionsRef.current.onTile(key, tile, loaded)
     return true
@@ -193,10 +225,14 @@ export function useStitchQueue(options: QueueOptions) {
     }
     const uploads = { ...model.uploads }
     const completed = new Set([CENTER_KEY, ...Object.keys(uploads).filter(key => uploads[key])])
-    return { model, view, layout, uploads, completed, inFlight: new Map(), requesting: new Set(), waiters: new Set(), signal, styleSheet, failed: false }
+    return {
+      model, view, layout, uploads, completed, inFlight: new Map(), requesting: new Set(), waiters: new Set(), signal, styleSheet,
+      attempts: new Map(), skipped: new Set(), finished: [],
+    }
   }
 
-  function nextTiles(ctx: RunContext, pending: readonly Tile[]): Tile[] {
+  function nextTiles(ctx: RunContext, all: readonly Tile[]): Tile[] {
+    const pending = all.filter(tile => !ctx.skipped.has(tileKey(tile.x, tile.y)))
     const free = Math.max(0, controls.concurrency - ctx.inFlight.size)
     const picks = pickDispatchable(pending, { layout: ctx.layout, completed: ctx.completed, inFlight: ctx.inFlight }, free)
     if (picks.length || ctx.inFlight.size) return picks
@@ -205,22 +241,37 @@ export function useStitchQueue(options: QueueOptions) {
     return isolated ? [isolated] : []
   }
 
-  async function execute(ctx: RunContext, pending: readonly Tile[]): Promise<{ count: number; failure: string | null }> {
+  /** A failed tile is retried until MAX_TILE_ATTEMPTS, then skipped; the run keeps going either way. */
+  function recordFailure(ctx: RunContext, key: TileKey, error: unknown): void {
+    const attempts = (ctx.attempts.get(key) ?? 0) + 1
+    ctx.attempts.set(key, attempts)
+    if (attempts >= MAX_TILE_ATTEMPTS) ctx.skipped.add(key)
+    setStatus(fillText(optionsRef.current.messages.tileRetry, { key, n: attempts, error: String(error) }))
+    wakeWaiters(ctx)
+  }
+
+  /** Decoded image memory including the tiles this run finished since the page last rendered. */
+  const runMemoryBytes = (ctx: RunContext) => optionsRef.current.memoryBytes(ctx.finished)
+
+  /** The memory guard's pause message, with the tiles finished by the time the run ended. */
+  function memoryPauseText(ctx: RunContext, count: number): string {
+    const bytes = runMemoryBytes(ctx)
+    return fillText(optionsRef.current.messages.memoryPaused, { current: formatBytes(bytes), limit: formatBytes(controls.memoryLimitMb * MB), n: count })
+  }
+
+  async function execute(ctx: RunContext, pending: readonly Tile[]): Promise<{ count: number; failure: string | null; paused: string | null }> {
     const active = new Set<Promise<void>>()
     let count = 0
-    let failure: string | null = null
+    let paused = false
     for (;;) {
-      if (!stopRef.current && !failure && !ctx.signal.aborted) {
+      paused ||= overMemoryLimit(controls, runMemoryBytes(ctx))
+      if (!stopRef.current && !paused && !ctx.signal.aborted) {
         for (const tile of nextTiles(ctx, pending)) {
           const key = tileKey(tile.x, tile.y)
           ctx.inFlight.set(key, tile)
           const task: Promise<void> = generateTile(ctx, tile, `${count + ctx.inFlight.size}/${pending.length}`)
             .then(done => { if (done) count++ })
-            .catch(error => {
-              failure ??= ctx.signal.aborted ? null : `位置 ${key} 生成失败，已完成 ${count} 块。 ${String(error)}`
-              ctx.failed = failure !== null
-              wakeWaiters(ctx)
-            })
+            .catch(error => { if (!ctx.signal.aborted) recordFailure(ctx, key, error) })
             .finally(() => { ctx.inFlight.delete(key); active.delete(task) })
           active.add(task)
         }
@@ -228,7 +279,8 @@ export function useStitchQueue(options: QueueOptions) {
       if (!active.size) break
       await Promise.race(active)
     }
-    return { count, failure }
+    const failure = ctx.skipped.size ? fillText(optionsRef.current.messages.tilesSkipped, { n: ctx.skipped.size }) : null
+    return { count, failure, paused: paused ? memoryPauseText(ctx, count) : null }
   }
 
   /** `view` lets a caller that changes the camera in the same tick (auto-start after upload) pass the new one. */
@@ -248,8 +300,8 @@ export function useStitchQueue(options: QueueOptions) {
       const pending = targets.filter(tile => !ctx.uploads[tileKey(tile.x, tile.y)])
       const result = await execute(ctx, pending)
       count = result.count
-      if (result.failure) setStatus(result.failure)
-      else setStatus(controller.signal.aborted || stopRef.current ? `已停止，已完成 ${count} 块。` : `已完成 ${count} 块。`)
+      const summary = result.paused ?? (controller.signal.aborted || stopRef.current ? `已停止，已完成 ${count} 块。` : `已完成 ${count} 块。`)
+      setStatus(result.failure ? `${summary} ${result.failure}` : summary)
     } catch (error) {
       setStatus(controller.signal.aborted ? `已停止，已完成 ${count} 块。` : String(error))
     } finally {

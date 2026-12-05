@@ -34,9 +34,13 @@ function EffectCard({ record, active, playing, label, onSelect }: CardProps) {
     <button type="button" onClick={onSelect} aria-pressed={active} data-effect-card={record.name} data-playing={playing ? 'true' : 'false'}
       style={{ width: '100%', padding: 6, borderRadius: 8, cursor: 'pointer', textAlign: 'center', background: '#1d1f24',
         border: active ? '2px solid #b55233' : '1px solid #3a3d44', color: '#e9e4dc' }}>
-      <img ref={imageRef} src={record.preview} alt={record.name} loading="lazy" onLoad={() => setLoaded(true)}
-        style={{ ...media, display: playing ? 'block' : 'none' }} />
-      <canvas ref={canvasRef} aria-hidden style={{ ...media, display: playing ? 'none' : 'block' }} />
+      {/* While paused the GIF stays in layout (only invisible), so a lazy card that scrolls in still loads and gets its still frame. */}
+      <span style={{ display: 'block', position: 'relative', height: media.height }}>
+        <img ref={imageRef} src={record.preview} alt={record.name} loading="lazy" onLoad={() => setLoaded(true)}
+          style={{ ...media, position: 'absolute', inset: 0, visibility: playing ? 'visible' : 'hidden' }} />
+        <canvas ref={canvasRef} aria-hidden data-poster-ready={loaded ? 'true' : 'false'}
+          style={{ ...media, position: 'absolute', inset: 0, display: playing ? 'none' : 'block' }} />
+      </span>
       <span style={{ display: 'block', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{record.name}</span>
       <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{label}</span>
     </button>

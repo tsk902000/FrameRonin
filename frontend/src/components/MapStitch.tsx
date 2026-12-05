@@ -34,7 +34,7 @@ import { styleReferenceSheet } from '../lib/mapStitchQueue'
 import type { StitchRegionKind, StitchRegionTool } from '../lib/mapStitchRegions'
 import { tilePixelBox } from '../lib/mapStitchState'
 import { findMapStyle, styleSentence, type MapAspect } from '../lib/mapStylePresets'
-import { defaultLayerPrompts, type StitchLayer } from '../lib/mapTileLayers'
+import { defaultLayerPrompts, fitImageFile, type StitchLayer } from '../lib/mapTileLayers'
 
 const { Text, Title } = Typography
 
@@ -92,7 +92,7 @@ export default function MapStitch({ onBack }: Props) {
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
   const [hidePreviewBorders, setHidePreviewBorders] = useState(false)
-  const [pendingUploadKey, setPendingUploadKey] = useState<TileKey | null>(null)
+  const [pendingUpload, setPendingUpload] = useState<{ key: TileKey; layer: StitchLayer } | null>(null)
   const [activeLayer, setActiveLayer] = useState<StitchLayer>('overall')
   const [layerPrompts, setLayerPrompts] = useState(() => defaultLayerPrompts(lang))
   const [aspect, setAspect] = useState<MapAspect>('16:9')
@@ -147,9 +147,12 @@ export default function MapStitch({ onBack }: Props) {
     source, tiles, uploads, layers: pipeline.layers, feathers: project.feathers, regions: project.regions,
     order: project.order, hidden: project.hidden, replacePixel: project.replacePixel,
   } : null), [source, tiles, uploads, pipeline.layers, project.feathers, project.regions, project.order, project.hidden, project.replacePixel])
+  const memoryImages = [source, ...Object.values(uploads), ...Object.values(pipeline.layers).flatMap(layers => Object.values(layers ?? {}))]
+  const memory = decodedImageBytes(memoryImages)
   const queue = useStitchQueue({
     getModel: () => model, tiles, uploads, view, provider, token: connection.token,
     overlap: { horizontal: horizontalOverlapRatio, vertical: verticalOverlapRatio }, onTile: project.addGeneratedTile,
+    memoryBytes: finished => decodedImageBytes([...memoryImages, ...finished]).bytes, messages: copy,
   })
   const busy = queue.running || pipeline.running
 
@@ -160,7 +163,6 @@ export default function MapStitch({ onBack }: Props) {
     return { stageW: (maxX - minX) * source.width, stageH: (maxY - minY) * source.height, scale: zoom, unitW: source.width, unitH: source.height, minX, minY }
   }, [source, allTiles, zoom])
 
-  const memory = decodedImageBytes([source, ...Object.values(uploads), ...Object.values(pipeline.layers).flatMap(layers => Object.values(layers ?? {}))])
   const selectedTile = selectedKey === CENTER_KEY ? CENTER_TILE : selectedKey ? tiles[selectedKey] : undefined
   const selectedHasOverall = Boolean(selectedKey && project.overallFor(selectedKey))
 
@@ -185,7 +187,7 @@ export default function MapStitch({ onBack }: Props) {
     copy, model, project, pipeline, queue, provider, setProvider, layerCopy, setLayerCopy, anchorTile: selectedTile, fitZoom, clampZoom,
     ui: {
       pan, zoom, hidePreviewBorders, activeLayer, layerPrompts, aspect, setPan, setZoom, setHidePreviewBorders, setActiveLayer, setLayerPrompts, setAspect,
-      resetEditing: () => { setProcessingKey(null); setPendingUploadKey(null); setDrawing(false) },
+      resetEditing: () => { setProcessingKey(null); setPendingUpload(null); setDrawing(false) },
     },
   })
 
@@ -232,10 +234,32 @@ export default function MapStitch({ onBack }: Props) {
     pipeline.setTileLayers(key, undefined)
   }
 
-  const selectTileUpload = async (key: TileKey, file: File | null): Promise<boolean> => {
+  /** Replace the main image in place, fitted to the current size so every tile keeps its place. Not while a run is using it. */
+  const replaceSourceImage = async (file: File) => {
+    if (!source || busy) return
+    const fitted = await fitImageFile(file, source.width, source.height, file.name.replace(/\.[^.]+$/, '') + '.png')
+    const loaded = await loadImageFile(fitted)
+    project.replaceSource(loaded)
+    pipeline.setTileLayers(CENTER_KEY, undefined)
+    message.success(fitted === file ? copy.sourceReplaced : `${copy.sourceReplaced} ${fill(copy.sourceResized, { w: source.width, h: source.height })}`)
+  }
+
+  /** Upload a file as one layer of a tile: the overall image (the main image on the centre) or a hand-made derived layer. */
+  const selectTileUpload = async (target: { key: TileKey; layer: StitchLayer }, file: File | null): Promise<boolean> => {
     if (!file || !validImageFile(file)) return false
+    // A running queue or layer pipeline keeps building from the images it started with; replacing one now would mix the two.
+    if (busy) {
+      message.warning(copy.waitForRun)
+      return false
+    }
+    const { key, layer } = target
     try {
-      replaceTileImage(key, await loadImageFile(file))
+      if (layer === 'mask') return false
+      if (layer !== 'overall') {
+        await pipeline.uploadLayer(key, layer, file)
+        message.success(fill(copy.layerUploaded, { layer: copy.layer[layer], key }))
+      } else if (key === CENTER_KEY) await replaceSourceImage(file)
+      else replaceTileImage(key, await loadImageFile(file))
       setSelectedKey(key)
       return true
     } catch (error) {
@@ -441,7 +465,7 @@ export default function MapStitch({ onBack }: Props) {
       geminiUrl: GENERATE_STITCH_URL,
       referenceImage: references.length === 1 ? references[0] : undefined,
       referenceImages: references.length > 1 ? references : undefined,
-      onUseImage: generationTile ? (file) => selectTileUpload(generationTile, file) : source ? undefined : (file) => selectSource(file),
+      onUseImage: generationTile ? (file) => selectTileUpload({ key: generationTile, layer: 'overall' }, file) : source ? undefined : (file) => selectSource(file),
     })
   }
 
@@ -483,10 +507,17 @@ export default function MapStitch({ onBack }: Props) {
         overall={overall} display={model ? layerImageFor(model, key, activeLayer) : null} feather={featherFor(project, key)}
         order={project.order[key] ?? 0} maskImage={previewMask(tile)} isSelected={selectedKey === key}
         isImageHidden={Boolean(project.hidden[key])} hideBorders={hidePreviewBorders} cardsHidden={cardsHidden}
-        processing={processingKey === key} overlay={regionOverlay(key, tile)}
+        processing={processingKey === key} busy={busy} overlay={regionOverlay(key, tile)}
+        activeLayer={activeLayer} hasActiveLayer={activeLayer !== 'overall' && Boolean(pipeline.layers[key]?.[activeLayer])}
         actions={{
           select: () => setSelectedKey(key),
-          upload: () => { setPendingUploadKey(key); tileInputRef.current?.click() },
+          upload: () => { setPendingUpload({ key, layer: activeLayer }); tileInputRef.current?.click() },
+          unloadLayer: () => {
+            if (activeLayer === 'overall' || busy) return
+            pipeline.unloadLayer(key, activeLayer)
+            message.success(fill(copy.layerUnloaded, { layer: copy.layer[activeLayer], key }))
+          },
+          downloadOverall: () => { if (overall) downloadBlob(overall.file, overall.file.name) },
           downloadTemplate: () => void downloadTileTemplate(key),
           removeWatermark: () => void removeWatermarkForTile(key),
           expand: () => expandFromTile(key),
@@ -537,7 +568,7 @@ export default function MapStitch({ onBack }: Props) {
       />
       <MapStitchToolbar
         copy={copy} busy={busy} hasSource={Boolean(source)} queueDisabled={Boolean(processingKey) || pipeline.running} panMode={panMode} cardsHidden={cardsHidden}
-        memory={memory} expandSplit={project.expandSplit} horizontalOverlap={project.horizontalOverlapPercent} verticalOverlap={project.verticalOverlapPercent}
+        memory={memory} memoryLimit={queue.controls.memoryGuard ? queue.controls.memoryLimitMb * 1024 * 1024 : null} expandSplit={project.expandSplit} horizontalOverlap={project.horizontalOverlapPercent} verticalOverlap={project.verticalOverlapPercent}
         onBack={onBack} onQueue={() => setQueueOpen(true)} onExpandSplit={project.setExpandSplit}
         onHorizontalOverlap={project.setHorizontalOverlapPercent} onVerticalOverlap={project.setVerticalOverlapPercent}
         onImport={() => sourceInputRef.current?.click()} onDownloadPng={() => void downloadStitchedPng()} onDownloadPsd={() => void downloadStitchedPsd()}
@@ -547,7 +578,7 @@ export default function MapStitch({ onBack }: Props) {
         copy={copy} sourceRef={sourceInputRef} tileRef={tileInputRef} godotRef={godotInputRef} settingsRef={settingsInputRef}
         appendRef={appendInputRef} stateRef={stateInputRef}
         onSource={file => void selectSource(file)}
-        onTile={file => { if (pendingUploadKey) void selectTileUpload(pendingUploadKey, file); setPendingUploadKey(null) }}
+        onTile={file => { if (pendingUpload) void selectTileUpload(pendingUpload, file); setPendingUpload(null) }}
         onGodot={file => void io.loadGodot(file)} onSettings={file => void io.importSettings(file)}
         onAppend={file => void io.appendState(file)} onState={file => void io.loadState(file)}
       />

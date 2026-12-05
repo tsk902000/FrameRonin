@@ -1,9 +1,25 @@
-import { canParent, rebind, type RigClip, type RigKey, type RigPart, type RigProject } from './rig'
+import { canParent, rebind, scaleOf, type RigClip, type RigKey, type RigPart, type RigProject, type RigRole } from './rig'
 
 export const presets = ['idle', 'walk', 'run', 'jump', 'attack', 'wave'] as const
 export type MotionPreset = (typeof presets)[number]
 
-function anatomy(name: string) {
+type Anatomy = { kind: string | undefined; side: string }
+
+/** A chosen body role, as the kind and side the filename matcher would have found. */
+const ROLE_ANATOMY: Record<Exclude<RigRole, 'unknown'>, Anatomy> = {
+  hip: { kind: 'hips', side: '' }, torso: { kind: 'torso', side: '' }, head: { kind: 'head', side: '' },
+  leftUpperArm: { kind: 'arm', side: 'left' }, leftLowerArm: { kind: 'forearm', side: 'left' }, leftHand: { kind: 'hand', side: 'left' },
+  rightUpperArm: { kind: 'arm', side: 'right' }, rightLowerArm: { kind: 'forearm', side: 'right' }, rightHand: { kind: 'hand', side: 'right' },
+  leftThigh: { kind: 'leg', side: 'left' }, leftLowerLeg: { kind: 'shin', side: 'left' }, leftFoot: { kind: 'foot', side: 'left' },
+  rightThigh: { kind: 'leg', side: 'right' }, rightLowerLeg: { kind: 'shin', side: 'right' }, rightFoot: { kind: 'foot', side: 'right' },
+}
+
+/** The part's body role when one is chosen, otherwise what its file name suggests. */
+function anatomyOf(part: Pick<RigPart, 'name' | 'role'>): Anatomy {
+  return part.role && part.role !== 'unknown' ? ROLE_ANATOMY[part.role] : anatomy(part.name)
+}
+
+function anatomy(name: string): Anatomy {
   const lower = name
     .replace(/\.[^.]+$/, '')
     .replace(/([a-z])([A-Z])/g, '$1_$2')
@@ -71,7 +87,7 @@ export function bindRigPart(project: RigProject, id: string, parentId: string | 
 }
 
 export function bindAnatomy(project: RigProject): RigProject {
-  const info = project.parts.map((part) => ({ part, ...anatomy(part.name) }))
+  const info = project.parts.map((part) => ({ part, ...anatomyOf(part) }))
   const parents: Record<string, string[]> = {
     torso: ['hips'],
     neck: ['torso', 'hips'],
@@ -112,7 +128,7 @@ export function createPreset(project: RigProject, preset: MotionPreset) {
   const tracks: Record<string, RigKey[]> = Object.create(null)
   const amplitude = Math.max(1, Math.min(16, Math.max(...project.parts.map((p) => p.height)) / 12))
   for (const part of project.parts) {
-    const { kind, side } = anatomy(part.name)
+    const { kind, side } = anatomyOf(part)
     const phase = side === 'right' ? -1 : 1
     const root = !part.parentId
     const leg = kind === 'leg' || kind === 'shin' || kind === 'foot'
@@ -146,7 +162,7 @@ export function createPreset(project: RigProject, preset: MotionPreset) {
         if (arm) rotation += phase * (t < 0.5 ? -1 : 1) * beat * 45
         if (root) rotation -= beat * 8
       }
-      keys.push({ time: Math.round(t * duration * 10000) / 10000, x: part.x, y, rotation })
+      keys.push({ time: Math.round(t * duration * 10000) / 10000, x: part.x, y, rotation, ...scaleOf(part) })
     }
     tracks[part.id] = keys
   }

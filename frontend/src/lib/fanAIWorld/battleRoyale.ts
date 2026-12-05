@@ -10,6 +10,12 @@ export const BR_PLAYER_HP = 100
 const BR_INITIAL_MEDKITS = 8
 const BR_MEDKIT_INTERVAL_MS = 40_000
 const BR_MEDKIT_CAP = 14
+/** Nobody attacks another participant in the first ten seconds: everyone spreads out first. */
+export const BR_TRUCE_MS = 10_000
+/** Below this share of the start radius the endgame begins: pacts dissolve and stronger rivals are hunted. */
+export const BR_LATE_ZONE_SHARE = 0.35
+/** Below this share the zone is tiny and NPCs go for the closest rival. */
+export const BR_FINAL_ZONE_SHARE = 0.1
 /**
  * [seconds since start, radius as a share of the start radius]; linear between stages.
  * The last circle holds for 30 s and then closes completely, so every match ends.
@@ -20,7 +26,8 @@ export const BR_STAGES: readonly (readonly [number, number])[] = [
 /** Seconds after the start when the zone has closed and nobody is safe any more. */
 export const BR_CLOSED_AT_S = BR_STAGES[BR_STAGES.length - 1][0]
 
-export interface FanMedkit { id: string; x: number; z: number }
+/** `from` names the eliminated NPC whose loot this is. */
+export interface FanMedkit { id: string; x: number; z: number; from?: string }
 export interface FanBrHold { kind: 'pickup' | 'use'; targetId: string | null; progress: number }
 
 export interface FanBrPlayer {
@@ -41,7 +48,8 @@ export interface FanBattleRoyale {
   medkitSeq: number
   nextMedkitAt: number
   player: FanBrPlayer
-  eliminations: { t: number; name: string; killer: FanKiller }[]
+  /** `by` names the participant who landed the final blow when the killer is a rival. */
+  eliminations: { t: number; name: string; killer: FanKiller; by?: string }[]
   winner: string | null
   over: boolean
 }
@@ -54,6 +62,16 @@ export function zoneRadius(br: Pick<FanBattleRoyale, 'startedAt' | 'startRadius'
     if (s <= t1) return br.startRadius * (r0 + (r1 - r0) * ((s - t0) / Math.max(1e-6, t1 - t0)))
   }
   return br.startRadius * BR_STAGES[BR_STAGES.length - 1][1]
+}
+
+export function truceOver(br: Pick<FanBattleRoyale, 'startedAt'>, now: number): boolean {
+  return now - br.startedAt >= BR_TRUCE_MS
+}
+
+/** 'late' once the zone has shrunk past BR_LATE_ZONE_SHARE, 'final' past BR_FINAL_ZONE_SHARE. */
+export function zonePhase(br: Pick<FanBattleRoyale, 'startedAt' | 'startRadius'>, now: number): 'open' | 'late' | 'final' {
+  const share = zoneRadius(br, now) / Math.max(1, br.startRadius)
+  return share <= BR_FINAL_ZONE_SHARE ? 'final' : share <= BR_LATE_ZONE_SHARE ? 'late' : 'open'
 }
 
 /** Poison damage per second outside the zone; it grows with each stage. */

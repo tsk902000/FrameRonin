@@ -71,6 +71,7 @@ export class FanWorldController implements InfiniteMapWorldLayer {
   /** Pins the inspector to the dialogue partner (null: nearest NPC). */
   setFocus(id: string | null): void {
     this.focusId = id
+    if (id && this.sim.offer?.npcId === id) this.sim.clearOffer()
     this.sim.setEngaged(id)
     this.publish()
   }

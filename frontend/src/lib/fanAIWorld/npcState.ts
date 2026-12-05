@@ -55,6 +55,8 @@ export interface FanNpcState {
   nextThinkAt: number
   lastHitBy: FanKiller | null
   partners: Record<string, number>
+  /** When this NPC last walked up to the player with an offer. */
+  lastOfferAt: number
 }
 
 export function xpToNext(level: number): number {
@@ -68,7 +70,7 @@ export function createNpcState(profile: FanNpcProfile, at: FanPoint, now: number
     wood: 0, herbs: 0, medkits: 0, bossGear: false, kills: 0, allyId: null, home: { ...at },
     status: 'active', downUntil: 0, mood: 'calm', action: null, lastDecision: null, memories: [], bubble: null,
     engaged: false, stuck: 0, lastAttackAt: 0, lastSocialAt: now, lastLevelAt: 0,
-    nextThinkAt: now + 300 + rng() * 1500, lastHitBy: null, partners: {},
+    nextThinkAt: now + 300 + rng() * 1500, lastHitBy: null, partners: {}, lastOfferAt: -Infinity,
   }
 }
 

@@ -8,7 +8,7 @@ import {
   getTopLeftPixelColor,
   resizeImageToBlobNearestNeighborPS,
 } from '../components/ParamsStep/utils'
-import { removeGeminiWatermarkFromBlob } from './geminiWatermark'
+import { removeDetectedGeminiWatermark } from './geminiWatermarkDetect'
 import { wfPadExpand } from './roninProWorkflowGridOps'
 
 export type SheetPreMatteMode = 'none' | 'contiguous' | 'global'
@@ -60,7 +60,7 @@ export async function applySheetProPreprocess(
   if (sheetProPreprocessIsNoop(o)) return blob
   let b = blob
   if (o.watermark) {
-    b = await removeGeminiWatermarkFromBlob(b)
+    b = await removeDetectedGeminiWatermark(b)
   }
   const ct = Math.max(0, Math.round(o.cropTop))
   const cb = Math.max(0, Math.round(o.cropBottom))
