@@ -1,5 +1,5 @@
 // GDScript and README written next to a Terrain Editor export (original FrameRonin code).
-import { MAX_SPLAT_SAMPLERS } from './terrainSplat'
+import { CONTROL_ARRAY_FILE, MAX_SPLAT_SAMPLERS, usesControlArray } from './terrainSplat'
 
 /**
  * Extends the world terrain_data.gd lookups with the paint layers and, when the terrain has holes, replaces the
@@ -11,8 +11,11 @@ export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
 ## HeightMapShape3D cannot have holes. terrain.tscn keeps one on Ground so the terrain always has collision (also
 ## in the editor, and when the terrain data cannot load); when the terrain has holes, _ready replaces the shape at
 ## collision_path with a ConcavePolygonShape3D of the meshes under mesh_path, which terrain.glb cuts at every hole.
-## Run-time edits: paint_material(pos, radius, slot) repaints the splat control maps; set_hole(pos, radius, cut)
-## cuts or fills the ground, rebuilding the mesh and switching the collision between trimesh and height map.
+## Run-time edits: paint_material(pos, radius, slot) repaints the splat control maps (or the layers of the control
+## map array above 16 slots); set_hole(pos, radius, cut) cuts or fills the ground, rebuilding the mesh and switching
+## the collision between trimesh and height map. In a region-tiled world the region loader rebuilds both.
+## The layers are stored on the project grid (data_path's side). When TerrainData reads a finer height grid
+## (height_path: the detail grid of a region-tiled world), they are resampled onto it, nearest sample, at load.
 
 var slot_names := PackedStringArray()
 var materials := PackedByteArray()
@@ -25,6 +28,7 @@ var _height_shape: HeightMapShape3D = null
 var _height_transform := Transform3D.IDENTITY
 var _control_images: Array[Image] = []
 var _control_textures: Array[ImageTexture] = []
+var _control_array: Texture2DArray = null
 var _weights := PackedFloat32Array()
 
 func _ready() -> void:
@@ -39,6 +43,8 @@ func _ready() -> void:
 
 ## Keeps the height-map shape at collision_path and, with holes, swaps in a trimesh of the meshes under mesh_path.
 func _bind_collision() -> void:
+\tif collision_path.is_empty():
+\t\treturn
 \tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
 \tif shape_node == null:
 \t\tpush_warning("No CollisionShape3D at %s" % collision_path)
@@ -63,22 +69,33 @@ func load_data() -> bool:
 \tif typeof(parsed) != TYPE_DICTIONARY or typeof((parsed as Dictionary).get("paint")) != TYPE_DICTIONARY:
 \t\treturn true
 \tvar paint: Dictionary = (parsed as Dictionary)["paint"]
+\tvar layer_side := int((parsed as Dictionary).get("side", side))
 \tfor slot in paint.get("slots", []):
 \t\tslot_names.append(str((slot as Dictionary).get("name", "")))
-\tmaterials = _layer(paint, "material")
-\twetness = _layer(paint, "wetness")
-\tholes = _layer(paint, "holes")
+\tmaterials = _layer(paint, "material", layer_side)
+\twetness = _layer(paint, "wetness", layer_side)
+\tholes = _layer(paint, "holes", layer_side)
 \thole_count = holes.count(1)
+\t# Region boxes are in project-grid samples; scale them onto the height grid.
+\tvar to_grid := float(side - 1) / float(maxi(1, layer_side - 1))
 \tfor region in paint.get("regions", []):
-\t\tregions.append(region as Dictionary)
+\t\tvar box := (region as Dictionary).duplicate()
+\t\tfor key in ["x0", "z0", "x1", "z1"]:
+\t\t\tbox[key] = float(box.get(key, 0)) * to_grid
+\t\tregions.append(box)
 \treturn true
 
-func _layer(paint: Dictionary, key: String) -> PackedByteArray:
+## A layer of the project grid (layer_side x layer_side) on the height grid (side x side), or empty when it is malformed.
+func _layer(paint: Dictionary, key: String, layer_side: int) -> PackedByteArray:
 \tvar bytes := Marshalls.base64_to_raw(str(paint.get(key, "")))
-\tif bytes.size() != side * side:
+\tif layer_side < 2 or bytes.size() != layer_side * layer_side:
 \t\tpush_warning("Terrain layer %s does not match the grid" % key)
 \t\treturn PackedByteArray()
-\treturn bytes
+\tif layer_side == side:
+\t\treturn bytes
+\tvar image := Image.create_from_data(layer_side, layer_side, false, Image.FORMAT_L8, bytes)
+\timage.resize(side, side, Image.INTERPOLATE_NEAREST)
+\treturn image.get_data()
 
 func _grid(world_position: Vector3) -> Vector2:
 \tvar local := _to_local(world_position)
@@ -220,6 +237,9 @@ func _update_controls(rect: Rect2i) -> void:
 \tfor z in range(rect.position.y, rect.end.y):
 \t\tfor x in range(rect.position.x, rect.end.x):
 \t\t\t_control_texel(x, z)
+\tif material.get_shader_parameter("control_maps") is TextureLayered:
+\t\t_update_control_array(material)
+\t\treturn
 \tfor k in maps:
 \t\tif k < _control_textures.size():
 \t\t\t_control_textures[k].update(_control_images[k])
@@ -228,15 +248,33 @@ func _update_controls(rect: Rect2i) -> void:
 \t\t\t_control_textures.append(texture)
 \t\t\tmaterial.set_shader_parameter("control_map_%d" % k, texture)
 
+## Above 16 slots the control maps are the layers of one Texture2DArray; the first edit swaps in an editable copy.
+func _update_control_array(material: ShaderMaterial) -> void:
+\tif _control_array == null:
+\t\t_control_array = Texture2DArray.new()
+\t\t_control_array.create_from_images(_control_images)
+\t\tmaterial.set_shader_parameter("control_maps", _control_array)
+\t\treturn
+\tfor k in _control_images.size():
+\t\t_control_array.update_layer(_control_images[k], k)
+
 func _control_image(material: ShaderMaterial, k: int) -> Image:
-\tvar texture := material.get_shader_parameter("control_map_%d" % k) as Texture2D
 \tvar image: Image = null
-\tif texture:
-\t\timage = texture.get_image()
-\tif image and image.get_width() == side and image.get_height() == side:
+\tvar layered := material.get_shader_parameter("control_maps") as TextureLayered
+\tif layered:
+\t\tif k < layered.get_layers():
+\t\t\timage = layered.get_layer_data(k)
+\telse:
+\t\tvar texture := material.get_shader_parameter("control_map_%d" % k) as Texture2D
+\t\tif texture:
+\t\t\timage = texture.get_image()
+\tif image and not image.is_empty():
 \t\timage = image.duplicate() as Image
 \t\timage.decompress()
 \t\timage.convert(Image.FORMAT_RGBA8)
+\t\t# The control maps are on the project grid; a detail height grid edits them at its own resolution.
+\t\tif image.get_width() != side or image.get_height() != side:
+\t\t\timage.resize(side, side, Image.INTERPOLATE_BILINEAR)
 \t\treturn image
 \timage = Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
 \tfor z in side:
@@ -290,6 +328,16 @@ export interface TerrainReadmeInfo {
   plants: number; textureArray: boolean; water: boolean
   /** Plant asset files bundled in terrain/vegetation/. */
   assets?: number
+  /** Format of terrain/terrain.project.json (frameronin-terrain-3, -4 with flowers, -5 above 16 slots). */
+  format: string
+}
+
+/** README line for the splat material: separate control maps, or one control map array above 16 slots. */
+function splatLine(slots: number): string {
+  const head = 'terrain/terrain_splat.tres   ShaderMaterial (terrain_splat.gdshader) blending ' + slots + ' material slots by '
+  return usesControlArray(slots)
+    ? head + CONTROL_ARRAY_FILE + ', a Texture2DArray with one RGBA layer per 4 slots (weights sum to 255), with cloud shadows.'
+    : head + 'control.png' + (slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255), with cloud shadows.'
 }
 
 export function terrainReadme(info: TerrainReadmeInfo): string {
@@ -300,8 +348,7 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     'terrain/terrain.tscn         Mesh (terrain.glb + splat material), Ground collision, TerrainData, Regions, Vegetation, Navigation'
       + (info.water ? ' and Sea.' : '.'),
     'terrain/terrain.glb          Height grid ' + info.side + 'x' + info.side + ' with baked colours; triangles touching a hole are cut.',
-    'terrain/terrain_splat.tres   ShaderMaterial (terrain_splat.gdshader) blending ' + info.slots + ' material slots by control.png'
-      + (info.slots > 4 ? ' and control2.png ...' : '') + ' (RGBA = 4 slots per map, weights sum to 255), with cloud shadows.',
+    splatLine(info.slots),
     'terrain/materials/           Material library: library.json (names, colours, tiling, control channel) and ' + info.textures + ' texture(s)'
       + (info.textureArray ? '; slot_array.png packs all of them into one Texture2DArray.' : '.'),
     'terrain/tint.png, wetness.png Colour tint (RGB + amount) and wetness maps, written only when painted.',
@@ -314,14 +361,15 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     '                             trunks and rocks get static collision.',
     ...(info.assets ? ['terrain/vegetation/           ' + info.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs);'
       + ' terrain.project.json leaves them out, so import them again after "Load project".'] : []),
-    'terrain/terrain.project.json The Terrain Editor project (format frameronin-terrain-3, or -4 with flowers); reopen it in FrameRonin to keep editing.',
+    'terrain/terrain.project.json The Terrain Editor project (format ' + info.format + '); reopen it in FrameRonin to keep editing.',
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes
       ? 'Holes: ' + info.holes + ' sample(s) are cut. Ground ships a HeightMapShape3D (no holes), so there is always collision, also in the editor;'
         + ' when the scene runs, terrain_layers.gd replaces it with a ConcavePolygonShape3D of the terrain.glb triangles, which leave the holes open.'
       : 'Holes: none, so Ground uses a HeightMapShape3D.',
-    'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, tint.png, wetness.png, then slot textures).'
+    'Textures: the splat shader declares at most ' + MAX_SPLAT_SAMPLERS + ' samplers (one control map per 4 slots, or one control array above 16'
+      + ' slots, tint.png, wetness.png, then slot textures).'
       + ' WebGL 2 and many mobile GPUs give a shader 16 texture units, and the Compatibility renderer binds its own textures down to unit 7.'
       + (info.textureArray ? ' More textured slots than separate samplers allow, so every slot texture is one layer of materials/slot_array.png.' : '')
       + (info.droppedTextures ? ' ' + info.droppedTextures + ' textured slot(s) over that budget use their colour; their textures stay in terrain.project.json.' : ''),

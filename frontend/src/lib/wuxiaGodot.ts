@@ -101,7 +101,9 @@ export async function writeWuxiaProject(zip: JSZip, input: WuxiaExportInput): Pr
   if (input.world.options.exportScale !== 1) throw new Error('Wuxia Dream exports the world at scale 1')
   const placed = placeTown(input.world, project.town)
   if (!placed) throw new Error('This world has no town site')
-  await writeGodotWorld(zip, placed.world, { addon: input.addon })
+  // The town and roster are placed on the one-mesh terrain, so Wuxia worlds never use region tiling (an editable
+  // add-on terrain is one mesh as well).
+  await writeGodotWorld(zip, { ...placed.world, options: { ...placed.world.options, regionTiles: 'off' } }, { addon: input.addon })
   zip.file(WUXIA_TOWN_SCENE, renderTownScene(placed.town, {
     heightAt: localGround(placed), rootName: 'Settlement', night: project.town.recipe.night, dayNight: true, curvedEaves: input.curvedEaves ?? true,
   }))

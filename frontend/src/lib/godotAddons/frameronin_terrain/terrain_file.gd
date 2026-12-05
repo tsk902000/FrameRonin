@@ -1,15 +1,23 @@
 @tool
 extends RefCounted
-## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -5
-## with flowers and plant assets), the terrain.project.json that the Terrain Editor saves and the Terrain Editor, World
-## Generator and Wuxia Dream export. Everything is validated before use; writing keeps every other key of the file
-## (plants included), so the web Terrain Editor can open it again with "Load project".
+## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, -4
+## with flowers and plant assets, -5 with 17 to 32 material slots), the terrain.project.json that the Terrain Editor
+## saves and the Terrain Editor, World Generator and Wuxia Dream export. Everything is validated with the limits of
+## the file's own version; writing keeps every other key of the file (plants and plant assets included), so the web
+## Terrain Editor can open it again with "Load project".
 
-const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-5"]
-## Same limit as the web Terrain Editor (MAX_PROJECT_BYTES): 16 slot textures and the plant assets fit.
-const MAX_BYTES := 100000000
+## One version ladder, each version holding everything the one before it does (same rules as the web Terrain Editor's
+## FORMAT_RULES): 1 heights only; 2 paint layers with up to 16 slots; 3 painted plants; 4 flowers and plant assets;
+## 5 up to 32 slots.
+const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-4", "frameronin-terrain-5"]
+## Most material slots of each format in FORMATS (0: no paint layers).
+const FORMAT_SLOTS: PackedInt32Array = [0, 16, 16, 16, 32]
+## Largest file of each format in FORMATS, in bytes (the web Terrain Editor's MAX_PROJECT_BYTES and
+## MAX_WIDE_PROJECT_BYTES): 16 slot textures and the plant assets fit below version 5, 32 slot textures and them in 5.
+const FORMAT_BYTES: PackedInt64Array = [100000000, 100000000, 100000000, 100000000, 140000000]
+## No file of any format is larger.
+const MAX_BYTES := 140000000
 const MAX_SIDE := 1025
-const MAX_SLOTS := 16
 ## World exports scale the map up to 16 times (16384 m wide); the web Terrain Editor opens files up to 4096 m.
 const MAX_SPAN := 16384.0
 const MAX_RELIEF := 16384.0
@@ -39,18 +47,23 @@ static func read(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return _fail("Cannot open %s (%s)" % [path, error_string(FileAccess.get_open_error())])
-	if file.get_length() > MAX_BYTES:
+	var size := file.get_length()
+	if size > MAX_BYTES:
 		return _fail("Terrain data is larger than %d MB: %s" % [MAX_BYTES / 1000000, path])
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return _fail("Terrain data is not a JSON object: " + path)
-	return parse(parsed)
+	return parse(parsed, size)
 
 
-## Validates a parsed project dictionary (same limits as the web Terrain Editor, larger grids allowed).
-static func parse(doc: Dictionary) -> Dictionary:
-	if not FORMATS.has(str(doc.get("format", ""))):
+## Validates a parsed project dictionary with the limits of its format (same rules as the web Terrain Editor, larger
+## grids and spans allowed). `size` is the file size in bytes when known (0 skips the size check).
+static func parse(doc: Dictionary, size: int = 0) -> Dictionary:
+	var version := FORMATS.find(str(doc.get("format", "")))
+	if version < 0:
 		return _fail("Not a FrameRonin terrain project (format %s)" % str(doc.get("format", "")))
+	if size > FORMAT_BYTES[version]:
+		return _fail("Terrain data of format %s is larger than %d MB" % [FORMATS[version], FORMAT_BYTES[version] / 1000000])
 	var side := _whole(doc.get("side"), 2, MAX_SIDE)
 	var span: Variant = doc.get("span")
 	var relief: Variant = doc.get("relief")
@@ -63,9 +76,9 @@ static func parse(doc: Dictionary) -> Dictionary:
 		return _fail("Terrain heights must be %d numbers between 0 and 1" % (side * side))
 	var result := {"doc": doc, "side": side, "span": float(span), "relief": float(relief), "heights": heights,
 		"materials": PackedByteArray(), "holes": PackedByteArray(), "slot_names": PackedStringArray(), "slot_colors": PackedColorArray()}
-	if doc.get("paint") == null:
+	if doc.get("paint") == null or FORMAT_SLOTS[version] == 0:
 		return result
-	var paint := _paint(doc["paint"], side)
+	var paint := _paint(doc["paint"], side, FORMAT_SLOTS[version])
 	if paint.has("error"):
 		return paint
 	result.merge(paint, true)
@@ -109,13 +122,13 @@ static func _slot_color(slot: Variant) -> Variant:
 	return Color8(int(color[0]), int(color[1]), int(color[2]))
 
 
-static func _paint(value: Variant, side: int) -> Dictionary:
+static func _paint(value: Variant, side: int, slot_limit: int) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or typeof((value as Dictionary).get("slots")) != TYPE_ARRAY:
 		return _fail("Terrain paint layers are invalid")
 	var paint: Dictionary = value
 	var slots: Array = paint["slots"]
-	if slots.is_empty() or slots.size() > MAX_SLOTS:
-		return _fail("Terrain paint needs 1 to %d material slots" % MAX_SLOTS)
+	if slots.is_empty() or slots.size() > slot_limit:
+		return _fail("Terrain paint needs 1 to %d material slots" % slot_limit)
 	var names := PackedStringArray()
 	var colors := PackedColorArray()
 	for slot in slots:

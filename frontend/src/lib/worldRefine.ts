@@ -4,7 +4,7 @@
 // ground, the paint and plants are kept).
 import { hasAssets, type PlantAssets } from './plantAssets'
 import { withHeights, type Terrain } from './terrain'
-import { resamplePaint, type TerrainPaint } from './terrainPaint'
+import { LEGACY_MAX_SLOTS, resamplePaint, type TerrainPaint } from './terrainPaint'
 import { PLANT_KINDS, plantsFromVegetation, readPlants, type PlantInstance } from './terrainPlants'
 import { base64ToBytes, bytesToBase64, paintJson, readPaint } from './terrainProject'
 import { clamp01 } from './worldNoise'
@@ -146,8 +146,11 @@ function readOverrideHeights(text: string, cells: number): Float32Array {
   return heights
 }
 
-/** Validates a saved terrain override; throws on anything malformed. */
-export function readTerrainOverride(value: unknown): TerrainOverride {
+/**
+ * Validates a saved terrain override; throws on anything malformed. `maxSlots` is the slot limit of the document that
+ * holds it (16, or 32 for a Wuxia version 3 project).
+ */
+export function readTerrainOverride(value: unknown, maxSlots: number = LEGACY_MAX_SLOTS): TerrainOverride {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid terrain override')
   const raw = value as Record<string, unknown>
   const side = raw.side
@@ -156,7 +159,7 @@ export function readTerrainOverride(value: unknown): TerrainOverride {
   if (typeof raw.heights !== 'string') throw new Error('Invalid terrain override: heights')
   const heights = readOverrideHeights(raw.heights, side * side)
   if (raw.plants !== undefined && raw.paint === undefined) throw new Error('Invalid terrain override: plants')
-  const layers = raw.paint === undefined ? undefined : readPaint(raw.paint, side)
+  const layers = raw.paint === undefined ? undefined : readPaint(raw.paint, side, maxSlots)
   // Earlier drafts kept the plants inside the paint block, in the project file form.
   const paint = layers && raw.plants !== undefined ? { ...layers, plants: unpackPlants(raw.plants) } : layers
   return { side: side as WorldSide, relief: raw.relief, heights, ...(paint ? { paint } : {}) }

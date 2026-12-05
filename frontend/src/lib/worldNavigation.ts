@@ -11,7 +11,8 @@ export const NAVIGATION_GD = `extends NavigationRegion3D
 ## the static colliders under source_path (terrain, town buildings, tree trunks and rocks), above the water line
 ## set by the mesh's filter_baking_aabb. NavigationAgent3D nodes path on it; FrameRonin NPC roles walk straight
 ## until it is ready, and in levels without one. When the TerrainData node under source_path reports a run-time
-## edit (terrain_changed), the mesh is baked again after rebake_delay seconds.
+## edit (terrain_changed), or a region-tiled Terrain loads, frees or rebuilds regions (regions_changed), the mesh is
+## baked again after rebake_delay seconds.
 
 @export var source_path: NodePath = ^".."
 @export var bake_on_ready := true
@@ -30,6 +31,9 @@ func _ready() -> void:
 \t\tvar data := source.get_node_or_null("TerrainData")
 \t\tif data and data.has_signal("terrain_changed"):
 \t\t\tdata.connect("terrain_changed", _on_terrain_changed)
+\t\tvar regions := source.get_node_or_null("Terrain")
+\t\tif regions and regions.has_signal("regions_changed"):
+\t\t\tregions.connect("regions_changed", _on_terrain_changed)
 \tvar map := get_world_3d().navigation_map
 \tNavigationServer3D.map_set_cell_size(map, navigation_mesh.cell_size)
 \tNavigationServer3D.map_set_cell_height(map, navigation_mesh.cell_height)

@@ -6,7 +6,7 @@ import { terrainGLB, withPaint, type Terrain } from './terrain'
 import { terrainLayersScript, terrainReadme } from './terrainGodotScripts'
 import { countHoles, tintUsed, wetnessUsed, type TerrainPaint, type TerrainRegion } from './terrainPaint'
 import { plantsToVegetation } from './terrainPlants'
-import { terrainProjectJson, textureBytes } from './terrainProject'
+import { terrainFormat, terrainProjectJson, textureBytes } from './terrainProject'
 import { controlMapsFromMaterials, MATERIAL_SCRIPT_FILE, SPLAT_MATERIAL_FILE, writeSplat } from './terrainSplat'
 import { prepareSlotTextures } from './terrainTextureArray'
 import { writeVegetationAssets, type VegetationExportOptions } from './vegetationGodot'
@@ -219,7 +219,8 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const settings = { dir: 'terrain', span: t.span, relief: t.relief, weather: env.weather }
   zip.file('terrain/terrain.glb', await terrainGLB(t))
   // The asset files go to terrain/vegetation/; the project file read at run time stays small without them.
-  zip.file('terrain/terrain.project.json', terrainProjectJson({ ...t, plantAssets: undefined }))
+  const project = { ...t, plantAssets: undefined }
+  zip.file('terrain/terrain.project.json', terrainProjectJson(project))
   const assets = writeVegetationAssets(zip, 'terrain', t.plantAssets)
   zip.file('terrain/heightmap.r16', heightmap.r16)
   zip.file('terrain/heightmap16.png', heightmap.png)
@@ -236,7 +237,7 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const summary: TerrainExportSummary = {
     ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length, assets,
   }
-  zip.file('terrain/README.txt', terrainReadme({ ...summary, side, water }) + (options.editable ? EDITABLE_NOTE : ''))
+  zip.file('terrain/README.txt', terrainReadme({ ...summary, side, water, format: terrainFormat(project) }) + (options.editable ? EDITABLE_NOTE : ''))
   return summary
 }
 

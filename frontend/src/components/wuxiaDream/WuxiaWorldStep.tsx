@@ -13,7 +13,7 @@ import type { ProjectUpdate } from './wuxiaHooks'
 
 const MAX_RECIPE_BYTES = 100_000
 /** The shared seed and the export size are set by the workbench, not here. */
-const HIDDEN: readonly (keyof WorldOptions)[] = ['seed', 'exportScale', 'heightmapSize']
+const HIDDEN: readonly (keyof WorldOptions)[] = ['seed', 'exportScale', 'heightmapSize', 'regionTiles', 'regionDetail']
 
 interface Props {
   project: WuxiaProject

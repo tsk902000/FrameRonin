@@ -1,25 +1,21 @@
-// Paint layers for a generated world: the world's splat look as Terrain Editor paint (each sample's strongest
-// control.png channel as its material, the biome surface colour as a half-strength tint, the vegetation as plants).
-// The Terrain Editor opens a world with them, and world exports use them for the run-time paint and hole API and
-// for the terrain that the FrameRonin Terrain add-on sculpts in the Godot editor.
+// Paint layers for a generated world: the world's splat look as Terrain Editor paint (each sample's strongest slot of
+// the biome material library as its material, the biome surface colour as a half-strength tint, the vegetation as
+// plants). The Terrain Editor opens a world with them, and every world export writes them to terrain.project.json for
+// the run-time paint and hole API (terrain_layers.gd) and for the terrain the FrameRonin Terrain add-on sculpts in
+// the Godot editor. The slots are the 12 of the world material library (worldMaterials.ts) in control channel order,
+// so a seeded layer and the plain export's control maps always name the same slots.
 import type { Terrain } from './terrain'
 import { MAX_TILE_METRES, type MaterialSlot, type TerrainPaint } from './terrainPaint'
 import { MAX_PLANT_SCALE, MIN_PLANT_SCALE, plantsFromVegetation } from './terrainPlants'
 import { noiseTextureUrl } from './terrainTexture'
 import { surfaceColors } from './worldClimate'
-import { controlMap } from './worldRasters'
+import { strongestSlots, WORLD_SLOTS, WORLD_TILE_METRES, worldControlMaps } from './worldMaterials'
 import { worldField } from './worldSample'
 import type { GeneratedWorld } from './worldTypes'
 
-/** The four control.png slots (R grass, G rock, B snow, A sand) of the world material library. */
-export const WORLD_SLOTS: readonly { name: string; color: readonly [number, number, number] }[] = [
-  { name: 'Grass', color: [108, 140, 76] }, { name: 'Rock', color: [128, 122, 112] },
-  { name: 'Snow', color: [236, 240, 246] }, { name: 'Sand', color: [214, 198, 150] },
-]
+export { WORLD_SLOTS, WORLD_TILE_METRES } from './worldMaterials'
 /** Share of the biome vertex colour mixed into the splat albedo so forests, plateaus and volcanoes stay distinct. */
 export const WORLD_BIOME_MIX = 0.5
-/** Metres covered by one repeat of a world slot texture at export scale 1. */
-export const WORLD_TILE_METRES = 8
 
 /** Material slots of the world splat material with the same tileable noise textures; tiling follows `tileScale`. */
 export function worldSlots(tileScale = 1): MaterialSlot[] {
@@ -33,23 +29,7 @@ export function worldSlots(tileScale = 1): MaterialSlot[] {
  * export's splat and the seeded paint both read them, so the paint's slot names always match the control channels.
  */
 export function worldControls(world: GeneratedWorld): Uint8Array[] {
-  return [controlMap(world)]
-}
-
-/** The strongest slot of every sample; throws when the control maps do not hold exactly the WORLD_SLOTS channels. */
-function strongestWorldSlots(maps: readonly Uint8Array[], cells: number): Uint8Array {
-  if (maps.length !== Math.ceil(WORLD_SLOTS.length / 4) || maps.some(map => map.length !== cells * 4)) {
-    throw new Error('World control maps do not match the world material slots')
-  }
-  const out = new Uint8Array(cells)
-  for (let i = 0; i < cells; i++) {
-    let best = -1
-    for (let s = 0; s < WORLD_SLOTS.length; s++) {
-      const weight = maps[s >> 2][i * 4 + (s & 3)]
-      if (weight > best) { best = weight; out[i] = s }
-    }
-  }
-  return out
+  return worldControlMaps(world)
 }
 
 /**
@@ -58,7 +38,7 @@ function strongestWorldSlots(maps: readonly Uint8Array[], cells: number): Uint8A
  */
 export function seedWorldPaint(world: GeneratedWorld, tileScale = 1): TerrainPaint {
   const { side, span } = world.terrain, cells = side * side
-  const material = strongestWorldSlots(worldControls(world), cells), colors = surfaceColors(worldField(world), world.biomes)
+  const material = strongestSlots(worldControls(world), cells), colors = surfaceColors(worldField(world), world.biomes)
   const tint = new Uint8Array(cells * 4)
   for (let i = 0; i < cells; i++) {
     tint.set([Math.round(colors[i * 3]), Math.round(colors[i * 3 + 1]), Math.round(colors[i * 3 + 2]), Math.round(WORLD_BIOME_MIX * 255)], i * 4)

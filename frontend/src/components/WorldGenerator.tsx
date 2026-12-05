@@ -93,6 +93,8 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
   const [options, setOptions] = useState<WorldOptions>(refined?.options ?? defaultWorld)
   const [terrain, setTerrain] = useState<TerrainOverride | undefined>(refined?.terrain)
   const [assets, setAssets] = useState<PlantAssets>(refined?.assets ?? {})
+  /** The Godot export includes the Terrain add-on (an editable, never region-tiled terrain). */
+  const [withAddon, setWithAddon] = useState(false)
   const [view, setView] = useState<'map' | '3d'>('map')
   const { world, failed, pending, worldFor } = useWorldGeneration(options, terrain)
 
@@ -119,9 +121,9 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
         {world && <HotspotList world={world} c={c} />}
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
-        <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} />
+        <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} refined={Boolean(terrain)} editable={withAddon} />
         <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)}
-          assets={assets} />
+          assets={assets} withAddon={withAddon} onWithAddonChange={setWithAddon} />
       </Flex>
     </Flex>
     <div style={{ marginTop: 18 }}><PlantAssetDock assets={assets} onChange={setAssets} /></div>

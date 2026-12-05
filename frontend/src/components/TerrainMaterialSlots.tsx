@@ -7,7 +7,8 @@ import TerrainNameInput from './TerrainNameInput'
 import type { TerrainCopy } from './terrainEditorCopy'
 import { hexToRgb, rgbToHex } from './terrainTools'
 import {
-  addSlot, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES, removeLastSlot, tintUsed, updateSlot, wetnessUsed, type MaterialSlot, type TerrainPaint,
+  addSlot, LEGACY_MAX_SLOTS, MAX_SLOTS, MAX_TILE_METRES, MIN_TILE_METRES, removeLastSlot, tintUsed, updateSlot, wetnessUsed,
+  type MaterialSlot, type TerrainPaint,
 } from '../lib/terrainPaint'
 import { textureBudget } from '../lib/terrainSplat'
 import { noiseTextureUrl, textureFromFile } from '../lib/terrainTexture'
@@ -34,6 +35,7 @@ interface RowProps {
 }
 
 const SWATCH = 40
+const LIST = { listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 } as const
 
 /** One slot: a texture or colour swatch, then name, colour and tiling, then the texture actions. */
 function SlotRow({ slot, index, c, onPatch, onFile, onGenerate }: RowProps) {
@@ -89,16 +91,25 @@ export default function TerrainMaterialSlots({ paint, c, onStart, onAutoAssign, 
   }
 
   const agentName = agentSlot !== null ? paint?.slots[agentSlot]?.name : undefined
+  /** Slot rows from index `from` up to (not including) `to`. */
+  const rows = (slots: readonly MaterialSlot[], from: number, to: number) => slots.slice(from, to).map((slot, k) => {
+    const i = from + k
+    return <SlotRow key={i} slot={slot} index={i} c={c}
+      onPatch={(patch, series) => onUpdate(p => updateSlot(p, i, patch), series)} onFile={file => void applyTexture(i, file)}
+      onGenerate={() => setAgentSlot(agentSlot === i ? null : i)} />
+  })
   return <Card size="small" title={c.slotsTitle}>
     <Typography.Paragraph type="secondary">{c.slotsHint}</Typography.Paragraph>
     {!paint ? <Button onClick={onStart}>{c.startPaint}</Button> : <Flex vertical gap={10}>
-      <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
-        {paint.slots.map((slot, i) => <SlotRow key={i} slot={slot} index={i} c={c}
-          onPatch={(patch, series) => onUpdate(p => updateSlot(p, i, patch), series)} onFile={file => void applyTexture(i, file)}
-          onGenerate={() => setAgentSlot(agentSlot === i ? null : i)} />)}
-      </ol>
+      <ol style={LIST}>{rows(paint.slots, 0, LEGACY_MAX_SLOTS)}</ol>
+      {paint.slots.length > LEGACY_MAX_SLOTS && <section aria-label={c.extendedSlots} style={{ display: 'grid', gap: 6 }}>
+        <Typography.Text strong>{c.extendedSlots}</Typography.Text>
+        <Alert type="info" showIcon title={c.wideSlotsHint} />
+        <ol start={LEGACY_MAX_SLOTS + 1} style={LIST}>{rows(paint.slots, LEGACY_MAX_SLOTS, MAX_SLOTS)}</ol>
+      </section>}
       {overBudget && <Alert type="warning" showIcon title={c.textureLimit(budget)} />}
       <Flex gap={8} wrap align="center">
+        <Typography.Text type="secondary">{c.slotCount(paint.slots.length, MAX_SLOTS)}</Typography.Text>
         <Button disabled={paint.slots.length >= MAX_SLOTS} onClick={() => onUpdate(p => addSlot(p, c.newSlot(p.slots.length + 1)))}>{c.addSlot}</Button>
         <Button disabled={paint.slots.length <= 1} onClick={() => onUpdate(removeLastSlot)}>{c.removeSlot}</Button>
         <Button onClick={onAutoAssign}>{c.autoAssign}</Button>

@@ -174,6 +174,60 @@ export interface WorldReadmeInfo {
   editable?: boolean
   /** Plant asset files bundled in vegetation/. */
   assets?: number
+  /** Material slots of the splat material (12 biome slots, or the painted slots of a refined world). */
+  slots: number
+  /** Region-tiled terrain: N × N regions of `cells` cells on a side × side mesh grid (the detail grid when detail). */
+  regions?: { count: number; cells: number; side: number; detail: boolean }
+}
+
+/** README lines for the heightmap and, when it comes from a detail grid, where that detail ends up. */
+function heightmapLines(sizes: WorldReadmeInfo): string[] {
+  const head = 'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief)'
+  if (!sizes.detail) return [head + '.']
+  const lines = [head + ', from a ' + sizes.detail + 'x' + sizes.detail + ' detail grid generated with extra noise octaves.']
+  if (sizes.regions?.detail) return [...lines,
+    '                    The terrain regions and their collision chunks use the same detail grid (regions/heights.f32 holds it',
+    '                    for TerrainData). The detail is left out under water, roads, town pads, vegetation and hotspot markers.']
+  return [...lines,
+    '                    ' + (sizes.regions ? 'The terrain regions' : 'terrain.glb') + ' and the HeightMapShape3D collision stay on the '
+      + sizes.side + 'x' + sizes.side + ' generator grid. The detail',
+    '                    is left out under water, roads, town pads, vegetation and hotspot markers, so a heightmap terrain',
+    '                    built from heightmap.r16 meets the plants and markers of world.tscn; elsewhere it differs from',
+    '                    ' + (sizes.regions ? 'the region meshes' : 'terrain.glb') + ' by up to about 3% of the relief.']
+}
+
+/** README lines for the region-tiled terrain. */
+function regionLines(regions: NonNullable<WorldReadmeInfo['regions']>): string[] {
+  const n = regions.count
+  return [
+    'terrain_regions.gd  Region loader (the Terrain node): ' + n + 'x' + n + ' regions of ' + regions.cells + 'x' + regions.cells + ' cells on a '
+      + regions.side + 'x' + regions.side + ' grid. Near regions',
+    '                    (regions/r_X_Z.tscn: LOD0 and LOD1 meshes from r_X_Z.glb, HeightMapShape3D collision chunk) stream in',
+    '                    on a worker thread around the camera or target_path; set load_all to load every region at start.',
+    '                    overview.tscn sets load_all (its camera is far from the ground), so the whole map collides there.',
+    'regions/far.glb     Quarter-resolution LOD2 of every region, always loaded, shown beyond the near levels and',
+    '                    wherever a region\'s near scene is not loaded (yet).',
+    'regions/regions.json Region list, LOD visibility distances, load and unload radii. Skirts under every region edge',
+    '                    hide cracks between levels (run-time edits resize them); regions with holes collide with a trimesh',
+    '                    of their LOD0 mesh.',
+  ]
+}
+
+/** README lines for the splat material: the biome library, or the painted slots of a refined world. */
+function splatLines(sizes: WorldReadmeInfo): string[] {
+  const target = sizes.regions ? 'terrain_regions.gd applies it to every region mesh.'
+    : sizes.editable ? 'the FrameRoninTerrain node uses it as its material.' : 'terrain_material.gd applies it to the Terrain GLB meshes.'
+  if (sizes.painted) return [
+    'control*.png        Splat weights of the ' + sizes.slots + ' painted slots (4 per map; one control_array.png above 16 slots).',
+    'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the painted slots of materials/; ' + target,
+  ]
+  return [
+    'control.png ...     Splat weights per sample for the ' + sizes.slots + ' slots of materials/library.json, 4 per map, summing to 255:',
+    '                    control.png grass, rock, snow, sand; control2.png forest floor, dry earth, dune, ash;',
+    '                    control3.png scree, riverbed, seabed, road (chosen by biome, slope, water and roads; lossless .import files).',
+    'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending them; every slot texture is one layer of',
+    '                    materials/slot_array.png (a Texture2DArray). ' + target + ' vertex_color_mix keeps some biome colour.',
+  ]
 }
 
 const EDITABLE_README = [
@@ -185,11 +239,12 @@ const EDITABLE_README = [
 ]
 
 export function worldReadme(sizes: WorldReadmeInfo): string {
+  const terrain = sizes.editable ? 'Terrain (editable FrameRoninTerrain; one mesh, never region-tiled)'
+    : sizes.regions ? 'Terrain (region-tiled, see below)' : 'Terrain (GLB + HeightMapShape3D collision)'
   return [
     'FrameRonin world export (Godot 4)',
     '',
-    'world.tscn          Terrain (' + (sizes.editable ? 'editable FrameRoninTerrain' : 'GLB + HeightMapShape3D collision')
-      + '), sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
+    'world.tscn          ' + terrain + ', sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
     ...(sizes.editable ? EDITABLE_README : []),
     'environment.tscn    WorldEnvironment with a cloud sky (sky.gdshader), fog, a day/night sun and rain or snow;',
     '                    environment.gd set_weather("clear" | "rain" | "snow") and set_cloud_cover(0..1) change it at run time,',
@@ -204,26 +259,19 @@ export function worldReadme(sizes: WorldReadmeInfo): string {
     '                    tree trunks and rocks from the vegetation MultiMesh metadata.',
     ...(sizes.assets ? ['vegetation/         ' + sizes.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs).'] : []),
     'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres, and paint layers'
-      + (sizes.painted ? '.' : ' seeded from the biomes (materials from control.png, the biome colour as tint, the vegetation as plants).'),
+      + (sizes.painted ? '.' : ' seeded from the biomes (materials: the strongest slot of the control maps; the biome colour as tint;'
+        + ' the vegetation as plants).'),
     'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
-    'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief)'
-      + (sizes.detail ? ', from a ' + sizes.detail + 'x' + sizes.detail + ' detail grid generated with extra noise octaves.' : '.'),
-    ...(sizes.detail ? [
-      '                    terrain.glb and the HeightMapShape3D collision stay on the ' + sizes.side + 'x' + sizes.side + ' generator grid. The detail',
-      '                    is left out under water, roads, town pads, vegetation and hotspot markers, so a heightmap terrain',
-      '                    built from heightmap.r16 meets the plants and markers of world.tscn; elsewhere it differs from',
-      '                    terrain.glb by up to about 3% of the relief.',
-    ] : []),
+    ...heightmapLines(sizes),
     'heightmap16.png     The same heights as a 16-bit greyscale PNG.',
-    'control.png         Splat weights per sample: R grass, G rock, B snow, A sand (control.png.import keeps it lossless).',
-    'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the four slots of materials/ by control.png;',
-    '                    terrain_material.gd applies it to the Terrain GLB meshes. vertex_color_mix keeps some biome colour.',
+    ...splatLines(sizes),
     'materials/          Material library: library.json (slot names, colours, tiling, control channel) and tileable textures.',
     'biome_map.png       8-bit biome index per sample; names are listed in world.data.json (biomeNames).',
+    ...(sizes.regions ? regionLines(sizes.regions) : []),
     '',
     'Sites/SiteN markers carry metadata/footprint_* (metres, rotation in radians) and metadata/entrances.',
     'Hotspots/* markers carry metadata/type, metadata/name and metadata/score.',
-    'Add *.json to the export filter of your export preset so terrain_data.gd can read its files in exported builds.',
+    'Add *.json' + (sizes.regions?.detail ? ' and *.f32' : '') + ' to the export filter of your export preset so terrain_data.gd can read its files in exported builds.',
     '',
   ].join('\n')
 }

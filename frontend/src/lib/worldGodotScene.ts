@@ -2,6 +2,7 @@
 import { GODOT_ADDON_DIRS } from './godotAddons'
 import { addVegetationNodes, type VegetationExportOptions } from './vegetationGodot'
 import { addNavigation } from './worldNavigation'
+import { REGION_FAR_FILE, REGION_HEIGHTS_FILE, REGION_LOADER_SCRIPT } from './worldRegionScript'
 import { CLOUD_COVER } from './worldSky'
 import type { GeneratedWorld, WorldPoint, WorldWeather } from './worldTypes'
 
@@ -36,6 +37,11 @@ export class SceneText {
     const where = parent === null ? '' : ` parent="${parent}"`
     const instance = 'instance' in kind ? ` instance=${kind.instance}` : ''
     this.nodes.push([`[node name="${name}"${what}${where}${instance}]`, ...props].join('\n'))
+  }
+
+  /** Sets properties of a node that an instanced scene brings (`parent` is a path inside that instance). */
+  override(name: string, parent: string, props: string[]): void {
+    this.nodes.push([`[node name="${name}" parent="${parent}"]`, ...props].join('\n'))
   }
 
   toString(): string {
@@ -98,12 +104,22 @@ function addMarkers(scene: SceneText, world: GeneratedWorld): void {
   }
 }
 
+/** A region-tiled terrain: whether its meshes and collision use the detail grid (TerrainData then reads its heights). */
+export interface RegionSceneInfo { detail: boolean }
+
+/**
+ * How world.tscn holds its terrain. Three layouts: static single (terrain.glb + HeightMapShape3D), static tiled
+ * (`regions`) and editable single (`editable`, the add-on's FrameRoninTerrain). An editable terrain is one mesh, so
+ * `editable` and `regions` never come together.
+ */
 export interface WorldSceneFiles {
   water: boolean
   roads: boolean
   /** Terrain is the FrameRonin Terrain add-on's FrameRoninTerrain node, built from terrain.project.json (editable in Godot). */
   editable?: boolean
-  /** Plant assets and far-level shadows of the vegetation. */
+  /** Region-tiled terrain (terrain_regions.gd and regions/) instead of terrain.glb with one HeightMapShape3D. */
+  regions?: RegionSceneInfo
+  /** Plant assets, far-level shadows and shadow proxies of the vegetation. */
   vegetation?: VegetationExportOptions
 }
 
@@ -112,8 +128,8 @@ const WORLD_LAYER_PROPS: readonly string[] = ['data_path = "res://world/terrain.
 /** Collision node the FrameRonin Terrain add-on generates under its FrameRoninTerrain node. */
 export const EDITABLE_TERRAIN_COLLISION = 'Terrain/TerrainBody/Shape'
 
-/** The imported terrain.glb with the splat material, and a HeightMapShape3D on Ground; returns the collision path. */
-function addStaticTerrain(scene: SceneText, world: GeneratedWorld, material: string): string {
+/** The imported terrain.glb with the splat material, and a HeightMapShape3D on Ground; returns TerrainData's paths. */
+function addStaticTerrain(scene: SceneText, world: GeneratedWorld, material: string): string[] {
   const { side, span, heights, relief } = world.terrain
   const step = span / (side - 1)
   const terrain = scene.ext('PackedScene', 'res://world/terrain.glb')
@@ -123,14 +139,27 @@ function addStaticTerrain(scene: SceneText, world: GeneratedWorld, material: str
   scene.node('Terrain', { instance: terrain }, '.', ['script = ' + terrainScript, 'material = ' + material])
   scene.node('Ground', { type: 'StaticBody3D' }, '.')
   scene.node('Shape', { type: 'CollisionShape3D' }, 'Ground', ['scale = ' + vec3(step, step, step), 'shape = ' + ground])
-  return 'Ground/Shape'
+  return ['collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")']
 }
 
-/** A FrameRoninTerrain node that builds its mesh and collision from terrain.project.json; returns the collision path. */
-function addEditableTerrain(scene: SceneText, material: string): string {
+/** A FrameRoninTerrain node that builds its mesh and collision from terrain.project.json; returns TerrainData's paths. */
+function addEditableTerrain(scene: SceneText, material: string): string[] {
   const node = scene.ext('Script', `res://addons/${GODOT_ADDON_DIRS.terrain}/terrain_node.gd`)
   scene.node('Terrain', { type: 'Node3D' }, '.', ['script = ' + node, 'data_path = "res://world/terrain.project.json"', 'material = ' + material])
-  return EDITABLE_TERRAIN_COLLISION
+  return [`collision_path = NodePath("../${EDITABLE_TERRAIN_COLLISION}")`, 'mesh_path = NodePath("../Terrain")']
+}
+
+/**
+ * The region loader with the always-loaded far meshes; the near region scenes (and their collision) stream in.
+ * Returns TerrainData's paths: edits go to the loader, and on the detail grid TerrainData reads its heights.
+ */
+function addTiledTerrain(scene: SceneText, regions: RegionSceneInfo, material: string): string[] {
+  const script = scene.ext('Script', 'res://world/' + REGION_LOADER_SCRIPT)
+  const far = scene.ext('PackedScene', 'res://world/' + REGION_FAR_FILE)
+  scene.node('Terrain', { type: 'Node3D' }, '.', ['script = ' + script, 'material = ' + material])
+  scene.node('Far', { instance: far }, 'Terrain')
+  return ['regions_path = NodePath("../Terrain")', 'mesh_path = NodePath("../Terrain")',
+    ...(regions.detail ? [`height_path = "res://world/${REGION_HEIGHTS_FILE}"`] : [])]
 }
 
 function addSea(scene: SceneText, world: GeneratedWorld): void {
@@ -144,10 +173,11 @@ function addSea(scene: SceneText, world: GeneratedWorld): void {
 }
 
 /**
- * world/world.tscn: terrain (static GLB, or the add-on's editable FrameRoninTerrain), collision, the data node with
- * the paint layers, water, roads, paths, markers, vegetation and navigation.
+ * world/world.tscn: terrain (static GLB, region-tiled, or the add-on's editable FrameRoninTerrain), collision, the
+ * data node with the paint layers, water, roads, paths, markers, vegetation and navigation.
  */
 export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {
+  if (files.editable && files.regions) throw new Error('An editable (add-on) terrain is one mesh and cannot be region-tiled')
   const { span, relief } = world.terrain
   const scene = new SceneText()
   const material = scene.ext('Material', 'res://world/terrain_splat.tres')
@@ -156,9 +186,9 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   const waterScene = files.water ? scene.ext('PackedScene', 'res://world/water.glb') : ''
   const roadScene = files.roads ? scene.ext('PackedScene', 'res://world/roads.glb') : ''
   scene.node('World', { type: 'Node3D' }, null, ['script = ' + rootScript])
-  const collision = files.editable ? addEditableTerrain(scene, material) : addStaticTerrain(scene, world, material)
-  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...WORLD_LAYER_PROPS,
-    `collision_path = NodePath("../${collision}")`, 'mesh_path = NodePath("../Terrain")'])
+  const paths = files.regions ? addTiledTerrain(scene, files.regions, material)
+    : files.editable ? addEditableTerrain(scene, material) : addStaticTerrain(scene, world, material)
+  scene.node('TerrainData', { type: 'Node' }, '.', ['script = ' + dataScript, ...WORLD_LAYER_PROPS, ...paths])
   addSea(scene, world)
   if (waterScene) scene.node('Water', { instance: waterScene }, '.')
   if (roadScene) scene.node('Roads', { instance: roadScene }, '.')
@@ -211,14 +241,25 @@ export function environmentSceneFor(settings: EnvironmentSettings): string {
   return scene.toString()
 }
 
-/** overview.tscn: the world, its environment and an orthographic overview camera. */
-export function overviewScene(world: GeneratedWorld): string {
+/** What the overview needs to know about the exported world. */
+export interface OverviewOptions {
+  /** The terrain is region-tiled (World/Terrain is terrain_regions.gd). */
+  tiled: boolean
+}
+
+/**
+ * overview.tscn: the world, its environment and an orthographic overview camera. The camera sits a map's width back
+ * from the centre, so on a tiled terrain no region would be near it: the overview loads every region instead
+ * (load_all), and the whole map has collision and navigation as with a single terrain mesh.
+ */
+export function overviewScene(world: GeneratedWorld, options: OverviewOptions): string {
   const span = world.terrain.span
   const scene = new SceneText()
   const worldFile = scene.ext('PackedScene', 'res://world/world.tscn')
   const environment = scene.ext('PackedScene', 'res://world/environment.tscn')
   scene.node('Overview', { type: 'Node3D' }, null)
   scene.node('World', { instance: worldFile }, '.')
+  if (options.tiled) scene.override('Terrain', 'World', ['load_all = true'])
   scene.node('Environment', { instance: environment }, '.')
   scene.node('Camera', { type: 'Camera3D' }, '.', ['projection = 1', 'size = ' + num(span * 1.25), 'far = ' + num(span * 6),
     'position = ' + vec3(0, span * 0.95, span), 'rotation_degrees = Vector3(-42, 0, 0)', 'current = true'])

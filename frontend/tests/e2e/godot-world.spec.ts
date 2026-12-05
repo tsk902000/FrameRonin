@@ -4,6 +4,7 @@ import { inflateSync } from 'node:zlib'
 import { NodeIO } from '@gltf-transform/core'
 import JSZip from 'jszip'
 import { generateWorld, readWorldRecipe, scaleWorld, worldRecipeJson } from '../../src/lib/godotWorld'
+import { WORLD_SLOTS } from '../../src/lib/worldMaterials'
 import { footprintDistance } from '../../src/lib/worldSites'
 import { MAX_VEGETATION } from '../../src/lib/worldVegetation'
 import { BIOMES, HOTSPOT_TYPES, WATER_LAKE, WATER_RIVER, WATER_SEA, type GeneratedWorld } from '../../src/lib/worldTypes'
@@ -331,9 +332,12 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   for (const i of [0, 777, 512 * 512 - 1]) expect(png16.pixels.readUInt16BE(i * 2)).toBe(r16.readUInt16LE(i * 2))
   expect(r16.readUInt16LE(0)).toBe(Math.round(project.heights[0] * 65535))
   expect(r16.readUInt16LE((512 * 512 - 1) * 2)).toBe(Math.round(project.heights[project.heights.length - 1] * 65535))
-  const control = decodePng(await bytes('world/control.png'))
-  expect([control.width, control.colorType]).toEqual([project.side, 6])
-  for (let i = 0; i < control.pixels.length; i += 4 * 97) expect(control.pixels[i] + control.pixels[i + 1] + control.pixels[i + 2] + control.pixels[i + 3]).toBe(255)
+  // The 12 biome slots spread over control.png, control2.png and control3.png; every sample's weights sum to 255.
+  const controls = await Promise.all(['world/control.png', 'world/control2.png', 'world/control3.png'].map(async name => decodePng(await bytes(name))))
+  expect([controls[0].width, controls[0].colorType]).toEqual([project.side, 6])
+  for (let i = 0; i < controls[0].pixels.length; i += 4 * 97) {
+    expect(controls.reduce((sum, c) => sum + c.pixels[i] + c.pixels[i + 1] + c.pixels[i + 2] + c.pixels[i + 3], 0)).toBe(255)
+  }
   const biomes = decodePng(await bytes('world/biome_map.png'))
   expect(Math.max(...biomes.pixels)).toBeLessThan(BIOMES.length)
   const data = JSON.parse(await text('world/world.data.json'))
@@ -347,7 +351,7 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   // The editor opens the world's heights with paint layers seeded from its biomes and its vegetation as plants.
   const edited = JSON.parse(await readFile((await (await saving).path())!, 'utf8'))
   expect({ ...edited, paint: undefined }).toEqual({ ...project, paint: undefined })
-  expect(edited.paint.slots.map((s: { name: string }) => s.name)).toEqual(['Grass', 'Rock', 'Snow', 'Sand'])
+  expect(edited.paint.slots.map((s: { name: string }) => s.name)).toEqual(WORLD_SLOTS.map(s => s.name))
   expect(edited.paint.plants.length).toBeGreaterThan(0)
 })
 

@@ -2,16 +2,18 @@ FrameRonin Terrain add-on (Godot 4.2 or later)
 
 What it does
 - FrameRoninTerrain (terrain_node.gd) is a Node3D that reads a FrameRonin terrain project (terrain.project.json,
-  format frameronin-terrain-1, -2, -3 or -5) and builds the terrain mesh and ground collision from it, in the editor
-  and in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
+  format frameronin-terrain-1 to -5: -4 adds flowers and plant assets, -5 up to 32 material slots) and builds the
+  terrain mesh and ground collision from it, in the editor and in the game. Assign the exported terrain_splat.tres as
+  its material to see the painted material slots. Add-on version 1.1.0 reads -4 and -5; older copies refuse them.
 - Terrain Editor, World Generator and Wuxia Dream exports with "Include Godot editor add-on" already use it:
   terrain/terrain.tscn, or the Terrain node of world/world.tscn (water, roads, sites, vegetation, navigation and a
-  Wuxia town stay in place around it).
+  Wuxia town stay in place around it). A world export with the add-on is one terrain: it is never split into regions.
 - With the plugin enabled (Project > Project Settings > Plugins > FrameRonin Terrain), select the node and use the
   brush toolbar above the 3D viewport: Raise, Lower, Smooth, Flatten and Paint material. Click and drag on the
   terrain. [ and ] change the radius, Ctrl+click picks the Flatten height. Every stroke is one undo step.
 - Saving the scene (or "Save terrain") writes the heights and the material layer back to terrain.project.json and
-  rewrites the control maps (control.png, control2.png, ...) that the splat material reads. Reopen the same file
+  rewrites the control maps (control.png, control2.png, ..., or the one control_array.png Texture2DArray strip of an
+  export with more than 16 slots) that the splat material reads. Reopen the same file
   in the FrameRonin Terrain Editor with "Load project" to keep editing it there.
 
 Scripting

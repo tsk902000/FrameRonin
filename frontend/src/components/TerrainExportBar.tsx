@@ -9,7 +9,7 @@ import { loadGodotAddon } from '../lib/godotAddonSources'
 import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
 import { DEFAULT_TERRAIN_ENVIRONMENT, MAX_WATER_LEVEL, terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainEnvironmentOptions, type TerrainHeightmapSize } from '../lib/terrainGodot'
 import { WORLD_WEATHER, type WorldWeather } from '../lib/worldTypes'
-import { MAX_PROJECT_BYTES, terrainProjectJson } from '../lib/terrainProject'
+import { MAX_WIDE_PROJECT_BYTES, terrainProjectJson } from '../lib/terrainProject'
 import { heightmapMegabytes, LARGE_HEIGHTMAP } from '../lib/worldRasters'
 
 export type Localize = (en: string, zh: string, ja: string) => string
@@ -42,7 +42,8 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
 
   function loadProject(file: File) {
     void run(async () => {
-      if (file.size > MAX_PROJECT_BYTES) throw new Error('Project too large')
+      // readProject applies the size limit of the file's own format once it knows it.
+      if (file.size > MAX_WIDE_PROJECT_BYTES) throw new Error('Project too large')
       onLoad(readProject(await file.text()))
     })
   }
@@ -70,7 +71,8 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
 
   return <Flex vertical gap={10}>
     <Flex gap={10} wrap align="center">
-      <Button onClick={() => download(new Blob([terrainProjectJson(terrain)], { type: 'application/json' }), 'terrain.project.json')}>{l('Save project', '保存工程', 'プロジェクトを保存')}</Button>
+      <Button onClick={() => void run(async () => download(new Blob([terrainProjectJson(terrain)], { type: 'application/json' }), 'terrain.project.json'))}>
+        {l('Save project', '保存工程', 'プロジェクトを保存')}</Button>
       <label>{loadLabel} <input type="file" aria-label={loadLabel} accept=".json" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadProject(f) }} /></label>
       <Button onClick={exportHeightmap}>{l('Export heightmap PNG', '导出高度图 PNG', '高さマップ PNG を出力')}</Button>
       <Button type="primary" onClick={() => void run(async () => { download(new Blob([model ?? await terrainGLB(terrain)], { type: 'model/gltf-binary' }), 'terrain.glb') })}>

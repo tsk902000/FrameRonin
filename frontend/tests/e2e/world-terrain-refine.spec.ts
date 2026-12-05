@@ -13,6 +13,7 @@ import { applyPaint, forStroke } from '../../src/lib/terrainPaint'
 import { plantsJson } from '../../src/lib/terrainPlants'
 import { bytesToBase64, PAINT_TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
 import { heightmap16, resampleHeights } from '../../src/lib/worldRasters'
+import { WORLD_SLOTS } from '../../src/lib/worldMaterials'
 import { finishRefinement, startRefinement } from '../../src/lib/worldRefine'
 import { WATER_SEA } from '../../src/lib/worldTypes'
 import {
@@ -95,7 +96,7 @@ test('an unedited refinement regenerates the same world; edits move the ground, 
   expect(Array.from(again.terrain.heights)).toEqual(Array.from(world.terrain.heights))
   expect(again.sites.map(s => [s.gridX, s.gridZ])).toEqual(world.sites.map(s => [s.gridX, s.gridZ]))
   expect(again.vegetation.length).toBe(world.vegetation.length)
-  expect(again.terrain.paint!.slots.map(s => s.name)).toEqual(['Grass', 'Rock', 'Snow', 'Sand'])
+  expect(again.terrain.paint!.slots.map(s => s.name)).toEqual(WORLD_SLOTS.map(s => s.name))
 
   const site = world.sites[0], far = world.sites.at(-1)!
   const gx = Math.round((far.gridX + site.gridX) / 2), gz = Math.round((far.gridZ + site.gridZ) / 2)
@@ -237,7 +238,8 @@ test('a refined Wuxia world exports navigation for its NPCs: the rival paths to 
 // ---------- high-resolution heightmaps ----------
 
 test('2048 and 4096 heightmaps come from a finer generated grid, not an upsample, and stay flat on town pads', async () => {
-  const world = generateWorld({ seed: 'Detail ridge', side: 129, heightmapSize: 2048 })
+  // The single-mesh export (region tiling, which would put the mesh on the detail grid, is world-terrain-scale.spec.ts).
+  const world = generateWorld({ seed: 'Detail ridge', side: 129, heightmapSize: 2048, regionTiles: 'off' })
   expect(world.detail!.side).toBe(513)
   expect(generateWorld({ seed: 'Detail ridge', side: 65, heightmapSize: 4096 }).detail!.side).toBe(1025)
   expect(generateWorld({ seed: 'Detail ridge', side: 129, heightmapSize: 1024 }).detail).toBeUndefined()
@@ -262,6 +264,8 @@ test('2048 and 4096 heightmaps come from a finer generated grid, not an upsample
 })
 
 test('the detail heightmap leaves the ground under plants and hotspot markers on the generator surface', async () => {
+  // Both 2048 m exports are region-tiled on the detail grid (8 x 8 and 16 x 16 regions): about 25 s alone, more under load.
+  test.setTimeout(90_000)
   for (const [side, size] of [[129, 2048], [257, 4096]] as const) {
     const world = generateWorld({ seed: 'Detail forest', side, span: 1024, density: 80, heightmapSize: size, exportScale: 2 })
     const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())

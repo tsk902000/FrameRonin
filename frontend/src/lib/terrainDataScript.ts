@@ -8,8 +8,9 @@ export const TERRAIN_DATA_GD = `extends Node
 ## Editing: set_height, deform and flatten change the height grid. At the end of the frame the ground collision
 ## (HeightMapShape3D at collision_path) and the terrain mesh (first MeshInstance3D under mesh_path) are rebuilt
 ## for the changed area, then terrain_changed(rect) is emitted; the FrameRonin NavigationRegion3D bakes again on it.
+## In a region-tiled world (regions_path set) the region loader rebuilds the regions instead.
 ## Heights stay between the lowest point (0) and the export's height range (relief).
-## Add *.json to the export filter of your Godot export preset so these files ship with the game.
+## Add *.json (and *.f32 for tiled worlds) to the export filter of your Godot export preset so these files ship with the game.
 
 ## Grid rectangle (x, z in samples) whose heights or layers changed.
 signal terrain_changed(rect: Rect2i)
@@ -20,6 +21,12 @@ signal terrain_changed(rect: Rect2i)
 @export var collision_path: NodePath
 ## Node holding the terrain mesh (the imported GLB); edits replace its first MeshInstance3D's mesh.
 @export var mesh_path: NodePath
+## Region loader of a region-tiled world (terrain_regions.gd): edits rebuild its regions instead of mesh_path and
+## collision_path.
+@export var regions_path: NodePath
+## Little-endian 32-bit float heights (side x side) used instead of the grid in data_path: the detail grid a
+## region-tiled world builds its meshes and collision from. Add *.f32 to the export filter as well.
+@export_file("*.f32") var height_path := ""
 
 var side := 0
 var span := 1.0
@@ -27,6 +34,8 @@ var relief := 0.0
 var heights := PackedFloat32Array()
 var biome_names := PackedStringArray()
 var biomes := PackedByteArray()
+## Side of the biome grid in world_data_path (the generator grid, coarser than side when height_path is used).
+var biome_side := 0
 
 var _dirty := Rect2i()
 var _commit_queued := false
@@ -53,8 +62,12 @@ func load_data() -> bool:
 \tvar data: Dictionary = parsed
 \tvar grid := PackedFloat32Array(data["heights"])
 \tvar size := int(data["side"])
+\tbiome_side = size
+\tif not height_path.is_empty():
+\t\tgrid = FileAccess.get_file_as_bytes(height_path).to_float32_array()
+\t\tsize = roundi(sqrt(float(grid.size())))
 \tif size < 2 or grid.size() != size * size:
-\t\tpush_error("Terrain data is incomplete: " + data_path)
+\t\tpush_error("Terrain data is incomplete: " + (height_path if not height_path.is_empty() else data_path))
 \t\treturn false
 \tspan = float(data["span"])
 \trelief = float(data["relief"])
@@ -67,6 +80,7 @@ func load_data() -> bool:
 \t\tvar world: Dictionary = extra
 \t\tbiome_names = PackedStringArray(world.get("biomeNames", []))
 \t\tbiomes = PackedByteArray(world.get("biomes", []))
+\t\tbiome_side = int(world.get("side", biome_side))
 \treturn true
 
 func _to_local(world_position: Vector3) -> Vector3:
@@ -124,8 +138,13 @@ func get_normal(world_position: Vector3) -> Vector3:
 func get_biome(world_position: Vector3) -> String:
 \tif not load_data() or biomes.is_empty():
 \t\treturn ""
-\tvar cell := get_cell(world_position)
-\tvar index := biomes[cell.y * side + cell.x]
+\tvar grid := biome_side if biome_side > 1 else side
+\tif biomes.size() != grid * grid:
+\t\treturn ""
+\tvar local := _to_local(world_position)
+\tvar x := clampi(roundi((local.x / span + 0.5) * (grid - 1)), 0, grid - 1)
+\tvar z := clampi(roundi((local.z / span + 0.5) * (grid - 1)), 0, grid - 1)
+\tvar index := biomes[z * grid + x]
 \tif index < biome_names.size():
 \t\treturn biome_names[index]
 \treturn ""
@@ -176,8 +195,14 @@ func commit_edits() -> void:
 \t\treturn
 \tvar rect := _dirty
 \t_dirty = Rect2i()
-\t_rebuild_mesh(rect)
-\t_update_collision(rect)
+\tvar regions: Node = null
+\tif not regions_path.is_empty():
+\t\tregions = get_node_or_null(regions_path)
+\tif regions and regions.has_method("apply_edits"):
+\t\tregions.apply_edits(rect)
+\telse:
+\t\t_rebuild_mesh(rect)
+\t\t_update_collision(rect)
 \tterrain_changed.emit(rect)
 
 func _normalised(world_position: Vector3, height: float) -> float:

@@ -106,13 +106,17 @@ export function plantsJson(plants: readonly PlantInstance[]): number[][] {
 
 const finite = (v: unknown, low: number, high: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high
 
-/** Validates the plants of a project file; throws on anything out of range. */
-export function readPlants(value: unknown): PlantInstance[] {
+/**
+ * Validates the plants of a project file; throws on anything out of range. `kinds` is how many plant kinds the file's
+ * format knows (kind indices below it): 4 before flowers (project version 3), all of PLANT_KINDS from version 4.
+ */
+export function readPlants(value: unknown, kinds: number = PLANT_KINDS.length): PlantInstance[] {
+  const lastKind = Math.min(PLANT_KINDS.length, kinds) - 1
   if (!Array.isArray(value) || value.length > MAX_PLANTS) throw new Error('Invalid terrain paint: plants')
   return value.map(entry => {
     if (!Array.isArray(entry) || entry.length !== 5) throw new Error('Invalid terrain paint: plant')
     const [kind, u, v, scale, rotation] = entry as unknown[]
-    if (!Number.isInteger(kind) || !finite(kind, 0, PLANT_KINDS.length - 1) || !finite(u, 0, 1) || !finite(v, 0, 1) ||
+    if (!Number.isInteger(kind) || !finite(kind, 0, lastKind) || !finite(u, 0, 1) || !finite(v, 0, 1) ||
       !finite(scale, MIN_PLANT_SCALE, MAX_PLANT_SCALE) || !finite(rotation, -10, 10)) throw new Error('Invalid terrain paint: plant')
     return { kind: PLANT_KINDS[kind], u, v, scale, rotation }
   })

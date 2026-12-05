@@ -14,8 +14,11 @@ import { generateWorld, worldProject } from '../../src/lib/godotWorld'
 import { assetPackJson, makePlantAsset, MAX_ASSET_TOTAL_BYTES, MAX_MESH_BYTES, MAX_SPRITE_BYTES, readAssetPack, withAsset, type PlantAssets } from '../../src/lib/plantAssets'
 import { generateTerrain, readProject, withPaint } from '../../src/lib/terrain'
 import { terrainGodotProject } from '../../src/lib/terrainGodot'
-import { ASSET_TERRAIN_FORMAT, MAX_PROJECT_BYTES, MAX_TEXTURE_CHARS, PNG_DATA_URL, TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
-import { MAX_SLOTS } from '../../src/lib/terrainPaint'
+import {
+  ASSET_TERRAIN_FORMAT, formatRules, MAX_PROJECT_BYTES, MAX_TEXTURE_CHARS, MAX_WIDE_PROJECT_BYTES, PNG_DATA_URL, TERRAIN_FORMAT, terrainProjectJson,
+  WIDE_TERRAIN_FORMAT,
+} from '../../src/lib/terrainProject'
+import { LEGACY_MAX_SLOTS, MAX_SLOTS } from '../../src/lib/terrainPaint'
 import { controlFileName } from '../../src/lib/terrainSplat'
 import { vegetationRanges } from '../../src/lib/vegetationGodot'
 import { partsGLB } from '../../src/lib/worldMeshes'
@@ -256,7 +259,7 @@ test('vegetation has flowers, tree detail levels that end, optional far shadows 
   expect(proxied).toMatch(/\[node name="Rock_\d_\d" type="MultiMeshInstance3D" parent="Vegetation"\]\nmultimesh = SubResource\("[^"]+"\)\nvisibility_range_end = /)
 })
 
-test('plant assets are validated, round-trip in asset packs and make terrain projects version 5', async () => {
+test('plant assets are validated, round-trip in asset packs and make terrain projects version 4', async () => {
   const assets = await testAssets()
   expect(readAssetPack(assetPackJson(assets))).toEqual(assets)
   const glb = await treeGlb()
@@ -275,7 +278,7 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
   expect(() => makePlantAsset('flower', 'sprite', 'x.png', new Uint8Array(spritePng(8, 8)), 80)).toThrow('size')
   expect(() => withAsset(assets, { ...assets.conifer!, kind: 'rock', data: new Uint8Array(MAX_ASSET_TOTAL_BYTES) })).toThrow('24 MB')
   expect(() => readAssetPack('{"format":"frameronin-plant-assets-1","assets":[{"kind":"tree","type":"mesh","name":"a","size":1,"data":""}]}')).toThrow()
-  // Terrain projects: version 3 without flowers or assets, version 5 with them; version 5 loads its assets back.
+  // Terrain projects: version 3 without flowers or assets, version 4 with them; version 4 loads its assets back.
   const plain = withPaint(generateTerrain('Assets', 33))
   expect(JSON.parse(terrainProjectJson(plain)).format).toBe(TERRAIN_FORMAT)
   const flowered = { ...plain, paint: { ...plain.paint, plants: [{ kind: 'flower' as const, u: 0.5, v: 0.5, scale: 1, rotation: 0 }] } }
@@ -293,35 +296,40 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
   expect(await zip.file('terrain/terrain.tscn')!.async('string')).toContain('res://terrain/vegetation/flower.png')
 })
 
-test('a terrain project with 16 near-limit slot textures and 24 MB of plant assets saves and loads back', async () => {
-  test.setTimeout(180_000)
-  // Version 4 is the large-terrain format (17-32 slots); this package writes version 5, which the add-on reads too.
-  expect(ASSET_TERRAIN_FORMAT).toBe('frameronin-terrain-5')
+test('terrain projects at the size limits of versions 4 and 5 (near-limit slot textures, 24 MB of plant assets) save and load back', async () => {
+  test.setTimeout(300_000)
+  // The add-on reads the same ladder with the same per-version limits.
   const addonReader = await readFile('src/lib/godotAddons/frameronin_terrain/terrain_file.gd', 'utf8')
-  expect(addonReader).toContain(`"${ASSET_TERRAIN_FORMAT}"]`)
-  expect(addonReader).not.toContain('"frameronin-terrain-4"')
-  expect(addonReader).toMatch(new RegExp(`^const MAX_BYTES := ${MAX_PROJECT_BYTES}\\s`, 'm'))
+  expect(addonReader).toContain(`"${ASSET_TERRAIN_FORMAT}", "${WIDE_TERRAIN_FORMAT}"]`)
+  expect(addonReader).toContain(`const FORMAT_SLOTS: PackedInt32Array = [0, ${LEGACY_MAX_SLOTS}, ${LEGACY_MAX_SLOTS}, ${LEGACY_MAX_SLOTS}, ${MAX_SLOTS}]`)
+  expect(addonReader).toContain(`const FORMAT_BYTES: PackedInt64Array = [${Array(4).fill(MAX_PROJECT_BYTES).join(', ')}, ${MAX_WIDE_PROJECT_BYTES}]`)
+  expect(addonReader).toMatch(new RegExp(`^const MAX_BYTES := ${MAX_WIDE_PROJECT_BYTES}\\s`, 'm'))
   // Slot textures as large as a project may embed (a PNG header padded to just under MAX_TEXTURE_CHARS).
   const textureBytes = Math.floor((MAX_TEXTURE_CHARS - PNG_DATA_URL.length) / 4) * 3
   const texture = PNG_DATA_URL + paddedPng(textureBytes, 1024, 1024).toString('base64')
   expect(texture.length).toBeLessThanOrEqual(MAX_TEXTURE_CHARS)
   const base = withPaint(generateTerrain('Near limit', 257))
-  const slots = Array.from({ length: MAX_SLOTS }, (_, k) => ({ name: `Slot ${k + 1}`, color: [k * 15, 90, 60] as [number, number, number], tile: 8, texture }))
   // Plant assets filling MAX_ASSET_TOTAL_BYTES: a 16 MB GLB and two 4 MB sprites.
   let assets: PlantAssets = withAsset({}, makePlantAsset('conifer', 'mesh', 'big.glb', paddedGlb(MAX_MESH_BYTES)))
   assets = withAsset(assets, makePlantAsset('broadleaf', 'sprite', 'big.png', new Uint8Array(paddedPng(MAX_SPRITE_BYTES, 2048, 2048))))
   assets = withAsset(assets, makePlantAsset('shrub', 'sprite', 'rest.png', new Uint8Array(paddedPng(MAX_ASSET_TOTAL_BYTES - MAX_MESH_BYTES - MAX_SPRITE_BYTES, 512, 512))))
-  const terrain = { ...base, paint: { ...base.paint, slots }, plantAssets: assets }
-  const saved = terrainProjectJson(terrain)
-  // Larger than the old 48 MB limit, inside the new one (which the loaders check against).
-  expect(saved.length).toBeGreaterThan(48_000_000)
-  expect(saved.length).toBeLessThanOrEqual(MAX_PROJECT_BYTES)
-  const loaded = readProject(saved)
-  expect(loaded.paint!.slots.every(slot => slot.texture === texture)).toBe(true)
-  for (const kind of ['conifer', 'broadleaf', 'shrub'] as const) {
-    const before = assets[kind]!, after = loaded.plantAssets?.[kind]
-    expect(after && { ...after, data: undefined }, kind).toEqual({ ...before, data: undefined })
-    expect(Buffer.from(after!.data).equals(Buffer.from(before.data)), kind).toBe(true)
+  for (const [count, format] of [[LEGACY_MAX_SLOTS, ASSET_TERRAIN_FORMAT], [MAX_SLOTS, WIDE_TERRAIN_FORMAT]] as const) {
+    const slots = Array.from({ length: count }, (_, k) => ({ name: `Slot ${k + 1}`, color: [k * 7, 90, 60] as [number, number, number], tile: 8, texture }))
+    const saved = terrainProjectJson({ ...base, paint: { ...base.paint, slots }, plantAssets: assets })
+    expect(saved.slice(0, 40), 'the lowest format that holds it').toContain(`{"format":"${format}"`)
+    // Larger than the old 48 MB limit, inside the limit of the file's own format (which the loaders check against).
+    expect(saved.length, format).toBeGreaterThan(48_000_000)
+    expect(saved.length, format).toBeLessThanOrEqual(formatRules(format)!.bytes)
+    if (format === ASSET_TERRAIN_FORMAT) expect(saved.length).toBeLessThanOrEqual(MAX_PROJECT_BYTES)
+    else expect(saved.length, 'a full version 5 project needs more than the version 4 limit').toBeGreaterThan(MAX_PROJECT_BYTES)
+    const loaded = readProject(saved)
+    expect(loaded.paint!.slots).toHaveLength(count)
+    expect(loaded.paint!.slots.every(slot => slot.texture === texture)).toBe(true)
+    for (const kind of ['conifer', 'broadleaf', 'shrub'] as const) {
+      const before = assets[kind]!, after = loaded.plantAssets?.[kind]
+      expect(after && { ...after, data: undefined }, kind).toEqual({ ...before, data: undefined })
+      expect(Buffer.from(after!.data).equals(Buffer.from(before.data)), kind).toBe(true)
+    }
   }
 })
 
@@ -369,7 +377,7 @@ test('World Generator: the Asset Dock takes a GLB and a sprite, and the export b
   await expect(page.getByRole('group', { name: 'Conifer' })).toContainText('Mesh: pine.glb')
 })
 
-test('Terrain Editor: plant assets are saved in a version 5 project, survive the World Generator round trip and reach the export', async ({ page }) => {
+test('Terrain Editor: plant assets are saved in a version 4 project, survive the World Generator round trip and reach the export', async ({ page }) => {
   await openWorldGenerator(page)
   await page.getByLabel('Sprite PNG for Rock').setInputFiles({ name: 'stone.png', mimeType: 'image/png', buffer: spritePng(24, 24) })
   await page.getByRole('button', { name: 'Edit this terrain' }).click()
