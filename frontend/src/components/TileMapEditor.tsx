@@ -17,6 +17,7 @@ import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
 import TileAutotilePanel from './tileMap/TileAutotilePanel'
 import TileBorderBuilder from './tileMap/TileBorderBuilder'
+import TileCustomExports from './tileMap/TileCustomExports'
 import TileExportButtons from './tileMap/TileExportButtons'
 import TileGridFields from './tileMap/TileGridFields'
 import TileLayersPanel from './tileMap/TileLayersPanel'
@@ -319,9 +320,10 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
         onRestore={() => void restoreAutosave()} onDiscard={() => void autosave.discard()} />
       <TileProjectBar iso={iso} loading={loading} canSave={!busy} onNew={project.newProject} onConvertIso={() => void project.convertToIso()}
         onOpen={file => void project.openProject(file)} onSave={() => void saveProject()} />
-      <div style={{ marginBottom: 16 }}>
+      <Flex vertical gap={8} style={{ marginBottom: 16 }}>
         <TileExportButtons input={exportInput} disabled={loading || tileSets.baking} onDownload={download} onPng={exportPng} />
-      </div>
+        <TileCustomExports input={exportInput} disabled={loading || tileSets.baking} onDownload={download} />
+      </Flex>
       <Flex wrap="wrap" gap={20} align="start">
         <Flex vertical gap={12} role="region" aria-label={text('propsPanel')} style={{ flex: '1 1 280px', minWidth: 0, maxWidth: 420 }}>
           <StashDropZone
