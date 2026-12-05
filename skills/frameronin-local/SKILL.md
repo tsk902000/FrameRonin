@@ -1,6 +1,6 @@
 ---
 name: frameronin-local
-description: Generate FrameRonin artwork from the local fork using Codex, Antigravity or Claude Code. Use for local HD-2D characters, image references, sprite sheets, browser workbenches and asset exports.
+description: Generate FrameRonin artwork from the local fork using Codex, Antigravity or Claude Code. Use for local HD-2D characters, image references, sprite sheets, transparent UI elements and icons, browser workbenches and asset exports.
 ---
 
 # FrameRonin local
@@ -110,6 +110,20 @@ python <skill-directory>/scripts/starter_candidates.py generate --repo . --agent
 python <skill-directory>/scripts/starter_candidates.py select --run ./heroes/candidates --number 2
 python <skill-directory>/scripts/starter_candidates.py prepare --mode classic --input a.png b.png --out ./classic-choices
 ```
+
+## UI elements and icons
+
+Use `ui_icon.py` for one transparent interface asset. `--mode extract` lifts exactly one element out of a game screenshot. The screenshot is required as `--reference`: a still PNG, JPEG or WebP of at most 5 MiB and 20 MP. Describe the element's position, shape and what to keep. `--mode icon` draws exactly one icon, never a set, sheet or grid. An optional `--reference` lends only its art style, palette, materials and outlines, never its layout. The command builds the same fixed prompt as the browser page and makes one signed-in image request. Descriptions are limited to 2,800 characters so the whole prompt fits the bridge's 4,000. `--aspect-ratio` (auto, 1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 5:4, 4:5, 21:9, 9:21, 1:3, 3:1, 2:1 or 1:2) and `--quality` (low, medium or high, default high) are composition goals; the renderer chooses the actual pixel size.
+
+```text
+python <skill-directory>/scripts/ui_icon.py render --repo . --agent codex --mode extract --reference ./hud.png --prompt "The round settings button at the top right. Keep the metal rim and gear; remove the label." --aspect-ratio 1:1 --output ./settings-button
+python <skill-directory>/scripts/ui_icon.py render --repo . --agent antigravity --mode icon --prompt "A red health potion, 16-bit pixel art, hard outlines" --reference ./style.png --output ./potion
+python <skill-directory>/scripts/ui_icon.py check --mode icon --input ./desktop-agent.png --output ./potion-checked
+```
+
+Each run writes a new directory containing `original.png`, the re-encoded `ui.png` or `icon.png`, `check-dark.png` and `check-light.png` previews, and `ui-icon.json`. After rendering, the helper checks for pixels with alpha below 255. If none exist, it applies a conservative matte. It takes the colour shared by at least two corners and clears only the backdrop connected to the image border, so same-coloured interior details survive. `--tolerance` (0–255, default 32) sets the colour distance. `--no-matte` only reports the missing alpha. The command exits with an error if the final PNG is still opaque, for example when the corners disagree. In that case, try the browser's U²-Net cutout or regenerate. `check` runs the same verification on an existing PNG without a generation request. Inspect both previews before delivering the asset. `process_image.py --background` remains available for removing one exact colour throughout the image.
+
+For interactive work, open **Feature index → UI & Icons** (tile 34) in the localhost app. It offers the same two modes with quick prompts, an alpha check, a corner matte, a local U²-Net cutout, a per-tab session history that can re-read a result without generating again, PNG download and the image stash.
 
 ## Processing existing art and selecting directions
 

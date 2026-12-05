@@ -107,7 +107,7 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
       <ul className="feature-index-list">{shown.map(row => {
         const dst = destinations[row.id], pinned = pins.indexOf(row.id)
         const status = dst && 'hosted' in dst ? l('Hosted site','官网','公式サイト') : dst ? '' :
-          [6, 34, 39].includes(row.id) ? l('In development','开发中','開発中') : l('Hosted only','仅官网提供','公式サイトのみ')
+          [6, 39].includes(row.id) ? l('In development','开发中','開発中') : l('Hosted only','仅官网提供','公式サイトのみ')
         return <li key={row.id}><div><small>{String(row.id).padStart(2, '0')} · {row.symbol}</small>
           <button disabled={!dst} onClick={() => dst && launch(dst)}>{row[lang]}</button>{status && <small>{status}</small>}</div>
           {dst && <Flex gap={2}><button aria-label={l('Pin ','固定','固定 ') + row[lang]} aria-pressed={pinned >= 0}

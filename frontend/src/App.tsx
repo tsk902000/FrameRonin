@@ -66,6 +66,7 @@ const WawajiWorkshop = lazy(() => import('./components/WawajiWorkshop'))
 const ModelChatStudio = lazy(() => import('./components/ModelChatStudio'))
 const WanVideoStudio = lazy(() => import('./components/WanVideoStudio'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
+const UiIconStudio = lazy(() => import('./components/UiIconStudio'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
@@ -594,6 +595,8 @@ function App() {
           ) : mode === 'sceneDraw' ? (
             <Suspense fallback={<Spin />}><SceneCharacterDraw onBack={() => goHome()}
               onScene={file => { setTavernNpc(file); setMode('scenePlayground') }} /></Suspense>
+          ) : mode === 'uiIcons' ? (
+            <Suspense fallback={<Spin />}><UiIconStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'cameraView' ? (
             <Suspense fallback={<Spin />}><CameraViewStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'photoEditor' ? (
