@@ -11,6 +11,8 @@ import OfficialWeaponPicker from './OfficialWeaponPicker'
 interface Props {
   onBack: () => void
   initialOperation?: 'hold' | 'replace'
+  /** A character frame handed over from another tool, e.g. a Perfect Directions cell. */
+  initialCharacter?: File
   onContinue: (mode: 'turnaround' | 'freeSequence', file: File) => void
 }
 
@@ -52,11 +54,11 @@ async function fitReplacement(image: Blob, width: number, height: number, backgr
   } finally { bitmap.close() }
 }
 
-export default function SpriteEquipment({onBack, onContinue, initialOperation = 'hold'}: Props) {
+export default function SpriteEquipment({onBack, onContinue, initialOperation = 'hold', initialCharacter}: Props) {
   const {lang, t} = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
   const {provider, setProvider, connection, setConnection} = useAgentImageSession()
-  const [character, setCharacter] = useState<File>()
+  const [character, setCharacter] = useState<File | undefined>(initialCharacter)
   const [operation,setOperation]=useState<'hold'|'wear'|'stow'|'pose'|'replace'>(initialOperation)
   const [portrait, setPortrait] = useState<File>()
   const [weapon, setWeapon] = useState<{ id: number; file: File }>()

@@ -1,5 +1,7 @@
 import type { ImageAgent } from '../api'
+import type { Lang } from '../i18n/locales'
 import { maxMotionPrompt } from './maxMotion'
+import { drawRandomDescription, type CharacterDesign, type RandomSource } from './randomCharacter'
 
 export type BatchStatus = 'pending' | 'running' | 'failed' | 'uncertain' | 'done'
 export interface BatchJob {
@@ -30,6 +32,20 @@ export interface MaxBatch {
 export function batchFilename(job: BatchJob, index: number) {
   const name = Array.from(job.name.replace(/[<>:"/\\|?*]/g, '_')).filter(c => c.charCodeAt(0) >= 32).slice(0, 80).join('')
   return `${String(index + 1).padStart(3, '0')}-${name}-max${job.version}.png`
+}
+
+/** Appends `count` uniquely named rows, each with its own freshly drawn random character description. */
+export function randomBatchRows(text: string, count: number, prefix: string, design: CharacterDesign, lang: Lang, random: RandomSource = Math.random): string {
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const names = new Set(lines.map(line => (line.includes('|') ? line.slice(0, line.indexOf('|')) : line).trim()))
+  const added: string[] = []
+  for (let index = 1; added.length < count; index++) {
+    const name = `${prefix} ${index}`
+    if (names.has(name)) continue
+    names.add(name)
+    added.push(`${name} | ${drawRandomDescription(design, lang, random)}`)
+  }
+  return [...lines, ...added].join('\n')
 }
 
 export function batchPrompt(batch: MaxBatch, job: BatchJob) {

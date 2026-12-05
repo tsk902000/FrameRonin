@@ -276,3 +276,67 @@ class LocalSkillTest(unittest.TestCase):
             self.assertNotIn(
                 "non-humanoid", render.prepare_prompt("starter", "beetle", 256)
             )
+
+    def run_render(self, args, generate):
+        with (
+            patch.object(sys, "argv", [str(SCRIPT), "--repo", str(ROOT), "--agent", "codex", *args]),
+            patch("backend.app.image_agent_runner.generate_image", side_effect=generate) as dispatch,
+        ):
+            render.main()
+        return dispatch
+
+    def test_starter_background_keeps_opaque_original_and_keys_cutout(self):
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "run"
+
+            def generate(agent, prompt, workspace, timeout, *, reference_images):
+                self.assertIn("Fill the whole background with flat #FFFFFF", prompt)
+                self.assertIn("96-pixel-high sprite", prompt)
+                image = Image.new("RGBA", (24, 24), (255, 255, 255, 255))
+                image.paste((20, 40, 160, 255), (8, 4, 16, 20))
+                image.save(workspace / "image.png")
+
+            self.run_render(["--workflow", "starter", "--height", "96", "--background-color", "ffffff",
+                             "--prompt", "lantern keeper", "--output", str(out)], generate)
+            with Image.open(out / "original.png") as original, Image.open(out / "starter.png") as cutout:
+                self.assertEqual(original.convert("RGBA").getpixel((0, 0)), (255, 255, 255, 255))
+                self.assertEqual(cutout.size, (96, 96))
+                self.assertEqual(cutout.getpixel((0, 0))[3], 0)
+                self.assertEqual(cutout.getpixel((48, 48)), (20, 40, 160, 255))
+
+    def test_starter_height_outside_range_is_rejected(self):
+        with TemporaryDirectory() as folder, self.assertRaises(SystemExit):
+            self.run_render(["--workflow", "starter", "--height", "300", "--prompt", "x",
+                             "--output", str(Path(folder) / "run")], lambda *a, **k: None)
+
+    def test_turnaround_view_options_and_keyed_background(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            ref = root / "source.png"
+            Image.new("RGBA", (2, 2), "red").save(ref)
+            for keep in (False, True):
+                out = root / f"keep-{keep}"
+
+                def generate(agent, prompt, workspace, timeout, *, reference_images):
+                    self.assertIn("PNG on a flat #00FF00 background", prompt)
+                    self.assertIn("about 60 degrees above the ground", prompt)
+                    self.assertIn("strict 90-degree profiles", prompt)
+                    self.assertIn("do not convert it to pixel art", prompt)
+                    sheet = Image.new("RGBA", (12, 12), (0, 255, 0, 255))
+                    for i in range(9):
+                        if i != 4:
+                            sheet.paste((i * 20 + 10, 0, 90, 255), (i % 3 * 4 + 1, i // 3 * 4 + 1, i % 3 * 4 + 3, i // 3 * 4 + 3))
+                    sheet.save(workspace / "image.png")
+
+                args = ["--workflow", "turnaround", "--reference", str(ref), "--background-color", "00ff00", "--camera-pitch", "60",
+                        "--pure-side", "--non-pixel", "--output", str(out)]
+                self.run_render(args + (["--keep-background"] if keep else []), generate)
+                with Image.open(out / "directions" / "front.png") as front:
+                    self.assertEqual(front.size, (4, 4))
+                    self.assertEqual(front.getpixel((1, 1)), (150, 0, 90, 255))
+                    self.assertEqual(front.getpixel((0, 0)), (0, 255, 0, 255) if keep else (0, 0, 0, 0))
+
+    def test_view_options_are_rejected_outside_turnaround(self):
+        with TemporaryDirectory() as folder, self.assertRaises(SystemExit):
+            self.run_render(["--workflow", "starter", "--pure-side", "--prompt", "x",
+                             "--output", str(Path(folder) / "run")], lambda *a, **k: None)

@@ -9,6 +9,8 @@ export const batchCopy = {
     zip: 'Download completed sheets (ZIP)', busy: 'Another tab is running this batch.', local: 'Open FrameRonin on localhost to use the local CLI.',
     invalid: 'Enter a name and description separated by | on each line.', storage: 'Could not save batch progress. Download the completed sheets before leaving.',
     waiting: 'Stopping after the current job', other: 'The saved batch changed in another tab. Review it before continuing.',
+    randomCount: 'Random characters', addRandom: 'Add random characters', randomName: 'Random character',
+    randomHint: 'Each added row draws its own character from your random character settings.',
   },
   zh: {
     overrides: '角色设置', inherit: '跟随批次', ownRefs: '使用独立参考图', front: '正面', side: '侧面', back: '背面',
@@ -20,6 +22,8 @@ export const batchCopy = {
     zip: '下载已完成图集（ZIP）', busy: '其他标签页正在执行此批次。', local: '请在 localhost 打开 FrameRonin 以使用本地 CLI。',
     invalid: '每行请输入名称和描述，以 | 分隔。', storage: '无法保存批次进度。离开前请下载已完成的图集。',
     waiting: '将在当前任务结束后停止', other: '其他标签页已更改批次，请确认后继续。',
+    randomCount: '随机角色数', addRandom: '添加随机角色', randomName: '随机角色',
+    randomHint: '每添加一行都会按随机角色设定单独抽取一个角色。',
   },
   ja: {
     overrides: 'キャラクター設定', inherit: 'バッチの設定', ownRefs: '個別の参照画像を使う', front: '正面', side: '側面', back: '背面',
@@ -31,5 +35,7 @@ export const batchCopy = {
     zip: '完了した画像を ZIP で保存', busy: '別のタブがバッチを実行しています。', local: 'ローカル CLI は localhost で利用できます。',
     invalid: '各行に名前と説明を | で区切って入力してください。', storage: '進行状況を保存できません。移動する前に完了した画像を保存してください。',
     waiting: '現在のジョブの後で停止します', other: '別のタブでバッチが変更されました。内容を確認してください。',
+    randomCount: 'ランダムキャラクター数', addRandom: 'ランダムキャラクターを追加', randomName: 'ランダムキャラクター',
+    randomHint: '追加する行ごとに、ランダムキャラクター設定から別のキャラクターを選びます。',
   },
 }

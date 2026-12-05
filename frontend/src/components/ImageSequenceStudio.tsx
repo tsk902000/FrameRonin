@@ -24,6 +24,8 @@ import { motions } from '../lib/gatheringMotions'
 import SequenceMotionLibrary from './SequenceMotionLibrary'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
+import PerfectDirections from './PerfectDirections'
+import type { CharacterHandoff } from '../lib/characterHandoff'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
 
@@ -33,18 +35,6 @@ const MODE_LABELS: Record<ImageSequenceMode, { title: string; intro: string }> =
   reskin: { title: 'sequenceReskinTitle', intro: 'sequenceReskinIntro' },
   effects: { title: 'sequenceEffectsTitle', intro: 'sequenceEffectsIntro' },
 }
-
-const COMPASS_GRID = [
-  { key: 'hd2dNorthwest', prompt: 'Northwest, facing away and to the left' },
-  { key: 'hd2dNorth', prompt: 'North, facing fully away' },
-  { key: 'hd2dNortheast', prompt: 'Northeast, facing away and to the right' },
-  { key: 'hd2dWest', prompt: 'West, facing left in profile' },
-  { key: 'sequenceEmptyCell', prompt: 'Completely transparent, with no artwork' },
-  { key: 'hd2dEast', prompt: 'East, facing right in profile' },
-  { key: 'hd2dSouthwest', prompt: 'Southwest, facing the viewer and to the left' },
-  { key: 'hd2dSouth', prompt: 'South, facing the viewer head-on' },
-  { key: 'hd2dSoutheast', prompt: 'Southeast, facing the viewer and to the right' },
-] as const
 
 const EFFECTS = [
   { value: 'fire', label: 'sequenceEffectFire', prompt: 'An orange flame burst builds from sparks, flares, and fades into falling embers.' },
@@ -70,7 +60,6 @@ const REFERENCE_ROLES = {
 
 const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const REFERENCE_LIMIT_MB = 20
-const EMPTY_CENTER = [4] as const
 
 interface ImageSequenceStudioProps {
   mode: ImageSequenceMode
@@ -80,12 +69,13 @@ interface ImageSequenceStudioProps {
   backLabel?: string
   initialMotion?: typeof motions[number]['id']
   initialReference?: File
+  /** Perfect Directions hands a chosen direction to Free Sequence, Sprite Equipment or the fine editor. */
+  onFollowUp?: CharacterHandoff
 }
 
 interface SheetGrid {
   columns: number
   rows: number
-  omitCells?: readonly number[]
 }
 
 interface AcceptedSheet extends SheetGrid {
@@ -108,19 +98,6 @@ function sequencePrompt(
 ) {
   const layout = gridDescription(grid)
   const canvas = `Return one PNG with ${backdrop}. No captions, borders, checkerboard, or visible grid lines.`
-  if (mode === 'turnaround') {
-    const positions = COMPASS_GRID.map(({ prompt }, index) =>
-      `Row ${Math.floor(index / 3) + 1}, column ${index % 3 + 1}: ${prompt}.`,
-    )
-    return [
-      'Create an eight-direction pixel art character turnaround sheet from the attached source character.',
-      referenceNotes,
-      layout,
-      'All eight views show the same neutral standing pose. Preserve identity, clothing, silhouette, palette, proportions, and scale. Align the feet consistently in their cells.',
-      ...positions,
-      canvas,
-    ].join('\n')
-  }
   const subject = mode === 'effects'
     ? 'Create a sprite sheet for an original pixel art effect.'
     : 'Create a game sprite sheet showing an original pixel art motion sequence.'
@@ -137,7 +114,11 @@ function sequencePrompt(
 }
 
 export default function ImageSequenceStudio(props: ImageSequenceStudioProps) {
-  return props.mode === 'reskin' ? <QuickReskin onBack={props.onBack} backLabel={props.backLabel} /> : <SequenceStudio {...props} />
+  if (props.mode === 'reskin') return <QuickReskin onBack={props.onBack} backLabel={props.backLabel} />
+  if (props.mode === 'turnaround') {
+    return <PerfectDirections onBack={props.onBack} backLabel={props.backLabel} initialReference={props.initialReference} onFollowUp={props.onFollowUp} />
+  }
+  return <SequenceStudio {...props} />
 }
 
 function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReference, effectTemplate: incomingTemplate, onOpenEffectTemplate }: ImageSequenceStudioProps) {
@@ -201,7 +182,6 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     setRawUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [sheet])
-  const requiresReference = mode === 'turnaround'
   const usesFrameGrid = mode === 'freeSequence' || mode === 'effects'
   const activeDescription = (mode === 'effects' ? effectDescription : description).trim()
   const { title, intro } = MODE_LABELS[mode]
@@ -214,8 +194,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
   const sequenceColumns = gridChoices.includes(preferredColumns)
     ? preferredColumns
     : (gridChoices.find((columns) => columns >= Math.sqrt(frameCount)) ?? 1)
-  const grid: SheetGrid = template ? { columns: template.columns, rows: template.rows } : mode === 'turnaround'
-    ? { columns: 3, rows: 3, omitCells: EMPTY_CENTER }
+  const grid: SheetGrid = template ? { columns: template.columns, rows: template.rows }
     : { columns: sequenceColumns, rows: frameCount / sequenceColumns }
 
   function selectReference(file: File, slot: ReferenceSlot) {
@@ -233,8 +212,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     setReferences(next)
   }
 
-  const canGenerate = (!requiresReference || Boolean(references.primary))
-    && (mode === 'turnaround' || Boolean(activeDescription))
+  const canGenerate = Boolean(activeDescription)
     && (mode !== 'freeSequence' || resultCount + variants.length <= 20)
 
   async function acceptSheet(file: File, layout: SheetGrid, restore?: Pick<SequenceResultArchive, 'frames' | 'view' | 'processed'>) {
@@ -420,7 +398,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
           </label>
         </>}
-        {mode !== 'turnaround' && (
+        {(
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-description`}>
               {t(mode === 'effects' ? 'sequenceEffectDescription' : 'sequenceMotion')}
@@ -542,7 +520,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
               }}
             />
             <Typography.Text type="secondary" id={`${id}-reference-notice`}>
-              {t(requiresReference ? 'sequenceReferenceRequired' : 'hd2dReferenceNotice')}
+              {t('hd2dReferenceNotice')}
             </Typography.Text>
             {referenceError && <Alert type="error" title={referenceError} />}
           </Flex>
@@ -558,21 +536,19 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
               <tr key={row}>
                 {Array.from({ length: grid.columns }, (_, column) => {
                   const index = row * grid.columns + column
-                  const empty = grid.omitCells?.includes(index)
                   return (
                     <td
                       key={column}
                       style={{
-                        height: mode === 'turnaround' ? 46 : 24,
+                        height: 24,
                         textAlign: 'center',
                         overflowWrap: 'anywhere',
                         borderRadius: 3,
-                        background: empty ? undefined : token.colorFillSecondary,
-                        border: empty ? `1px dashed ${token.colorBorder}` : undefined,
-                        fontSize: mode === 'turnaround' ? 13 : 11,
+                        background: token.colorFillSecondary,
+                        fontSize: 11,
                       }}
                     >
-                      {mode === 'turnaround' ? t(COMPASS_GRID[index].key) : index + 1}
+                      {index + 1}
                     </td>
                   )
                 })}
