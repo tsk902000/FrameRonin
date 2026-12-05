@@ -8,6 +8,7 @@ import { NPC_RUNTIME_DIR, writeNpcScene, type NpcSceneInfo } from './npcGodotSce
 import { proxied, proxyNode, proxyResource, singlePlayer } from './npcGodotProject'
 import { worldArt } from './npcTileWorldArt'
 import { WORLD_GD } from './npcTileWorldScript'
+import { navigation2dScene } from './npcNavigation2d'
 
 const MAX_WORLD_NPCS = 32
 const PIXELS_PER_METER = 36
@@ -47,12 +48,17 @@ export function worldPlaces(roles: readonly string[]): Array<{ x: number; z: num
   })
 }
 
+/** Side in pixels of the square around the camera whose navigation polygon is baked (the filled chunks around it). */
+export const TILE_WORLD_NAVIGATION_SIZE = 2304
+
 function mainScene(scenes: readonly NpcSceneInfo[], seed: number): string {
   const places = worldPlaces(scenes.map(scene => scene.role))
+  const navigation = navigation2dScene({ runtimeDir: NPC_RUNTIME_DIR, followCamera: TILE_WORLD_NAVIGATION_SIZE })
   const ext = [
     '[ext_resource type="Script" path="res://world/world.gd" id="world"]',
     `[ext_resource type="PackedScene" path="res://${NPC_RUNTIME_DIR}/npc_hud.tscn" id="hud"]`,
     proxyResource('2d'),
+    navigation.ext,
     ...scenes.map((scene, n) => `[ext_resource type="PackedScene" path=${JSON.stringify(scene.scenePath)} id="npc_${n}"]`),
   ]
   const actors = scenes.map((scene, n) => {
@@ -61,10 +67,11 @@ function mainScene(scenes: readonly NpcSceneInfo[], seed: number): string {
       ? proxyNode(scene.id, 'YSort/Actors', `npc_${n}`, scene.role, '2d', placement)
       : `[node name=${JSON.stringify(scene.id)} parent="YSort/Actors" instance=ExtResource("npc_${n}")]\n${placement}\n`
   })
-  return `[gd_scene load_steps=${ext.length + 1} format=3]
+  return `[gd_scene load_steps=${ext.length + 2} format=3]
 
 ${ext.join('\n')}
 
+${navigation.sub}
 [node name="Main" type="Node2D"]
 
 [node name="World" type="Node2D" parent="."]
@@ -77,6 +84,7 @@ actors_path = NodePath("../YSort/Actors")
 z_index = -10
 texture_filter = 1
 
+${navigation.node}
 [node name="YSort" type="Node2D" parent="."]
 y_sort_enabled = true
 
@@ -120,6 +128,9 @@ An original sample: your library NPCs in an endless top-down world.
 - Trees, bushes and rocks share a y-sorted layer with the characters; a tree in front of the player fades.
 - The player's camera follows it. Party members follow and fight; enemies, merchants and talkers are runtime proxies
   (npc_runtime/npc_proxy_2d.gd) that load the NPC scene only near the camera and free it far away.
+- Navigation: a NavigationRegion2D (npc_runtime/npc_navigation_2d.gd) bakes the walkable ground around the camera
+  from the trees, rocks and deep water, and again whenever the camera has moved on; NPCs path around them with
+  NavigationAgent2D.
 Controls: WASD or arrows move, Shift runs, E talks, J or Space attacks, 1-5 quick actions, R restarts after defeat.
 The tiles and props are original art drawn by FrameRonin; replace world/tiles.png and world/props.png with your own.
 `

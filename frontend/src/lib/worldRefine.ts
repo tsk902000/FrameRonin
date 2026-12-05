@@ -2,16 +2,14 @@
 // world's terrain with paint layers seeded from its biomes and its vegetation as plants; applying the edits gives a
 // terrain override on which the world is generated again (rivers, town pads, hotspots and roads follow the new
 // ground, the paint and plants are kept).
+import { hasAssets, type PlantAssets } from './plantAssets'
 import { withHeights, type Terrain } from './terrain'
-import { resamplePaint, type MaterialSlot, type TerrainPaint } from './terrainPaint'
+import { resamplePaint, type TerrainPaint } from './terrainPaint'
 import { PLANT_KINDS, plantsFromVegetation, readPlants, type PlantInstance } from './terrainPlants'
 import { base64ToBytes, bytesToBase64, paintJson, readPaint } from './terrainProject'
-import { noiseTextureUrl } from './terrainTexture'
-import { surfaceColors } from './worldClimate'
-import { WORLD_BIOME_MIX, WORLD_SLOTS } from './worldGodotExport'
 import { clamp01 } from './worldNoise'
-import { controlMap, resampleHeights } from './worldRasters'
-import { worldField } from './worldSample'
+import { seedWorldPaint } from './worldPaint'
+import { resampleHeights } from './worldRasters'
 import { readWorldOptions, WORLD_SIDES, type GeneratedWorld, type TerrainOverride, type WorldOptions } from './worldTypes'
 
 /** What the editor received from a world, so its edits can be laid on the world's landform again. */
@@ -24,41 +22,25 @@ export interface RefineSession {
   final: Float32Array
 }
 
-export interface Refinement { options: WorldOptions; terrain: TerrainOverride }
+export { seedWorldPaint } from './worldPaint'
 
-const WORLD_TILE_METRES = 8
-
-/** Material slots of the world splat material (grass, rock, snow, sand) with the same tileable noise textures. */
-function worldSlots(): MaterialSlot[] {
-  return WORLD_SLOTS.map(slot => ({ name: slot.name, color: [slot.color[0], slot.color[1], slot.color[2]], tile: WORLD_TILE_METRES,
-    texture: noiseTextureUrl([slot.color[0], slot.color[1], slot.color[2]], slot.name) }))
+export interface Refinement {
+  options: WorldOptions
+  terrain: TerrainOverride
+  /** Plant assets of the Asset Dock, handed back to the World Generator's export (not saved in Wuxia projects). */
+  assets?: PlantAssets
 }
 
 /**
- * Paint layers that reproduce a world's look in the editor and in a refined export: the strongest splat channel per
- * sample as its material, the biome surface colour as a half-strength tint, and the vegetation as plants.
+ * Opens a world in the editor; a world refined before keeps its paint, with plants taken from its current vegetation.
+ * `assets` (the World Generator's Asset Dock) travel with the terrain so the editor shows and keeps them.
  */
-export function seedWorldPaint(world: GeneratedWorld): TerrainPaint {
-  const { side, span } = world.terrain, cells = side * side
-  const control = controlMap(world), colors = surfaceColors(worldField(world), world.biomes)
-  const material = new Uint8Array(cells), tint = new Uint8Array(cells * 4)
-  for (let i = 0; i < cells; i++) {
-    const weights = Array.from(control.subarray(i * 4, i * 4 + 4))
-    material[i] = weights.indexOf(Math.max(...weights))
-    tint.set([Math.round(colors[i * 3]), Math.round(colors[i * 3 + 1]), Math.round(colors[i * 3 + 2]), Math.round(WORLD_BIOME_MIX * 255)], i * 4)
-  }
-  return {
-    slots: worldSlots(), material, tint, wetness: new Uint8Array(cells), holes: new Uint8Array(cells), regions: [],
-    plants: plantsFromVegetation(world.vegetation, span),
-  }
-}
-
-/** Opens a world in the editor; a world refined before keeps its paint, with plants taken from its current vegetation. */
-export function startRefinement(world: GeneratedWorld): RefineSession {
+export function startRefinement(world: GeneratedWorld, assets?: PlantAssets): RefineSession {
   const { terrain } = world
   const plants = plantsFromVegetation(world.vegetation, terrain.span)
   const paint = terrain.paint ? { ...terrain.paint, plants } : seedWorldPaint(world)
-  return { terrain: { ...terrain, heights: terrain.heights.slice(), paint }, landform: world.landform.slice(), final: terrain.heights.slice() }
+  const plantAssets = hasAssets(assets) ? { plantAssets: assets } : {}
+  return { terrain: { ...terrain, heights: terrain.heights.slice(), paint, ...plantAssets }, landform: world.landform.slice(), final: terrain.heights.slice() }
 }
 
 type WorldSide = typeof WORLD_SIDES[number]
@@ -81,6 +63,7 @@ export function finishRefinement(session: RefineSession, edited: Terrain, option
   return {
     options: readWorldOptions({ ...options, side, span, padRadius }),
     terrain: { side, heights, relief: Math.max(1, edited.relief), ...(paint ? { paint } : {}) },
+    ...(hasAssets(edited.plantAssets) ? { assets: edited.plantAssets } : {}),
   }
 }
 

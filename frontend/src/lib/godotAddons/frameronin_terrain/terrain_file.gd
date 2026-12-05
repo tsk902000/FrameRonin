@@ -1,13 +1,18 @@
 @tool
 extends RefCounted
-## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, or -3 with painted plants),
-## the terrain.project.json that the Terrain Editor saves and exports. Everything is validated before use; writing
-## keeps every other key of the file (plants included), so the web Terrain Editor can open it again with "Load project".
+## Reads and writes FrameRonin terrain project files (format frameronin-terrain-1, -2, -3 with painted plants, or -5
+## with flowers and plant assets), the terrain.project.json that the Terrain Editor saves and the Terrain Editor, World
+## Generator and Wuxia Dream export. Everything is validated before use; writing keeps every other key of the file
+## (plants included), so the web Terrain Editor can open it again with "Load project".
 
-const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3"]
-const MAX_BYTES := 48000000
+const FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-5"]
+## Same limit as the web Terrain Editor (MAX_PROJECT_BYTES): 16 slot textures and the plant assets fit.
+const MAX_BYTES := 100000000
 const MAX_SIDE := 1025
 const MAX_SLOTS := 16
+## World exports scale the map up to 16 times (16384 m wide); the web Terrain Editor opens files up to 4096 m.
+const MAX_SPAN := 16384.0
+const MAX_RELIEF := 16384.0
 const HEIGHT_DECIMALS := 0.000001
 
 
@@ -49,9 +54,9 @@ static func parse(doc: Dictionary) -> Dictionary:
 	var side := _whole(doc.get("side"), 2, MAX_SIDE)
 	var span: Variant = doc.get("span")
 	var relief: Variant = doc.get("relief")
-	if side < 2 or not _is_number(span) or float(span) < 1.0 or float(span) > 4096.0:
+	if side < 2 or not _is_number(span) or float(span) < 1.0 or float(span) > MAX_SPAN:
 		return _fail("Terrain grid size or span is out of range")
-	if not _is_number(relief) or float(relief) < 0.0 or float(relief) > 1024.0:
+	if not _is_number(relief) or float(relief) < 0.0 or float(relief) > MAX_RELIEF:
 		return _fail("Terrain relief is out of range")
 	var heights := _heights(doc.get("heights"), side * side)
 	if heights.is_empty():

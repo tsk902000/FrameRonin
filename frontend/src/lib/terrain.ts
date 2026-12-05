@@ -3,11 +3,16 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { ensureDefaultScene } from './gltfScene'
 import { rasterDimensions } from './rasterDimensions'
 import { createPaint, paintColors, resamplePaint, type TerrainPaint } from './terrainPaint'
-import { LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, PAINTED_FORMATS, readPaint } from './terrainProject'
+import { readAssetsJson, type PlantAssets } from './plantAssets'
+import { ASSET_TERRAIN_FORMAT, LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, PAINTED_FORMATS, readPaint } from './terrainProject'
 
 export const palettes = {highlands:[[65,100,74],[121,146,92],[215,210,189]],desert:[[141,79,46],[208,152,90],[247,213,162]],alpine:[[49,89,72],[108,106,102],[244,246,250]]} as const
 export type Surface = keyof typeof palettes
-export interface Terrain { surface?: Surface;  side: number; seed: string; span: number; relief: number; heights: Float32Array; paint?: TerrainPaint }
+export interface Terrain {
+  surface?: Surface;  side: number; seed: string; span: number; relief: number; heights: Float32Array; paint?: TerrainPaint
+  /** GLB meshes and sprites that replace the procedural plants of a kind in Godot exports (Asset Dock). */
+  plantAssets?: PlantAssets
+}
 export type Brush = 'raise' | 'lower' | 'smooth' | 'flatten'
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 export const sides = [33, 65, 129, 257]
@@ -38,7 +43,7 @@ export function blendLayer(t: Terrain, seed:string, weight:number): Terrain {
   return {...t,heights:t.heights.map((h,i)=>clamp(h+(layer.heights[i]-0.5)*weight))}
 }
 
-/** Reads a saved project; version 1 files (heights only) load without paint layers, version 2 files without plants. */
+/** Reads a saved project; version 1 files (heights only) load without paint layers, version 2 files without plants, version 5 files with their plant assets. */
 export function readProject(text: string): Terrain {
   if (text.length > MAX_PROJECT_BYTES) throw new Error('Project too large')
   const p = JSON.parse(text)
@@ -49,7 +54,8 @@ export function readProject(text: string): Terrain {
   const surface = p.surface ?? 'highlands'
   if (typeof surface!=='string' || !Object.hasOwn(palettes,surface)) throw new Error('Invalid surface')
   const terrain: Terrain = { surface:surface as Surface, side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
-  return PAINTED_FORMATS.includes(p.format) && p.paint !== undefined ? { ...terrain, paint: readPaint(p.paint, p.side) } : terrain
+  const painted = PAINTED_FORMATS.includes(p.format) && p.paint !== undefined ? { ...terrain, paint: readPaint(p.paint, p.side) } : terrain
+  return p.format === ASSET_TERRAIN_FORMAT && p.plantAssets !== undefined ? { ...painted, plantAssets: readAssetsJson(p.plantAssets) } : painted
 }
 /** The terrain with paint layers, creating them (slots from the surface palette, materials by height and slope) when missing. */
 export function withPaint(t: Terrain, slotNames?: readonly string[]): Terrain & { paint: TerrainPaint } {

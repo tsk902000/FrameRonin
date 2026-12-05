@@ -3,6 +3,7 @@ import { Button, Card, Flex, InputNumber, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import AgentImageGenerator from './AgentImageGenerator'
 import ModelPreview from './ModelPreview'
+import PlantAssetDock from './PlantAssetDock'
 import TerrainExportBar from './TerrainExportBar'
 import TerrainMaterialSlots from './TerrainMaterialSlots'
 import TerrainPlantOverlay from './TerrainPlantOverlay'
@@ -15,6 +16,7 @@ import { useTerrainHistory } from './useTerrainHistory'
 import { blendLayer, erode, type Surface, applyBrush, generateTerrain, importHeightmap, renderTerrain, sides, terrainGLB, withHeights, withPaint, type Terrain } from '../lib/terrain'
 import { addRegion, applyPaint, autoMaterials, forStroke, regionRect, removeRegion, renameRegion, type GridPoint, type TerrainPaint, type TerrainRegion } from '../lib/terrainPaint'
 import { paintPlants } from '../lib/terrainPlants'
+import { hasAssets } from '../lib/plantAssets'
 import { finishRefinement, type Refinement, type RefineSession } from '../lib/worldRefine'
 import type { WorldOptions } from '../lib/worldTypes'
 
@@ -205,6 +207,7 @@ export default function TerrainEditor({onBack, initialTerrain, onSwitchView, app
             onRename={(id,name)=>updatePaint(p=>renameRegion(p,id,name))} onDelete={id=>updatePaint(p=>removeRegion(p,id))}/>
         </div>
       </Flex>
+      <PlantAssetDock assets={terrain.plantAssets ?? {}} onChange={assets=>history.commit(t=>({...t,plantAssets:hasAssets(assets) ? assets : undefined}))}/>
       {model && <ModelPreview bytes={model} label={l('Terrain orbit preview','地形环绕预览','地形の回転プレビュー')} still="" unavailable={l('WebGL unavailable','WebGL 不可用','WebGL を利用できません')}/>}
       <TerrainExportBar terrain={terrain} model={model} c={c} l={l} run={run} onLoad={replace}/>
     </Flex></fieldset>

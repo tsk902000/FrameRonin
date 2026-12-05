@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Alert, Button, Flex, Input, Steps, Switch } from 'antd'
+import { loadGodotAddon } from '../../lib/godotAddonSources'
 import { exportWuxiaProject } from '../../lib/wuxiaGodot'
 import { checkActor, MAX_SEED_LENGTH, MAX_WUXIA_PROJECT_BYTES, readWuxiaProject, withSeed, wuxiaProjectJson, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
 import { placeTown, type PlacedTown } from '../../lib/wuxiaTown'
@@ -73,6 +74,7 @@ export default function WuxiaWorkbench(props: Props) {
   const frames = useActorFrames(project.roster, library.records)
   const [busy, setBusy] = useState(false)
   const [curvedEaves, setCurvedEaves] = useState(true)
+  const [terrainAddon, setTerrainAddon] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const missing = library.loaded ? project.roster.filter(a => a.source === 'library' && !library.records.some(r => r.npc.id === a.npcId)) : []
 
@@ -81,7 +83,8 @@ export default function WuxiaWorkbench(props: Props) {
     setNotice(null)
     try {
       const generated = await worldFor(project.world)
-      const { blob, summary } = await exportWuxiaProject({ project, world: generated, library: library.records, lang, curvedEaves })
+      const addon = terrainAddon ? await loadGodotAddon('terrain') : undefined
+      const { blob, summary } = await exportWuxiaProject({ project, world: generated, library: library.records, lang, curvedEaves, addon })
       download('frameronin-wuxia-dream.zip', blob, 'application/zip')
       const index = generated.sites.findIndex(site => site.id === summary.site)
       const site = index < 0 ? summary.site : c.siteOption(index + 1, generated.sites[index].name)
@@ -118,6 +121,7 @@ export default function WuxiaWorkbench(props: Props) {
       <WuxiaFileButton label={c.loadProject} maxBytes={MAX_WUXIA_PROJECT_BYTES} onText={text => { props.replace(readWuxiaProject(text)); setNotice(null) }} onError={() => showError(c.projectError)} />
       <Button type="primary" loading={busy} disabled={!placed} onClick={() => void exportGodot()}>{c.exportGodot}</Button>
       <label className="wuxia-switch" title={c.curvedEavesHint}><Switch size="small" aria-label={c.curvedEaves} checked={curvedEaves} onChange={setCurvedEaves} />{c.curvedEaves}</label>
+      <label className="wuxia-switch" title={c.terrainAddonHint}><Switch size="small" aria-label={c.terrainAddon} checked={terrainAddon} onChange={setTerrainAddon} />{c.terrainAddon}</label>
     </div>
     <DraftNotice draft={props.draft} copy={c} />
     {!props.draftSaved && project.terrain && <Alert type="warning" showIcon role="alert" title={c.draftNotSaved} />}

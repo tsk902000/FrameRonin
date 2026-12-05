@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { Alert, Button, Flex } from 'antd'
+import { Alert, Button, Checkbox, Flex } from 'antd'
+import { useLanguage } from '../i18n/context'
+import { loadGodotAddon } from '../lib/godotAddonSources'
 import { readWorldRecipe, worldProject, worldRecipeJson, worldTerrainJson, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
+import type { PlantAssets } from '../lib/plantAssets'
 import { startRefinement, type RefineSession } from '../lib/worldRefine'
+import { plantAssetCopy } from './plantAssetCopy'
 import type { worldCopy } from './worldGeneratorCopy'
 
 const MAX_RECIPE_BYTES = 100_000
@@ -23,19 +27,27 @@ interface Props {
   onLoadRecipe: (options: WorldOptions) => void
   /** Opens the world's terrain in the Terrain Editor (with paint seeded from its biomes and its vegetation as plants). */
   onOpenTerrain: (session: RefineSession) => void
+  /** Plant assets of the Asset Dock: bundled into the export and handed to the Terrain Editor. */
+  assets?: PlantAssets
 }
 
-/** Godot export, recipe save/load and Terrain Editor hand-off for the world generator. */
-export default function WorldExportPanel({ options, world, copy: c, worldFor, onLoadRecipe, onOpenTerrain }: Props) {
+/** Godot export (optionally with the editable-terrain add-on), recipe save/load and Terrain Editor hand-off for the world generator. */
+export default function WorldExportPanel({ options, world, copy: c, worldFor, onLoadRecipe, onOpenTerrain, assets }: Props) {
+  const { lang } = useLanguage()
+  const pc = plantAssetCopy[lang]
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [withAddon, setWithAddon] = useState(false)
+  const [farShadows, setFarShadows] = useState(true)
+  const [shadowProxies, setShadowProxies] = useState(false)
 
   async function exportProject() {
     setError('')
     setBusy(true)
-    try { download(await worldProject(await worldFor(options)), 'frameronin-world.zip') }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
-    finally { setBusy(false) }
+    try {
+      const addon = withAddon ? await loadGodotAddon('terrain') : undefined
+      download(await worldProject(await worldFor(options), { addon, vegetation: { assets, farShadows, shadowProxies } }), 'frameronin-world.zip')
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
 
   async function loadRecipe(file: File) {
@@ -47,6 +59,12 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
   }
 
   return <>
+    <Flex vertical gap={4}>
+      <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
+      {withAddon && <small>{c.addonHint}</small>}
+      <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
+      <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
+    </Flex>
     <Button type="primary" loading={busy} disabled={!world} onClick={exportProject}>{c.export}</Button>
     <Flex gap={8} wrap>
       <Button onClick={() => download(new Blob([worldRecipeJson(options)], { type: 'application/json' }), 'world.recipe.json')}>{c.saveRecipe}</Button>
@@ -54,7 +72,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
         onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void loadRecipe(file) }} /></label>
     </Flex>
     <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(world)], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
-    <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(world))}>{c.editTerrain}</Button>
+    <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(world, assets))}>{c.editTerrain}</Button>
     <a href="https://frameronin.com/terrain-plugin" target="_blank" rel="noreferrer">{c.publisher}</a>
     {error && <Alert type="error" title={error} />}
   </>

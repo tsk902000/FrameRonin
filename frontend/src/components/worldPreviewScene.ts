@@ -59,6 +59,7 @@ const PLANT_GEOMETRY: Record<PlantPart, () => THREE.BufferGeometry> = {
   broadleaf: () => new THREE.SphereGeometry(1.6, 8, 6).scale(1, 0.875, 1).translate(0, 3.2, 0),
   shrub: () => new THREE.SphereGeometry(0.8, 6, 4).scale(1, 0.625, 1).translate(0, 0.4, 0),
   rock: () => new THREE.DodecahedronGeometry(0.6).scale(1, 0.6, 1).translate(0, 0.15, 0),
+  flower: () => new THREE.SphereGeometry(0.3, 6, 3).scale(1, 0.7, 1).translate(0, 0.25, 0),
   trunk: () => new THREE.CylinderGeometry(0.14, 0.22, 2, 5).translate(0, 1, 0),
 }
 

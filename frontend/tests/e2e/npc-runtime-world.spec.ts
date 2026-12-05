@@ -195,6 +195,54 @@ test('Godot streams the tile world around the camera and loads proxied NPCs only
   await smoke(await buildNpcTileWorldProject(cast(), { seed: 7 }), testInfo.outputPath('tile-world'), 'npc_world_smoke.gd', 'NPC world smoke: OK')
 })
 
+// ---------- 2D navigation ----------
+
+const WALL_PIXELS = [-144, -162 - 14.4, 288, 28.8]
+
+test('2D exports bake a NavigationRegion2D: the demo level around its stone wall, the tile world around the camera', async () => {
+  const level = await JSZip.loadAsync(await (await buildNpcGodotProject(cast(), '2d')).arrayBuffer())
+  const main = await level.file('main.tscn')!.async('string')
+  expect(main).toContain('[ext_resource type="Script" path="res://npc_runtime/npc_navigation_2d.gd" id="nav2d"]')
+  expect(main).toMatch(/\[sub_resource type="NavigationPolygon" id="NavigationPolygon2D"\]\nparsed_geometry_type = 1\nsource_geometry_mode = 1\nsource_geometry_group_name = &"frameronin_navigation_2d"/)
+  expect(main).toMatch(/\[node name="Navigation" type="NavigationRegion2D" parent="\."\]\nnavigation_polygon = SubResource\("NavigationPolygon2D"\)\nscript = ExtResource\("nav2d"\)\nbake_rect = Rect2\(/)
+  expect(main).toContain('[node name="Wall" type="StaticBody2D" parent="Obstacles"]\nposition = Vector2(0, -162)')
+  expect(Number(main.match(/load_steps=(\d+)/)![1])).toBe(main.match(/^\[(ext|sub)_resource /gm)!.length + 1)
+  const script = await level.file('npc_runtime/npc_navigation_2d.gd')!.async('string')
+  for (const part of ['extends NavigationRegion2D', 'func rebake() -> void:', 'bake_navigation_polygon(true)']) expect(script).toContain(part)
+  const role = await level.file('npc_runtime/npc_role.gd')!.async('string')
+  for (const part of ['NavigationAgent2D.new()', 'func steer_toward(target: Vector2) -> Vector2:', 'return offset.normalized()']) expect(role).toContain(part)
+  const world = await JSZip.loadAsync(await (await buildNpcTileWorldProject(cast(), { seed: 3 })).arrayBuffer())
+  const worldMain = await world.file('main.tscn')!.async('string')
+  expect(worldMain).toMatch(/script = ExtResource\("nav2d"\)\nfollow_camera = true\nfollow_size = Vector2\(2304, 2304\)/)
+  expect(Number(worldMain.match(/load_steps=(\d+)/)![1])).toBe(worldMain.match(/^\[(ext|sub)_resource /gm)!.length + 1)
+})
+
+const NAV2D_SCENE = '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://npc_nav2d_smoke.gd" id="1"]\n\n[node name="Smoke" type="Node"]\nscript = ExtResource("1")\n'
+
+/** Runs npc_nav2d_smoke.gd as the main scene (the navigation server syncs regions in a normal main loop). */
+async function navigationSmoke(blob: Blob, dir: string, expectations: Record<string, unknown>): Promise<void> {
+  await extractZip(await JSZip.loadAsync(await blob.arrayBuffer()), dir)
+  await copyFile('tests/fixtures/godot/npc_nav2d_smoke.gd', join(dir, 'npc_nav2d_smoke.gd'))
+  await writeFile(join(dir, 'nav2d_main.tscn'), NAV2D_SCENE)
+  await writeFile(join(dir, 'nav2d_expect.json'), JSON.stringify(expectations))
+  const imported = await runGodot(['--headless', '--path', dir, '--import'])
+  expect(imported.code, imported.output).toBe(0)
+  const run = await runGodot(['--headless', '--path', dir, 'res://nav2d_main.tscn'])
+  expect(run.output, run.output).toContain('NPC 2D navigation smoke: OK')
+  expect(run.output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+  expect(run.code, run.output).toBe(0)
+}
+
+test('Godot: 2D NPCs path around obstacles with NavigationAgent2D in the demo level and the tile world', async () => {
+  const testInfo = test.info()
+  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.setTimeout(6 * GODOT_TIMEOUT_MS)
+  await navigationSmoke(await buildNpcGodotProject(cast(), '2d'), testInfo.outputPath('nav2d-level'),
+    { kind: 'level', enemy: 'NPCs/bandit', player: 'NPCs/hero', wall: WALL_PIXELS })
+  await navigationSmoke(await buildNpcTileWorldProject(cast(), { seed: 7 }), testInfo.outputPath('nav2d-tile-world'),
+    { kind: 'tile', follower: 'YSort/Actors/ally' })
+})
+
 // ---------- studio UI ----------
 async function openStudio(page: Page) {
   await page.goto('/')

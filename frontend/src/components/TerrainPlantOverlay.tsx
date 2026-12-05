@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import type { PlantInstance, PlantKind } from '../lib/terrainPlants'
 
-const DOT_COLORS: Readonly<Record<PlantKind, string>> = { conifer: '#1f5a34', broadleaf: '#4f8f32', shrub: '#9bb04a', rock: '#8d8a84' }
-const DOT_RADIUS: Readonly<Record<PlantKind, number>> = { conifer: 2.4, broadleaf: 2.8, shrub: 1.8, rock: 2 }
+const DOT_COLORS: Readonly<Record<PlantKind, string>> = { conifer: '#1f5a34', broadleaf: '#4f8f32', shrub: '#9bb04a', rock: '#8d8a84', flower: '#e07aa6' }
+const DOT_RADIUS: Readonly<Record<PlantKind, number>> = { conifer: 2.4, broadleaf: 2.8, shrub: 1.8, rock: 2, flower: 1.4 }
 const OVERLAY_PIXELS = 720
 
 export default function TerrainPlantOverlay({ plants }: { plants: readonly PlantInstance[] }) {

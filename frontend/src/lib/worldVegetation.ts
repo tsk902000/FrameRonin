@@ -23,27 +23,30 @@ const DENSITY: Readonly<Record<BiomeName, number>> = {
 }
 /** Base colour (linear 0-1) of each vegetation kind before biome tinting. */
 export const VEGETATION_COLORS: Readonly<Record<VegetationKind, readonly [number, number, number]>> = {
-  conifer: [0.17, 0.33, 0.2], broadleaf: [0.3, 0.48, 0.22], shrub: [0.42, 0.5, 0.25], rock: [0.5, 0.48, 0.45],
+  conifer: [0.17, 0.33, 0.2], broadleaf: [0.3, 0.48, 0.22], shrub: [0.42, 0.5, 0.25], rock: [0.5, 0.48, 0.45], flower: [0.86, 0.42, 0.58],
 }
+/** Blossom colours (linear 0-1) a flower takes by its variation value. */
+export const FLOWER_COLORS: readonly (readonly [number, number, number])[] = [[0.86, 0.42, 0.58], [0.95, 0.82, 0.3], [0.92, 0.92, 0.88], [0.6, 0.45, 0.85]]
 /** Size factor range of each vegetation kind. */
 export const VEGETATION_SCALE: Readonly<Record<VegetationKind, readonly [number, number]>> = {
-  conifer: [0.8, 1.4], broadleaf: [0.8, 1.3], shrub: [0.6, 1.1], rock: [0.5, 1.4],
+  conifer: [0.8, 1.4], broadleaf: [0.8, 1.3], shrub: [0.6, 1.1], rock: [0.5, 1.4], flower: [0.6, 1.2],
 }
 
 function chooseKind(biome: BiomeName, warm: boolean, roll: number): VegetationKind {
   switch (biome) {
     case 'forest': return warm ? (roll < 0.7 ? 'broadleaf' : 'conifer') : (roll < 0.85 ? 'conifer' : 'shrub')
-    case 'grassland': return roll < 0.55 ? 'shrub' : roll < 0.85 ? 'broadleaf' : 'rock'
+    case 'grassland': return roll < 0.4 ? 'shrub' : roll < 0.55 ? 'flower' : roll < 0.85 ? 'broadleaf' : 'rock'
     case 'plateau': return roll < 0.5 ? 'rock' : roll < 0.8 ? 'shrub' : 'conifer'
     case 'snowfield': return roll < 0.7 ? 'conifer' : 'rock'
     case 'desert': return roll < 0.7 ? 'rock' : 'shrub'
-    case 'coast': return roll < 0.7 ? 'shrub' : 'rock'
+    case 'coast': return roll < 0.55 ? 'shrub' : roll < 0.7 ? 'flower' : 'rock'
     default: return 'rock'
   }
 }
 
 /** Colour of one plant: its kind, frosted in snowfields, dried in deserts, varied by `variation` (0-1). */
 export function vegetationTint(kind: VegetationKind, biome: BiomeName, variation: number): [number, number, number] {
+  if (kind === 'flower') return flowerTint(variation)
   const frost = biome === 'snowfield' && kind !== 'rock' ? 0.35 : 0
   const dry = biome === 'desert' && kind === 'shrub' ? 0.25 : 0
   return VEGETATION_COLORS[kind].map((c, k) => {
@@ -51,6 +54,13 @@ export function vegetationTint(kind: VegetationKind, biome: BiomeName, variation
     const target = k === 2 ? 0.25 : 0.62
     return clamp01(shaded + (0.92 - shaded) * frost + (target - shaded) * dry)
   }) as [number, number, number]
+}
+
+/** A blossom colour picked and shaded by `variation` (0-1). */
+export function flowerTint(variation: number): [number, number, number] {
+  const base = FLOWER_COLORS[Math.min(FLOWER_COLORS.length - 1, Math.floor(variation * FLOWER_COLORS.length))]
+  const shade = 0.9 + (variation * FLOWER_COLORS.length % 1) * 0.2
+  return base.map(c => clamp01(c * shade)) as [number, number, number]
 }
 
 interface Spot { x: number; z: number; i: number; biome: BiomeName; chance: number }

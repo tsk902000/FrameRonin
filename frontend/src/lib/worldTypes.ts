@@ -60,7 +60,8 @@ export const BIOME_COLORS: Readonly<Record<BiomeName, readonly [number, number, 
 export const HOTSPOT_TYPES = ['town', 'pass', 'ruins', 'lake', 'lookout', 'landmark'] as const
 export type HotspotType = typeof HOTSPOT_TYPES[number]
 
-export const VEGETATION_KINDS = ['conifer', 'broadleaf', 'shrub', 'rock'] as const
+/** Plant kinds; new kinds go at the end, since saved plants store the index. */
+export const VEGETATION_KINDS = ['conifer', 'broadleaf', 'shrub', 'rock', 'flower'] as const
 export type VegetationKind = typeof VEGETATION_KINDS[number]
 
 export const WATER_NONE = 0, WATER_SEA = 1, WATER_LAKE = 2, WATER_RIVER = 3

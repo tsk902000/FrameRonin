@@ -3,6 +3,7 @@ import { ENVIRONMENT_GROUP } from './townLightsScript'
 import { CLOUD_COVER, CLOUD_SHADOW_GROUP, CLOUD_SHADOW_STRENGTH } from './worldSky'
 
 export { TERRAIN_DATA_GD } from './terrainDataScript'
+export { VEGETATION_GD } from './vegetationScript'
 
 /** World root: exposes the data node and gives rivers and lakes the animated sea material. */
 export const WORLD_GD = `extends Node3D
@@ -126,47 +127,6 @@ func apply_time() -> void:
 		procedural.ground_horizon_color = horizon
 `
 
-/** Builds static collision for tree trunks and rocks from the MultiMesh metadata written by the exporter. */
-export const VEGETATION_GD = `extends Node3D
-## FrameRonin vegetation: MultiMesh trees, shrubs and rocks. When the scene starts, tree trunks and rocks get static
-## collision (shrubs stay walk-through) from each MultiMeshInstance3D's metadata/colliders: x, y, z, radius and
-## height per plant, height 0 meaning a sphere. Set collision to false to skip it.
-
-@export var collision := true
-
-func _ready() -> void:
-\tif collision:
-\t\tbuild_collision()
-
-## Adds a StaticBody3D named Collision with one shape per trunk or rock.
-func build_collision() -> void:
-\tvar body := StaticBody3D.new()
-\tbody.name = "Collision"
-\tfor child in get_children():
-\t\tvar instance := child as MultiMeshInstance3D
-\t\tif instance == null or not instance.has_meta("colliders"):
-\t\t\tcontinue
-\t\tvar data: PackedFloat32Array = instance.get_meta("colliders")
-\t\tfor k in range(0, data.size() - 4, 5):
-\t\t\tvar shape: Shape3D = null
-\t\t\tif data[k + 4] > 0.0:
-\t\t\t\tvar cylinder := CylinderShape3D.new()
-\t\t\t\tcylinder.radius = data[k + 3]
-\t\t\t\tcylinder.height = data[k + 4]
-\t\t\t\tshape = cylinder
-\t\t\telse:
-\t\t\t\tvar sphere := SphereShape3D.new()
-\t\t\t\tsphere.radius = data[k + 3]
-\t\t\t\tshape = sphere
-\t\t\tvar shape_id := body.create_shape_owner(body)
-\t\t\tbody.shape_owner_add_shape(shape_id, shape)
-\t\t\tbody.shape_owner_set_transform(shape_id, instance.transform * Transform3D(Basis.IDENTITY, Vector3(data[k], data[k + 1], data[k + 2])))
-\tif body.get_shape_owners().is_empty():
-\t\tbody.free()
-\t\treturn
-\tadd_child(body)
-`
-
 /** Animated water used by the sea plane, rivers and lakes. */
 export const WATER_SHADER = `shader_type spatial;
 render_mode blend_mix, cull_disabled, specular_schlick_ggx;
@@ -208,25 +168,43 @@ export interface WorldReadmeInfo {
   heightmap: number; side: number
   /** Side of the detail grid behind heightmap.r16, or 0 when it is resampled from the terrain grid. */
   detail: number
-  /** The terrain came back refined from the Terrain Editor with paint layers. */
+  /** The splat material blends painted layers (a refined world, or an editable one) instead of control.png weights. */
   painted: boolean
+  /** Terrain is the FrameRonin Terrain add-on's editable FrameRoninTerrain node. */
+  editable?: boolean
+  /** Plant asset files bundled in vegetation/. */
+  assets?: number
 }
+
+const EDITABLE_README = [
+  'Editable terrain: addons/frameronin_terrain is enabled in project.godot. Open world/world.tscn, select Terrain (a',
+  '                    FrameRoninTerrain node built from terrain.project.json) and sculpt or paint it in the 3D viewport;',
+  '                    saving the scene writes terrain.project.json and the control maps. Water, roads, sites, vegetation',
+  '                    and the navigation mesh stay where they are (navigation bakes again when the game starts);',
+  '                    terrain.glb and the heightmaps are snapshots from export time.',
+]
 
 export function worldReadme(sizes: WorldReadmeInfo): string {
   return [
     'FrameRonin world export (Godot 4)',
     '',
-    'world.tscn          Terrain (GLB + HeightMapShape3D collision), sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
+    'world.tscn          Terrain (' + (sizes.editable ? 'editable FrameRoninTerrain' : 'GLB + HeightMapShape3D collision')
+      + '), sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
+    ...(sizes.editable ? EDITABLE_README : []),
     'environment.tscn    WorldEnvironment with a cloud sky (sky.gdshader), fog, a day/night sun and rain or snow;',
     '                    environment.gd set_weather("clear" | "rain" | "snow") and set_cloud_cover(0..1) change it at run time,',
     '                    and the terrain material darkens under the drifting clouds.',
     'terrain_data.gd     $World/TerrainData.get_height(pos), get_normal(pos) and get_biome(pos) in global coordinates;',
     '                    set_height(pos, y), deform(pos, radius, metres) and flatten(pos, radius, y) edit the ground at run time',
     '                    (the mesh and the HeightMapShape3D follow, and terrain_changed(rect) is emitted).',
-    ...(sizes.painted ? ['terrain_layers.gd   Paint layers refined in the Terrain Editor: is_hole, get_material, paint_material and set_hole.'] : []),
+    'terrain_layers.gd   $World/TerrainData with the paint layers: is_hole, get_material, get_wetness, get_region, and at run time',
+    '                    paint_material(pos, radius, slot) and set_hole(pos, radius, cut) (the mesh and collision follow).',
     'navigation.gd       NavigationRegion3D baked at start from the ground, buildings, trunks and rocks above the sea; it re-bakes after edits.',
-    'vegetation.gd       Static collision for tree trunks and rocks from the vegetation MultiMesh metadata.',
-    'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres.',
+    'vegetation.gd       Detail levels (trees are culled beyond the last), imported plant assets, and static collision for',
+    '                    tree trunks and rocks from the vegetation MultiMesh metadata.',
+    ...(sizes.assets ? ['vegetation/         ' + sizes.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs).'] : []),
+    'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres, and paint layers'
+      + (sizes.painted ? '.' : ' seeded from the biomes (materials from control.png, the biome colour as tint, the vegetation as plants).'),
     'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
     'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief)'
       + (sizes.detail ? ', from a ' + sizes.detail + 'x' + sizes.detail + ' detail grid generated with extra noise octaves.' : '.'),

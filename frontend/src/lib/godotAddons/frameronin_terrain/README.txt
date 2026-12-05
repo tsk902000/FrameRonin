@@ -2,8 +2,11 @@ FrameRonin Terrain add-on (Godot 4.2 or later)
 
 What it does
 - FrameRoninTerrain (terrain_node.gd) is a Node3D that reads a FrameRonin terrain project (terrain.project.json,
-  format frameronin-terrain-1, -2 or -3) and builds the terrain mesh and ground collision from it, in the editor and
-  in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
+  format frameronin-terrain-1, -2, -3 or -5) and builds the terrain mesh and ground collision from it, in the editor
+  and in the game. Assign the exported terrain_splat.tres as its material to see the painted material slots.
+- Terrain Editor, World Generator and Wuxia Dream exports with "Include Godot editor add-on" already use it:
+  terrain/terrain.tscn, or the Terrain node of world/world.tscn (water, roads, sites, vegetation, navigation and a
+  Wuxia town stay in place around it).
 - With the plugin enabled (Project > Project Settings > Plugins > FrameRonin Terrain), select the node and use the
   brush toolbar above the 3D viewport: Raise, Lower, Smooth, Flatten and Paint material. Click and drag on the
   terrain. [ and ] change the radius, Ctrl+click picks the Flatten height. Every stroke is one undo step.
@@ -20,6 +23,7 @@ Limits
 - Brushes follow the web Terrain Editor: heights stay between 0 and 1 (times the relief), radius is in grid cells.
 - Tint, wetness, holes and regions are kept as they are; edit them in the web Terrain Editor.
 - heightmap.r16, heightmap16.png and terrain.glb in an export are snapshots from export time and are not rewritten.
-  Export again from the Terrain Editor to refresh them.
+  Export again from the Terrain Editor to refresh them. In a world export, rivers, roads, plants and markers keep their
+  exported heights; the navigation mesh bakes from the edited ground when the game starts.
 - Very large grids (513 and up) rebuild the mesh more slowly while you sculpt.
 - Add *.json to the export filter of your export preset so the game can read terrain.project.json.

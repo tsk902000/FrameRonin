@@ -202,7 +202,7 @@ test('a world export bakes navigation, collides with trunks and rocks, and accep
   expect(scene).toContain('collision_path = NodePath("../Ground/Shape")')
   expect(await zip.file('world/environment.tscn')!.async('string')).toContain('weather = "snow"')
   expect(zip.file('world/sky.gdshader')).not.toBeNull()
-  const colliders = world.vegetation.filter(v => v.kind !== 'shrub').length
+  const colliders = world.vegetation.filter(v => v.kind !== 'shrub' && v.kind !== 'flower').length
   expect(colliders).toBeGreaterThan(0)
 
   test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')

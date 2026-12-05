@@ -1,12 +1,14 @@
 // Writes a generated world into a Godot 4 project ZIP (scaled once by options.exportScale).
 import JSZip from 'jszip'
+import { enableEditorPlugins, writeGodotAddon, type GodotAddonFiles } from './godotAddons'
 import { surfaceColors } from './worldClimate'
 import { cloudSettings, writeEnvironmentFiles } from './worldEnvironment'
 import { TERRAIN_DATA_GD, VEGETATION_GD, WATER_SHADER, WORLD_GD, worldReadme } from './worldGodotScripts'
 import { overviewScene, worldScene } from './worldGodotScene'
 import { lakeMesh, partsGLB, riverMesh, roadMesh } from './worldMeshes'
 import { NAVIGATION_GD, NAVIGATION_SCRIPT } from './worldNavigation'
-import { biomePng, controlMap, heightmap16 } from './worldRasters'
+import { paintedWorldTerrain, WORLD_BIOME_MIX, WORLD_SLOTS, WORLD_TILE_METRES, worldControls } from './worldPaint'
+import { biomePng, heightmap16 } from './worldRasters'
 import { scaleWorld, worldField } from './worldSample'
 import { terrainGLB, type Terrain } from './terrain'
 import { writePaintedSplat } from './terrainGodot'
@@ -14,18 +16,19 @@ import { terrainLayersScript } from './terrainGodotScripts'
 import type { TerrainPaint } from './terrainPaint'
 import { terrainProjectJson } from './terrainProject'
 import { nameSeed, noiseTexture, writeSplat, type SplatSlot } from './terrainSplat'
+import { writeVegetationAssets, type VegetationExportOptions } from './vegetationGodot'
 import { BIOMES, BIOME_COLORS, VEGETATION_KINDS, type GeneratedWorld } from './worldTypes'
 
 export const WORLD_DATA_FORMAT = 'frameronin-world-2'
+export { WORLD_BIOME_MIX, WORLD_SLOTS } from './worldPaint'
 
-/** The four control.png slots (R grass, G rock, B snow, A sand) of the world material library. */
-export const WORLD_SLOTS: readonly { name: string; color: readonly [number, number, number] }[] = [
-  { name: 'Grass', color: [108, 140, 76] }, { name: 'Rock', color: [128, 122, 112] },
-  { name: 'Snow', color: [236, 240, 246] }, { name: 'Sand', color: [214, 198, 150] },
-]
-/** Share of the biome vertex colour mixed into the splat albedo so forests, plateaus and volcanoes stay distinct. */
-export const WORLD_BIOME_MIX = 0.5
-const WORLD_TILE_METRES = 8
+/** Optional parts of a world export. */
+export interface WorldExportOptions {
+  /** FrameRonin Terrain add-on files: included and enabled, and world.tscn's Terrain becomes an editable FrameRoninTerrain. */
+  addon?: GodotAddonFiles
+  /** Plant assets (bundled in world/vegetation/) and far-level shadows of the vegetation. */
+  vegetation?: VegetationExportOptions
+}
 
 /** Material library slots with procedural tileable textures; tiling follows the export scale. */
 export function worldSplatSlots(exportScale: number): SplatSlot[] {
@@ -54,12 +57,10 @@ export function worldDataJson(world: GeneratedWorld): string {
 
 export { worldField } from './worldSample'
 
-/** The world terrain with its paint layers when it came back refined from the Terrain Editor. */
-const paintedTerrain = (terrain: Terrain): (Terrain & { paint: TerrainPaint }) | null => terrain.paint ? { ...terrain, paint: terrain.paint } : null
+interface WorldMeshFiles { water: boolean; roads: boolean; heightmap: number }
 
-/** Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP. */
-export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promise<void> {
-  const world = scaleWorld(source, source.options.exportScale)
+/** Water, road and terrain meshes plus the height rasters; returns which optional GLBs were written. */
+async function writeWorldMeshes(zip: JSZip, world: GeneratedWorld, layered: Terrain & { paint: TerrainPaint }, painted: boolean): Promise<WorldMeshFiles> {
   const { terrain } = world
   const water = await partsGLB([
     { name: 'Rivers', mesh: riverMesh(world), color: [0.12, 0.38, 0.5, 0.82], roughness: 0.15 },
@@ -69,37 +70,56 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld): Promi
   const heightmap = world.detail
     ? heightmap16(world.detail.heights, world.detail.side, world.options.heightmapSize)
     : heightmap16(terrain.heights, terrain.side, world.options.heightmapSize)
-  const painted = paintedTerrain(terrain)
-  zip.file('world/terrain.glb', await terrainGLB(terrain, painted ? undefined : surfaceColors(worldField(world), world.biomes)))
+  zip.file('world/terrain.glb', painted ? await terrainGLB(layered) : await terrainGLB(terrain, surfaceColors(worldField(world), world.biomes)))
   if (water) zip.file('world/water.glb', water)
   if (roads) zip.file('world/roads.glb', roads)
-  zip.file('world/terrain.project.json', worldTerrainJson(world))
-  zip.file('world/world.data.json', worldDataJson(world))
-  zip.file('world/settings.json', JSON.stringify({ version: 2, ...world.options, sites: world.sites, biomes: BIOMES }, null, 2))
   zip.file('world/heightmap.r16', heightmap.r16)
   zip.file('world/heightmap16.png', heightmap.png)
+  return { water: Boolean(water), roads: Boolean(roads), heightmap: heightmap.size }
+}
+
+/**
+ * Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP. terrain.project.json
+ * always carries paint layers (refined, or seeded from the biomes), so TerrainData offers paint_material and set_hole.
+ * With `options.addon` the terrain is the add-on's editable FrameRoninTerrain and the splat blends the paint layers.
+ */
+export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, options: WorldExportOptions = {}): Promise<void> {
+  const world = scaleWorld(source, source.options.exportScale)
+  const { terrain } = world
+  const editable = Boolean(options.addon)
+  const layered = paintedWorldTerrain(world, world.options.exportScale)
+  const painted = Boolean(terrain.paint) || editable
+  const meshes = await writeWorldMeshes(zip, world, layered, painted)
+  zip.file('world/terrain.project.json', terrainProjectJson(layered))
+  zip.file('world/world.data.json', worldDataJson(world))
+  zip.file('world/settings.json', JSON.stringify({ version: 2, ...world.options, sites: world.sites, biomes: BIOMES }, null, 2))
   const environment = { dir: 'world', span: terrain.span, relief: terrain.relief, weather: world.options.weather }
   const clouds = cloudSettings(environment)
-  if (painted) await writePaintedSplat(zip, 'world', painted, clouds)
+  if (painted) await writePaintedSplat(zip, 'world', layered, clouds)
   else writeSplat(zip, {
-    dir: 'world', side: terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: [controlMap(world)], vertexColorMix: WORLD_BIOME_MIX, clouds,
+    dir: 'world', side: terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: worldControls(world), vertexColorMix: WORLD_BIOME_MIX, clouds,
   })
   zip.file('world/biome_map.png', biomePng(world))
   zip.file('world/world.gd', WORLD_GD)
   zip.file('world/terrain_data.gd', TERRAIN_DATA_GD)
-  if (painted) zip.file('world/terrain_layers.gd', terrainLayersScript('world'))
+  zip.file('world/terrain_layers.gd', terrainLayersScript('world'))
   zip.file('world/' + NAVIGATION_SCRIPT, NAVIGATION_GD)
   if (world.vegetation.length) zip.file('world/vegetation.gd', VEGETATION_GD)
+  const assets = writeVegetationAssets(zip, 'world', options.vegetation?.assets)
   zip.file('world/water.gdshader', WATER_SHADER)
   writeEnvironmentFiles(zip, environment)
-  zip.file('world/world.tscn', worldScene(world, { water: Boolean(water), roads: Boolean(roads) }))
-  zip.file('world/README.txt', worldReadme({ heightmap: heightmap.size, side: terrain.side, detail: world.detail?.side ?? 0, painted: Boolean(painted) }))
+  zip.file('world/world.tscn', worldScene(world, { water: meshes.water, roads: meshes.roads, editable, vegetation: options.vegetation }))
+  zip.file('world/README.txt', worldReadme({ heightmap: meshes.heightmap, side: terrain.side, detail: world.detail?.side ?? 0, painted, editable, assets }))
+  if (options.addon) writeGodotAddon(zip, 'terrain', options.addon)
 }
 
-export async function worldProject(world: GeneratedWorld): Promise<Blob> {
+const WORLD_PROJECT = 'config_version=5\n[application]\nconfig/name="FrameRonin World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+
+/** A runnable Godot 4 project of the world; with `options.addon` the terrain add-on is included and enabled. */
+export async function worldProject(world: GeneratedWorld, options: WorldExportOptions = {}): Promise<Blob> {
   const zip = new JSZip()
-  await writeGodotWorld(zip, world)
-  zip.file('project.godot', 'config_version=5\n[application]\nconfig/name="FrameRonin World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+  await writeGodotWorld(zip, world, options)
+  zip.file('project.godot', options.addon ? enableEditorPlugins(WORLD_PROJECT, ['terrain']) : WORLD_PROJECT)
   zip.file('overview.tscn', overviewScene(scaleWorld(world, world.options.exportScale)))
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', streamFiles: true })
 }

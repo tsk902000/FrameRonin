@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Flex } from 'antd'
 import type { TerrainCopy } from './terrainEditorCopy'
+import { plantAssetCopy } from './plantAssetCopy'
+import { useLanguage } from '../i18n/context'
 import { godotAddonZip, godotAddonZipName } from '../lib/godotAddons'
 import { loadGodotAddon } from '../lib/godotAddonSources'
 import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
@@ -31,7 +33,11 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   const [heightmapSize, setHeightmapSize] = useState<TerrainHeightmapSize>(0)
   const [environment, setEnvironment] = useState<TerrainEnvironmentOptions>(DEFAULT_TERRAIN_ENVIRONMENT)
   const [withAddon, setWithAddon] = useState(false)
+  const [farShadows, setFarShadows] = useState(true)
+  const [shadowProxies, setShadowProxies] = useState(false)
   const [status, setStatus] = useState('')
+  const { lang } = useLanguage()
+  const pc = plantAssetCopy[lang]
   const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
 
   function loadProject(file: File) {
@@ -53,7 +59,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
     setStatus('')
     void run(async () => {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon })
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows, shadowProxies })
       download(blob, 'frameronin-terrain.zip')
       setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
@@ -82,6 +88,8 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
       <label title={c.noWater}>{c.waterLevel} <input type="number" aria-label={c.waterLevel} min={0} max={MAX_WATER_LEVEL} step={1} value={environment.waterLevel}
         style={{ width: 64 }} onChange={e => setEnvironment({ ...environment, waterLevel: Math.min(MAX_WATER_LEVEL, Math.max(0, Math.round(+e.target.value) || 0)) })} /></label>
       <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
+      <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
+      <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
       <Button onClick={exportAddon}>{c.addonOnly}</Button>
     </Flex>

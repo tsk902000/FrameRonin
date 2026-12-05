@@ -13,6 +13,7 @@ import { npcBodyScripts } from './npcGodotBodyScripts'
 import { npcRoleScripts } from './npcGodotRoleScripts'
 import { npcHudScene, npcHudScript } from './npcGodotHud'
 import { NPC_PROXY_SCRIPTS, npcProxyScripts } from './npcGodotProxy'
+import { NAVIGATION_2D_GD, NAVIGATION_2D_SCRIPT } from './npcNavigation2d'
 
 export type NpcSceneDimension = '2d' | '3d'
 export const NPC_RUNTIME_DIR = 'npc_runtime'
@@ -73,6 +74,7 @@ export function writeNpcRuntime(zip: JSZip, runtimeDir = NPC_RUNTIME_DIR): strin
   const proxies = npcProxyScripts()
   zip.file(`${dir}/${NPC_PROXY_SCRIPTS['2d']}`, proxies['2d'])
   zip.file(`${dir}/${NPC_PROXY_SCRIPTS['3d']}`, proxies['3d'])
+  zip.file(`${dir}/${NAVIGATION_2D_SCRIPT}`, NAVIGATION_2D_GD)
   return base
 }
 

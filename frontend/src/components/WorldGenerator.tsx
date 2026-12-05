@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Flex, Tabs, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { defaultWorld, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
+import type { PlantAssets } from '../lib/plantAssets'
 import type { Refinement, RefineSession } from '../lib/worldRefine'
+import PlantAssetDock from './PlantAssetDock'
 import { BIOMES, BIOME_COLORS, HOTSPOT_TYPES, type TerrainOverride } from '../lib/worldTypes'
 import TerrainPluginSwitch, { type TerrainPluginView } from './TerrainPluginSwitch'
 import { useWorldGeneration } from './useWorldGeneration'
@@ -90,6 +92,7 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
   const c = worldCopy[lang]
   const [options, setOptions] = useState<WorldOptions>(refined?.options ?? defaultWorld)
   const [terrain, setTerrain] = useState<TerrainOverride | undefined>(refined?.terrain)
+  const [assets, setAssets] = useState<PlantAssets>(refined?.assets ?? {})
   const [view, setView] = useState<'map' | '3d'>('map')
   const { world, failed, pending, worldFor } = useWorldGeneration(options, terrain)
 
@@ -117,8 +120,10 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
         <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} />
-        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)} />
+        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)}
+          assets={assets} />
       </Flex>
     </Flex>
+    <div style={{ marginTop: 18 }}><PlantAssetDock assets={assets} onChange={setAssets} /></div>
   </main>
 }

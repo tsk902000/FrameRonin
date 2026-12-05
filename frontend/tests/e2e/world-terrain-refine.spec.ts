@@ -227,7 +227,7 @@ test('a refined Wuxia world exports navigation for its NPCs: the rival paths to 
   const road = refinedWorld.roads.find(r => r.kind === 'main' && !r.bridges.length)?.points ?? refinedWorld.roads[0].points
   await runtimeSmoke(zip, testInfo.outputPath('godot-wuxia-navigation'), {
     scene: 'res://main.tscn', terrain: 'World', mesh: 'Terrain', environment: 'Environment',
-    colliders: refinedWorld.vegetation.filter(v => v.kind !== 'shrub').length,
+    colliders: refinedWorld.vegetation.filter(v => v.kind !== 'shrub' && v.kind !== 'flower').length,
     nav: { from: road[1], to: road[Math.min(road.length - 1, 6)] },
     chase: { enemy: 'Actors/Rival', target: 'Actors/Hero' },
     deform: { x: site.x + site.footprint.width, z: site.z, radius: 4, amount: 1 },

@@ -9,7 +9,10 @@ function roleBase(): string {
 @onready var body = get_parent()
 ## Re-plan the navigation path when the target moves further than this (metres).
 const REPATH_DISTANCE := 0.75
-var _agent: NavigationAgent3D = null
+## Pixels per metre of a 2D body that does not say (npc_body_2d.gd has PIXELS_PER_METER).
+const DEFAULT_PIXELS_PER_METER := 36.0
+## NavigationAgent3D under a 3D body or NavigationAgent2D under a 2D body, once the level has a navigation map.
+var _agent: Node = null
 var _agent_target := Vector2.INF
 
 func role_name() -> String:
@@ -41,8 +44,9 @@ func direction_to_body(other) -> Vector2:
     var offset: Vector2 = other.planar_position() - body.planar_position()
     return offset.normalized() if offset.length() > 0.001 else Vector2.ZERO
 
-## Unit direction towards a planar target: along a NavigationAgent3D path when the level has a baked navigation
-## map (a FrameRonin world or terrain), otherwise straight, as in levels without navigation.
+## Unit direction towards a planar target: along a NavigationAgent3D or NavigationAgent2D path when the level has a
+## baked navigation map (a FrameRonin world, terrain or 2D level with obstacles), otherwise straight, as in levels
+## without navigation.
 func steer_toward(target: Vector2) -> Vector2:
     var offset: Vector2 = target - body.planar_position()
     if offset.length() < 0.001:
@@ -52,28 +56,55 @@ func steer_toward(target: Vector2) -> Vector2:
         return offset.normalized()
     if _agent_target.distance_to(target) > REPATH_DISTANCE:
         _agent_target = target
-        agent.target_position = Vector3(target.x, (body as Node3D).global_position.y, target.y)
-    var next: Vector3 = agent.get_next_path_position()
-    var step: Vector2 = Vector2(next.x, next.z) - body.planar_position()
+        _aim_agent(agent, target)
+    var step: Vector2 = _next_planar(agent) - body.planar_position()
     return step.normalized() if step.length() > 0.05 else offset.normalized()
 
 func steer_to_body(other) -> Vector2:
     return steer_toward(other.planar_position())
 
-## A NavigationAgent3D under a 3D body, made once the level's navigation map holds a region; null until then.
-func _navigation_agent() -> NavigationAgent3D:
+func _pixels_per_meter() -> float:
+    var value = body.get("PIXELS_PER_METER")
+    return float(value) if value != null else DEFAULT_PIXELS_PER_METER
+
+func _aim_agent(agent: Node, target: Vector2) -> void:
+    if agent is NavigationAgent3D:
+        (agent as NavigationAgent3D).target_position = Vector3(target.x, (body as Node3D).global_position.y, target.y)
+    else:
+        (agent as NavigationAgent2D).target_position = target * _pixels_per_meter()
+
+## The next path corner in planar metres.
+func _next_planar(agent: Node) -> Vector2:
+    if agent is NavigationAgent3D:
+        var next: Vector3 = (agent as NavigationAgent3D).get_next_path_position()
+        return Vector2(next.x, next.z)
+    return (agent as NavigationAgent2D).get_next_path_position() / _pixels_per_meter()
+
+## A navigation agent under the body (3D or 2D), made once the level's navigation map holds a region; null until then.
+func _navigation_agent() -> Node:
     if _agent != null:
         return _agent
-    var body_3d := body as Node3D
-    if body_3d == null or not body_3d.is_inside_tree():
+    if not body.is_inside_tree():
         return null
-    var map: RID = body_3d.get_world_3d().navigation_map
-    if NavigationServer3D.map_get_iteration_id(map) == 0 or NavigationServer3D.map_get_regions(map).is_empty():
+    if body is Node3D:
+        var map: RID = (body as Node3D).get_world_3d().navigation_map
+        if NavigationServer3D.map_get_iteration_id(map) == 0 or NavigationServer3D.map_get_regions(map).is_empty():
+            return null
+        var agent_3d := NavigationAgent3D.new()
+        agent_3d.path_desired_distance = 0.6
+        agent_3d.target_desired_distance = 0.5
+        _agent = agent_3d
+    elif body is Node2D:
+        var map_2d: RID = (body as Node2D).get_world_2d().navigation_map
+        if NavigationServer2D.map_get_iteration_id(map_2d) == 0 or NavigationServer2D.map_get_regions(map_2d).is_empty():
+            return null
+        var agent_2d := NavigationAgent2D.new()
+        agent_2d.path_desired_distance = 0.6 * _pixels_per_meter()
+        agent_2d.target_desired_distance = 0.5 * _pixels_per_meter()
+        _agent = agent_2d
+    else:
         return null
-    _agent = NavigationAgent3D.new()
-    _agent.path_desired_distance = 0.6
-    _agent.target_desired_distance = 0.5
-    body_3d.add_child(_agent)
+    body.add_child(_agent)
     return _agent
 
 func say(on_close: Callable = Callable()) -> void:
