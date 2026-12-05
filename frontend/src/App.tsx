@@ -465,7 +465,13 @@ function App() {
                   {t('backToHome')}
                 </Button>
               </div>
-              <ImagePixelate />
+              <ImagePixelate
+                onSendToFineProcess={(blob, name) => {
+                  setImageHandoffToFine(new File([blob], name, { type: blob.type || 'image/png' }))
+                  setImageSubMode('fine')
+                  setMode('image')
+                }}
+              />
             </Card>
           ) : mode === 'expandshrink' ? (
             <Card>
