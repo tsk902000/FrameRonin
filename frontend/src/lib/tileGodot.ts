@@ -21,8 +21,10 @@ function terrainNames(input: TileExportInput): string[] {
   return [input.rule === 'wall16' ? 'Wall' : 'Terrain']
 }
 
+/** Quote a user-provided name for a Godot text resource; quotes, backslashes and control characters become "_". */
 function quoted(text: string) {
-  return '"' + text.replace(/[\\"]/g, '_') + '"'
+  // eslint-disable-next-line no-control-regex
+  return '"' + text.replace(/[\\"\u0000-\u001f\u007f]/g, '_') + '"'
 }
 
 function terrainLines(tile: string, key: TerrainKey, input: TileExportInput): string[] {

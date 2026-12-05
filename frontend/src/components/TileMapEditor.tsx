@@ -15,6 +15,7 @@ import {
   readTileAtlas, resizeTileMapCells, saveTileMapProject, validTileMapGrid, type AtlasSpacing, type TileMapDocument, type TileMapGrid,
 } from '../lib/tileMapProject'
 import { readTilePreferences, writeTilePreferences, type TilePreferences } from '../lib/tileAutosave'
+import { applyStamp, createProp, paletteRange, stampPlacements, type TileProp } from '../lib/tileProps'
 import type { TileExportInput } from '../lib/tileExport/shared'
 import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
@@ -24,6 +25,7 @@ import TileExportButtons from './tileMap/TileExportButtons'
 import TileLayersPanel from './tileMap/TileLayersPanel'
 import TileMapCanvas, { type Cell, type TileTool } from './tileMap/TileMapCanvas'
 import TilePalette, { type PaletteAtlas } from './tileMap/TilePalette'
+import TilePropsPanel from './tileMap/TilePropsPanel'
 import TileToolbar, { type BrushAction } from './tileMap/TileToolbar'
 import TileVariationsPanel from './tileMap/TileVariationsPanel'
 import { initialTileHistory, moveLayer, tileHistoryReducer, withLayer, withLayerCells } from './tileMap/tileHistory'
@@ -91,6 +93,9 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const [relation, setRelation] = useState<BorderRelation>()
   const [variations, setVariations] = useState<TileVariations>({})
   const [selectedTile, setSelectedTile] = useState(0)
+  const [rangeEnd, setRangeEnd] = useState<number>()
+  const [props, setProps] = useState<TileProp[]>([])
+  const [activePropId, setActivePropId] = useState<string>()
   const [picking, setPicking] = useState(false)
   const [action, setAction] = useState<BrushAction>('paint')
   const [tool, setTool] = useState<TileTool>('brush')
@@ -110,8 +115,9 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const projectInput = useRef<HTMLInputElement>(null)
   const layout = atlas ? getAtlasGrid(atlas.bitmap, grid) : null
   const iso = shape === 'isometric'
-  const doc = useMemo<TileMapDocument>(() => ({ shape, grid, autoRule, relation, layers, activeLayer: activeLayer.id, variations }),
-    [shape, grid, autoRule, relation, layers, activeLayer.id, variations])
+  const doc = useMemo<TileMapDocument>(() => ({ shape, grid, autoRule, relation, layers, activeLayer: activeLayer.id, variations, props }),
+    [shape, grid, autoRule, relation, layers, activeLayer.id, variations, props])
+  const activeProp = autoRule ? undefined : props.find(prop => prop.id === activePropId)
   const autosave = useTileAutosave(doc, atlas?.file)
 
   useEffect(() => () => {
@@ -143,6 +149,15 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setActiveId(active && next.some(layer => layer.id === active) ? active : next[0].id)
   }
 
+  /** Selection state that refers to atlas indices; cleared whenever the atlas or its tile size changes. */
+  function resetTileSelection(nextProps: TileProp[] = []) {
+    setSelectedTile(0)
+    setRangeEnd(undefined)
+    setProps(nextProps)
+    setActivePropId(undefined)
+    setPicking(false)
+  }
+
   function updatePrefs(patch: Partial<TilePreferences>) {
     const next = { ...prefs, ...patch }
     setPrefs(next)
@@ -165,7 +180,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     }), activeLayer.id)
     setGrid(next)
     if (tileChanged) {
-      setSelectedTile(0)
+      resetTileSelection()
       setVariations({})
     }
     setAnchor(undefined)
@@ -201,8 +216,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setVariations(options.variations ?? {})
     setGrid(next)
     resetLayers(nextLayers, activeLayer.id)
-    setSelectedTile(0)
-    setPicking(false)
+    resetTileSelection()
     setAction('paint')
     setAnchor(undefined)
     autosave.dismiss()
@@ -255,8 +269,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       setVariations(loaded.variations)
       setGrid(loaded.grid)
       resetLayers(loaded.layers, loaded.activeLayer)
-      setSelectedTile(0)
-      setPicking(false)
+      resetTileSelection(loaded.props)
       setAction('paint')
       setCursor({ x: 0, y: 0 })
       setAnchor(undefined)
@@ -278,8 +291,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setAutoRule(undefined)
     setRelation(undefined)
     setVariations({})
-    setSelectedTile(0)
-    setPicking(false)
+    resetTileSelection()
     setAction('paint')
     setCursor({ x: 0, y: 0 })
     setAnchor(undefined)
@@ -354,7 +366,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setGrid(next)
     setAutoRule(choice)
     setRelation(undefined)
-    setSelectedTile(0)
+    resetTileSelection()
     setAction('paint')
   }
 
@@ -373,6 +385,18 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     dispatch({ type: 'apply', update: current => withLayerCells(current, target, cells => applyPaint(cells, positions, paint, rule)) })
   }
 
+  /** Brush dab at a cell: the active prop is stamped with its top-left corner there, otherwise an N × N brush. */
+  function dab(cell: Cell) {
+    if (!activeProp || action !== 'paint') {
+      paintCells(brushPositions(cell.x, cell.y, prefs.brushSize, grid))
+      return
+    }
+    if (!layout || loading) return
+    const placements = stampPlacements(activeProp, cell.x, cell.y, grid)
+    const target = activeLayer.id
+    dispatch({ type: 'apply', update: current => withLayerCells(current, target, cells => applyStamp(cells, placements)) })
+  }
+
   function strokeStart(cell: Cell) {
     if (!layout || loading) return
     pointerStroke.current = true
@@ -381,11 +405,11 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       return
     }
     dispatch({ type: 'begin' })
-    paintCells(brushPositions(cell.x, cell.y, prefs.brushSize, grid))
+    dab(cell)
   }
 
   function strokeMove(cell: Cell) {
-    if (pointerStroke.current && tool === 'brush') paintCells(brushPositions(cell.x, cell.y, prefs.brushSize, grid))
+    if (pointerStroke.current && tool === 'brush') dab(cell)
   }
 
   function strokeEnd() {
@@ -401,7 +425,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
 
   function activate() {
     if (tool === 'brush') {
-      paintCells(brushPositions(cursor.x, cursor.y, prefs.brushSize, grid))
+      dab(cursor)
       return
     }
     if (!anchor) {
@@ -435,13 +459,29 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     if (target === activeLayer.id) setActiveId(remaining[Math.max(0, index - 1)].id)
   }
 
-  function pickTile(index: number) {
+  function pickTile(index: number, extend: boolean) {
     if (picking) {
       setVariations(current => addVariation(current, selectedTile, index))
       return
     }
+    if (extend) {
+      setRangeEnd(index)
+      return
+    }
     setSelectedTile(index)
+    setRangeEnd(undefined)
+    setActivePropId(undefined)
     if (!autoRule) setAction('paint')
+  }
+
+  function groupProp() {
+    if (!layout || rangeEnd === undefined) return
+    const prop = createProp(text('propName', { n: props.length + 1 }), paletteRange(selectedTile, rangeEnd, layout.columns))
+    setProps(current => [...current, prop])
+    setActivePropId(prop.id)
+    setRangeEnd(undefined)
+    setAction('paint')
+    setTool('brush')
   }
 
   async function saveProject() {
@@ -572,10 +612,15 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
           {paletteAtlas && <>
             <Typography.Text strong>{t('tileMapPalette')}</Typography.Text>
             {autoRule && <Typography.Text type="secondary">{text('autotilePalette')}</Typography.Text>}
-            <TilePalette atlas={paletteAtlas} selectedTile={selectedTile} pressed={!autoRule && action === 'paint'} picking={picking}
-              variationBases={new Set(Object.keys(variations).map(Number))} onPick={pickTile} />
+            <TilePalette atlas={paletteAtlas} selectedTile={selectedTile} pressed={!autoRule && action === 'paint' && !activeProp} picking={picking}
+              variationBases={new Set(Object.keys(variations).map(Number))} onPick={pickTile}
+              range={rangeEnd === undefined ? undefined : new Set(paletteRange(selectedTile, rangeEnd, paletteAtlas.columns).tiles)} />
             <TileVariationsPanel atlas={paletteAtlas} base={selectedTile} variations={variations} picking={picking} disabled={loading}
               onPicking={setPicking} onRemove={tile => setVariations(current => removeVariation(current, selectedTile, tile))} />
+            <TilePropsPanel atlas={paletteAtlas} props={props} activeId={activeProp?.id} manual={!autoRule} disabled={loading}
+              canGroup={rangeEnd !== undefined && rangeEnd !== selectedTile} onGroup={groupProp}
+              onSelect={target => { setActivePropId(target); setAction('paint'); setTool('brush') }}
+              onDelete={target => setProps(current => current.filter(prop => prop.id !== target))} />
           </>}
           <TileLayersPanel layers={layers} activeId={activeLayer.id} disabled={loading} onSelect={setActiveId} onAdd={addLayer}
             onRename={(target, name) => dispatch({ type: 'apply', update: current => withLayer(current, target, { name }) })}
@@ -591,7 +636,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
           {!activeLayer.visible && <Typography.Text type="warning">{text('hiddenLayer')}</Typography.Text>}
           <TileMapCanvas canvasRef={preview} label={t('tileMapCanvas')} describedBy={`${id}-controls`} grid={grid} shape={shape}
             layers={layers} variations={variations} atlas={atlas?.bitmap} cursor={cursor} anchor={anchor} tool={tool}
-            brushSize={prefs.brushSize} showGrid={prefs.showGrid} interactive={!!atlas && !loading}
+            brushSize={prefs.brushSize} stamp={action === 'paint' ? activeProp : undefined} showGrid={prefs.showGrid} interactive={!!atlas && !loading}
             onCursor={setCursor} onStrokeStart={strokeStart} onStrokeMove={strokeMove} onStrokeEnd={strokeEnd}
             onActivate={activate} onEscape={() => setAnchor(undefined)} />
           <Typography.Text type="secondary" id={`${id}-controls`}>

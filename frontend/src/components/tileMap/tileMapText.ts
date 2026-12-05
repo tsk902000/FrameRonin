@@ -76,6 +76,13 @@ const en = {
   newProjectConfirm: 'Replace the current map with a new empty project?',
   tileSize: 'Tile size',
   autosaveFailed: 'Autosave is unavailable in this browser.',
+  props: 'Props',
+  groupProp: 'Group as Prop',
+  propHint: 'Shift-click a second palette tile to select a rectangle, group it, then click the map to stamp it.',
+  propManual: 'Props stamp raw tiles, so they are available in manual mode.',
+  propName: 'Prop {n}',
+  stampProp: 'Stamp prop {name}',
+  deleteProp: 'Delete prop {name}',
 }
 
 type TileText = typeof en
@@ -155,6 +162,13 @@ const zh: TileText = {
   newProjectConfirm: '用新的空白项目替换当前地图？',
   tileSize: '图块尺寸',
   autosaveFailed: '此浏览器无法自动保存。',
+  props: '物件',
+  groupProp: '组合为物件',
+  propHint: '按住 Shift 点击面板中的第二个图块以框选矩形，组合后点击地图即可盖印。',
+  propManual: '物件会盖印原始图块，因此仅在手动模式下可用。',
+  propName: '物件 {n}',
+  stampProp: '盖印物件 {name}',
+  deleteProp: '删除物件 {name}',
 }
 
 const ja: TileText = {
@@ -232,6 +246,13 @@ const ja: TileText = {
   newProjectConfirm: '現在のマップを新しい空のプロジェクトに置き換えますか？',
   tileSize: 'タイルサイズ',
   autosaveFailed: 'このブラウザでは自動保存を利用できません。',
+  props: 'オブジェクト',
+  groupProp: 'オブジェクトとしてグループ化',
+  propHint: 'Shift を押しながらパレットの 2 つ目のタイルをクリックして矩形を選び、グループ化してからマップをクリックして配置します。',
+  propManual: 'オブジェクトは元のタイルを配置するため、手動モードで使えます。',
+  propName: 'オブジェクト {n}',
+  stampProp: 'オブジェクト {name} を配置',
+  deleteProp: 'オブジェクト {name} を削除',
 }
 
 export type TileTextKey = keyof TileText

@@ -5,6 +5,7 @@ import {
   newLayerId, TILE_LAYER_NAME_LENGTH, TILE_MAP_MAX_LAYERS, TILE_MAP_MAX_VARIANTS, type TileLayer, type TileVariations,
 } from './tileLayers'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from './tileMapLimits'
+import { parseProps, type TileProp } from './tileProps'
 export { TILE_MAP_MAX_ATLAS_BYTES } from './tileMapLimits'
 export const TILE_MAP_MAX_SIDE = 64
 export const TILE_MAP_MAX_TILE_SIZE = 128
@@ -35,6 +36,7 @@ export interface TileMapDocument {
   layers: TileLayer[]
   activeLayer?: string
   variations: TileVariations
+  props: TileProp[]
 }
 
 interface StoredLayer {
@@ -55,6 +57,7 @@ interface TileMapProjectFile extends TileMapGrid {
   layers?: StoredLayer[]
   activeLayer?: string
   variations?: Record<string, number[]>
+  props?: TileProp[]
 }
 
 const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
@@ -172,6 +175,7 @@ export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Pro
     layers: doc.layers.map(({ id, name, visible, cells }) => ({ id, name, visible, cells })),
     activeLayer: doc.activeLayer,
     variations: variationsForFile(doc.variations),
+    props: doc.props,
     atlas: { name: atlas.name, png: await atlasBase64(atlas) },
   }
   return new Blob([JSON.stringify(project)], { type: 'application/json' })
@@ -269,11 +273,12 @@ export async function loadTileMapProject(file: Blob): Promise<LoadedTileMapProje
     const layers = parseLayers(project, header.grid.columns * header.grid.rows, tileCount)
     const relation = parseRelation(project.relation, header.autoRule)
     const variations = parseVariations(project.variations, tileCount)
+    const props = parseProps(project.props, tileCount)
     const rule = header.autoRule
     if (rule) checkRuleAtlas(bitmap, header.grid, rule, layers, relation?.fill)
     const ruled = rule ? layers.map(layer => ({ ...layer, cells: retile(layer.cells, header.grid.columns, rule, relation?.fill) })) : layers
     const activeLayer = ruled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : ruled[0].id
-    return { atlas, bitmap, doc: { shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations } }
+    return { atlas, bitmap, doc: { shape: header.shape, grid: header.grid, autoRule: rule, relation, layers: ruled, activeLayer, variations, props } }
   } catch (error) {
     bitmap.close()
     throw error

@@ -29,6 +29,8 @@ interface TileMapCanvasProps {
   anchor?: Cell
   tool: TileTool
   brushSize: number
+  /** Footprint of the active prop stamp (top-left at the cursor). */
+  stamp?: { columns: number; rows: number }
   showGrid: boolean
   interactive: boolean
   onCursor: (cell: Cell) => void
@@ -69,7 +71,7 @@ function drawGridLines(ctx: CanvasRenderingContext2D, grid: TileMapGrid, shape: 
 }
 
 export default function TileMapCanvas(props: TileMapCanvasProps) {
-  const { canvasRef, grid, shape, layers, variations, atlas, cursor, anchor, tool, brushSize, showGrid, interactive } = props
+  const { canvasRef, grid, shape, layers, variations, atlas, cursor, anchor, tool, brushSize, stamp, showGrid, interactive } = props
   const { token } = theme.useToken()
   const overlay = useRef<HTMLCanvasElement>(null)
   const size = mapPixelSize(grid, shape)
@@ -89,9 +91,11 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
     if (!interactive) return
     ctx.strokeStyle = token.colorPrimary
     ctx.lineWidth = 2
-    const positions = tool === 'rect' && anchor ? rectPositions(anchor, cursor, grid) : brushPositions(cursor.x, cursor.y, tool === 'rect' ? 1 : brushSize, grid)
+    const positions = tool === 'rect' && anchor ? rectPositions(anchor, cursor, grid)
+      : stamp ? rectPositions(cursor, { x: cursor.x + stamp.columns - 1, y: cursor.y + stamp.rows - 1 }, grid)
+        : brushPositions(cursor.x, cursor.y, tool === 'rect' ? 1 : brushSize, grid)
     outlineCells(ctx, positions, grid, shape, overlayScale)
-  }, [size.width, size.height, overlayScale, showGrid, grid, shape, interactive, tool, anchor, cursor, brushSize, token.colorPrimary])
+  }, [size.width, size.height, overlayScale, showGrid, grid, shape, interactive, tool, anchor, cursor, brushSize, stamp, token.colorPrimary])
 
   function cellFromPointer(event: PointerEvent<HTMLCanvasElement>): Cell | null {
     const rect = event.currentTarget.getBoundingClientRect()

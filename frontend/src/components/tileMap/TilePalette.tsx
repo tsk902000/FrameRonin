@@ -40,10 +40,12 @@ interface TilePaletteProps {
   pressed: boolean
   picking: boolean
   variationBases: ReadonlySet<number>
-  onPick: (index: number) => void
+  /** Tiles inside a shift-click rectangle selection. */
+  range?: ReadonlySet<number>
+  onPick: (index: number, extend: boolean) => void
 }
 
-export default function TilePalette({ atlas, selectedTile, pressed, picking, variationBases, onPick }: TilePaletteProps) {
+export default function TilePalette({ atlas, selectedTile, pressed, picking, variationBases, range, onPick }: TilePaletteProps) {
   const { t } = useLanguage()
   const { token } = theme.useToken()
   const count = atlas.columns * atlas.rows
@@ -55,7 +57,7 @@ export default function TilePalette({ atlas, selectedTile, pressed, picking, var
     event.preventDefault()
     const next = index + offset
     if (next < 0 || next >= count) return
-    if (!picking) onPick(next)
+    if (!picking) onPick(next, false)
     event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tile-index="${next}"]`)?.focus()
   }
 
@@ -64,11 +66,12 @@ export default function TilePalette({ atlas, selectedTile, pressed, picking, var
       <div role="group" aria-label={t('tileMapPalette')} style={{ display: 'grid', gridTemplateColumns: `repeat(${atlas.columns}, max-content)`, gap: 4 }}>
         {Array.from({ length: count }, (_, index) => {
           const selected = index === selectedTile
-          const ring = selected && pressed ? token.colorPrimary : picking ? token.colorWarningBorder : token.colorBorder
+          const ring = selected && pressed ? token.colorPrimary : range?.has(index) ? token.colorInfo
+            : picking ? token.colorWarningBorder : token.colorBorder
           return (
             <button type="button" key={index} data-tile-index={index} tabIndex={selected ? 0 : -1}
               aria-pressed={selected && pressed} aria-label={t('tileMapTile', { n: index + 1 })}
-              onClick={() => onPick(index)} onKeyDown={event => onKey(event, index)}
+              onClick={event => onPick(index, event.shiftKey)} onKeyDown={event => onKey(event, index)}
               style={{
                 position: 'relative', border: `2px solid ${ring}`, borderRadius: 4, padding: 2, cursor: picking ? 'copy' : 'pointer', background: CHECKERBOARD,
               }}>
