@@ -131,6 +131,8 @@ export class FanWorldSim implements FanCombatHost {
     if (!hold) return
     startAction(this, npc, hold, 'rule', this.text.ruleReasons.hold, '')
     if (npc.action) Object.assign(npc.action, { workLeft: OFFER_MS / 1000, until: this.now + OFFER_MS + 100 })
+    // Wait beside the player for the whole offer instead of rethinking a moment later.
+    npc.nextThinkAt = THINK_LATER
   }
 
   clearOffer(): void {

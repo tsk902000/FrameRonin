@@ -134,6 +134,11 @@ test('an NPC walks up to the player to talk, waits and shows an offer', () => {
   expect(npc.bubble?.text).toBe('Traveler, got a moment?')
   expect(sim.events.at(-1)).toMatchObject({ kind: 'offer', text: `${npc.profile.name} walked over to talk (press F).` })
   expect(snapshotWorld(sim, null).offer).toMatchObject({ npcId: npc.profile.id, kind: 'talk' })
+  // The NPC keeps waiting beside the player while the offer stands.
+  const at = { x: npc.x, z: npc.z }
+  run(sim, env, 90)
+  expect(npc.action?.option.type).toBe('hold')
+  expect(Math.hypot(npc.x - at.x, npc.z - at.z)).toBeLessThan(1)
   const other = sim.npcs.find(item => item !== npc && item.profile.canTalk)!
   Object.assign(other, { x: 100, z: 0 })
   expect(ofType(sim.menuFor(other).menu, 'talk_player')).toHaveLength(0)

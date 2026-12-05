@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateAgentImage, type ImageAgent } from '../../api'
-import { CENTER_KEY, loadImageFile, tileKey, type LoadedImage, type Tile, type TileKey } from '../../lib/mapStitchCore'
+import { CENTER_KEY, formatBytes, loadImageFile, tileKey, type LoadedImage, type Tile, type TileKey } from '../../lib/mapStitchCore'
 import { createTileTemplate, overallFor, type StitchModel } from '../../lib/mapStitchExport'
 import { DEFAULT_MEMORY_LIMIT_MB } from '../../lib/mapStitchSettings'
-import { formatBytes } from '../../lib/mapStitchCore'
 import { bestReference, isBusyAgentError, pickDispatchable, styleReferenceSheet, tileGenerationPrompt } from '../../lib/mapStitchQueue'
 import { findMapStyle, styleSentence } from '../../lib/mapStylePresets'
 import { mapViewLabels, type MapView } from '../../lib/mapView'
@@ -245,19 +244,18 @@ export function useStitchQueue(options: QueueOptions) {
     wakeWaiters(ctx)
   }
 
-  /** The memory guard's pause message, or null when dispatching may continue. */
-  function memoryPause(count: number): string | null {
+  /** The memory guard's pause message, with the tiles finished by the time the run ended. */
+  function memoryPauseText(count: number): string {
     const bytes = optionsRef.current.memoryBytes()
-    if (!overMemoryLimit(controls, bytes)) return null
     return fillText(optionsRef.current.messages.memoryPaused, { current: formatBytes(bytes), limit: formatBytes(controls.memoryLimitMb * MB), n: count })
   }
 
   async function execute(ctx: RunContext, pending: readonly Tile[]): Promise<{ count: number; failure: string | null; paused: string | null }> {
     const active = new Set<Promise<void>>()
     let count = 0
-    let paused: string | null = null
+    let paused = false
     for (;;) {
-      paused ??= memoryPause(count)
+      paused ||= overMemoryLimit(controls, optionsRef.current.memoryBytes())
       if (!stopRef.current && !paused && !ctx.signal.aborted) {
         for (const tile of nextTiles(ctx, pending)) {
           const key = tileKey(tile.x, tile.y)
@@ -273,7 +271,7 @@ export function useStitchQueue(options: QueueOptions) {
       await Promise.race(active)
     }
     const failure = ctx.skipped.size ? fillText(optionsRef.current.messages.tilesSkipped, { n: ctx.skipped.size }) : null
-    return { count, failure, paused }
+    return { count, failure, paused: paused ? memoryPauseText(count) : null }
   }
 
   /** `view` lets a caller that changes the camera in the same tick (auto-start after upload) pass the new one. */
