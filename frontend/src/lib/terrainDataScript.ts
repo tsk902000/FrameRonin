@@ -293,12 +293,13 @@ func _update_indices() -> void:
 \t\t\tvar i := z * side + x
 \t\t\tif _is_cut(i) or _is_cut(i + 1) or _is_cut(i + side) or _is_cut(i + side + 1):
 \t\t\t\tcontinue
+\t\t\t# Godot's clockwise front faces, so the rebuilt ground faces up like the imported mesh (cull_back).
 \t\t\t_indices[n] = i
-\t\t\t_indices[n + 1] = i + side
-\t\t\t_indices[n + 2] = i + 1
+\t\t\t_indices[n + 1] = i + 1
+\t\t\t_indices[n + 2] = i + side
 \t\t\t_indices[n + 3] = i + 1
-\t\t\t_indices[n + 4] = i + side
-\t\t\t_indices[n + 5] = i + side + 1
+\t\t\t_indices[n + 4] = i + side + 1
+\t\t\t_indices[n + 5] = i + side
 \t\t\tn += 6
 \t_indices.resize(n)
 \t_indices_dirty = false

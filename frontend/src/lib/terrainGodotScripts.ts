@@ -29,13 +29,21 @@ var _weights := PackedFloat32Array()
 
 func _ready() -> void:
 \tsuper._ready()
+\t# A FrameRoninTerrain parent (Terrain add-on) builds its collision in its own _ready, after this one.
+\tif not collision_path.is_empty() and get_node_or_null(collision_path) == null and get_parent().has_method("end_stroke"):
+\t\t_bind_collision.call_deferred()
+\t\treturn
+\t_bind_collision()
+
+## Keeps the height-map shape at collision_path and, with holes, swaps in a trimesh of the meshes under mesh_path.
+func _bind_collision() -> void:
 \tvar shape_node := get_node_or_null(collision_path) as CollisionShape3D
 \tif shape_node == null:
 \t\tpush_warning("No CollisionShape3D at %s" % collision_path)
 \t\treturn
 \t_height_shape = shape_node.shape as HeightMapShape3D
 \t_height_transform = shape_node.transform
-\tif hole_count == 0 or mesh_path.is_empty():
+\tif hole_count == 0 or mesh_path.is_empty() or shape_node.shape is ConcavePolygonShape3D:
 \t\treturn
 \tvar shape := build_collision_shape(shape_node.get_parent() as Node3D)
 \tif shape == null:

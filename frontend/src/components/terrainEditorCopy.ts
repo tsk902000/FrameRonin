@@ -23,6 +23,8 @@ export interface TerrainCopy {
   plantCount: (n: number) => string; plantsExported: (n: number) => string
   weather: string; weathers: Record<WorldWeather, string>; waterLevel: string; noWater: string
   applyToWorld: string; applyToWuxia: string; applyHint: string
+  /** Godot editor add-on: include it in the export, or download it alone. */
+  includeAddon: string; addonHint: string; addonOnly: string
 }
 
 const en: TerrainCopy = {
@@ -52,6 +54,9 @@ const en: TerrainCopy = {
   weather: 'Starting weather', weathers: { clear: 'Clear', rain: 'Rain', snow: 'Snow' }, waterLevel: 'Water level (% of height)', noWater: '0 = no water',
   applyToWorld: 'Apply to World Generator', applyToWuxia: 'Apply to Wuxia Dream',
   applyHint: 'Applying regenerates rivers, lakes, town pads, hotspots and roads on these heights and keeps the paint and plants.',
+  includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
+  addonHint: 'The terrain becomes a FrameRoninTerrain node: select it in the Godot editor to raise, lower, smooth, flatten and paint materials in the 3D viewport. Saving writes back to terrain.project.json, which this editor can load again.',
+  addonOnly: 'Download terrain add-on only',
 }
 
 const zh: TerrainCopy = {
@@ -81,6 +86,9 @@ const zh: TerrainCopy = {
   weather: '初始天气', weathers: { clear: '晴', rain: '雨', snow: '雪' }, waterLevel: '水位（高度百分比）', noWater: '0 = 无水面',
   applyToWorld: '应用到世界生成器', applyToWuxia: '应用到圆梦武侠',
   applyHint: '应用后会在这些高度上重新生成河流、湖泊、城镇平台、热点和道路，并保留绘制的材质与植物。',
+  includeAddon: '包含 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
+  addonHint: '地形会成为 FrameRoninTerrain 节点：在 Godot 编辑器中选中后，可在 3D 视口抬高、降低、平滑、整平并绘制材质。保存时写回 terrain.project.json，本编辑器可再次载入。',
+  addonOnly: '仅下载地形插件',
 }
 
 const ja: TerrainCopy = {
@@ -110,6 +118,9 @@ const ja: TerrainCopy = {
   weather: '開始時の天気', weathers: { clear: '晴れ', rain: '雨', snow: '雪' }, waterLevel: '水位（高さの %）', noWater: '0 = 水面なし',
   applyToWorld: 'ワールド生成に適用', applyToWuxia: '武侠の夢に適用',
   applyHint: '適用すると、この高さで川・湖・町の平地・ホットスポット・道を作り直し、塗ったマテリアルと植物は残します。',
+  includeAddon: 'Godot エディター用アドオンを含める（Godot で編集・ペイント）',
+  addonHint: '地形は FrameRoninTerrain ノードになります。Godot エディターで選択すると、3D ビューポートで隆起・掘削・平滑化・平坦化とマテリアルのペイントができます。保存すると terrain.project.json に書き戻され、このエディターで再び読み込めます。',
+  addonOnly: '地形アドオンだけをダウンロード',
 }
 
 export const terrainCopy: Readonly<Record<Lang, TerrainCopy>> = { en, zh, ja }

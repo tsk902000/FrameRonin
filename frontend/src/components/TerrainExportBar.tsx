@@ -1,7 +1,9 @@
 // Terrain Editor files: project save/load, heightmap PNG, mesh GLB and the Godot 4 terrain project.
 import { useState } from 'react'
-import { Alert, Button, Flex } from 'antd'
+import { Alert, Button, Checkbox, Flex } from 'antd'
 import type { TerrainCopy } from './terrainEditorCopy'
+import { godotAddonZip, godotAddonZipName } from '../lib/godotAddons'
+import { loadGodotAddon } from '../lib/godotAddonSources'
 import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
 import { DEFAULT_TERRAIN_ENVIRONMENT, MAX_WATER_LEVEL, terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainEnvironmentOptions, type TerrainHeightmapSize } from '../lib/terrainGodot'
 import { WORLD_WEATHER, type WorldWeather } from '../lib/worldTypes'
@@ -28,6 +30,7 @@ interface Props {
 export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: Props) {
   const [heightmapSize, setHeightmapSize] = useState<TerrainHeightmapSize>(0)
   const [environment, setEnvironment] = useState<TerrainEnvironmentOptions>(DEFAULT_TERRAIN_ENVIRONMENT)
+  const [withAddon, setWithAddon] = useState(false)
   const [status, setStatus] = useState('')
   const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
 
@@ -49,10 +52,14 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   function exportGodot() {
     setStatus('')
     void run(async () => {
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, environment)
+      const addon = withAddon ? await loadGodotAddon('terrain') : undefined
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon })
       download(blob, 'frameronin-terrain.zip')
       setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
+  }
+  function exportAddon() {
+    void run(async () => download(await godotAddonZip('terrain', await loadGodotAddon('terrain')), godotAddonZipName('terrain')))
   }
 
   return <Flex vertical gap={10}>
@@ -74,8 +81,11 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
       </select></label>
       <label title={c.noWater}>{c.waterLevel} <input type="number" aria-label={c.waterLevel} min={0} max={MAX_WATER_LEVEL} step={1} value={environment.waterLevel}
         style={{ width: 64 }} onChange={e => setEnvironment({ ...environment, waterLevel: Math.min(MAX_WATER_LEVEL, Math.max(0, Math.round(+e.target.value) || 0)) })} /></label>
+      <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
+      <Button onClick={exportAddon}>{c.addonOnly}</Button>
     </Flex>
+    {withAddon && <small>{c.addonHint}</small>}
     {heightmapSize >= LARGE_HEIGHTMAP && <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(heightmapSize))} />}
     {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
   </Flex>
