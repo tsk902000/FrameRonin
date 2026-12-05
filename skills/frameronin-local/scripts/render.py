@@ -11,6 +11,121 @@ from tempfile import TemporaryDirectory
 
 GRIDS = {"max1": (6, 13), "max2": (10, 14), "max1-to-max2": (10, 14)}
 MAX_LAYOUTS = Path(__file__).resolve().parents[1] / "assets/hd2d/max-layouts.json"
+NPC2000_LAYOUT = Path(__file__).resolve().parents[1] / "assets/hd2d/full-action-2000.json"
+
+
+def npc2000_layout():
+    """The fixed, original Full Action 2000 layout shared with the web tool."""
+    return json.loads(NPC2000_LAYOUT.read_text(encoding="utf-8"))
+
+
+def npc2000_guide():
+    return NPC2000_LAYOUT.with_name(npc2000_layout()["guide"])
+
+
+def npc2000_recipe(pose_guide=False):
+    layout = npc2000_layout()
+    cols, rows, cell = layout["columns"], layout["rows"], layout["cellSize"]
+    recipe = (
+        f"Create an HD-2D full-action character atlas: exactly {cols} columns and {rows} rows of equal square cells "
+        f"({cols * cell}×{rows * cell} px at {cell} px per cell). One action per row, frames left to right from column 1 in time order. "
+        "Use these 1-based row and column ranges and leave unlisted cells empty. Keep identity, scale and footing consistent, "
+        "with every complete pose inside its own cell."
+    )
+    for clip in layout["clips"]:
+        recipe += f"\nRow {clip['row'] + 1}, columns 1–{clip['count']}: {clip['prompt']}."
+    if pose_guide:
+        recipe += ("\nThe last reference is a mannequin pose guide in this exact layout. "
+                   "Match its poses and cell positions, but draw the referenced character, not the mannequin.")
+    return recipe
+
+
+def _span(index, count, total):
+    start = index * total // count
+    return start, (index + 1) * total // count - start
+
+
+def npc2000_motion(width, height, image="result.png"):
+    """animation-data.json for a Full Action 2000 sheet of any size, with cells split like the browser."""
+    layout = npc2000_layout()
+    cols, rows, cell, fps = layout["columns"], layout["rows"], layout["cellSize"], layout["fps"]
+    if width < cols or height < rows:
+        raise ValueError("The Full Action 2000 sheet is too small for its layout.")
+    animations = []
+    for clip in layout["clips"]:
+        y, h = _span(clip["row"], rows, height)
+        frames = []
+        for column in range(clip["count"]):
+            x, w = _span(column, cols, width)
+            last = column == clip["count"] - 1
+            frames.append({"x": x, "y": y, "width": w, "height": h,
+                           "duration": clip.get("holdLast", 1 / fps) if last else 1 / fps})
+        animations.append({"name": clip["name"], "label": clip["label"], "fps": fps, "loop": clip["loop"], "frames": frames})
+    _, first_w = _span(0, cols, width)
+    _, first_h = _span(0, rows, height)
+    pivot = {"x": layout["pivot"]["x"] * first_w // cell, "y": layout["pivot"]["y"] * first_h // cell}
+    return {"version": 1, "image": {"file": image, "width": width, "height": height}, "pivot": pivot, "animations": animations}
+
+
+def write_atomic(path, data):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
+    return path
+
+
+def find_repo(base):
+    base = Path(base).resolve()
+    return next((p for p in (base, *base.parents) if (p / "backend/app/image_agent_runner.py").is_file()), None)
+
+
+def local_matte(repo):
+    """The backend's optional U²-Net matte; raises RuntimeError with the install command when it is unavailable."""
+    root = find_repo(repo)
+    if root is None:
+        raise RuntimeError("AI cutout needs a FrameRonin checkout; pass --repo.")
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from backend.app import local_matte as matte
+
+    matte.session()
+    return matte
+
+
+def grid_boxes(width, height, columns, rows, count=None):
+    """Row-major cell boxes split like the browser (cell edges at floor(index * size / cells))."""
+    boxes = []
+    for index in range(columns * rows if count is None else count):
+        row, column = divmod(index, columns)
+        x, w = _span(column, columns, width)
+        y, h = _span(row, rows, height)
+        boxes.append((x, y, x + w, y + h))
+    return boxes
+
+
+def ai_cutout(image, repo, boxes):
+    """Cut every cell out on its own with the local U²-Net matte, like the browser's matteGrid.
+
+    The model sees 320×320 px, so one prediction for a whole atlas leaves each sprite a few mask pixels and blurs or
+    drops it. Each cell's pixels are replaced by its cut-out; cells that are already transparent are skipped.
+    Returns a new RGBA image.
+    """
+    from PIL import Image
+
+    matte = local_matte(repo)
+    sheet = image.convert("RGBA")
+    result = sheet.copy()
+    for box in boxes:
+        cell = sheet.crop(box)
+        if not cell.getchannel("A").getbbox():
+            continue
+        stream = BytesIO()
+        cell.save(stream, "PNG")
+        with Image.open(BytesIO(matte.cutout(stream.getvalue()))) as cut:
+            if cut.size != cell.size:
+                raise RuntimeError("The local matte returned unexpected cell dimensions.")
+            result.paste(cut.convert("RGBA"), box[:2])
+    return result
 
 
 def max_layout(workflow):
@@ -90,7 +205,7 @@ def starter_recipe(height, starter_mode, background, non_humanoid):
 
 
 def prepare_prompt(workflow, description, height, *, non_humanoid=False, directions=8, background=None, no_weapons=None,
-                   starter_mode="fixed-height", views=None):
+                   starter_mode="fixed-height", views=None, pose_guide=False):
     if background is not None and (not isinstance(background, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", background)):
         raise ValueError("backgroundColor must be #RRGGBB.")
     if no_weapons is not None and type(no_weapons) is not bool:
@@ -121,7 +236,7 @@ def prepare_prompt(workflow, description, height, *, non_humanoid=False, directi
         if workflow == "max1-to-max2":
             recipe += " Convert the supplied complete Max+1 atlas to Max+2, preserving its character and appearance."
     elif workflow == "npc2000":
-        recipe = "Create an HD-2D full-action character atlas. Use one action per row. Preserve character identity throughout. Keep every complete pose at the original output resolution."
+        recipe = npc2000_recipe(pose_guide)
     else:
         recipe = ""
     if workflow in GRIDS or workflow == "npc2000":
@@ -158,6 +273,10 @@ def normalized_image(raw, workflow, height, *, palette=False, starter_mode="trim
     cols, rows = GRIDS[workflow]
     if rgba.width < cols or rgba.height < rows:
         raise ValueError("The original is too small for the selected grid.")
+    if background:
+        # Key the requested flat backdrop out of the whole atlas before cells are resampled.
+        from starter_candidates import key_background
+        rgba = key_background(rgba, background)
     sheet = Image.new("RGBA", (64 * cols, 64 * rows))
     for y in range(rows):
         for x in range(cols):
@@ -199,6 +318,28 @@ def export_turnaround(raw, directory, directions, *, background=None, keep_backg
         os.replace(staged, directory / "directions")
 
 
+def export_npc2000(raw, directory, repo, *, background=None, ai=False):
+    """animation-data.json for the fixed layout plus, when asked, a cut-out result.png; original.png stays opaque."""
+    from PIL import Image
+
+    with Image.open(BytesIO(raw)) as image:
+        size = image.size
+        rgba = image.convert("RGBA") if background or ai else None
+    print(write_atomic(directory / "animation-data.json",
+                       json.dumps(npc2000_motion(*size), ensure_ascii=False, indent=2).encode()).resolve())
+    if not ai and not background:
+        return
+    if ai:
+        layout = npc2000_layout()
+        cut = ai_cutout(rgba, repo, grid_boxes(*size, layout["columns"], layout["rows"]))
+    else:
+        from starter_candidates import key_background
+        cut = key_background(rgba, background)
+    stream = BytesIO()
+    cut.save(stream, "PNG")
+    print(write_atomic(directory / "result.png", stream.getvalue()).resolve())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -220,7 +361,7 @@ def main():
     from starter_candidates import background_hex, starter_height
 
     parser.add_argument("--background-color", type=background_hex,
-                        help="Flat RRGGBB background for HD-2D, Starter (keyed out of starter.png) or turnaround")
+                        help="Flat RRGGBB background for HD-2D, Starter or turnaround; keyed out of starter.png, the Max atlas and the npc2000 result.png")
     held = parser.add_mutually_exclusive_group()
     held.add_argument("--no-weapons", action="store_true", default=None, help="HD-2D empty hands")
     held.add_argument("--keep-held-items", dest="no_weapons", action="store_false", default=None, help="Keep HD-2D weapons or held items")
@@ -231,7 +372,12 @@ def main():
     parser.add_argument("--camera-pitch", type=int, choices=(30, 60), help="Turnaround camera pitch in degrees")
     parser.add_argument("--pure-side", action="store_true", help="Turnaround left/right views as strict profiles")
     parser.add_argument("--non-pixel", action="store_true", help="Turnaround keeps the source's non-pixel rendering")
-    parser.add_argument("--keep-background", action="store_true", help="Turnaround cells keep the generated background")
+    parser.add_argument("--keep-background", action="store_true",
+                        help="Keep the requested --background-color in turnaround cells, Max atlases and the Full Action 2000 result")
+    parser.add_argument("--ai-cutout", action="store_true",
+                        help="Full Action 2000: also write result.png with the backend's local U²-Net matte, cell by cell (optional onnxruntime)")
+    parser.add_argument("--no-pose-guide", action="store_true",
+                        help="Full Action 2000: do not attach the bundled mannequin pose guide as the last reference")
     parser.add_argument(
         "--non-humanoid",
         action="store_true",
@@ -282,9 +428,13 @@ def main():
         )
     if args.non_humanoid and args.workflow != "starter":
         parser.error("--non-humanoid applies to the starter workflow.")
-    view_flags = args.camera_pitch is not None or args.pure_side or args.non_pixel or args.keep_background
+    view_flags = args.camera_pitch is not None or args.pure_side or args.non_pixel
     if (args.directions is not None or view_flags) and args.workflow != "turnaround":
-        parser.error("--directions, --camera-pitch, --pure-side, --non-pixel and --keep-background apply to the turnaround workflow.")
+        parser.error("--directions, --camera-pitch, --pure-side and --non-pixel apply to the turnaround workflow.")
+    if args.keep_background and args.workflow not in ("turnaround", "npc2000", *GRIDS):
+        parser.error("--keep-background applies to turnaround, Max and Full Action 2000 workflows.")
+    if (args.ai_cutout or args.no_pose_guide) and args.workflow != "npc2000":
+        parser.error("--ai-cutout and --no-pose-guide apply to the npc2000 workflow.")
     if not args.agent or not args.output:
         parser.error("Choose --agent and a new --output directory.")
     if args.output.exists():
@@ -305,6 +455,18 @@ def main():
         parser.error("Supply an image description or a reference.")
     if args.workflow == "npc2000" and not args.reference:
         parser.error("Full Action 2000 requires at least one character reference.")
+    sources = list(args.reference)
+    guide_size = npc2000_guide().stat().st_size if args.workflow == "npc2000" else 0
+    # The guide fills a free reference slot only; it never displaces a character reference.
+    pose_guide = (args.workflow == "npc2000" and not args.no_pose_guide and len(sources) < len(REFERENCE_FILENAMES)
+                  and sum(f.stat().st_size for f in sources) + guide_size <= MAX_IMAGE_BYTES)
+    if pose_guide:
+        sources.append(npc2000_guide())
+    if args.ai_cutout:
+        try:
+            local_matte(root)
+        except (ImportError, RuntimeError) as exc:
+            parser.error(f"AI cutout is unavailable: {exc}")
     if args.workflow in GRIDS or args.workflow == "npc2000":
         for path in args.reference:
             validate_hd2d_reference(path)
@@ -337,6 +499,7 @@ def main():
             no_weapons=args.no_weapons,
             starter_mode=args.starter_mode,
             views=dict(camera_pitch=args.camera_pitch or 30, pure_side=args.pure_side, non_pixel=args.non_pixel) if view_flags else None,
+            pose_guide=pose_guide,
         )
         or "Generate an image using the supplied reference."
     )
@@ -345,7 +508,7 @@ def main():
     with TemporaryDirectory(prefix="frameronin-local-") as scratch:
         workspace = Path(scratch).resolve()
         references = []
-        for path, local_name in zip(args.reference, REFERENCE_FILENAMES):
+        for path, local_name in zip(sources, REFERENCE_FILENAMES):
             destination = workspace / local_name
             try:
                 with path.open("rb") as stream:
@@ -373,9 +536,13 @@ def main():
                 export_turnaround(original, args.output, args.directions or 8,
                                   background=args.background_color, keep_background=args.keep_background)
                 print((args.output / "directions").resolve())
+            if args.workflow == "npc2000":
+                export_npc2000(original, args.output, root, background=None if args.keep_background else args.background_color,
+                               ai=args.ai_cutout)
             if args.workflow in GRIDS or args.workflow == "starter":
+                keyed = args.background_color if args.workflow == "starter" or not args.keep_background else None
                 processed = normalized_image(original, args.workflow, args.height, palette=args.palette64, starter_mode=args.starter_mode,
-                                             background=args.background_color if args.workflow == "starter" else None)
+                                             background=keyed)
                 output = args.output / (args.workflow + ".png")
                 processed.save(args.output / "processed.tmp", "PNG")
                 os.replace(args.output / "processed.tmp", output)
@@ -383,7 +550,7 @@ def main():
                 if args.workflow in GRIDS:
                     print(save_max_metadata(args.workflow, args.output).resolve())
         finally:
-            for temp_name in ("original.tmp", "processed.tmp", "standard-max-layout.tmp"):
+            for temp_name in ("original.tmp", "processed.tmp", "standard-max-layout.tmp", "animation-data.tmp", "result.tmp"):
                 (args.output / temp_name).unlink(missing_ok=True)
             if not any(args.output.iterdir()):
                 args.output.rmdir()

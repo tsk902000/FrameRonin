@@ -149,35 +149,78 @@ export async function posePair(start: File, end: File) {
 export interface GifWriter {
   add: (source: HTMLCanvasElement, delay: number) => void
   finish: () => Blob
+  /** Frames that held more than 255 opaque colours in exact mode and were quantized instead. */
+  approximated: () => number
+}
+
+export interface GifWriterOptions {
+  /** Keep every colour of a frame with at most 255 opaque colours (no quantizing, no dithering). */
+  exactColors?: boolean
+}
+
+interface IndexedFrame { palette: number[][]; indices: Uint8Array }
+
+/** GIF colours per frame: 256 entries, one of them the transparent index 0. */
+const GIF_OPAQUE_COLORS = 255
+
+/** Palette built from the frame's own opaque colours (index 0 is transparent), or null past 255 colours. */
+export function exactGifPalette(rgba: Uint8ClampedArray): IndexedFrame | null {
+  const lookup = new Map<number, number>()
+  const palette: number[][] = [[0, 0, 0]]
+  const indices = new Uint8Array(rgba.length / 4)
+  for (let i = 0; i < indices.length; i++) {
+    const o = 4 * i
+    if (rgba[o + 3] < 128) continue
+    const key = (rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]
+    let index = lookup.get(key)
+    if (index === undefined) {
+      if (palette.length > GIF_OPAQUE_COLORS) return null
+      index = palette.length
+      lookup.set(key, index)
+      palette.push([rgba[o], rgba[o + 1], rgba[o + 2]])
+    }
+    indices[i] = index
+  }
+  return { palette, indices }
+}
+
+function quantizedFrame(rgba: Uint8ClampedArray): IndexedFrame {
+  const palette: number[][] = quantize(rgba, GIF_OPAQUE_COLORS)
+  const indices: Uint8Array = applyPalette(rgba, palette)
+  for (let i = 0; i < indices.length; i++) indices[i] = rgba[4 * i + 3] < 128 ? 0 : indices[i] + 1
+  return { palette: [[0, 0, 0], ...palette], indices }
 }
 
 /** Encodes frames one at a time (alpha < 128 becomes transparent); `repeat` 0 loops forever, -1 plays once. */
-export function createGifWriter(repeat = 0): GifWriter {
+export function createGifWriter(repeat = 0, options: GifWriterOptions = {}): GifWriter {
   const encoder = GIFEncoder()
+  let approximated = 0
   return {
     add(source, delay) {
       const {width, height} = source
       const rgba = source.getContext('2d')!.getImageData(0, 0, width, height).data
-      const palette: number[][] = quantize(rgba, 255)
-      const indices: Uint8Array = applyPalette(rgba, palette)
-      const transparentIndex = 0
-      palette.unshift([0, 0, 0])
-      for (let i = 0; i < indices.length; i++) {
-        indices[i] = rgba[4 * i + 3] < 128 ? transparentIndex : indices[i] + 1
-      }
-      encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat})
+      const exact = options.exactColors ? exactGifPalette(rgba) : null
+      if (options.exactColors && !exact) approximated++
+      const { palette, indices } = exact ?? quantizedFrame(rgba)
+      encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex: 0, dispose: 2, repeat})
     },
     finish() {
       encoder.finish()
       return new Blob([encoder.bytes()], { type: 'image/gif' })
     },
+    approximated: () => approximated,
   }
 }
 
 export function sequenceGif(frames: SequenceFrame[], repeat = 0) {
-  const writer = createGifWriter(repeat)
+  return encodeSequenceGif(frames, repeat).blob
+}
+
+/** The GIF plus how many frames could not keep their exact colours (always 0 unless `exactColors`). */
+export function encodeSequenceGif(frames: readonly SequenceFrame[], repeat = 0, options: GifWriterOptions = {}): { blob: Blob; approximated: number } {
+  const writer = createGifWriter(repeat, options)
   for (const {canvas: source, delay} of frames) writer.add(source, delay)
-  return writer.finish()
+  return { blob: writer.finish(), approximated: writer.approximated() }
 }
 
 export async function sequenceArchive(frames: SequenceFrame[], columns: number, gifLoopCount?: number | null) {

@@ -20,6 +20,7 @@ import type { Terrain } from './lib/terrain'
 import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import type { CharacterHandoffTarget } from './lib/characterHandoff'
 import type { LocalResultHandoff } from './lib/reskinLocalSources'
+import type { HostedDirectionSheet } from './lib/perfectDirectionsHistory'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import RoninLoginButton from './components/RoninLoginButton'
@@ -105,7 +106,7 @@ function ignoreEditorShortcut(event: KeyboardEvent) {
     || [...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.closest('.migration-notice-modal') && dialog.getClientRects().length > 0)
 }
 
-function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLang: (l: Lang) => void; onOpenDirections: (grid: File) => void }) {
+function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLang: (l: Lang) => void; onOpenDirections: (sheet: HostedDirectionSheet) => void }) {
   const { t } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
   const [showAgentImageHistory, setShowAgentImageHistory] = useState(false)
@@ -158,7 +159,7 @@ function App() {
   const [tavernNpc, setTavernNpc] = useState<File>()
   const [worldTerrain, setWorldTerrain] = useState<Terrain>()
   const [reskinSource, setReskinSource] = useState<LocalResultHandoff>()
-  const [directionsGrid, setDirectionsGrid] = useState<File>()
+  const [directionsGrid, setDirectionsGrid] = useState<HostedDirectionSheet>()
   /** One-shot data passed from one tool to the next; dropped whenever a tool is left. */
   const clearHandoffs = useCallback(() => {
     setControlAction(undefined)
@@ -179,9 +180,9 @@ function App() {
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
   /** Starter and Perfect Directions hand one character image to another tool. */
   /** A recovered hosted Perfect Directions sheet opens in Character Turnaround for slicing. */
-  const openDirectionsGrid = useCallback((grid: File) => {
+  const openDirectionsGrid = useCallback((sheet: HostedDirectionSheet) => {
     clearHandoffs()
-    setDirectionsGrid(grid)
+    setDirectionsGrid(sheet)
     setMode('turnaround')
   }, [clearHandoffs, setMode])
   const handOffCharacter = useCallback((file: File, next: CharacterHandoffTarget) => {

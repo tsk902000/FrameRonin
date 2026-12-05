@@ -110,6 +110,11 @@ def _merge(boxes, gap):
 
 def split_sheet(sheet, gap=2, limit=CLASSIC_LIMIT):
     """Split a transparent sheet into its largest separate characters, in reading order."""
+    return [sheet.crop(box) for box in split_boxes(sheet, gap, limit)]
+
+
+def split_boxes(sheet, gap=2, limit=CLASSIC_LIMIT):
+    """Crop boxes (left, top, right, bottom) of the largest separate characters, in reading order."""
     alpha = sheet.getchannel("A")
     minimum = max(12, sheet.width * sheet.height // 2000)
     pieces = [box for box in _merge(_components(alpha), gap) if box[4] >= minimum]
@@ -122,7 +127,7 @@ def split_sheet(sheet, gap=2, limit=CLASSIC_LIMIT):
         else:
             row.append(box)
     ordered = [box for row in rows for box in sorted(row, key=lambda box: box[0])]
-    return [sheet.crop((box[0], box[1], box[2] + 1, box[3] + 1)) for box in ordered]
+    return [(box[0], box[1], box[2] + 1, box[3] + 1) for box in ordered]
 
 
 def fixed_canvas(source, side):
@@ -149,9 +154,12 @@ def write_state(directory, state):
         path.unlink(missing_ok=True)
 
 
-def prepare(files, directory, mode, height, background=None):
+def prepare(files, directory, mode, height, background=None, originals=None):
+    """`originals` (one per file) are kept as character-N-original.png instead of the files themselves."""
     if not 1 <= len(files) <= CLASSIC_LIMIT:
         raise ValueError("Supply one to six individual candidate PNGs.")
+    if originals is not None and len(originals) != len(files):
+        raise ValueError("Supply one original per candidate.")
     directory.parent.mkdir(parents=True, exist_ok=True)
     if directory.exists():
         raise ValueError("Use a new output directory.")
@@ -166,8 +174,8 @@ def prepare(files, directory, mode, height, background=None):
             number = i + 1
             original = f"character-{number}-original.png"
             name = f"character-{number}.png"
-            shutil.copyfile(source, staged / original)
-            with Image.open(staged / original, formats=("PNG",)) as image:
+            shutil.copyfile(originals[i] if originals else source, staged / original)
+            with Image.open(source if originals else staged / original, formats=("PNG",)) as image:
                 if image.is_animated:
                     raise ValueError("Supply individual still PNG candidates.")
                 rgba = image.convert("RGBA")
@@ -216,21 +224,27 @@ def render_command(args, directory, starter_mode):
 
 
 def split_classic(original, background, directory):
-    """Cut the single classic sheet into separate candidate PNGs (the original sheet stays untouched)."""
+    """Cut the classic sheet into separate candidate PNGs (the sheet stays untouched).
+
+    Returns (pieces, originals): keyed pieces, plus, with a backdrop, the same boxes cropped from the opaque sheet.
+    """
     with Image.open(original, formats=("PNG",)) as image:
-        sheet = image.convert("RGBA")
-    if background:
-        sheet = key_background(sheet, background)
-    pieces = split_sheet(sheet)
-    if not pieces:
+        opaque = image.convert("RGBA")
+    sheet = key_background(opaque, background) if background else opaque
+    boxes = split_boxes(sheet)
+    if not boxes:
         raise ValueError("The classic sheet contains no separate characters.")
     directory.mkdir()
-    paths = []
-    for number, piece in enumerate(pieces, 1):
+    pieces, originals = [], []
+    for number, box in enumerate(boxes, 1):
         path = directory / f"size-{number}.png"
-        piece.save(path)
-        paths.append(path)
-    return paths
+        sheet.crop(box).save(path)
+        pieces.append(path)
+        if background:
+            kept = directory / f"size-{number}-original.png"
+            opaque.crop(box).save(kept)
+            originals.append(kept)
+    return pieces, originals or None
 
 
 def generate(args):
@@ -251,8 +265,8 @@ def generate(args):
         provenance["completed"].append(directory.name)
         write_state(args.out, provenance)
     if classic:
-        pieces = split_classic(originals[0], args.background, args.out / "sizes")
-        prepare(pieces, args.out / "candidates", "classic", args.height)
+        pieces, kept = split_classic(originals[0], args.background, args.out / "sizes")
+        prepare(pieces, args.out / "candidates", "classic", args.height, args.background, originals=kept)
     else:
         prepare(originals, args.out / "candidates", "fixed-height", args.height, args.background)
     print((args.out / "candidates" / "choices.png").resolve())

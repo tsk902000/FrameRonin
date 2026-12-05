@@ -3,6 +3,7 @@ import { Alert, App, Button, Flex, Modal, Spin, Tabs, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { historyChanges, listGeneratedImages, removeGeneratedImage, type GeneratedImageEntry } from '../agentImage/history'
 import { useLanguage } from '../i18n/context'
+import { hostedDirectionSheet, opensHostedDirections, type HostedDirectionSheet } from '../lib/perfectDirectionsHistory'
 import { useImageStash } from '../stash/context'
 import { HostedJobRecovery } from './HostedJobRecovery'
 import TemplateHistoryPanel from './TemplateHistoryPanel'
@@ -77,14 +78,12 @@ function HistoryList() {
 }
 
 const OPEN_DIRECTIONS = { en: 'Open in Perfect Directions', zh: '在完美八方向中打开', ja: 'パーフェクト8方向で開く' }
-/** The full 3×3 sheet of a recovered Perfect Directions job. */
-const DIRECTIONS_GRID = 'directions.png'
 
 interface AgentImageHistoryProps {
   open: boolean
   onClose: () => void
-  /** Opens a recovered hosted Perfect Directions sheet in Character Turnaround for slicing. */
-  onOpenDirections?: (grid: File) => void
+  /** Opens a recovered hosted Perfect Directions job in Character Turnaround for slicing. */
+  onOpenDirections?: (sheet: HostedDirectionSheet) => void
 }
 
 export default function AgentImageHistory({ open, onClose, onOpenDirections }: AgentImageHistoryProps) {
@@ -101,8 +100,8 @@ export default function AgentImageHistory({ open, onClose, onOpenDirections }: A
             <Typography.Paragraph type="secondary">{t('agentImageHistoryHint')}</Typography.Paragraph>
             <HistoryList />
             <HostedJobRecovery openLabel={OPEN_DIRECTIONS[lang]}
-              canOpen={(_, kind, file) => !!onOpenDirections && kind === 'directions' && file === DIRECTIONS_GRID}
-              onOpenImage={onOpenDirections && (async file => { onOpenDirections(file); onClose() })} />
+              canOpen={(job, kind, file) => !!onOpenDirections && kind === 'directions' && opensHostedDirections(job, file)}
+              onOpenImage={onOpenDirections && (async (file, job, getFile) => { onOpenDirections(await hostedDirectionSheet(file, job, getFile)); onClose() })} />
           </>,
         },
         {

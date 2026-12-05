@@ -32,12 +32,14 @@ export interface MaxBatchResultsProps {
   background?: string
   /** Stores an edited sheet for the job at `jobIndex` (plan order). */
   onReplace: (jobIndex: number, file: File) => Promise<void>
+  /** Keeps a fine-processed copy of the job at `jobIndex` as a new batch entry. */
+  onAddResult?: (jobIndex: number, file: File) => Promise<void>
   /** Hands the shown sheet to Quick Reskin. */
   onReskin?: (handoff: LocalResultHandoff) => void
 }
 
 /** Viewer across finished batch sheets plus colour-key post-processing of all of them into a ZIP. */
-export default function MaxBatchResults({ jobs, busy, background, onReplace, onReskin }: MaxBatchResultsProps) {
+export default function MaxBatchResults({ jobs, busy, background, onReplace, onAddResult, onReskin }: MaxBatchResultsProps) {
   const { lang } = useLanguage()
   const c = hd2dCutoutCopy[lang]
   const [settings, setSettings] = useState<CutoutSettings>(() => ({ ...initialCutoutSettings(background ?? '#ffffff'), autoColor: true }))
@@ -59,6 +61,7 @@ export default function MaxBatchResults({ jobs, busy, background, onReplace, onR
   return <Flex vertical gap={12} style={{ width: '100%' }}>
     {/* Items carry their plan position, so edits land on the job they were made from even if the list shifts. */}
     <MaxResultViewer items={finished} disabled={busy} onReplace={(item, file) => onReplace(item.jobIndex, file)}
+      onFineEdit={onAddResult && ((item, file) => onAddResult(item.jobIndex, file))}
       onReskin={onReskin && (item => onReskin(maxResultHandoff(item.file, item.version === 1 ? 'max1' : 'max2')))} />
     <details>
       <summary>{c.batch}</summary>

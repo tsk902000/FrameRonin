@@ -21,6 +21,28 @@ function savedDate(entry: SequenceResultArchive, copy: ArchiveCopy, locale: stri
   return entry.createdAt ? fillArchive(copy.saved, { date: new Date(entry.createdAt).toLocaleString(locale) }) : copy.unknownDate
 }
 
+/** Results saved within this window count as 'latest'; the rest (and undated ones) as 'older'. */
+const RECENT_MS = 7 * 24 * 60 * 60 * 1000
+type Scope = 'all' | 'recent' | 'older'
+
+function SavedReferences({ entry, copy }: { entry: SequenceResultArchive; copy: ArchiveCopy }) {
+  const references = entry.references ?? []
+  return <Flex vertical gap={4}>
+    <Typography.Text strong>{copy.references}</Typography.Text>
+    {!references.length ? <Typography.Text type="secondary">{copy.noReference}</Typography.Text>
+      : <Flex gap={12} wrap="wrap" role="list" aria-label={copy.references}>
+        {references.map((reference, index) => <figure key={index} role="listitem" style={{ margin: 0, maxWidth: 120 }}>
+          <Thumb file={reference.file} label={copy.roles[reference.role]} size={96} />
+          <figcaption style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{copy.roles[reference.role]}{reference.note ? ` · ${reference.note}` : ''}</figcaption>
+        </figure>)}
+      </Flex>}
+    {entry.pose && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{fillArchive(copy.pose, {
+      ...entry.pose.layout, endX: entry.pose.canvas.endOffset.x, endY: entry.pose.canvas.endOffset.y,
+      exact: entry.pose.canvas.exactCanvas ? copy.exactCanvas : '',
+    })}</Typography.Text>}
+  </Flex>
+}
+
 interface DetailsProps {
   entry: SequenceResultArchive
   copy: ArchiveCopy
@@ -42,6 +64,7 @@ function ArchiveDetails({ entry, copy, locale, busy, onOpen, onDelete, onBack }:
       <Typography.Text type="secondary">{savedDate(entry, copy, locale)}</Typography.Text>
       <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{entry.description || copy.noPrompt}</Typography.Paragraph>
       {entry.character && <Typography.Text>{copy.character}: {entry.character}</Typography.Text>}
+      <SavedReferences entry={entry} copy={copy} />
       <Flex gap={8} wrap="wrap">
         <Button type="primary" disabled={busy} onClick={onOpen}>{copy.open}</Button>
         <Button danger disabled={busy} onClick={onDelete}>{copy.delete}</Button>
@@ -71,8 +94,13 @@ export function ArchiveBrowser({ entries, busy, copy, locale, onOpen, onDelete }
   const [order, setOrder] = useState<'newest' | 'oldest'>('newest')
   const [page, setPage] = useState(0)
   const [detail, setDetail] = useState<string | null>(null)
-  const shown = useMemo(() => entries.filter(entry => matches(entry, query))
-    .sort((a, b) => (order === 'newest' ? -1 : 1) * ((a.createdAt ?? 0) - (b.createdAt ?? 0)) || a.name.localeCompare(b.name)), [entries, query, order])
+  const [scope, setScope] = useState<Scope>('all')
+  const [now] = useState(() => Date.now())
+  const recent = (entry: SequenceResultArchive) => !!entry.createdAt && now - entry.createdAt <= RECENT_MS
+  const recentCount = entries.filter(recent).length
+  const shown = useMemo(() => entries.filter(entry => matches(entry, query)
+    && (scope === 'all' || (scope === 'recent') === (!!entry.createdAt && now - entry.createdAt <= RECENT_MS)))
+    .sort((a, b) => (order === 'newest' ? -1 : 1) * ((a.createdAt ?? 0) - (b.createdAt ?? 0)) || a.name.localeCompare(b.name)), [entries, query, order, scope, now])
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
   const selected = entries.find(entry => entry.name === detail)
@@ -84,6 +112,9 @@ export function ArchiveBrowser({ entries, busy, copy, locale, onOpen, onDelete }
         onChange={event => { setQuery(event.target.value); setPage(0) }} />
       <Segmented aria-label={copy.sort} value={order} onChange={value => setOrder(value as typeof order)}
         options={[{ value: 'newest', label: copy.newest }, { value: 'oldest', label: copy.oldest }]} />
+      <Segmented aria-label={copy.scope} value={scope} onChange={value => { setScope(value as Scope); setPage(0) }}
+        options={[{ value: 'all', label: copy.allScope }, { value: 'recent', label: fillArchive(copy.recent, { count: recentCount }) },
+          { value: 'older', label: fillArchive(copy.older, { count: entries.length - recentCount }) }]} />
       <Typography.Text type="secondary">{fillArchive(copy.total, { count: entries.length })}</Typography.Text>
     </Flex>
     {!entries.length ? <Empty description={copy.empty} /> : !shown.length ? <Empty description={copy.noMatches} /> : <>

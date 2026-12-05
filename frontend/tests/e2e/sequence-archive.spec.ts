@@ -113,7 +113,8 @@ test('browses, searches, sorts and pages archived results, backs them up, clears
 
   const backup = await JSZip.loadAsync(await download(page, page.getByRole('button', { name: 'Export locally' })))
   const manifest = JSON.parse(await backup.file('manifest.json')!.async('string'))
-  expect(manifest).toMatchObject({ format: 'frameronin-sequence-archive', version: 1 })
+  // Version 2 adds saved references and the pose canvas; version 1 backups still import (checked below).
+  expect(manifest).toMatchObject({ format: 'frameronin-sequence-archive', version: 2 })
   expect(manifest.entries.map((entry: { name: string }) => entry.name).sort()).toEqual(['Alpha walk', 'Beta jump'])
   expect(backup.file(manifest.entries[0].original)).toBeTruthy()
   const backupBytes = await backup.generateAsync({ type: 'nodebuffer' })
@@ -129,6 +130,14 @@ test('browses, searches, sorts and pages archived results, backs them up, clears
   await importInput.setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backupBytes })
   await expect(page.getByText('Imported 2 results; skipped 0 duplicates.')).toBeVisible()
   await importInput.setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backupBytes })
+  await expect(page.getByText('Imported 0 results; skipped 2 duplicates.')).toBeVisible()
+  await expect(page.getByText('Imported 0 results; skipped 2 duplicates.')).toHaveCount(0)
+  const legacy = await JSZip.loadAsync(backupBytes)
+  const legacyManifest = JSON.parse(await legacy.file('manifest.json')!.async('string'))
+  const legacyEntries = legacyManifest.entries.map((entry: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'pose' && key !== 'references')))
+  legacy.file('manifest.json', JSON.stringify({ ...legacyManifest, version: 1, entries: legacyEntries }))
+  await importInput.setInputFiles({ name: 'legacy.zip', mimeType: 'application/zip', buffer: await legacy.generateAsync({ type: 'nodebuffer' }) })
   await expect(page.getByText('Imported 0 results; skipped 2 duplicates.')).toBeVisible()
 
   const evil = await JSZip.loadAsync(backupBytes)

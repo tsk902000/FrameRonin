@@ -461,6 +461,68 @@ class HostedResultsTest(unittest.TestCase):
         broken = self.client.post("/studio/hosted-results/directions/task02/recover")
         self.assertEqual(broken.status_code, 502)
 
+    def test_complex_perfect_directions_keep_the_diagonal_sheet_and_listed_assets(self):
+        def solid(size, color):
+            stream = io.BytesIO()
+            Image.new("RGBA", size, color).save(stream, format="PNG")
+            return stream.getvalue()
+
+        # /image of a complex job is the 2x2 diagonal sheet; a 3x3 cut of it would mislabel its quarters.
+        diagonal = solid((4, 4), "red")
+        grid = Image.new("RGBA", (6, 6), (0, 0, 0, 0))
+        for cell, color in {0: "green", 1: "blue", 3: "yellow", 4: "white", 5: "cyan", 7: "magenta"}.items():
+            grid.paste(Image.new("RGBA", (2, 2), color), (cell % 3 * 2, cell // 3 * 2))
+        stream = io.BytesIO()
+        grid.save(stream, format="PNG")
+        hosted_assets = {"grid": stream.getvalue(), "backLeft": solid((3, 3), "purple"), "frontRight": solid((3, 3), "orange")}
+        job = {"status": "completed", "mode": "complex", "assets": ["grid", "backLeft", "frontRight", "future"]}
+        requested = []
+
+        def handler(req):
+            self.assertEqual(req.method, "GET")
+            path = req.url.path.removeprefix("/api/perfect-directions/jobs/")
+            requested.append(path)
+            if path.endswith("/image"):
+                return httpx.Response(200, content=diagonal, headers={"Content-Type": "image/png"})
+            if "/assets/" in path:
+                name = path.rsplit("/", 1)[1]
+                return httpx.Response(200, content=hosted_assets[name], headers={"Content-Type": "image/png"})
+            return httpx.Response(200, json={"id": path, **job})
+
+        self.handler = handler
+        self.assertEqual(self.client.get(self.endpoint("directions")).json(),
+                         {"id": "task01", "status": "completed", "mode": "complex"})
+        result = self.recover("directions").json()
+        self.assertEqual(result["mode"], "complex")
+        self.assertNotIn("task01/assets/future", requested)
+        self.assertEqual(sorted(result["files"]), sorted([
+            "diagonal-directions.png", "directions.png", "direction-back-left.png", "direction-back.png",
+            "direction-left.png", "direction-right.png", "direction-front.png", "direction-front-right.png",
+        ]))
+        directory = Path(result["directory"])
+        self.assertEqual((directory / "diagonal-directions.png").read_bytes(), diagonal)
+        self.assertEqual((directory / "directions.png").read_bytes(), hosted_assets["grid"])
+        # The hosted diagonal PNGs replace the cells cut from the grid.
+        self.assertEqual((directory / "direction-back-left.png").read_bytes(), hosted_assets["backLeft"])
+        self.assertEqual((directory / "direction-front-right.png").read_bytes(), hosted_assets["frontRight"])
+        with Image.open(directory / "direction-front.png") as front:
+            self.assertEqual(front.convert("RGBA").getpixel((0, 0)), (255, 0, 255, 255))
+        url = self.endpoint("directions") + "/download/diagonal-directions.png"
+        self.assertEqual(self.client.get(url).content, diagonal)
+        self.handler = lambda req: self.fail("cache hit accessed upstream")
+        self.assertEqual(self.recover("directions").json()["mode"], "complex")
+
+        # An incomplete complex job has no grid yet: only the diagonal sheet and the diagonals it lists.
+        self.handler = handler
+        job["assets"] = ["backLeft"]
+        partial = self.client.post("/studio/hosted-results/directions/task02/recover").json()
+        self.assertEqual(sorted(partial["files"]), ["diagonal-directions.png", "direction-back-left.png"])
+        hosted_assets["backLeft"] = b"not a png"
+        broken = self.client.post("/studio/hosted-results/directions/task03/recover")
+        self.assertEqual(broken.status_code, 502)
+        job["assets"] = "grid"
+        self.assertEqual(self.client.post("/studio/hosted-results/directions/task04/recover").status_code, 502)
+
     def test_perfect_directions_sheet_not_divisible_by_three_is_still_split(self):
         sheet = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
         # 1024 / 3 gives cells of 341, 341 and 342 pixels.
@@ -520,3 +582,92 @@ class HostedResultsTest(unittest.TestCase):
         self.assertEqual(complete["files"], ["variant-01.png", "variant-02.png"])
         for name in complete["files"]:
             self.assertEqual(Path(complete["directory"], name).read_bytes(), self.png)
+
+    STARTER_TASK = "tg_fixture-Starter_01"
+
+    def starter_url(self, suffix=""):
+        return "/studio/hosted-results/starter/" + self.STARTER_TASK + suffix
+
+    def starter_character(self, index, *, original=True):
+        entry = {"index": index, "image": asset(self.png, "png")["dataUrl"],
+                 "rect": {"x": 0, "y": 0, "width": 2, "height": 2}}
+        if original:
+            entry["original"] = asset(image("PNG"), "png")["dataUrl"]
+        return entry
+
+    def test_starter_claim_waits_then_saves_every_character(self):
+        stage = {"status": "unconfirmed"}
+        bodies = []
+
+        def handler(req):
+            self.assertEqual((req.method, req.url.path), ("POST", "/api/starter-character/result"))
+            bodies.append(json.loads(req.content))
+            data = {"id": self.STARTER_TASK, "status": stage["status"]}
+            if stage["status"] == "succeeded":
+                data["result"] = {"templateId": "starter-character-fixed-height",
+                                  "characters": [self.starter_character(1), self.starter_character(0, original=False)]}
+            return httpx.Response(200, json=data)
+
+        self.handler = handler
+        self.assertEqual(self.client.get(self.starter_url()).json(), {"id": self.STARTER_TASK, "status": "unconfirmed"})
+        pending = self.client.post(self.starter_url("/recover")).json()
+        self.assertEqual((pending["status"], pending["files"]), ("unconfirmed", []))
+        stage["status"] = "succeeded"
+        result = self.client.post(self.starter_url("/recover")).json()
+        self.assertEqual(bodies[0], {"apiKey": self.key, "id": self.STARTER_TASK})
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(sorted(result["files"]),
+                         ["character-01.png", "character-02-original.png", "character-02.png", "starter.json"])
+        directory = Path(result["directory"])
+        self.assertEqual((directory / "character-02.png").read_bytes(), self.png)
+        meta = json.loads((directory / "starter.json").read_text())
+        self.assertEqual(meta["templateId"], "starter-character-fixed-height")
+        self.assertEqual([c["index"] for c in meta["characters"]], [0, 1])
+        self.assertEqual(meta["characters"][1]["original"], "character-02-original.png")
+        # The key reaches the hosted service only; the disk keeps a fingerprint of it.
+        self.assertNotIn(self.key, str(directory))
+        self.assertNotIn(self.key, (directory / ".recovery.json").read_text())
+        self.handler = lambda req: self.fail("cache hit accessed upstream")
+        self.assertEqual(self.client.post(self.starter_url("/recover")).json()["files"], result["files"])
+        self.assertEqual(self.client.get(self.starter_url("/download/character-01.png")).content, self.png)
+
+    def test_starter_recovers_large_templates(self):
+        # Fixed height at 32 px and custom height return up to 64 characters; multi-image batches up to 256.
+        stage = {}
+        self.handler = lambda req: httpx.Response(200, json={"id": self.STARTER_TASK, "status": "succeeded", "result": stage})
+
+        def claim(template, characters):
+            stage.update(templateId=template, characters=characters)
+            with patch.object(hosted, "ROOT", self.root / template):
+                response = self.client.post(self.starter_url("/recover"))
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()
+                downloads = {name: self.client.get(self.starter_url("/download/" + name)) for name in result["files"]}
+            self.assertTrue(all(download.status_code == 200 for download in downloads.values()))
+            meta = json.loads(Path(result["directory"], "starter.json").read_text())
+            self.assertEqual([c["index"] for c in meta["characters"]], sorted(c["index"] for c in characters))
+            return sorted(result["files"])
+
+        files = claim("starter-character-fixed-height", [self.starter_character(index) for index in range(64)])
+        self.assertEqual(len(files), 64 * 2 + 1)
+        self.assertIn("character-01.png", files)
+        self.assertIn("character-64.png", files)
+        self.assertIn("character-64-original.png", files)
+        files = claim("starter-character-multi-image",
+                      [self.starter_character(index, original=False) for index in (255, 99, 0)])
+        self.assertEqual(files, ["character-01.png", "character-100.png", "character-256.png", "starter.json"])
+        stage.update(characters=[self.starter_character(256)])
+        with patch.object(hosted, "ROOT", self.root / "too-many"):
+            self.assertEqual(self.client.post(self.starter_url("/recover")).status_code, 502)
+
+    def test_starter_rejects_bad_ids_duplicates_and_failed_claims(self):
+        self.handler = lambda req: self.fail("invalid id reached upstream")
+        for bad in ("task01", "tg_", "tg_" + "a" * 141, "tg_a.b"):
+            self.assertEqual(self.client.post("/studio/hosted-results/starter/" + bad + "/recover").status_code, 400)
+        stage = {"result": {"characters": [self.starter_character(0), self.starter_character(0)]}, "status": "succeeded"}
+        self.handler = lambda req: httpx.Response(200, json={"id": self.STARTER_TASK, **stage})
+        self.assertEqual(self.client.post(self.starter_url("/recover")).status_code, 502)
+        stage.update(status="failed", result=None)
+        self.assertEqual(self.client.post(self.starter_url("/recover")).json()["status"], "failed")
+        stage.update(status="succeeded", result={"characters": [{"index": 0, "image": "data:image/gif;base64,AAAA"}]})
+        self.assertEqual(self.client.post(self.starter_url("/recover")).status_code, 502)

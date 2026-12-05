@@ -1,5 +1,6 @@
 import { createRecordStore, type StoredRecord } from './localRecordStore'
 import { DIAGONALS, gridFromCanvas, gridFromHostedSheet, GRID_SLOTS, type AssembledGrid, type GridSlot } from './perfectDirections'
+import { DIAGONAL_LAYOUT } from './perfectDirectionsComplex'
 import { canvasBlob, loadCanvas } from './spriteCanvas'
 
 export type DirectionKind = 'basic' | 'complex'
@@ -48,13 +49,54 @@ function validSlots(slots: unknown): (GridSlot | null)[] {
   return slots.map((slot, index) => slot === null ? null : GRID_SLOTS[index] === slot ? slot : GRID_SLOTS[index])
 }
 
-/** A recovered hosted Perfect Directions sheet (directions.png) as a result that can be sliced and kept in the history. */
-export async function hostedDirectionResult(file: File): Promise<DirectionResult> {
-  const grid = gridFromHostedSheet(await loadCanvas(file))
-  const diagonal = DIAGONALS.some(slot => grid.slots.includes(slot))
+/** The 3×3 sheet among a recovered hosted job's files; the direction-*.png files are single directions. */
+export const HOSTED_DIRECTION_GRID = 'directions.png'
+/** A complex job's 2×2 diagonal sheet (back-left, back-right / front-left, front-right). */
+export const HOSTED_DIAGONAL_SHEET = 'diagonal-directions.png'
+
+/** The recovered files of a hosted Perfect Directions job that open as one result. */
+export interface HostedDirectionSheet {
+  /** directions.png, or a complex job's diagonal-directions.png while the job has no full grid. */
+  file: File
+  complex: boolean
+  /** A complex job's diagonal sheet. */
+  diagonal?: File
+}
+
+interface HostedDirectionJob {
+  mode?: string
+  files?: string[]
+}
+
+/** Whether a recovered file opens as a result: the 3×3 grid, or a complex job's diagonal sheet when it has no grid. */
+export function opensHostedDirections(job: HostedDirectionJob, name: string): boolean {
+  if (name === HOSTED_DIRECTION_GRID) return true
+  return job.mode === 'complex' && name === HOSTED_DIAGONAL_SHEET && !job.files?.includes(HOSTED_DIRECTION_GRID)
+}
+
+/** Collects the files of a recovered job that belong with the opened one. */
+export async function hostedDirectionSheet(file: File, job: HostedDirectionJob, getFile: (name: string) => Promise<File>): Promise<HostedDirectionSheet> {
+  if (job.mode !== 'complex') return { file, complex: false }
+  const diagonal = file.name === HOSTED_DIAGONAL_SHEET ? file
+    : job.files?.includes(HOSTED_DIAGONAL_SHEET) ? await getFile(HOSTED_DIAGONAL_SHEET) : undefined
+  return { file, complex: true, diagonal }
+}
+
+/** A recovered hosted Perfect Directions job as a result that can be sliced and kept in the history. */
+export async function hostedDirectionResult({ file, complex, diagonal }: HostedDirectionSheet): Promise<DirectionResult> {
+  const canvas = await loadCanvas(file)
+  const id = crypto.randomUUID(), createdAt = Date.now()
+  if (!complex) {
+    const grid = gridFromHostedSheet(canvas)
+    const eight = DIAGONALS.some(slot => grid.slots.includes(slot))
+    return { id, createdAt, kind: 'basic', grid, gridBlob: await canvasBlob(grid.canvas), complete: true, count: eight ? 8 : 4 }
+  }
+  // The hosted service lists the full grid only once every view exists; until then the diagonals are all there is.
+  const full = file.name !== HOSTED_DIAGONAL_SHEET
+  const grid = full ? gridFromHostedSheet(canvas) : gridFromHostedSheet(canvas, DIAGONAL_LAYOUT, 2)
   return {
-    id: crypto.randomUUID(), createdAt: Date.now(), kind: 'basic', grid, gridBlob: await canvasBlob(grid.canvas),
-    complete: true, count: diagonal ? 8 : 4,
+    id, createdAt, kind: 'complex', grid, gridBlob: await canvasBlob(grid.canvas), diagonalBlob: diagonal,
+    complete: full, count: 8,
   }
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
-import { loadViewerBackground, saveViewerBackground } from './maxViewerUtils'
+import { loadViewerBackground, saveViewerBackground, type ViewerClip } from './maxViewerUtils'
+import { MaxFineEdit } from './MaxFineEdit'
 import { fillCopy, maxViewerCopy } from './maxViewerCopy'
 import { maxEyesCopy } from './maxEyesCopy'
 import { MaxEyesPanel } from './MaxEyesPanel'
@@ -20,10 +21,14 @@ export interface MaxResultViewerProps<T extends MaxResultItem> {
   disabled?: boolean
   /** Shows 'Reskin this sheet' for the shown result. */
   onReskin?: (item: T) => void
+  /** Shows 'Fine processing'; receives the edited PNG to keep as a new result next to `item`. */
+  onFineEdit?: (item: T, file: File) => void | Promise<void>
+  /** Timed clips (e.g. Full Action 2000 animation data) instead of the standard Max map. */
+  clips?: readonly ViewerClip[]
 }
 
 /** One Image Max result viewer: browse results, zoom / pan, preview background, action playback, super eraser and eyes. */
-export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin }: MaxResultViewerProps<T>) {
+export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin, onFineEdit, clips }: MaxResultViewerProps<T>) {
   const { lang } = useLanguage()
   const copy = maxViewerCopy[lang]
   const [index, setIndex] = useState(0)
@@ -59,6 +64,9 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
     <ViewerNav position={position} total={items.length} name={current.name} zoom={zoom} copy={copy}
       onGo={next => { setIndex(next); setEyesStatus(''); zoom.setZoom(null) }} />
     {onReskin && <Button style={{ alignSelf: 'start' }} disabled={disabled || edit.saving} onClick={() => onReskin(current)}>{copy.reskin}</Button>}
+    {/* Stays mounted while a saved edit decodes, so its confirmation remains on screen. */}
+    {onFineEdit && <MaxFineEdit key={position} file={current.file} width={edit.image?.width ?? 0} height={edit.image?.height ?? 0} copy={copy}
+      disabled={disabled || edit.saving || !edit.image} onSave={file => onFineEdit(current, file)} />}
     <BackgroundPicker value={background} copy={copy} onChange={value => { setBackground(value); saveViewerBackground(value) }} />
     {onReplace && <EraserToolbar settings={eraser} onChange={setEraser} undoCount={edit.undoCount} disabled={disabled}
       undoDisabled={!!disabled || edit.saving} onUndo={edit.undo} copy={copy} />}
@@ -72,7 +80,7 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
         if (eyeMode) eyes.select(x, y)
         else edit.erase(x, y, { tolerance: eraser.tolerance, wholeImage: eraser.whole })
       }} />
-    {image && <MaxSequencePlayer image={image} background={background} copy={copy} />}
+    {image && <MaxSequencePlayer image={image} background={background} copy={copy} clips={clips} />}
     {edit.error && <Alert type="error" title={edit.error} />}
   </Flex>
 }

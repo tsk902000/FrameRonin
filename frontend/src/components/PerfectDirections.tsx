@@ -4,7 +4,9 @@ import { Alert, Button, Card, Checkbox, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { CharacterHandoff } from '../lib/characterHandoff'
 import { DEFAULT_DIRECTION_OPTIONS, planPasses, type DirectionOptions } from '../lib/perfectDirections'
-import { fromDirectionRecord, hostedDirectionResult, type DirectionResult } from '../lib/perfectDirectionsHistory'
+import {
+  fromDirectionRecord, hostedDirectionResult, hostedDirectionSheet, opensHostedDirections, type DirectionResult, type HostedDirectionSheet,
+} from '../lib/perfectDirectionsHistory'
 import { drawRandomDescription } from '../lib/randomCharacter'
 import { errorText } from '../lib/spriteCanvas'
 import { HostedJobRecovery } from './HostedJobRecovery'
@@ -23,13 +25,11 @@ interface PerfectDirectionsProps {
   onBack: () => void
   backLabel?: string
   initialReference?: File
-  /** A recovered hosted directions.png sheet to slice (from Local generation history). */
-  initialGrid?: File
+  /** A recovered hosted Perfect Directions job to slice (from Local generation history). */
+  initialGrid?: HostedDirectionSheet
   onFollowUp?: CharacterHandoff
 }
 
-/** The full 3×3 sheet among a recovered hosted job's files; the other files are single directions. */
-const HOSTED_GRID = 'directions.png'
 const STORAGE_NOTICE = { read: 'historyReadFailed', save: 'historySaveFailed', delete: 'historyDeleteFailed' } as const
 
 /** Locks the page while an action runs and keeps its failure for the error banner. */
@@ -59,7 +59,7 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
   const { add } = results
   const onResult = useCallback((next: DirectionResult) => { setError(''); add(next) }, [add, setError])
   const { generateBasic, generateComplex } = useDirectionGeneration({ title: t('sequenceTurnaroundTitle'), lang, copy, onResult })
-  const openedGrid = useRef<File>(undefined)
+  const openedGrid = useRef<HostedDirectionSheet>(undefined)
   useEffect(() => {
     if (!initialGrid || openedGrid.current === initialGrid) return
     openedGrid.current = initialGrid
@@ -107,8 +107,8 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
       <DirectionTabs lang={lang} copy={copy} results={results} emptyText={finished ? copy.emptyFinished : copy.empty} busy={busy}
         onFollowUp={onFollowUp} onView={record => void run(async () => results.show(await fromDirectionRecord(record)))} />
     </Flex>
-    <HostedJobRecovery kind="directions" canOpen={(_, __, file) => file === HOSTED_GRID}
-      onOpenImage={async file => onResult(await hostedDirectionResult(file))} />
+    <HostedJobRecovery kind="directions" canOpen={(job, __, file) => opensHostedDirections(job, file)}
+      onOpenImage={async (file, job, getFile) => onResult(await hostedDirectionResult(await hostedDirectionSheet(file, job, getFile)))} />
     <RandomCharacterDialog open={designer.open} design={designer.design} onDesignChange={designer.changeDesign}
       onApply={(text, mode) => setOptions(current => ({ ...current, characterPrompt: mode === 'replace' ? text : [current.characterPrompt.trim(), text].filter(Boolean).join('; ') }))}
       onClose={() => designer.setOpen(false)} autoFill={designer.autoFill} onAutoFillChange={designer.setAutoFill} />

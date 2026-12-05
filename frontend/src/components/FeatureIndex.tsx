@@ -5,6 +5,7 @@ import { Button, Flex, Modal, Select } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useGemImagePreset } from '../lib/gemImagePrompts'
+import type { HostedDirectionSheet } from '../lib/perfectDirectionsHistory'
 import { GEM_CHAR_V23OT_URL, GEM_MONSTER_ZOMBIE_B1, GEM_MONSTER_ZOMBIE_B2, GEM_RPGMAKER_URL_V1, GEM_RPGMAKER_URL_V1_1, GEM_RPGMAKER_URL_V3,
   GEM_SCENE_URL, GEM_SCENE_URL_2, GEM_SCENE_URL_3, GEM_SCENE_URL_4, GEM_V2_URL, GEM_V2_URL_2, GEM_V3_URL } from '../lib/gemPixelUrls'
 import RpgBattlerStudio from './RpgBattlerStudio'
@@ -40,8 +41,8 @@ export type HomeTheme = 'wasteland' | 'forest' | 'ocean'
 export default function FeatureIndex({ onSelect, onStash, onOpenDirections, theme, onTheme, children }: {
   children?: ReactNode;
   onSelect: (mode: AppMode, feature?: string) => void; onStash: () => void; theme: HomeTheme; onTheme: (value: HomeTheme) => void
-  /** Opens a recovered hosted Perfect Directions sheet from the history dialog. */
-  onOpenDirections?: (grid: File) => void
+  /** Opens a recovered hosted Perfect Directions job from the history dialog. */
+  onOpenDirections?: (sheet: HostedDirectionSheet) => void
 }) {
   const { lang, t } = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'en' ? en : lang === 'zh' ? zh : ja

@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -19,6 +20,10 @@ class ProductionTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.plan = self.root / "plan.json"
         self.out = self.root / "out"
+        # Match running production.py from its installed skills directory (render.py imports siblings lazily).
+        search_path = patch.object(sys, "path", [str(SCRIPTS), *sys.path])
+        search_path.start()
+        self.addCleanup(search_path.stop)
 
     def execute(self, kind, plan, renderer):
         self.plan.write_text(json.dumps(plan), encoding="utf8")
@@ -282,6 +287,82 @@ class ProductionTests(unittest.TestCase):
             first = motion["animations"][0]["frames"][0]
             self.assertEqual((first["y"], first["duration"]), (320 if mode == "max1" else 0, 0.125))
 
+    def test_max_batch_keys_requested_backdrop_and_keeps_original(self):
+        def render(agent, repo, prompt, refs, work):
+            self.assertIn("flat #00FF00 background", prompt)
+            work.mkdir()
+            sheet = Image.new("RGBA", (384, 832), (0, 255, 0, 255))
+            sheet.paste((90, 20, 20, 255), (8, 8, 40, 56))
+            sheet.save(work / "original.png")
+
+        jobs = [{"id": "keyed", "workflow": "max1", "prompt": "monk", "backgroundColor": "#00FF00"},
+                {"id": "kept", "workflow": "max1", "prompt": "monk", "backgroundColor": "#00FF00", "removeBackground": False}]
+        self.execute("max-batch", {"jobs": jobs}, Mock(side_effect=render))
+        for name, corner in (("keyed", (0, 0, 0, 0)), ("kept", (0, 255, 0, 255))):
+            with Image.open(self.out / name / "max1.png") as atlas:
+                self.assertEqual(atlas.getpixel((0, 0)), corner)
+                self.assertEqual(atlas.getpixel((20, 20)), (90, 20, 20, 255))
+        originals = list(self.out.glob("**/original.png"))
+        self.assertTrue(originals)
+        with Image.open(originals[0]) as original:
+            self.assertEqual(original.convert("RGBA").getpixel((0, 0)), (0, 255, 0, 255))
+        with self.assertRaisesRegex(ValueError, "removeBackground"):
+            list(production.jobs_for("max-batch", {"jobs": [{**jobs[0], "removeBackground": "no"}]}, self.root, self.root))
+
+    def test_reskin_ai_cutout_uses_local_matte_and_fails_before_dispatch_when_missing(self):
+        import render as skill_render
+
+        Image.new("RGBA", (8, 4), "white").save(self.root / "motion.png")
+        Image.new("RGBA", (4, 4), "white").save(self.root / "idle.png")
+        plan = {"aiCutout": True, "backgroundColor": "green",
+                "sequences": [{"id": "action", "source": "motion.png", "columns": 2, "rows": 1},
+                              {"id": "idle", "source": "idle.png", "columns": 1, "rows": 1}]}
+        # Frame 1 is a red figure on green and frame 2 a green figure on red; each frame keeps its figure only when it
+        # is matted on its own, as the browser does.
+        raw = Image.new("RGBA", (8, 8), (0, 255, 0, 255))
+        raw.paste((255, 0, 0, 255), (4, 0, 8, 4))
+        raw.paste((255, 0, 0, 255), (1, 1, 3, 3))
+        raw.paste((0, 255, 0, 255), (5, 1, 7, 3))
+        raw.paste((0, 0, 255, 255), (0, 4, 4, 8))
+        raw.paste((255, 255, 0, 255), (1, 5, 3, 7))
+        raw.save(self.root / "raw.png")
+        calls = []
+
+        class Matte:
+            @staticmethod
+            def cutout(content):
+                with Image.open(BytesIO(content)) as image:
+                    cell = image.convert("RGBA")
+                calls.append(cell.size)
+                corner = cell.getpixel((0, 0))
+                pixels = cell.load()
+                for y in range(cell.height):
+                    for x in range(cell.width):
+                        if pixels[x, y] == corner:
+                            pixels[x, y] = (*corner[:3], 0)
+                stream = BytesIO()
+                cell.save(stream, "PNG")
+                return stream.getvalue()
+
+        with patch.object(skill_render, "local_matte", return_value=Matte):
+            _, _, _, export = next(production.jobs_for("quick-reskin", plan, self.root, self.root, repo=self.root))
+            export(self.root / "raw.png", self.root / "ai")
+        # The packed atlas's right half below the 8-px-wide action row is padding, not a frame.
+        self.assertEqual(calls, [(4, 4)] * 3)
+        with Image.open(self.root / "ai" / "action" / "atlas.png") as atlas:
+            self.assertEqual(atlas.getpixel((0, 0))[3], 0)
+            self.assertEqual(atlas.getpixel((2, 2)), (255, 0, 0, 255))
+            self.assertEqual(atlas.getpixel((4, 0))[3], 0)
+            self.assertEqual(atlas.getpixel((6, 2)), (0, 255, 0, 255))
+        with Image.open(self.root / "ai" / "idle" / "atlas.png") as atlas:
+            self.assertEqual(atlas.getpixel((0, 0))[3], 0)
+            self.assertEqual(atlas.getpixel((2, 2)), (255, 255, 0, 255))
+        dispatch = Mock()
+        with patch.object(skill_render, "local_matte", side_effect=RuntimeError("Install the verified checkpoint")):
+            with self.assertRaisesRegex(RuntimeError, "Install the verified checkpoint"):
+                self.execute("quick-reskin", plan, dispatch)
+        dispatch.assert_not_called()
+
     def test_all_jobs_validate_before_dispatch(self):
         dispatch = Mock()
         with self.assertRaisesRegex(ValueError, "Duplicate job"):
@@ -345,8 +426,8 @@ class ProductionTests(unittest.TestCase):
         Image.new("RGB", (3, 3), "red").save(ref)
         original_jobs_for = production.jobs_for
 
-        def changing_input(kind, plan, base, prep, *, frozen_inputs=False):
-            yield from original_jobs_for(kind, plan, base, prep, frozen_inputs=frozen_inputs)
+        def changing_input(kind, plan, base, prep, *, frozen_inputs=False, **options):
+            yield from original_jobs_for(kind, plan, base, prep, frozen_inputs=frozen_inputs, **options)
             if base == self.root:
                 Image.new("RGB", (3, 3), "blue").save(ref)
 

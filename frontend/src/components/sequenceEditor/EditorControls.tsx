@@ -1,4 +1,4 @@
-import { Button, Flex, InputNumber } from 'antd'
+import { Button, Checkbox, Flex, InputNumber } from 'antd'
 import type { sequenceCopy } from '../../i18n/sequenceFrames'
 import type { SequenceDownload } from './editorUtils'
 import type { SequenceEditorCopy } from './sequenceEditorCopy'
@@ -46,16 +46,20 @@ export interface SequenceActionsProps {
   onDownload: (format: SequenceDownload) => void
   onSheetPro?: () => void
   onStash?: () => void
+  /** 'Keep original colours' for the GIF download. */
+  exactGif: boolean
+  onExactGif: (value: boolean) => void
 }
 
 /** Reorder / remove the current frame, export columns and the export buttons. */
-export function SequenceActions({ labels, copy, index, total, locked, busy, none, columns, maxColumns, onMove, onRemove, onColumns, onDownload, onSheetPro, onStash }: SequenceActionsProps) {
-  return <Flex gap={8} wrap="wrap">
+export function SequenceActions({ labels, copy, index, total, locked, busy, none, columns, maxColumns, onMove, onRemove, onColumns, onDownload, onSheetPro, onStash, exactGif, onExactGif }: SequenceActionsProps) {
+  return <Flex gap={8} wrap="wrap" align="center">
     <Button disabled={locked || index === 0} onClick={() => onMove(-1)}>{labels.left}</Button>
     <Button disabled={locked || index === total - 1} onClick={() => onMove(1)}>{labels.right}</Button>
     <Button disabled={locked || total === 1} onClick={onRemove}>{labels.remove}</Button>
     <label>{labels.columns} <InputNumber aria-label={labels.columns} min={1} max={Math.max(1, maxColumns)} precision={0} value={columns}
       onChange={value => value && onColumns(Math.max(1, Math.min(maxColumns, value)))} /></label>
+    <Checkbox checked={exactGif} onChange={event => onExactGif(event.target.checked)} title={copy.exactGifHint}>{copy.exactGif}</Checkbox>
     <Button disabled={none} onClick={() => onDownload('gif')}>{labels.gif}</Button><Button disabled={none} onClick={() => onDownload('png')}>{labels.png}</Button>
     <Button disabled={none} onClick={() => onDownload('zip')}>{labels.zip}</Button>
     {onSheetPro && <Button disabled={none || busy} onClick={onSheetPro}>{copy.sendSheetPro}</Button>}

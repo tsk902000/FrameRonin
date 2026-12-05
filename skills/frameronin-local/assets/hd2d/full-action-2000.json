@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Original local Full Action 2000 layout: one clip per row, frames left to right from column 1, unused cells empty. It mirrors the 'full-action' mannequin preset in frontend/src/lib/reskinPresets/presets.ts; full-action-2000-guide.png is that preset's pose guide.",
+  "columns": 11,
+  "rows": 19,
+  "cellSize": 64,
+  "fps": 8,
+  "pivot": {"x": 32, "y": 64},
+  "guide": "full-action-2000-guide.png",
+  "clips": [
+    {"name": "idle_down", "label": "Idle · down", "row": 0, "count": 6, "loop": true, "prompt": "idle breathing, facing down toward the viewer"},
+    {"name": "walk_down", "label": "Walk · down", "row": 1, "count": 8, "loop": true, "prompt": "walk cycle, facing down toward the viewer"},
+    {"name": "walk_left", "label": "Walk · left", "row": 2, "count": 8, "loop": true, "prompt": "walk cycle, facing left"},
+    {"name": "walk_up", "label": "Walk · up", "row": 3, "count": 8, "loop": true, "prompt": "walk cycle, facing up away from the viewer"},
+    {"name": "run_down", "label": "Run · down", "row": 4, "count": 8, "loop": true, "prompt": "run cycle, facing down toward the viewer"},
+    {"name": "run_left", "label": "Run · left", "row": 5, "count": 8, "loop": true, "prompt": "run cycle, facing left"},
+    {"name": "run_up", "label": "Run · up", "row": 6, "count": 8, "loop": true, "prompt": "run cycle, facing up away from the viewer"},
+    {"name": "jump", "label": "Jump", "row": 7, "count": 8, "loop": false, "prompt": "jump: crouch, take off, airborne, land, facing left"},
+    {"name": "hurt", "label": "Hurt", "row": 8, "count": 4, "loop": false, "prompt": "hurt recoil, facing left"},
+    {"name": "death", "label": "Death", "row": 9, "count": 8, "loop": false, "holdLast": 0.5, "prompt": "death: stagger and fall to the ground, facing left"},
+    {"name": "slash", "label": "Sword slash", "row": 10, "count": 8, "loop": false, "prompt": "sword slash: wind-up, strike, recovery, facing left"},
+    {"name": "thrust", "label": "Spear thrust", "row": 11, "count": 8, "loop": false, "prompt": "spear thrust: draw back, lunge, recovery, facing left"},
+    {"name": "shoot", "label": "Bow shot", "row": 12, "count": 8, "loop": false, "prompt": "bow shot: draw, aim, release, facing left"},
+    {"name": "cast", "label": "Staff cast", "row": 13, "count": 8, "loop": false, "prompt": "staff spell cast forward, facing left"},
+    {"name": "guard", "label": "Guard", "row": 14, "count": 4, "loop": true, "prompt": "guard stance holding a sword up, facing left"},
+    {"name": "roll", "label": "Roll", "row": 15, "count": 8, "loop": false, "prompt": "dodge roll, facing left"},
+    {"name": "pick_up", "label": "Pick up", "row": 16, "count": 6, "loop": false, "prompt": "bend down and pick an item up, facing left"},
+    {"name": "sit", "label": "Sit", "row": 17, "count": 4, "loop": false, "holdLast": 0.5, "prompt": "sit down, facing down toward the viewer"},
+    {"name": "victory", "label": "Victory", "row": 18, "count": 8, "loop": false, "holdLast": 0.5, "prompt": "victory celebration, facing down toward the viewer"}
+  ]
+}
