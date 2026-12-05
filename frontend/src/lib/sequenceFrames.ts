@@ -1,6 +1,6 @@
 import { rasterDimensions } from './rasterDimensions'
 import JSZip from 'jszip'
-import { decompressFrame, parseGIF } from 'gifuct-js'
+import { decompressFrame, parseGIF, type ParsedGif } from 'gifuct-js'
 // @ts-expect-error gifenc does not ship declarations
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 
@@ -30,7 +30,32 @@ export async function readMotionGif(file: File, maxFrames = 1000): Promise<Seque
 
 export async function readMotionGifWithMetadata(file: File, maxFrames = 1000, bytes?: ArrayBuffer) {
   if (file.size > 20 * 1024 * 1024) throw new Error('20 MB')
-  const gif = parseGIF(bytes ?? await file.arrayBuffer())
+  return decodeMotionGif(parseMotionGif(bytes ?? await file.arrayBuffer()), maxFrames)
+}
+
+type GifImage = Extract<ParsedGif['frames'][number], { image: unknown }>
+
+export interface ParsedMotionGif {
+  gif: ParsedGif
+  images: GifImage[]
+  width: number
+  height: number
+}
+
+/** Parses the GIF structure without decoding pixels, so callers can check its size and frame count first. */
+export function parseMotionGif(bytes: ArrayBuffer): ParsedMotionGif {
+  const gif = parseGIF(bytes)
+  const { width, height } = gif.lsd
+  const images = gif.frames.filter((frame): frame is GifImage => 'image' in frame)
+  if (gif.header.signature !== 'GIF' || !images.length || !width || !height) throw new Error('GIF')
+  return { gif, images, width, height }
+}
+
+/**
+ * Composites every frame in order (disposal needs them all) but only returns the frames in `keep`;
+ * the 32 MP budget applies to the returned frames. `totalDelay` covers every frame.
+ */
+export function decodeMotionGif({ gif, images, width, height }: ParsedMotionGif, maxFrames = 1000, keep?: ReadonlySet<number>) {
   let loopCount: number | null = null
   for (const frame of gif.frames) {
     if (!('application' in frame)) continue
@@ -40,11 +65,10 @@ export async function readMotionGifWithMetadata(file: File, maxFrames = 1000, by
       break
     }
   }
-  const { width, height, backgroundColorIndex } = gif.lsd
-  const images = gif.frames.filter(frame => 'image' in frame)
-  if (gif.header.signature !== 'GIF' || !images.length || !width || !height) throw new Error('GIF')
+  const { backgroundColorIndex } = gif.lsd
   if (images.length > maxFrames) throw new Error('Frame limit: ' + maxFrames)
-  if (width * height * images.length > 32_000_000 || images.length > 1000) throw new Error('32 MP / 1000 frames')
+  const kept = keep ? images.filter((_, index) => keep.has(index)).length : images.length
+  if (width * height * kept > 32_000_000 || images.length > 1000) throw new Error('32 MP / 1000 frames')
   const stage = canvas(width, height)
   const context = stage.getContext('2d')!
   const background = gif.gct?.[backgroundColorIndex]
@@ -56,7 +80,9 @@ export async function readMotionGifWithMetadata(file: File, maxFrames = 1000, by
     }
   }
   restoreBackground(0, 0, width, height, Boolean(images[0].gce?.extras.transparentColorGiven))
-  const frames = images.map(image => {
+  const frames: SequenceFrame[] = []
+  let totalDelay = 0
+  images.forEach((image, index) => {
     const d = image.image.descriptor
     if (!d.width || !d.height || d.left + d.width > width || d.top + d.height > height) throw new Error('GIF')
     const frame = decompressFrame(image, gif.gct, true)
@@ -67,13 +93,17 @@ export async function readMotionGifWithMetadata(file: File, maxFrames = 1000, by
     pixels.data.set(frame.patch)
     patchContext.putImageData(pixels, 0, 0)
     context.drawImage(patch, d.left, d.top)
-    const output = canvas(width, height)
-    output.getContext('2d')!.drawImage(stage, 0, 0)
+    const delay = frame.delay || 100
+    totalDelay += delay
+    if (!keep || keep.has(index)) {
+      const output = canvas(width, height)
+      output.getContext('2d')!.drawImage(stage, 0, 0)
+      frames.push({ canvas: output, delay })
+    }
     if (before) context.putImageData(before, d.left, d.top)
     if (frame.disposalType === 2) restoreBackground(d.left, d.top, d.width, d.height, frame.transparentIndex !== undefined)
-    return { canvas: output, delay: frame.delay || 100 }
   })
-  return { frames, loopCount }
+  return { frames, loopCount, totalDelay }
 }
 
 export async function readSequenceSheet(file: File, cols: number, rows: number) {

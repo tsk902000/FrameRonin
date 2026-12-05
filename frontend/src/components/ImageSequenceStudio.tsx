@@ -20,6 +20,7 @@ import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import { assembleReferences, motionGuideReference, referenceNotes as notesFor, type AgentReference, type AuxiliaryReference } from '../lib/sequenceReferencePack'
 import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, resolvedBackground } from '../lib/sequenceCanvasSettings'
 import { adoptMotionFrames, type MotionReference } from '../lib/sequenceMotionGif'
+import { balancedColumns, columnChoices } from '../lib/sequenceGrid'
 import SequenceCanvasSettings from './SequenceCanvasSettings'
 import SequenceMotionReference from './SequenceMotionReference'
 import SequenceAuxiliaryRefs from './SequenceAuxiliaryRefs'
@@ -221,11 +222,10 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
   const activeSlots: ReferenceSlot[] = mode === 'freeSequence' ? ['primary', 'start', 'end']
     : ['primary']
 
-  const gridChoices = Array.from({ length: frameCount }, (_, index) => index + 1)
-    .filter((columns) => columns <= 16 && frameCount % columns === 0)
+  const gridChoices = columnChoices(frameCount)
   const sequenceColumns = gridChoices.includes(preferredColumns)
     ? preferredColumns
-    : (gridChoices.find((columns) => columns >= Math.sqrt(frameCount)) ?? 1)
+    : (balancedColumns(frameCount) ?? 1)
   const grid: SheetGrid = template ? { columns: template.columns, rows: template.rows } : mode === 'turnaround'
     ? { columns: 3, rows: 3, omitCells: EMPTY_CENTER }
     : { columns: sequenceColumns, rows: frameCount / sequenceColumns }
@@ -384,7 +384,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     try {
       const next = adoptMotionFrames('result-motion.gif', frames)
       setMotion(next)
-      setFrameCount(next.frames.length)
+      setFrameCount(next.matchedCount)
       setReferences({})
       setReferenceError('')
       setNotice({ en: 'The current result is now the motion reference. Upload the new character reference.', zh: '当前成果已设为动作参考，请上传新的角色参考图。', ja: '現在の結果をモーション参照にしました。新しいキャラクター参照画像をアップロードしてください。' }[lang])
@@ -643,7 +643,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceResultActions sheet={sheet} frames={resultFrames} currentIndex={() => archiveView.current.index}
-            disabled={processingMatte || working} sendFrame={continueFromFrame} reskin={reskinFromResult}
+            disabled={processingMatte || working} canReference={!template} sendFrame={continueFromFrame} reskin={reskinFromResult}
             applyProcessed={async processed => { await acceptSheet(sheet.original ?? sheet.file, { columns: sheet.columns, rows: sheet.rows }, {
               processed, view: { ...archiveView.current }, frames: resultFrames.map(({ sourceIndex, delay }) => ({ sourceIndex: sourceIndex!, delay })) }) }} />}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}

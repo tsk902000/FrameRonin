@@ -182,7 +182,7 @@ test('matches the GIF frame count, samples long GIFs and sizes the canvas from t
   await input.setInputFiles({ name: 'still.gif', mimeType: 'image/gif', buffer: await animatedGif(page, 1, 8) })
   await expect(page.getByText('Use an animated GIF: up to 8 MB, 2–240 frames and 1024 pixels per side.')).toBeVisible()
   await input.setInputFiles({ name: 'long.gif', mimeType: 'image/gif', buffer: await animatedGif(page, 60, 8) })
-  await expect(page.getByText('GIF: 60 frames. Frame count set to 56 (maximum 56); you can change it below.')).toBeVisible()
+  await expect(page.getByText('GIF: 60 frames, sampled evenly to 56 (at most 56, rounded down to fit a balanced grid). Frame count set to 56; you can change it below.')).toBeVisible()
   await expect(page.getByLabel('Frames', { exact: true })).toHaveValue('56')
   await expect(page.getByRole('spinbutton', { name: 'Frame', exact: true })).toHaveAttribute('aria-valuemax', '56')
 
@@ -201,4 +201,18 @@ test('matches the GIF frame count, samples long GIFs and sizes the canvas from t
   expect(await prompt()).toContain('Endpoint canvases are 64×64 px')
   await page.getByRole('checkbox', { name: 'Image size' }).uncheck()
   expect(await prompt()).toContain('Endpoint canvases are 8×8 px')
+})
+
+test('rounds awkward GIF frame counts to a balanced grid and decodes only the sampled frames of large GIFs', async ({ page }) => {
+  const input = page.getByLabel('Motion reference GIF')
+  // 37 frames would only tile as one 37-row column; 36 fits a balanced grid.
+  await input.setInputFiles({ name: 'prime.gif', mimeType: 'image/gif', buffer: await animatedGif(page, 37, 8) })
+  await expect(page.getByText('GIF: 37 frames, sampled evenly to 36 (at most 56, rounded down to fit a balanced grid). Frame count set to 36; you can change it below.')).toBeVisible()
+  await expect(page.getByLabel('Frames', { exact: true })).toHaveValue('36')
+  await expect(page.locator('caption').filter({ hasText: /^4 columns × 9 rows$/ })).toBeVisible()
+  // 1024 × 1024 × 32 frames is 33.5 MP in total; only the 30 sampled frames are decoded (and fit the 6 × 5 motion guide).
+  await input.setInputFiles({ name: 'large.gif', mimeType: 'image/gif', buffer: await animatedGif(page, 32, 1024) })
+  await expect(page.getByText('GIF: 32 frames, sampled evenly to 30 (at most 56, rounded down to fit a balanced grid). Frame count set to 30; you can change it below.')).toBeVisible()
+  await expect(page.getByLabel('Frames', { exact: true })).toHaveValue('30')
+  await expect(page.getByRole('spinbutton', { name: 'Frame', exact: true })).toHaveAttribute('aria-valuemax', '30')
 })

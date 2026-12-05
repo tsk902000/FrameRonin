@@ -5,9 +5,9 @@ import { MOTION_FRAME_CAP, MotionReferenceError, readMotionReference, type Motio
 import { SequenceFrameEditor } from './SequenceFrameEditor'
 
 const COPY = {
-  en: { title: 'GIF reference mode', hint: 'Use the image for character appearance and the GIF for motion. Longer GIFs are sampled evenly to at most 56 frames; the frame count follows the GIF.', imageSize: 'Image size', imageSizeHint: 'Use the character image canvas size when checked; otherwise use the GIF size.', invalid: 'Use an animated GIF: up to 8 MB, 2–240 frames and 1024 pixels per side.', matched: (source: number, frames: number) => `GIF: ${source} frames. Frame count set to ${frames} (maximum ${MOTION_FRAME_CAP}); you can change it below.` },
-  zh: { title: 'GIF 参考模式', hint: '图片决定角色外观，GIF 决定动作。较长的 GIF 会均匀抽取到最多 56 帧，帧数随 GIF 自动匹配。', imageSize: '图片尺寸', imageSizeHint: '勾选后按角色参考图片的画布尺寸生成；不勾选则按 GIF 尺寸生成。', invalid: '请使用动态 GIF：不超过 8 MB、2～240 帧、每边不超过 1024 像素。', matched: (source: number, frames: number) => `GIF：${source} 帧。已将帧数设为 ${frames}（最多 ${MOTION_FRAME_CAP}），可在下方修改。` },
-  ja: { title: 'GIF 参照モード', hint: '画像でキャラクターの外見、GIF で動きを指定します。長い GIF は最大 56 コマに均等に間引き、コマ数を GIF に合わせます。', imageSize: '画像サイズ', imageSizeHint: 'オンでキャラクター参照画像のキャンバスサイズ、オフで GIF のサイズで生成します。', invalid: 'アニメーション GIF（8 MB 以下、2～240 コマ、各辺 1024 px 以下）を使ってください。', matched: (source: number, frames: number) => `GIF：${source} コマ。コマ数を ${frames}（最大 ${MOTION_FRAME_CAP}）に設定しました。下で変更できます。` },
+  en: { title: 'GIF reference mode', hint: `Use the image for character appearance and the GIF for motion. The frame count follows the GIF: longer or larger GIFs are sampled evenly to at most ${MOTION_FRAME_CAP} frames, rounded down to a count that fits a balanced grid.`, imageSize: 'Image size', imageSizeHint: 'Use the character image canvas size when checked; otherwise use the GIF size.', invalid: 'Use an animated GIF: up to 8 MB, 2–240 frames and 1024 pixels per side.', matched: (source: number, frames: number) => source === frames ? `GIF: ${source} frames. Frame count set to ${frames}; you can change it below.` : `GIF: ${source} frames, sampled evenly to ${frames} (at most ${MOTION_FRAME_CAP}, rounded down to fit a balanced grid). Frame count set to ${frames}; you can change it below.` },
+  zh: { title: 'GIF 参考模式', hint: `图片决定角色外观，GIF 决定动作。帧数随 GIF 自动匹配：较长或尺寸较大的 GIF 会均匀抽取到最多 ${MOTION_FRAME_CAP} 帧，并向下取整到能均衡排版的帧数。`, imageSize: '图片尺寸', imageSizeHint: '勾选后按角色参考图片的画布尺寸生成；不勾选则按 GIF 尺寸生成。', invalid: '请使用动态 GIF：不超过 8 MB、2～240 帧、每边不超过 1024 像素。', matched: (source: number, frames: number) => source === frames ? `GIF：${source} 帧。已将帧数设为 ${frames}，可在下方修改。` : `GIF：${source} 帧，已均匀抽取为 ${frames} 帧（最多 ${MOTION_FRAME_CAP} 帧，并向下取整到能均衡排版的帧数）。已将帧数设为 ${frames}，可在下方修改。` },
+  ja: { title: 'GIF 参照モード', hint: `画像でキャラクターの外見、GIF で動きを指定します。コマ数は GIF に合わせます。長い GIF や大きな GIF は最大 ${MOTION_FRAME_CAP} コマに均等に間引き、バランスよく並ぶコマ数に切り下げます。`, imageSize: '画像サイズ', imageSizeHint: 'オンでキャラクター参照画像のキャンバスサイズ、オフで GIF のサイズで生成します。', invalid: 'アニメーション GIF（8 MB 以下、2～240 コマ、各辺 1024 px 以下）を使ってください。', matched: (source: number, frames: number) => source === frames ? `GIF：${source} コマ。コマ数を ${frames} に設定しました。下で変更できます。` : `GIF：${source} コマを ${frames} コマに均等に間引きました（最大 ${MOTION_FRAME_CAP} コマ、バランスよく並ぶ数に切り下げ）。コマ数を ${frames} に設定しました。下で変更できます。` },
 }
 
 interface Props {
@@ -31,7 +31,7 @@ export default function SequenceMotionReference({ motion, setMotion, working, se
     try {
       const next = await readMotionReference(file)
       setMotion(next)
-      setFrameCount(next.frames.length)
+      setFrameCount(next.matchedCount)
       onError('')
     } catch (error) {
       onError(error instanceof MotionReferenceError ? c.invalid : copy.failure + ' (' + String(error) + ')')
@@ -47,7 +47,7 @@ export default function SequenceMotionReference({ motion, setMotion, working, se
     }} /></label>
     {motion && <>
       <Flex gap={8} align="center" wrap><Typography.Text>{motion.name}</Typography.Text><Button disabled={working} onClick={() => setMotion(null)}>{copy.clear}</Button></Flex>
-      <Typography.Text type="secondary" role="status">{c.matched(motion.sourceCount, Math.min(MOTION_FRAME_CAP, motion.sourceCount))}</Typography.Text>
+      <Typography.Text type="secondary" role="status">{c.matched(motion.sourceCount, motion.matchedCount)}</Typography.Text>
       <Checkbox checked={imageSize} onChange={(e) => setImageSize(e.target.checked)}>{c.imageSize}</Checkbox>
       <Typography.Text type="secondary">{c.imageSizeHint}</Typography.Text>
       <SequenceFrameEditor frames={motion.frames} name={motion.name} change={(frames) => setMotion({ ...motion, frames })} />

@@ -18,6 +18,8 @@ interface Props {
   /** Index of the frame currently shown by the result editor. */
   currentIndex: () => number
   disabled: boolean
+  /** False hides "Use as reference" and "Character Reskin" (e.g. effect-template mode has no reference inputs). */
+  canReference: boolean
   applyProcessed: (file: File) => Promise<void>
   sendFrame: (file: File, slot: ContinueSlot) => void
   reskin: (frames: SequenceFrame[]) => void
@@ -29,7 +31,7 @@ function framePng(frame: SequenceFrame, index: number): Promise<File> {
     : reject(new Error('PNG'))), 'image/png'))
 }
 
-export default function SequenceResultActions({ sheet, frames, currentIndex, disabled, applyProcessed, sendFrame, reskin }: Props) {
+export default function SequenceResultActions({ sheet, frames, currentIndex, disabled, canReference, applyProcessed, sendFrame, reskin }: Props) {
   const { lang } = useLanguage()
   const c = COPY[lang]
   const [stage, setStage] = useState<OneClickStage | 'done' | null>(null)
@@ -62,14 +64,16 @@ export default function SequenceResultActions({ sheet, frames, currentIndex, dis
       {stage && <Typography.Text role="status">{stage === 'done' ? c.done : c.stages[stage]}</Typography.Text>}
     </Flex>
     <Typography.Text type="secondary">{c.oneClickHint}</Typography.Text>
-    <Flex gap={8} wrap align="center">
-      <label>{c.slot} <select aria-label={c.slot} value={slot} onChange={(e) => setSlot(e.target.value as ContinueSlot)}>
-        {(['primary', 'start'] as const).map((value) => <option key={value} value={value}>{c.slots[value]}</option>)}
-      </select></label>
-      <Button disabled={disabled || !frames.length} onClick={() => void continueFrom()}>{c.continue}</Button>
-      <Button disabled={disabled || frames.length < 2} onClick={() => reskin([...frames])}>{c.reskin}</Button>
-    </Flex>
-    <Typography.Text type="secondary">{c.continueHint} {c.reskinHint}</Typography.Text>
+    {canReference && <>
+      <Flex gap={8} wrap align="center">
+        <label>{c.slot} <select aria-label={c.slot} value={slot} onChange={(e) => setSlot(e.target.value as ContinueSlot)}>
+          {(['primary', 'start'] as const).map((value) => <option key={value} value={value}>{c.slots[value]}</option>)}
+        </select></label>
+        <Button disabled={disabled || !frames.length} onClick={() => void continueFrom()}>{c.continue}</Button>
+        <Button disabled={disabled || frames.length < 2} onClick={() => reskin([...frames])}>{c.reskin}</Button>
+      </Flex>
+      <Typography.Text type="secondary">{c.continueHint} {c.reskinHint}</Typography.Text>
+    </>}
     {error && <Alert type="error" title={error} />}
   </Flex>
 }

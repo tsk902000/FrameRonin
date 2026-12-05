@@ -167,7 +167,7 @@ test('auto-processes a result, keeps the original and sends frames back as refer
   await (await chooser).setFiles({ name: 'new-hero.png', mimeType: 'image/png', buffer: await png(page, 8, 8, [['blue', 0, 0, 8, 8]]) })
   await expect(page.getByText('new-hero.png', { exact: true })).toBeVisible()
   await expect(page.getByText('result-motion.gif', { exact: true })).toBeVisible()
-  await expect(page.getByText('GIF: 2 frames. Frame count set to 2 (maximum 56); you can change it below.')).toBeVisible()
+  await expect(page.getByText('GIF: 2 frames. Frame count set to 2; you can change it below.')).toBeVisible()
 })
 
 test('pre-processing keeps edges near the subject according to hard-edge protection and snaps to the pixel grid', async ({ page }) => {
@@ -191,4 +191,18 @@ test('pre-processing keeps edges near the subject according to hard-edge protect
     return { off: alpha('off'), light: alpha('light'), strong: alpha('strong'), snapped: [...aligned.data.slice((1 * 8 + 1) * 4, (1 * 8 + 1) * 4 + 4)] }
   })
   expect(result).toEqual({ off: 0, light: 255, strong: 255, snapped: [230, 230, 230, 255] })
+})
+
+test('effect-template results keep Auto Process but hide the reference and reskin actions', async ({ page }) => {
+  await page.getByRole('button', { name: /Back to home/i }).click()
+  await page.getByRole('button', { name: 'Effects', exact: true }).click()
+  await page.getByRole('button', { name: 'Enter Free Sequence', exact: true }).click()
+  await expect(page.getByText('Amber shockwave', { exact: true }).first()).toBeVisible()
+  // The Amber shockwave template is 4 × 3 cells of 64 × 64 px.
+  const sheet = await png(page, 256, 192, [['#00ff00', 0, 0, 256, 192], ['red', 8, 8, 16, 16]])
+  await page.getByLabel('Import sheet to edit with this layout').setInputFiles({ name: 'amber.png', mimeType: 'image/png', buffer: sheet })
+  await expect(page.getByRole('button', { name: 'Auto Process' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use as reference' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Character Reskin' })).toHaveCount(0)
+  await expect(page.getByLabel('Reference slot')).toHaveCount(0)
 })
