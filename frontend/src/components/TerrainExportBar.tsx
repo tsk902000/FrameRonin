@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Alert, Button, Flex } from 'antd'
 import type { TerrainCopy } from './terrainEditorCopy'
 import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
-import { terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainHeightmapSize } from '../lib/terrainGodot'
+import { DEFAULT_TERRAIN_ENVIRONMENT, MAX_WATER_LEVEL, terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainEnvironmentOptions, type TerrainHeightmapSize } from '../lib/terrainGodot'
+import { WORLD_WEATHER, type WorldWeather } from '../lib/worldTypes'
 import { MAX_PROJECT_BYTES, terrainProjectJson } from '../lib/terrainProject'
 import { heightmapMegabytes, LARGE_HEIGHTMAP } from '../lib/worldRasters'
 
@@ -26,6 +27,7 @@ interface Props {
 
 export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: Props) {
   const [heightmapSize, setHeightmapSize] = useState<TerrainHeightmapSize>(0)
+  const [environment, setEnvironment] = useState<TerrainEnvironmentOptions>(DEFAULT_TERRAIN_ENVIRONMENT)
   const [status, setStatus] = useState('')
   const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
 
@@ -47,9 +49,9 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   function exportGodot() {
     setStatus('')
     void run(async () => {
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames)
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, environment)
       download(blob, 'frameronin-terrain.zip')
-      setStatus(c.exported(summary))
+      setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
   }
 
@@ -66,6 +68,12 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
         onChange={e => setHeightmapSize(TERRAIN_HEIGHTMAP_SIZES.find(v => String(v) === e.target.value) ?? 0)}>
         {TERRAIN_HEIGHTMAP_SIZES.map(v => <option key={v} value={v}>{v ? `${v} × ${v}` : c.editorGrid}</option>)}
       </select></label>
+      <label>{c.weather} <select aria-label={c.weather} value={environment.weather}
+        onChange={e => setEnvironment({ ...environment, weather: e.target.value as WorldWeather })}>
+        {WORLD_WEATHER.map(w => <option key={w} value={w}>{c.weathers[w]}</option>)}
+      </select></label>
+      <label title={c.noWater}>{c.waterLevel} <input type="number" aria-label={c.waterLevel} min={0} max={MAX_WATER_LEVEL} step={1} value={environment.waterLevel}
+        style={{ width: 64 }} onChange={e => setEnvironment({ ...environment, waterLevel: Math.min(MAX_WATER_LEVEL, Math.max(0, Math.round(+e.target.value) || 0)) })} /></label>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
     </Flex>
     {heightmapSize >= LARGE_HEIGHTMAP && <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(heightmapSize))} />}

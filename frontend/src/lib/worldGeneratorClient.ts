@@ -1,19 +1,20 @@
 // Runs generateWorld in a Web Worker (one job at a time, in request order); falls back to the main thread without one.
 import { generateWorld } from './worldGenerate'
 import { hydrateWorld } from './worldSample'
-import type { GeneratedWorld, WorldOptions } from './worldTypes'
+import type { GeneratedWorld, TerrainOverride, WorldOptions } from './worldTypes'
 import type { WorldJob, WorldJobResult } from './worldWorker'
 
 export interface WorldGeneratorClient {
-  generate(options: WorldOptions): Promise<GeneratedWorld>
+  /** Generates a world; with `terrain`, on that refined terrain instead of a new landform. */
+  generate(options: WorldOptions, terrain?: TerrainOverride): Promise<GeneratedWorld>
   dispose(): void
 }
 
-interface Job { options: WorldOptions; resolve: (world: GeneratedWorld) => void; reject: (error: Error) => void }
+interface Job { options: WorldOptions; terrain?: TerrainOverride; resolve: (world: GeneratedWorld) => void; reject: (error: Error) => void }
 
-function generateLater(options: WorldOptions): Promise<GeneratedWorld> {
+function generateLater(options: WorldOptions, terrain?: TerrainOverride): Promise<GeneratedWorld> {
   return new Promise((resolve, reject) => setTimeout(() => {
-    try { resolve(generateWorld(options)) } catch (error) { reject(error instanceof Error ? error : new Error(String(error))) }
+    try { resolve(generateWorld(options, terrain)) } catch (error) { reject(error instanceof Error ? error : new Error(String(error))) }
   }, 0))
 }
 
@@ -40,18 +41,18 @@ export function createWorldGeneratorClient(): WorldGeneratorClient {
       event.preventDefault()
       worker?.terminate()
       worker = null
-      for (const job of pending.values()) settle(job, generateLater(job.options))
+      for (const job of pending.values()) settle(job, generateLater(job.options, job.terrain))
       pending.clear()
     }
   }
   return {
-    generate(options) {
-      if (!worker) return generateLater(options)
+    generate(options, terrain) {
+      if (!worker) return generateLater(options, terrain)
       const id = nextId++
       const active = worker
       return new Promise((resolve, reject) => {
-        pending.set(id, { options, resolve, reject })
-        active.postMessage({ id, options } satisfies WorldJob)
+        pending.set(id, { options, terrain, resolve, reject })
+        active.postMessage({ id, options, ...(terrain ? { terrain } : {}) } satisfies WorldJob)
       })
     },
     dispose() {

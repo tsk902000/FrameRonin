@@ -5,6 +5,8 @@ import AgentImageGenerator from './AgentImageGenerator'
 import ModelPreview from './ModelPreview'
 import TerrainExportBar from './TerrainExportBar'
 import TerrainMaterialSlots from './TerrainMaterialSlots'
+import TerrainPlantOverlay from './TerrainPlantOverlay'
+import TerrainPluginSwitch, { type TerrainPluginView } from './TerrainPluginSwitch'
 import TerrainRegionList from './TerrainRegionList'
 import TerrainToolPanel from './TerrainToolPanel'
 import { terrainCopy } from './terrainEditorCopy'
@@ -12,6 +14,9 @@ import { DEFAULT_TOOL_SETTINGS, hexToRgb, isPaintTool, type ToolSettings } from 
 import { useTerrainHistory } from './useTerrainHistory'
 import { blendLayer, erode, type Surface, applyBrush, generateTerrain, importHeightmap, renderTerrain, sides, terrainGLB, withHeights, withPaint, type Terrain } from '../lib/terrain'
 import { addRegion, applyPaint, autoMaterials, forStroke, regionRect, removeRegion, renameRegion, type GridPoint, type TerrainPaint, type TerrainRegion } from '../lib/terrainPaint'
+import { paintPlants } from '../lib/terrainPlants'
+import { finishRefinement, type Refinement, type RefineSession } from '../lib/worldRefine'
+import type { WorldOptions } from '../lib/worldTypes'
 
 interface Stroke { id: number; last: GridPoint; field: Terrain }
 interface RegionDrag { id: number; start: GridPoint; end: GridPoint }
@@ -25,7 +30,24 @@ function RegionOverlay({ regions, side }: { regions: readonly Pick<TerrainRegion
   </div>)}</>
 }
 
-export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => void; initialTerrain?: Terrain}) {
+/** Where an edited terrain goes back to when the editor was opened from a world, and what it was opened with. */
+export interface TerrainApply {
+  target: 'worldGenerator' | 'wuxiaDream'
+  session: RefineSession
+  options: WorldOptions
+  onApply: (refinement: Refinement) => void
+}
+
+interface Props {
+  onBack: () => void
+  initialTerrain?: Terrain
+  /** Switches to the World Generator DLC (terrain plugin view switch). */
+  onSwitchView?: (view: TerrainPluginView) => void
+  /** Present when the terrain came from the World Generator or Wuxia Dream and can be applied back. */
+  applyTo?: TerrainApply
+}
+
+export default function TerrainEditor({onBack, initialTerrain, onSwitchView, applyTo}: Props) {
   const {lang} = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'en' ? en : lang === 'ja' ? ja : zh
   const c = terrainCopy[lang]
@@ -69,15 +91,18 @@ export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => v
   function dabs(field: Terrain, from: GridPoint, to: GridPoint) {
     const {tool, radius, strength, target} = tools
     const settings = {slot:tools.slot, color:hexToRgb(tools.color), erase:tools.erase}
+    const plantSettings = {kind:tools.plantKind, density:tools.plantDensity, erase:tools.erase}
     const steps=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/Math.max(1,radius/2)))
     for (let i=1;i<=steps;i++) {
       const x=from.x+(to.x-from.x)*i/steps, z=from.z+(to.z-from.z)*i/steps
-      if (isPaintTool(tool)) applyPaint(field.paint!,field.side,x,z,tool,radius,strength/100,settings)
-      else if (tool !== 'region') applyBrush(field,x,z,tool,radius,strength/100,target/100)
+      if (tool === 'plant' && field.paint) field.paint = {...field.paint, plants:paintPlants(field.paint.plants,{side:field.side,span:field.span,holes:field.paint.holes},x,z,radius,plantSettings)}
+      else if (isPaintTool(tool)) applyPaint(field.paint!,field.side,x,z,tool,radius,strength/100,settings)
+      else if (tool !== 'region' && tool !== 'plant') applyBrush(field,x,z,tool,radius,strength/100,target/100)
     }
   }
   /** A working copy for one stroke: only the array the brush writes is copied. */
   function strokeField(): Terrain {
+    if (tools.tool === 'plant') { const painted = withPaint(terrain, c.slotNames); return {...painted, paint:{...painted.paint}} }
     if (!isPaintTool(tools.tool)) return {...terrain,heights:terrain.heights.slice()}
     const painted = withPaint(terrain, c.slotNames)
     return {...painted, paint:forStroke(painted.paint,tools.tool)}
@@ -121,6 +146,14 @@ export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => v
   return <main style={{maxWidth:1080,margin:'0 auto',padding:20}}>
     <Button onClick={onBack}>{l('Back','返回','戻る')}</Button>
     <Typography.Title level={2}>{l('Terrain Editor','地形编辑器','地形エディター')}</Typography.Title>
+    {onSwitchView && <div style={{ marginBottom: 12 }}><TerrainPluginSwitch view="terrain" onSwitch={onSwitchView}/></div>}
+    {applyTo && <Card size="small" style={{ marginBottom: 12 }}><Flex gap={12} wrap align="center">
+      <Button type="primary" disabled={busy} onClick={()=>{
+        try { applyTo.onApply(finishRefinement(applyTo.session, terrain, applyTo.options)) }
+        catch { setError(l('Could not apply this terrain to the world.','无法把此地形应用到世界。','この地形をワールドに適用できませんでした。')) }
+      }}>{applyTo.target === 'wuxiaDream' ? c.applyToWuxia : c.applyToWorld}</Button>
+      <Typography.Text type="secondary">{c.applyHint}</Typography.Text>
+    </Flex></Card>}
     {['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && <details style={{ marginBottom: 12 }}>
       <summary>{l('Full OpenTerrain studio', '完整 OpenTerrain 工作室', 'OpenTerrain フルエディター')}</summary>
       <p>{l('Start the studio from the checkout with', '在本地项目中运行', 'リポジトリで起動するコマンド')} <code>npm run terrain:studio</code>.
@@ -142,6 +175,7 @@ export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => v
         <div style={{position:'relative',width:'min(100%, 480px)'}}>
           <canvas ref={canvas} aria-label={l('Terrain relief','地形晕渲','地形陰影図')} style={{width:'100%',display:'block',aspectRatio:'1',touchAction:'none',cursor:'crosshair',borderRadius:6}}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onLostPointerCapture={()=>{stroke.current=null; setDrag(null)}}/>
+          {!!terrain.paint?.plants.length && <TerrainPlantOverlay plants={terrain.paint.plants}/>}
           <RegionOverlay regions={[...(terrain.paint?.regions ?? []), ...draft]} side={terrain.side}/>
         </div>
         <Card size="small" style={{flex:'1 1 260px',maxWidth:420,minWidth:0}}><Flex vertical gap={12}>
@@ -150,6 +184,7 @@ export default function TerrainEditor({onBack, initialTerrain}: {onBack: () => v
           </select></label>
           <Button onClick={()=>replace(erode(terrain))}>{l('Apply thermal erosion','应用热侵蚀','熱侵食を適用')}</Button>
           <TerrainToolPanel settings={tools} onChange={patch=>setTools({...tools,...patch})} slotNames={terrain.paint?.slots.map(s=>s.name) ?? c.slotNames} labels={toolLabels} c={c}/>
+          {!!terrain.paint?.plants.length && <small>{c.plantCount(terrain.paint.plants.length)}</small>}
           <label>{l('Width (m)','宽度（米）','幅（m）')} <InputNumber min={1} max={4096} value={terrain.span} onChange={v=>setScale('span',v)}/></label>
           <label>{l('Height range (m)','高度范围（米）','高さ範囲（m）')} <InputNumber min={0} max={1024} value={terrain.relief} onChange={v=>setScale('relief',v)}/></label>
           <Flex gap={8}>

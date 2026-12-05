@@ -27,6 +27,7 @@ export interface WuxiaCopy {
   site: string; siteOption: (index: number, name: string) => string; facing: string; facingRoad: string; facingPad: string
   entrance: string; entranceOption: (index: number, roads: string) => string; noEntrance: string; buildingClass: string
   fitPad: string; issueWater: string; issueEdge: string; townHint: string
+  refineTerrain: string; refinedTerrain: string; discardTerrain: string; draftNotSaved: string
   editTown: string; editTownHint: string; editCanvas: string; curvedEaves: string; curvedEavesHint: string
   source: string; placeholder: string; fromLibrary: string; pickNpc: string; createNpc: string; createTitle: string; libraryEmpty: string
   name: string; lines: string; linesHint: string; preview: (name: string) => string
@@ -89,6 +90,10 @@ const en: WuxiaCopy = {
   summary: s => `Town on ${s.site} at ${s.height} m · ${s.buildings} buildings · ${s.streets} streets`,
   site: 'Town site', siteOption: (i, name) => `Site ${i} · ${name}`, facing: 'Main street faces', facingRoad: 'the road entrance', facingPad: 'the long side of the pad',
   entrance: 'Road entrance', entranceOption: (i, roads) => `Entrance ${i} (${roads})`, noEntrance: 'No road reaches this site.', buildingClass: 'Main building',
+  refineTerrain: 'Refine terrain in the Terrain Editor',
+  refinedTerrain: 'The world uses the terrain refined in the Terrain Editor; rivers, the town pad and roads follow it, and its paint and plants are kept. A new seed, or a world recipe with another number of height samples, drops it.',
+  discardTerrain: 'Discard refined terrain',
+  draftNotSaved: 'This browser’s storage is full, so the project draft could not be saved. The refined terrain will be lost when you leave this page or open another tool; save the project JSON to keep it.',
   fitPad: 'Fit the town pad to this town', issueWater: 'The town overlaps water; water cells are kept, so check the shore.', issueEdge: 'The town reaches past the edge of the world.',
   townHint: 'The ground is flattened under the town and blended into the slope around it; buildings, streets and actors stand on it.',
   editTown: 'Arrange buildings',
@@ -158,6 +163,10 @@ const zh: WuxiaCopy = {
   summary: s => `小镇位于 ${s.site}，海拔 ${s.height} 米 · ${s.buildings} 栋建筑 · ${s.streets} 条街`,
   site: '城镇地点', siteOption: (i, name) => `地点 ${i} · ${name}`, facing: '主街朝向', facingRoad: '道路入口', facingPad: '平台长边',
   entrance: '道路入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: '没有道路通到这个地点。', buildingClass: '主建筑',
+  refineTerrain: '在地形编辑器中精修地形',
+  refinedTerrain: '世界正在使用地形编辑器中精修的地形；河流、城镇平台和道路随之生成，绘制的材质与植物会保留。更换种子，或导入高度采样数不同的世界配方，会放弃它。',
+  discardTerrain: '放弃精修地形',
+  draftNotSaved: '本浏览器的存储空间已满，无法保存项目草稿。离开本页或打开其他工具时，精修地形会丢失；请保存项目 JSON 以保留它。',
   fitPad: '按小镇大小调整城镇平台', issueWater: '小镇与水面重叠；水面格子保持不变，请检查岸边。', issueEdge: '小镇超出了世界边缘。',
   townHint: '小镇下方的地面会被整平，并与周围坡地平滑衔接；建筑、街道与角色都立在上面。',
   editTown: '摆放建筑',
@@ -227,6 +236,10 @@ const ja: WuxiaCopy = {
   summary: s => `${s.site} の町、標高 ${s.height} m · 建物 ${s.buildings} 棟 · 通り ${s.streets} 本`,
   site: '町の場所', siteOption: (i, name) => `場所 ${i} · ${name}`, facing: '本通りの向き', facingRoad: '道の入口', facingPad: '平地の長辺',
   entrance: '道の入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: 'この場所に通じる道はありません。', buildingClass: '主な建物',
+  refineTerrain: '地形エディターで地形を仕上げる',
+  refinedTerrain: 'ワールドは地形エディターで仕上げた地形を使っています。川・町の平地・道はそれに合わせて作られ、塗ったマテリアルと植物は残ります。シードを変えるか、高さサンプル数の異なるワールドレシピを読み込むと破棄されます。',
+  discardTerrain: '仕上げた地形を破棄',
+  draftNotSaved: 'このブラウザの保存領域がいっぱいのため、プロジェクトの下書きを保存できませんでした。このページを離れるか他のツールを開くと、仕上げた地形は失われます。残すにはプロジェクト JSON を保存してください。',
   fitPad: '町の平地をこの町に合わせる', issueWater: '町が水と重なっています。水のマスはそのままなので岸を確認してください。', issueEdge: '町がワールドの端を越えています。',
   townHint: '町の下の地面は平らにならされ、周りの斜面へなめらかにつながります。建物、通り、人物はその上に立ちます。',
   editTown: '建物を配置',

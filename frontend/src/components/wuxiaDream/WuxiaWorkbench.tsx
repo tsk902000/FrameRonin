@@ -8,6 +8,8 @@ import { useWorldGeneration } from '../useWorldGeneration'
 import { randomSeed } from '../worldGeneratorCopy'
 import type { WuxiaCopy } from './wuxiaDreamCopy'
 import WuxiaFileButton from './WuxiaFileButton'
+import type { RefineSession } from '../../lib/worldRefine'
+import type { WorldOptions } from '../../lib/worldTypes'
 import { useActorFrames, type DraftState, type NpcLibraryState, type ProjectUpdate } from './wuxiaHooks'
 import WuxiaPreview from './WuxiaPreview'
 import WuxiaRosterStep from './WuxiaRosterStep'
@@ -26,7 +28,10 @@ interface Props {
   onStep: (step: number) => void
   library: NpcLibraryState
   draft: DraftState
+  /** False when this browser refused the last draft write. */
+  draftSaved: boolean
   onOpenTool: (tool: WuxiaTool) => void
+  onRefineTerrain?: (session: RefineSession, options: WorldOptions) => void
 }
 
 interface Notice { type: 'success' | 'error' | 'warning'; text: string }
@@ -63,7 +68,7 @@ function DraftNotice({ draft, copy: c }: { draft: DraftState; copy: WuxiaCopy })
 /** One project, three steps and a shared preview; exports the combined Godot 4 project. */
 export default function WuxiaWorkbench(props: Props) {
   const { project, update, lang, copy: c, step, onStep, library } = props
-  const { world, failed, pending, worldFor } = useWorldGeneration(project.world)
+  const { world, failed, pending, worldFor } = useWorldGeneration(project.world, project.terrain)
   const placed = useMemo(() => world ? placeTown(world, project.town) : null, [world, project.town])
   const frames = useActorFrames(project.roster, library.records)
   const [busy, setBusy] = useState(false)
@@ -96,7 +101,8 @@ export default function WuxiaWorkbench(props: Props) {
     download('wuxia-dream.project.json', json, 'application/json')
   }
   const panels: ReactNode[] = [
-    <WuxiaWorldStep key="world" project={project} update={update} lang={lang} copy={c} placed={placed} onOpenWorld={() => props.onOpenTool('worldGenerator')} onError={showError} />,
+    <WuxiaWorldStep key="world" project={project} update={update} lang={lang} copy={c} placed={placed} onOpenWorld={() => props.onOpenTool('worldGenerator')}
+      onRefineTerrain={props.onRefineTerrain} onError={showError} />,
     <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} curvedEaves={curvedEaves} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
       onWarning={text => setNotice({ type: 'warning', text })} />,
     <WuxiaRosterStep key="roster" project={project} update={update} copy={c} records={library.records} libraryError={library.error} onOpenNpc={() => props.onOpenTool('npcPlugin')} />,
@@ -114,6 +120,7 @@ export default function WuxiaWorkbench(props: Props) {
       <label className="wuxia-switch" title={c.curvedEavesHint}><Switch size="small" aria-label={c.curvedEaves} checked={curvedEaves} onChange={setCurvedEaves} />{c.curvedEaves}</label>
     </div>
     <DraftNotice draft={props.draft} copy={c} />
+    {!props.draftSaved && project.terrain && <Alert type="warning" showIcon role="alert" title={c.draftNotSaved} />}
     {notice && <Alert type={notice.type} showIcon role={notice.type === 'success' ? 'status' : 'alert'} title={notice.text} closable={{ onClose: () => setNotice(null) }} />}
     {missing.length > 0 && <Alert type="warning" showIcon title={c.libraryMissing(missing.map(a => a.npcId).join(', '))} />}
     <Steps current={step} onChange={onStep} items={[{ title: c.stepWorld }, { title: c.stepTown }, { title: c.stepRoster }]} />

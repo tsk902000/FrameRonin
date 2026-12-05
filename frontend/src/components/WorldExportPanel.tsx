@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Flex } from 'antd'
 import { readWorldRecipe, worldProject, worldRecipeJson, worldTerrainJson, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
-import type { Terrain } from '../lib/terrain'
+import { startRefinement, type RefineSession } from '../lib/worldRefine'
 import type { worldCopy } from './worldGeneratorCopy'
 
 const MAX_RECIPE_BYTES = 100_000
@@ -21,7 +21,8 @@ interface Props {
   copy: typeof worldCopy.en
   worldFor: (options: WorldOptions) => Promise<GeneratedWorld>
   onLoadRecipe: (options: WorldOptions) => void
-  onOpenTerrain: (terrain: Terrain) => void
+  /** Opens the world's terrain in the Terrain Editor (with paint seeded from its biomes and its vegetation as plants). */
+  onOpenTerrain: (session: RefineSession) => void
 }
 
 /** Godot export, recipe save/load and Terrain Editor hand-off for the world generator. */
@@ -53,7 +54,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
         onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void loadRecipe(file) }} /></label>
     </Flex>
     <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(world)], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
-    <Button disabled={!world} onClick={() => world && onOpenTerrain(world.terrain)}>{c.editTerrain}</Button>
+    <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(world))}>{c.editTerrain}</Button>
     <a href="https://frameronin.com/terrain-plugin" target="_blank" rel="noreferrer">{c.publisher}</a>
     {error && <Alert type="error" title={error} />}
   </>

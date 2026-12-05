@@ -305,7 +305,7 @@ test('a painted terrain export imports and runs in Godot with the splat material
   test.setTimeout(8 * 60_000)
   const t = paintedTerrain()
   const { blob, summary } = await terrainGodotProject(t, 512)
-  expect(summary).toEqual({ slots: 8, textures: 1, droppedTextures: 0, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512 })
+  expect(summary).toEqual({ slots: 8, textures: 1, droppedTextures: 0, regions: 2, holes: t.paint.holes.reduce((n, h) => n + h, 0), heightmap: 512, plants: 0, textureArray: false })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
   const text = (name: string) => zip.file(name)!.async('string')
   for (const name of ['project.godot', 'main.tscn', 'terrain/terrain.tscn', 'terrain/terrain.glb', 'terrain/control.png', 'terrain/control2.png', 'terrain/tint.png',
@@ -324,7 +324,8 @@ test('a painted terrain export imports and runs in Godot with the splat material
   const plainZip = await JSZip.loadAsync(await (await terrainGodotProject(plainTerrain, 0)).blob.arrayBuffer())
   const plainScene = await plainZip.file('terrain/terrain.tscn')!.async('string')
   expect(plainScene).toContain('HeightMapShape3D')
-  expect(plainScene).not.toContain('mesh_path')
+  // mesh_path is always set so run-time edits can rebuild the mesh; without holes the collision stays a height map.
+  expect(plainScene).toContain('mesh_path = NodePath("../Mesh")')
   expect(plainZip.file('terrain/tint.png')).toBeNull()
 
   test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
@@ -586,6 +587,8 @@ test('the World Generator warns before a 4096 heightmap export', async ({ page }
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
+  // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.
+  await page.getByText('World Generator DLC', { exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'town sites' })).toBeVisible()
   const warning = page.getByText(/4096 × 4096 adds about 64 MB/)
   await expect(warning).toHaveCount(0)

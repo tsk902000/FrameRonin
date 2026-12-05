@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { ensureDefaultScene } from './gltfScene'
 import { rasterDimensions } from './rasterDimensions'
 import { createPaint, paintColors, resamplePaint, type TerrainPaint } from './terrainPaint'
-import { LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, readPaint, TERRAIN_FORMAT } from './terrainProject'
+import { LEGACY_TERRAIN_FORMAT, MAX_PROJECT_BYTES, PAINTED_FORMATS, readPaint } from './terrainProject'
 
 export const palettes = {highlands:[[65,100,74],[121,146,92],[215,210,189]],desert:[[141,79,46],[208,152,90],[247,213,162]],alpine:[[49,89,72],[108,106,102],[244,246,250]]} as const
 export type Surface = keyof typeof palettes
@@ -38,18 +38,18 @@ export function blendLayer(t: Terrain, seed:string, weight:number): Terrain {
   return {...t,heights:t.heights.map((h,i)=>clamp(h+(layer.heights[i]-0.5)*weight))}
 }
 
-/** Reads a saved project; version 1 files (heights only) load without paint layers. */
+/** Reads a saved project; version 1 files (heights only) load without paint layers, version 2 files without plants. */
 export function readProject(text: string): Terrain {
   if (text.length > MAX_PROJECT_BYTES) throw new Error('Project too large')
   const p = JSON.parse(text)
-  if ((p?.format !== LEGACY_TERRAIN_FORMAT && p?.format !== TERRAIN_FORMAT) || !sides.includes(p.side) || typeof p.seed !== 'string' ||
+  if ((p?.format !== LEGACY_TERRAIN_FORMAT && !PAINTED_FORMATS.includes(p?.format)) || !sides.includes(p.side) || typeof p.seed !== 'string' ||
     p.seed.length > 128 || !Number.isFinite(p.span) || p.span < 1 || p.span > 4096 ||
     !Number.isFinite(p.relief) || p.relief < 0 || p.relief > 1024 || !Array.isArray(p.heights) ||
     p.heights.length !== p.side ** 2 || !p.heights.every((h: unknown) => typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 1)) throw new Error('Invalid terrain project')
   const surface = p.surface ?? 'highlands'
   if (typeof surface!=='string' || !Object.hasOwn(palettes,surface)) throw new Error('Invalid surface')
   const terrain: Terrain = { surface:surface as Surface, side: p.side, seed: p.seed, span: p.span, relief: p.relief, heights: Float32Array.from(p.heights) }
-  return p.format === TERRAIN_FORMAT && p.paint !== undefined ? { ...terrain, paint: readPaint(p.paint, p.side) } : terrain
+  return PAINTED_FORMATS.includes(p.format) && p.paint !== undefined ? { ...terrain, paint: readPaint(p.paint, p.side) } : terrain
 }
 /** The terrain with paint layers, creating them (slots from the surface palette, materials by height and slope) when missing. */
 export function withPaint(t: Terrain, slotNames?: readonly string[]): Terrain & { paint: TerrainPaint } {

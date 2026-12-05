@@ -10,7 +10,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   9: { mode: 'resourceLibrary' }, 10: { mode: 'characterLibrary' },
   11: { mode: 'wuxiaDream' }, 12: { mode: 'buildingGenerator' }, 13: { action: 'scenePreset' },
   14: { mode: 'hd2d', feature: 'actions' }, 15: { mode: 'nanobananaFullChar' }, 16: { mode: 'reskin' },
-  17: { mode: 'worldGenerator' }, 18: { mode: 'npcPlugin' }, 19: { mode: 'modelChat' }, 20: { mode: 'wanVideo' },
+  17: { mode: 'terrainEditor' }, 18: { mode: 'npcPlugin' }, 19: { mode: 'modelChat' }, 20: { mode: 'wanVideo' },
   21: { mode: 'mapStitch' }, 22: { mode: 'pixelLab' },
   23: { mode: 'video' }, 24: { mode: 'gif' }, 25: { mode: 'spritesheet' }, 26: { mode: 'spriteadjust' },
   27: { mode: 'layerComposer' }, 28: { mode: 'matte' }, 29: { mode: 'image' }, 30: { mode: 'pixelate' },

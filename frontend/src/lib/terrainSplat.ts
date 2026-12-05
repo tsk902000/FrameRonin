@@ -4,6 +4,7 @@
 import type JSZip from 'jszip'
 import { WET_DARKEN } from './terrainPaint'
 import { encodePng } from './worldRasters'
+import { CLOUD_NOISE_GLSL, CLOUD_SHADOW_GROUP, cloudShadowUniforms } from './worldSky'
 
 export interface SplatSlot {
   name: string
@@ -28,12 +29,20 @@ export interface SplatInput {
   wetness?: Uint8Array
   /** 0-1 blend towards the mesh vertex colour (the World Generator keeps some biome colour this way). */
   vertexColorMix: number
+  /** Cloud shadows on the ground (cover 0-1, cloud scale per metre), driven at run time by environment.gd. */
+  clouds?: { cover: number; scale: number }
+  /** Every slot texture packed into one Texture2DArray, so all textured slots share a single sampler. */
+  slotArray?: SlotArray
 }
+
+/** `layers[s]` is slot s's layer, or -1 for a slot without a texture; `png` is the vertical strip of size × size layers. */
+export interface SlotArray { size: number; layers: readonly number[]; png: Uint8Array }
 
 export const SPLAT_SHADER_FILE = 'terrain_splat.gdshader'
 export const SPLAT_MATERIAL_FILE = 'terrain_splat.tres'
 export const MATERIAL_SCRIPT_FILE = 'terrain_material.gd'
 export const LIBRARY_FORMAT = 'frameronin-material-library-1'
+export const SLOT_ARRAY_FILE = 'materials/slot_array.png'
 const CHANNELS = 'rgba'
 
 /**
@@ -59,8 +68,13 @@ export function fitTextureBudget(slots: readonly SplatSlot[], tint: boolean, wet
   })
 }
 
-const samplerCount = (input: Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness'>) =>
-  input.controls.length + (input.tint ? 1 : 0) + (input.wetness ? 1 : 0) + input.slots.filter(s => s.texture).length
+type ShaderInput = Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness' | 'clouds' | 'slotArray'>
+
+const samplerCount = (input: ShaderInput) =>
+  input.controls.length + (input.tint ? 1 : 0) + (input.wetness ? 1 : 0) + (input.slotArray ? 1 : input.slots.filter(s => s.texture).length)
+
+/** Layer of slot s in the slot array, or -1 when the slot samples its own texture or has none. */
+const arrayLayer = (input: ShaderInput, s: number) => input.slotArray?.layers[s] ?? -1
 
 /**
  * Copy of an RGBA tint map in which every untinted texel takes the RGB of its tinted neighbours (weighted by their
@@ -120,21 +134,31 @@ export function controlMapsFromMaterials(material: Uint8Array, side: number, slo
 const glslFloat = (n: number) => Number.isInteger(n) ? n.toFixed(1) : String(Math.round(n * 10000) / 10000)
 const srgb = (c: readonly number[]) => c.map(v => glslFloat(v / 255)).join(', ')
 
-/** The generated spatial shader; only textured slots, tint and wetness add samplers. */
-export function splatShader(input: Pick<SplatInput, 'slots' | 'controls' | 'tint' | 'wetness'>): string {
-  const { slots, controls } = input
+function slotUniforms(input: ShaderInput): string[] {
+  return input.slots.flatMap((slot, s) => {
+    if (!slot.texture) return [`uniform vec4 slot_${s}_color : source_color = vec4(${srgb(slot.color)}, 1.0);`]
+    const tile = `uniform float slot_${s}_tile = ${glslFloat(slot.tile)};`
+    return arrayLayer(input, s) >= 0 ? [tile] : [`uniform sampler2D slot_${s}_texture : source_color, filter_linear_mipmap, repeat_enable;`, tile]
+  })
+}
+
+/** The generated spatial shader; only textured slots (or one slot array), tint and wetness add samplers. */
+export function splatShader(input: ShaderInput): string {
+  const { slots, controls, clouds } = input
   const uniforms = [
     'uniform float grid_side = 2.0;',
     'uniform float vertex_color_mix : hint_range(0.0, 1.0) = 0.0;',
     ...controls.map((_, k) => `uniform sampler2D control_map_${k} : hint_default_black, filter_linear, repeat_disable;`),
     ...(input.tint ? ['uniform sampler2D tint_map : source_color, hint_default_transparent, filter_linear, repeat_disable;'] : []),
     ...(input.wetness ? ['uniform sampler2D wetness_map : hint_default_black, filter_linear, repeat_disable;'] : []),
-    ...slots.flatMap((slot, s) => slot.texture
-      ? [`uniform sampler2D slot_${s}_texture : source_color, filter_linear_mipmap, repeat_enable;`, `uniform float slot_${s}_tile = ${glslFloat(slot.tile)};`]
-      : [`uniform vec4 slot_${s}_color : source_color = vec4(${srgb(slot.color)}, 1.0);`]),
+    ...(input.slotArray ? ['uniform sampler2DArray slot_textures : source_color, filter_linear_mipmap, repeat_enable;'] : []),
+    ...slotUniforms(input),
+    ...(clouds ? cloudShadowUniforms(clouds.cover, clouds.scale) : []),
   ]
   const weight = (s: number) => `w${s >> 2}.${CHANNELS[s & 3]}`
-  const albedo = (s: number) => slots[s].texture ? `texture(slot_${s}_texture, local_xz / slot_${s}_tile).rgb` : `slot_${s}_color.rgb`
+  const albedo = (s: number) => !slots[s].texture ? `slot_${s}_color.rgb`
+    : arrayLayer(input, s) >= 0 ? `texture(slot_textures, vec3(local_xz / slot_${s}_tile, ${glslFloat(arrayLayer(input, s))})).rgb`
+      : `texture(slot_${s}_texture, local_xz / slot_${s}_tile).rgb`
   const body = [
     '\tvec2 grid_uv = (UV * (grid_side - 1.0) + 0.5) / grid_side;',
     ...controls.map((_, k) => `\tvec4 w${k} = texture(control_map_${k}, grid_uv);`),
@@ -145,6 +169,7 @@ export function splatShader(input: Pick<SplatInput, 'slots' | 'controls' | 'tint
     ...(input.tint ? ['\tvec4 tint = texture(tint_map, grid_uv);', '\talbedo = mix(albedo, tint.rgb, tint.a);'] : []),
     input.wetness ? '\tfloat wet = texture(wetness_map, grid_uv).r;' : '\tfloat wet = 0.0;',
     `\tALBEDO = albedo * (1.0 - ${glslFloat(WET_DARKEN)} * wet);`,
+    ...(clouds ? ['\tALBEDO *= 1.0 - cloud_shadow * cloud_density(world_xz);'] : []),
     '\tROUGHNESS = mix(0.92, 0.3, wet);',
   ]
   return [
@@ -155,9 +180,11 @@ export function splatShader(input: Pick<SplatInput, 'slots' | 'controls' | 'tint
     ...uniforms,
     '',
     'varying vec2 local_xz;',
+    ...(clouds ? ['varying vec2 world_xz;', '', CLOUD_NOISE_GLSL] : []),
     '',
     'void vertex() {',
     '\tlocal_xz = VERTEX.xz;',
+    ...(clouds ? ['\tworld_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;'] : []),
     '}',
     '',
     'void fragment() {',
@@ -181,9 +208,11 @@ export function splatMaterial(input: SplatInput): string {
   input.controls.forEach((_, k) => params.push(`shader_parameter/control_map_${k} = ${ext('Texture2D', controlFileName(k))}`))
   if (input.tint) params.push(`shader_parameter/tint_map = ${ext('Texture2D', 'tint.png')}`)
   if (input.wetness) params.push(`shader_parameter/wetness_map = ${ext('Texture2D', 'wetness.png')}`)
-  input.slots.forEach((slot, s) => params.push(...(slot.texture
-    ? [`shader_parameter/slot_${s}_texture = ${ext('Texture2D', 'materials/' + slotFileName(s, slot.name))}`, `shader_parameter/slot_${s}_tile = ${glslFloat(slot.tile)}`]
-    : [`shader_parameter/slot_${s}_color = ${color(slot.color)}`])))
+  if (input.slotArray) params.push(`shader_parameter/slot_textures = ${ext('CompressedTexture2DArray', SLOT_ARRAY_FILE)}`)
+  input.slots.forEach((slot, s) => params.push(...(!slot.texture ? [`shader_parameter/slot_${s}_color = ${color(slot.color)}`]
+    : arrayLayer(input, s) >= 0 ? [`shader_parameter/slot_${s}_tile = ${glslFloat(slot.tile)}`]
+      : [`shader_parameter/slot_${s}_texture = ${ext('Texture2D', 'materials/' + slotFileName(s, slot.name))}`, `shader_parameter/slot_${s}_tile = ${glslFloat(slot.tile)}`])))
+  if (input.clouds) params.push(`shader_parameter/cloud_cover = ${glslFloat(input.clouds.cover)}`)
   return [
     `[gd_resource type="ShaderMaterial" load_steps=${externals.length + 1} format=3]`, '', ...externals, '',
     '[resource]', 'render_priority = 0', `shader = ${shader}`, ...params, '',
@@ -198,7 +227,9 @@ export function libraryJson(input: SplatInput): string {
     slots: input.slots.map((slot, s) => ({
       index: s, name: slot.name, color: hex(slot.color), tile: slot.tile,
       texture: slot.texture ? 'materials/' + slotFileName(s, slot.name) : null, control: controlFileName(s >> 2), channel: CHANNELS[s & 3],
+      ...(arrayLayer(input, s) >= 0 ? { arrayLayer: arrayLayer(input, s) } : {}),
     })),
+    ...(input.slotArray ? { slotArray: SLOT_ARRAY_FILE } : {}),
   }, null, 2)
 }
 
@@ -207,6 +238,7 @@ export const TERRAIN_MATERIAL_GD = `@tool
 extends Node3D
 ## Applies a FrameRonin terrain material to every mesh imported from the terrain GLB.
 ## The GLB keeps baked vertex colours for other tools; in Godot the splat material replaces them.
+## A FrameRonin environment.gd drives the cloud shadows through set_cloud_shadow (group "${CLOUD_SHADOW_GROUP}").
 
 @export var material: Material:
 \tset(value):
@@ -214,12 +246,23 @@ extends Node3D
 \t\tif is_inside_tree():
 \t\t\tapply_material()
 
+func _enter_tree() -> void:
+\tadd_to_group("${CLOUD_SHADOW_GROUP}")
+
 func _ready() -> void:
 \tapply_material()
 
 func apply_material() -> void:
 \tfor child in find_children("*", "MeshInstance3D", true, false):
 \t\t(child as MeshInstance3D).material_override = material
+
+## Cloud cover (0-1) and how much a full cloud darkens the ground now (0 at night).
+func set_cloud_shadow(cover: float, strength: float) -> void:
+\tvar shader_material := material as ShaderMaterial
+\tif shader_material == null:
+\t\treturn
+\tshader_material.set_shader_parameter("cloud_cover", cover)
+\tshader_material.set_shader_parameter("cloud_shadow", strength)
 `
 
 /**
@@ -230,6 +273,14 @@ export const DATA_MAP_IMPORT = [
   '[remap]', '', 'importer="texture"', 'type="CompressedTexture2D"', '', '[params]', '',
   'compress/mode=0', 'mipmaps/generate=false', 'process/fix_alpha_border=false', 'detect_3d/compress_to=0', '',
 ].join('\n')
+
+/** Import settings for the slot texture array: lossless, mipmapped, one layer per vertical slice. */
+export function slotArrayImport(layers: number): string {
+  return [
+    '[remap]', '', 'importer="2d_array_texture"', 'type="CompressedTexture2DArray"', '', '[params]', '',
+    'compress/mode=0', 'mipmaps/generate=true', 'slices/horizontal=1', `slices/vertical=${layers}`, '',
+  ].join('\n')
+}
 
 function dataMap(zip: JSZip, path: string, png: Uint8Array): void {
   zip.file(path, png)
@@ -245,6 +296,10 @@ export function writeSplat(zip: JSZip, input: SplatInput): void {
   if (input.tint) dataMap(zip, `${dir}/tint.png`, encodePng(side, side, 6, 8, bleedTint(input.tint, side)))
   if (input.wetness) dataMap(zip, `${dir}/wetness.png`, encodePng(side, side, 0, 8, input.wetness))
   slots.forEach((slot, s) => { if (slot.texture) zip.file(`${dir}/materials/${slotFileName(s, slot.name)}`, slot.texture) })
+  if (input.slotArray) {
+    zip.file(`${dir}/${SLOT_ARRAY_FILE}`, input.slotArray.png)
+    zip.file(`${dir}/${SLOT_ARRAY_FILE}.import`, slotArrayImport(Math.max(...input.slotArray.layers) + 1))
+  }
   zip.file(`${dir}/materials/library.json`, libraryJson(input))
   zip.file(`${dir}/${SPLAT_SHADER_FILE}`, splatShader(input))
   zip.file(`${dir}/${SPLAT_MATERIAL_FILE}`, splatMaterial(input))

@@ -7,6 +7,10 @@ function roleBase(): string {
 ## Base for FrameRonin NPC roles. The parent is an NPC body (2D or 3D).
 
 @onready var body = get_parent()
+## Re-plan the navigation path when the target moves further than this (metres).
+const REPATH_DISTANCE := 0.75
+var _agent: NavigationAgent3D = null
+var _agent_target := Vector2.INF
 
 func role_name() -> String:
     return "talker"
@@ -36,6 +40,41 @@ func distance_to_body(other) -> float:
 func direction_to_body(other) -> Vector2:
     var offset: Vector2 = other.planar_position() - body.planar_position()
     return offset.normalized() if offset.length() > 0.001 else Vector2.ZERO
+
+## Unit direction towards a planar target: along a NavigationAgent3D path when the level has a baked navigation
+## map (a FrameRonin world or terrain), otherwise straight, as in levels without navigation.
+func steer_toward(target: Vector2) -> Vector2:
+    var offset: Vector2 = target - body.planar_position()
+    if offset.length() < 0.001:
+        return Vector2.ZERO
+    var agent := _navigation_agent()
+    if agent == null:
+        return offset.normalized()
+    if _agent_target.distance_to(target) > REPATH_DISTANCE:
+        _agent_target = target
+        agent.target_position = Vector3(target.x, (body as Node3D).global_position.y, target.y)
+    var next: Vector3 = agent.get_next_path_position()
+    var step: Vector2 = Vector2(next.x, next.z) - body.planar_position()
+    return step.normalized() if step.length() > 0.05 else offset.normalized()
+
+func steer_to_body(other) -> Vector2:
+    return steer_toward(other.planar_position())
+
+## A NavigationAgent3D under a 3D body, made once the level's navigation map holds a region; null until then.
+func _navigation_agent() -> NavigationAgent3D:
+    if _agent != null:
+        return _agent
+    var body_3d := body as Node3D
+    if body_3d == null or not body_3d.is_inside_tree():
+        return null
+    var map: RID = body_3d.get_world_3d().navigation_map
+    if NavigationServer3D.map_get_iteration_id(map) == 0 or NavigationServer3D.map_get_regions(map).is_empty():
+        return null
+    _agent = NavigationAgent3D.new()
+    _agent.path_desired_distance = 0.6
+    _agent.target_desired_distance = 0.5
+    body_3d.add_child(_agent)
+    return _agent
 
 func say(on_close: Callable = Callable()) -> void:
     var h = hud()
@@ -256,14 +295,14 @@ func _physics_process(delta: float) -> void:
         if not chasing:
             chasing = true
             body.trigger_emote("aggro")
-        body.move_planar(direction_to_body(player) * speed)
+        body.move_planar(steer_to_body(player) * speed)
     else:
         chasing = false
         _return_home()
 
 func _return_home() -> void:
     var offset: Vector2 = home - body.planar_position()
-    body.move_planar(offset.normalized() * speed * 0.6 if offset.length() > 0.4 else Vector2.ZERO)
+    body.move_planar(steer_toward(home) * speed * 0.6 if offset.length() > 0.4 else Vector2.ZERO)
 
 func _on_defeated() -> void:
     var h = hud()
@@ -340,7 +379,7 @@ func _physics_process(delta: float) -> void:
         body.move_planar(Vector2.ZERO)
         return
     body.running = d > follow_distance * 2.5
-    body.move_planar(direction_to_body(player) * speed * (1.6 if body.running else 1.0) if d > follow_distance else Vector2.ZERO)
+    body.move_planar(steer_to_body(player) * speed * (1.6 if body.running else 1.0) if d > follow_distance else Vector2.ZERO)
 
 func _fight() -> bool:
     var enemy = null
@@ -353,7 +392,7 @@ func _fight() -> bool:
     if enemy == null:
         return false
     if nearest > 1.3:
-        body.move_planar(direction_to_body(enemy) * speed)
+        body.move_planar(steer_to_body(enemy) * speed)
         return true
     body.move_planar(Vector2.ZERO)
     body.face_toward(enemy.planar_position())

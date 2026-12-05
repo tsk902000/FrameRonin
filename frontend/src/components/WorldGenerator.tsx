@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Flex, Tabs, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { defaultWorld, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
-import type { Terrain } from '../lib/terrain'
-import { BIOMES, BIOME_COLORS, HOTSPOT_TYPES } from '../lib/worldTypes'
+import type { Refinement, RefineSession } from '../lib/worldRefine'
+import { BIOMES, BIOME_COLORS, HOTSPOT_TYPES, type TerrainOverride } from '../lib/worldTypes'
+import TerrainPluginSwitch, { type TerrainPluginView } from './TerrainPluginSwitch'
 import { useWorldGeneration } from './useWorldGeneration'
 import WorldExportPanel from './WorldExportPanel'
 import WorldPreview3D from './WorldPreview3D'
@@ -68,17 +69,29 @@ function HotspotList({ world, c }: MapProps) {
   </details>
 }
 
-interface Props { onBack: () => void; onOpenTerrain: (terrain: Terrain) => void }
+interface Props {
+  onBack: () => void
+  /** Opens the world's terrain in the Terrain Editor with the options to restore when it comes back. */
+  onOpenTerrain: (session: RefineSession, options: WorldOptions) => void
+  /** Switches to the terrain plugin view (the Terrain Editor). */
+  onSwitchView?: (view: TerrainPluginView) => void
+  /** A terrain refined in the Terrain Editor and the options it belongs to. */
+  refined?: Refinement
+}
+
+/** Landform settings a refined terrain replaces. */
+const REFINED_HIDDEN: readonly (keyof WorldOptions)[] = ['shape', 'side', 'ridges', 'terraces', 'erosion']
 
 /** Largest flat town pad (half-size in metres) that still fits a world of this width. */
 const padLimit = (span: number) => Math.floor(Math.min(80, span * 0.2))
 
-export default function WorldGenerator({ onBack, onOpenTerrain }: Props) {
+export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, refined }: Props) {
   const { lang } = useLanguage()
   const c = worldCopy[lang]
-  const [options, setOptions] = useState<WorldOptions>(defaultWorld)
+  const [options, setOptions] = useState<WorldOptions>(refined?.options ?? defaultWorld)
+  const [terrain, setTerrain] = useState<TerrainOverride | undefined>(refined?.terrain)
   const [view, setView] = useState<'map' | '3d'>('map')
-  const { world, failed, pending, worldFor } = useWorldGeneration(options)
+  const { world, failed, pending, worldFor } = useWorldGeneration(options, terrain)
 
   function change<K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) {
     setOptions(previous => {
@@ -90,7 +103,10 @@ export default function WorldGenerator({ onBack, onOpenTerrain }: Props) {
   return <main style={{ maxWidth: 1180, margin: '0 auto', padding: 22 }}>
     <Button onClick={onBack}>{c.back}</Button>
     <Typography.Title level={2}>{c.title}</Typography.Title>
+    {onSwitchView && <div style={{ marginBottom: 12 }}><TerrainPluginSwitch view="world" onSwitch={onSwitchView} /></div>}
     <Typography.Paragraph type="secondary">{c.intro}</Typography.Paragraph>
+    {terrain && <Alert type="info" showIcon style={{ marginBottom: 14 }} title={c.refined}
+      action={<Button size="small" onClick={() => setTerrain(undefined)}>{c.discardRefined}</Button>} />}
     <Flex gap={28} wrap align="start">
       <div style={{ flex: '2 1 360px', minWidth: 0 }} aria-busy={pending}>
         <Tabs activeKey={view} onChange={key => setView(key as 'map' | '3d')} items={[{ key: 'map', label: c.overview }, { key: '3d', label: c.preview3d }]} />
@@ -100,8 +116,8 @@ export default function WorldGenerator({ onBack, onOpenTerrain }: Props) {
         {world && <HotspotList world={world} c={c} />}
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
-        <WorldSettings options={options} copy={c} onChange={change} />
-        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={onOpenTerrain} />
+        <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} />
+        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)} />
       </Flex>
     </Flex>
   </main>

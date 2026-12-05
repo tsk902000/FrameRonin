@@ -28,7 +28,7 @@ const ROUTED_MODES = [
 const NAMED_PATHS: readonly (readonly [path: string, mode: RoutedMode])[] = [
   ['/skill', 'skill'], ['/codex-skill', 'skill'], ['/starter-character', 'starterCharacter'], ['/pixel-creation', 'freeSequence'],
   ['/building-generator', 'buildingGenerator'], ['/npc-plugin-intro', 'npcPluginIntro'], ['/world-generator', 'worldGenerator'],
-  ['/terrain-plugin', 'worldGenerator'], ['/sprite', 'npcPlugin'], ['/recharge-resources', 'resourceLibrary'],
+  ['/terrain-plugin', 'terrainEditor'], ['/sprite', 'npcPlugin'], ['/recharge-resources', 'resourceLibrary'],
   ['/pixel-lab', 'pixelLab'], ['/rpg-maker', 'rpgMaker'], ['/ronin-pro', 'roninPro'],
 ]
 const FEATURE = /^[A-Za-z0-9_-]{1,48}$/

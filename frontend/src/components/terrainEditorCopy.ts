@@ -1,6 +1,8 @@
 // UI strings for the Terrain Editor paint, region and export panels (zh / en / ja).
 import type { Lang } from '../i18n/locales'
 import type { PaintBrush } from '../lib/terrainPaint'
+import type { PlantBrushKind } from '../lib/terrainPlants'
+import type { WorldWeather } from '../lib/worldTypes'
 
 export interface TerrainCopy {
   sculpt: string; paint: string; regionTool: string; brushes: Record<PaintBrush, string>
@@ -17,6 +19,10 @@ export interface TerrainCopy {
   exportGodot: string; heightmapSize: string; editorGrid: string; largeHeightmap: (mb: number) => string
   exported: (s: { slots: number; textures: number; regions: number; holes: number }) => string
   paletteLocked: string
+  vegetation: string; plantTool: string; plantKind: string; plantKinds: Record<PlantBrushKind, string>; plantDensity: string
+  plantCount: (n: number) => string; plantsExported: (n: number) => string
+  weather: string; weathers: Record<WorldWeather, string>; waterLevel: string; noWater: string
+  applyToWorld: string; applyToWuxia: string; applyHint: string
 }
 
 const en: TerrainCopy = {
@@ -33,13 +39,19 @@ const en: TerrainCopy = {
   tileable: 'Blend edges so imported textures tile',
   texturePrompt: name => `Seamless tileable ${name} ground texture for a game terrain, seen from directly above, soft even light, no shadows, no objects, no text, square.`,
   textureError: 'Use a PNG, JPEG or WebP image of at least 8 × 8 pixels and at most 20 MB.', agentFor: name => `Texture for ${name}`,
-  textureLimit: n => `Godot's Compatibility renderer (web and mobile) has room for ${n} slot texture(s) beside the control, tint and wetness maps. Later textured slots export with their colour.`,
+  textureLimit: n => `Godot's Compatibility renderer (web and mobile) has room for ${n} slot texture(s) as separate samplers beside the control, tint and wetness maps. With more, the export packs every slot texture into one texture array, so all slots keep their textures.`,
   regionsTitle: 'Regions', regionsHint: 'Choose the Region brush and drag a rectangle on the map. Regions export as named Area3D boxes.',
   noRegions: 'No regions yet.', regionName: n => `Region ${n} name`, deleteRegion: n => `Delete region ${n}`, defaultRegion: n => `Region ${n}`,
   exportGodot: 'Export Godot 4 terrain', heightmapSize: '16-bit heightmap size', editorGrid: 'Editor grid',
   largeHeightmap: mb => `4096 × 4096 adds about ${mb} MB of R16 and 16-bit PNG data. The browser needs several hundred MB of free memory while it writes the ZIP; close other heavy tabs first.`,
   exported: s => `Exported ${s.slots} material slots, ${s.textures} texture(s), ${s.regions} region(s) and ${s.holes} hole sample(s).`,
   paletteLocked: 'The palette only colours terrains without material layers.',
+  vegetation: 'Vegetation', plantTool: 'Plants and props', plantKind: 'Plant kind',
+  plantKinds: { mixed: 'Woodland mix', conifer: 'Conifer', broadleaf: 'Broadleaf tree', shrub: 'Shrub', rock: 'Rock' },
+  plantDensity: 'Plants per 100 m²', plantCount: n => `${n} plant(s) painted`, plantsExported: n => ` ${n} painted plant(s) export as MultiMesh.`,
+  weather: 'Starting weather', weathers: { clear: 'Clear', rain: 'Rain', snow: 'Snow' }, waterLevel: 'Water level (% of height)', noWater: '0 = no water',
+  applyToWorld: 'Apply to World Generator', applyToWuxia: 'Apply to Wuxia Dream',
+  applyHint: 'Applying regenerates rivers, lakes, town pads, hotspots and roads on these heights and keeps the paint and plants.',
 }
 
 const zh: TerrainCopy = {
@@ -56,13 +68,19 @@ const zh: TerrainCopy = {
   tileable: '融合边缘，使导入的贴图可无缝平铺',
   texturePrompt: name => `游戏地形用的无缝平铺${name}地面贴图，正上方俯视，柔和均匀光照，无阴影，无物体，无文字，正方形。`,
   textureError: '请使用至少 8 × 8 像素、不超过 20 MB 的 PNG、JPEG 或 WebP 图像。', agentFor: name => `${name} 的贴图`,
-  textureLimit: n => `Godot 兼容渲染器（网页和移动端）在控制图、调色图和湿度图之外只能容纳 ${n} 张材质槽贴图，之后带贴图的槽导出时改用其颜色。`,
+  textureLimit: n => `Godot 兼容渲染器（网页和移动端）在控制图、调色图和湿度图之外只能为 ${n} 张材质槽贴图各分配一个采样器。超出时，导出会把所有材质槽贴图打包进一个纹理数组，每个槽都保留贴图。`,
   regionsTitle: '区域', regionsHint: '选择“区域”笔刷，在地图上拖出矩形。区域会导出为带名称的 Area3D 盒子。',
   noRegions: '还没有区域。', regionName: n => `区域 ${n} 名称`, deleteRegion: n => `删除区域 ${n}`, defaultRegion: n => `区域 ${n}`,
   exportGodot: '导出 Godot 4 地形', heightmapSize: '16 位高度图尺寸', editorGrid: '编辑器网格',
   largeHeightmap: mb => `4096 × 4096 会增加约 ${mb} MB 的 R16 和 16 位 PNG 数据。写入 ZIP 时浏览器需要数百 MB 空闲内存，请先关闭其他占用内存的标签页。`,
   exported: s => `已导出 ${s.slots} 个材质槽、${s.textures} 张贴图、${s.regions} 个区域和 ${s.holes} 个洞穴采样点。`,
   paletteLocked: '配色只用于没有材质层的地形。',
+  vegetation: '植被', plantTool: '植物与道具', plantKind: '植物种类',
+  plantKinds: { mixed: '林地混合', conifer: '针叶树', broadleaf: '阔叶树', shrub: '灌木', rock: '岩石' },
+  plantDensity: '每 100 平方米株数', plantCount: n => `已绘制 ${n} 株植物`, plantsExported: n => `${n} 株绘制的植物以 MultiMesh 导出。`,
+  weather: '初始天气', weathers: { clear: '晴', rain: '雨', snow: '雪' }, waterLevel: '水位（高度百分比）', noWater: '0 = 无水面',
+  applyToWorld: '应用到世界生成器', applyToWuxia: '应用到圆梦武侠',
+  applyHint: '应用后会在这些高度上重新生成河流、湖泊、城镇平台、热点和道路，并保留绘制的材质与植物。',
 }
 
 const ja: TerrainCopy = {
@@ -79,13 +97,19 @@ const ja: TerrainCopy = {
   tileable: '読み込んだテクスチャの端をなじませてタイル化',
   texturePrompt: name => `ゲーム地形用のシームレスにタイルできる${name}の地面テクスチャ。真上から見下ろし、柔らかく均一な光、影なし、物体なし、文字なし、正方形。`,
   textureError: '8 × 8 ピクセル以上、20 MB 以下の PNG・JPEG・WebP 画像を使ってください。', agentFor: name => `${name} のテクスチャ`,
-  textureLimit: n => `Godot の Compatibility レンダラー（Web・モバイル）では、コントロール・調整色・湿り気マップのほかにスロットテクスチャを ${n} 枚まで使えます。それ以降のテクスチャ付きスロットは色で出力されます。`,
+  textureLimit: n => `Godot の Compatibility レンダラー（Web・モバイル）では、コントロール・調整色・湿り気マップのほかに個別のスロットテクスチャを ${n} 枚まで使えます。それを超えると、すべてのスロットテクスチャを 1 つのテクスチャ配列にまとめて出力し、どのスロットもテクスチャを保ちます。`,
   regionsTitle: 'リージョン', regionsHint: 'リージョンブラシを選び、マップ上で矩形をドラッグします。リージョンは名前付きの Area3D ボックスとして出力されます。',
   noRegions: 'リージョンはまだありません。', regionName: n => `リージョン ${n} の名前`, deleteRegion: n => `リージョン ${n} を削除`, defaultRegion: n => `リージョン ${n}`,
   exportGodot: 'Godot 4 地形を出力', heightmapSize: '16 ビット高さマップのサイズ', editorGrid: 'エディターのグリッド',
   largeHeightmap: mb => `4096 × 4096 では R16 と 16 ビット PNG が約 ${mb} MB 増えます。ZIP の書き出し中はブラウザに数百 MB の空きメモリが必要です。重いタブは先に閉じてください。`,
   exported: s => `${s.slots} 個のマテリアルスロット、${s.textures} 枚のテクスチャ、${s.regions} 個のリージョン、${s.holes} 個の穴サンプルを出力しました。`,
   paletteLocked: 'カラーはマテリアルレイヤーのない地形にだけ使われます。',
+  vegetation: '植生', plantTool: '植物と小物', plantKind: '植物の種類',
+  plantKinds: { mixed: '森林ミックス', conifer: '針葉樹', broadleaf: '広葉樹', shrub: '低木', rock: '岩' },
+  plantDensity: '100 m² あたりの本数', plantCount: n => `${n} 本の植物を配置済み`, plantsExported: n => ` 配置した植物 ${n} 本を MultiMesh で出力します。`,
+  weather: '開始時の天気', weathers: { clear: '晴れ', rain: '雨', snow: '雪' }, waterLevel: '水位（高さの %）', noWater: '0 = 水面なし',
+  applyToWorld: 'ワールド生成に適用', applyToWuxia: '武侠の夢に適用',
+  applyHint: '適用すると、この高さで川・湖・町の平地・ホットスポット・道を作り直し、塗ったマテリアルと植物は残します。',
 }
 
 export const terrainCopy: Readonly<Record<Lang, TerrainCopy>> = { en, zh, ja }

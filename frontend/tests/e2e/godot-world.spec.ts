@@ -221,6 +221,8 @@ async function openWorld(page: Page) {
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
+  // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.
+  await page.getByText('World Generator DLC', { exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'town sites' })).toBeVisible()
 }
 
@@ -307,7 +309,7 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   const types = [...scene.matchAll(/metadata\/type = "(\w+)"/g)].map(m => m[1])
   expect(new Set(types).size).toBeGreaterThanOrEqual(3)
   const environment = await text('world/environment.tscn')
-  for (const part of ['type="WorldEnvironment"', 'type="ProceduralSkyMaterial"', 'type="CPUParticles3D"', 'res://world/environment.gd']) expect(environment).toContain(part)
+  for (const part of ['type="WorldEnvironment"', 'res://world/sky.gdshader', 'type="CPUParticles3D"', 'res://world/environment.gd', 'weather = "snow"']) expect(environment).toContain(part)
   expect(await text('world/terrain_data.gd')).toMatch(/func get_height\(world_position: Vector3\) -> float:[\s\S]*func get_normal\(/)
   expect(await text('world/water.gdshader')).toContain('shader_type spatial;')
   for (const glb of ['world/terrain.glb', 'world/roads.glb', 'world/water.glb'].filter(name => zip.file(name))) {
@@ -342,7 +344,11 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   await page.getByRole('button', { name: 'Edit this terrain' }).click()
   const saving = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save project' }).click()
-  expect(JSON.parse(await readFile((await (await saving).path())!, 'utf8'))).toEqual(project)
+  // The editor opens the world's heights with paint layers seeded from its biomes and its vegetation as plants.
+  const edited = JSON.parse(await readFile((await (await saving).path())!, 'utf8'))
+  expect({ ...edited, paint: undefined }).toEqual({ ...project, paint: undefined })
+  expect(edited.paint.slots.map((s: { name: string }) => s.name)).toEqual(['Grass', 'Rock', 'Snow', 'Sand'])
+  expect(edited.paint.plants.length).toBeGreaterThan(0)
 })
 
 test('saves a world recipe and restores it from the file', async ({ page }) => {
