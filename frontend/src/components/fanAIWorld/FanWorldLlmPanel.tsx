@@ -59,19 +59,25 @@ function Hud({ llm, copy }: { llm: FanLlmState; copy: FanUiCopy }) {
   )
 }
 
-export default function FanWorldLlmPanel({ settings, onChange, credentials, setCredentials, ready, llm, copy }: Props) {
-  const [modelDraft, setModelDraft] = useState(settings.model)
-  const modelValid = FAN_MODEL_PATTERN.test(modelDraft)
+interface SettingsProps { settings: FanLlmSettings; onChange: (next: FanLlmSettings) => void; copy: FanUiCopy }
+
+function Toggles({ settings, onChange, copy }: SettingsProps) {
   const toggle = (key: 'enabled' | 'batch' | 'dialogue', checked: boolean) => onChange({ ...settings, [key]: checked })
-  const field = (label: string, key: NumberKey, step: number) =>
-    <NumberField label={label} field={key} step={step} settings={settings} onChange={onChange} />
   return (
-    <Flex vertical gap={8}>
-      <Typography.Title level={5} style={{ margin: 0 }}>{copy.llmTitle}</Typography.Title>
-      <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>{copy.llmIntro}</Typography.Paragraph>
+    <>
       <Checkbox checked={settings.enabled} onChange={e => toggle('enabled', e.target.checked)}>{copy.llmEnabled}</Checkbox>
       <Checkbox checked={settings.batch} onChange={e => toggle('batch', e.target.checked)}>{copy.llmBatch}</Checkbox>
       <Checkbox checked={settings.dialogue} onChange={e => toggle('dialogue', e.target.checked)}>{copy.llmDialogue}</Checkbox>
+    </>
+  )
+}
+
+/** Provider and model; a model name is applied only once it is valid, the draft keeps what the user typed. */
+function ModelFields({ settings, onChange, copy }: SettingsProps) {
+  const [modelDraft, setModelDraft] = useState(settings.model)
+  const modelValid = FAN_MODEL_PATTERN.test(modelDraft)
+  return (
+    <>
       <label className="fan-world-field">
         <span>{copy.provider}</span>
         <select aria-label={copy.provider} value={settings.provider} onChange={e => {
@@ -92,11 +98,32 @@ export default function FanWorldLlmPanel({ settings, onChange, credentials, setC
             if (FAN_MODEL_PATTERN.test(e.target.value)) onChange({ ...settings, model: e.target.value })
           }} />
       </label>
+    </>
+  )
+}
+
+function NumberFields({ settings, onChange, copy }: SettingsProps) {
+  const field = (label: string, key: NumberKey, step: number) =>
+    <NumberField label={label} field={key} step={step} settings={settings} onChange={onChange} />
+  return (
+    <>
       {field(copy.temperature, 'temperature', 0.1)}
       {field(copy.timeout, 'timeoutMs', 1000)}
       {field(copy.batchSize, 'batchSize', 1)}
       {field(copy.interval, 'intervalMs', 1000)}
       {field(copy.cooldown, 'npcCooldownMs', 1000)}
+    </>
+  )
+}
+
+export default function FanWorldLlmPanel({ settings, onChange, credentials, setCredentials, ready, llm, copy }: Props) {
+  return (
+    <Flex vertical gap={8}>
+      <Typography.Title level={5} style={{ margin: 0 }}>{copy.llmTitle}</Typography.Title>
+      <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>{copy.llmIntro}</Typography.Paragraph>
+      <Toggles settings={settings} onChange={onChange} copy={copy} />
+      <ModelFields settings={settings} onChange={onChange} copy={copy} />
+      <NumberFields settings={settings} onChange={onChange} copy={copy} />
       <StudioConnection value={credentials} service={settings.provider} change={next => {
         if (studioAccountChanged(next, credentials)) llm.clearHud()
         setCredentials(next)

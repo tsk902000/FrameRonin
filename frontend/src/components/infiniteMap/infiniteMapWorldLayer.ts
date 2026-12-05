@@ -45,3 +45,18 @@ export interface InfiniteMapWorldLayer {
   collectSprites?(ctx: CanvasRenderingContext2D, view: InfiniteMapView, push: (depth: number, draw: () => void) => void): void
   drawOverlay?(ctx: CanvasRenderingContext2D, view: InfiniteMapView): void
 }
+
+/** Input types that never take typed text: game keys keep working while one of them has focus. */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image'])
+
+/**
+ * True while focus is on a control that consumes typed letters (text fields, text areas,
+ * native selects with type-ahead, contentEditable). Movement and action keys ignore those
+ * keystrokes; checkboxes, radios, sliders and buttons do not block them.
+ */
+export function isTextEntryTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || typeof el.tagName !== 'string') return false
+  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true
+  return el.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.has((el as HTMLInputElement).type)
+}

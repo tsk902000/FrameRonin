@@ -1,6 +1,6 @@
 // Canvas drawing for the fanAIworld layer: NPC sprites (depth-sorted with the
 // map), medkits, speech bubbles, name tags, the safe-zone ring and the battle HUD.
-import { BR_HOLD_SECONDS, zoneRadius, type FanBattleRoyale } from '../../lib/fanAIWorld/battleRoyale'
+import { BR_HOLD_SECONDS, insideZone, zoneRadius, type FanBattleRoyale } from '../../lib/fanAIWorld/battleRoyale'
 import { fill } from '../../lib/fanAIWorld/copy'
 import { distance, type FanNpcState } from '../../lib/fanAIWorld/npcState'
 import type { FanWorldSim } from '../../lib/fanAIWorld/sim'
@@ -200,7 +200,7 @@ function drawBattleHud(ctx: CanvasRenderingContext2D, view: InfiniteMapView, sim
   const br = sim.br
   if (!br) return
   const p = br.player
-  const outside = Math.hypot(sim.env.player.x - br.center.x, sim.env.player.z - br.center.z) > zoneRadius(br, sim.now)
+  const outside = !insideZone(br, sim.env.player, sim.now)
   if (outside && p.status === 'alive' && !br.over) {
     ctx.fillStyle = 'rgba(170,20,70,0.18)'
     ctx.fillRect(0, 0, view.width, view.height)

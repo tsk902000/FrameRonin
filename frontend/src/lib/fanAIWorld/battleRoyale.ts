@@ -10,10 +10,15 @@ export const BR_PLAYER_HP = 100
 const BR_INITIAL_MEDKITS = 8
 const BR_MEDKIT_INTERVAL_MS = 40_000
 const BR_MEDKIT_CAP = 14
-/** [seconds since start, radius as a share of the start radius]; linear between stages. */
+/**
+ * [seconds since start, radius as a share of the start radius]; linear between stages.
+ * The last circle holds for 30 s and then closes completely, so every match ends.
+ */
 export const BR_STAGES: readonly (readonly [number, number])[] = [
-  [0, 1], [25, 1], [70, 0.66], [95, 0.66], [140, 0.4], [160, 0.4], [200, 0.2], [220, 0.2], [260, 0.07],
+  [0, 1], [25, 1], [70, 0.66], [95, 0.66], [140, 0.4], [160, 0.4], [200, 0.2], [220, 0.2], [260, 0.07], [290, 0.07], [320, 0],
 ]
+/** Seconds after the start when the zone has closed and nobody is safe any more. */
+export const BR_CLOSED_AT_S = BR_STAGES[BR_STAGES.length - 1][0]
 
 export interface FanMedkit { id: string; x: number; z: number }
 export interface FanBrHold { kind: 'pickup' | 'use'; targetId: string | null; progress: number }
@@ -58,8 +63,10 @@ export function poisonDps(br: Pick<FanBattleRoyale, 'startedAt'>, now: number): 
   return 3 + stage * 1.5
 }
 
+/** Once the zone has closed nobody is inside, not even someone standing on the centre. */
 export function insideZone(br: Pick<FanBattleRoyale, 'startedAt' | 'startRadius' | 'center'>, p: FanPoint, now: number): boolean {
-  return Math.hypot(p.x - br.center.x, p.z - br.center.z) <= zoneRadius(br, now)
+  const radius = zoneRadius(br, now)
+  return radius > 0 && Math.hypot(p.x - br.center.x, p.z - br.center.z) <= radius
 }
 
 export function createBattleRoyale(center: FanPoint, now: number): FanBattleRoyale {

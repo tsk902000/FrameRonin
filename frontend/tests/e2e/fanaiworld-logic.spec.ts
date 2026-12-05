@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { buildMenu, chooseRuleOption } from '../../src/lib/fanAIWorld/actions'
-import { BR_START_RADIUS, createBattleRoyale, insideZone, settleWinner, stepPlayerBr, zoneRadius } from '../../src/lib/fanAIWorld/battleRoyale'
+import {
+  BR_CLOSED_AT_S, BR_START_RADIUS, createBattleRoyale, insideZone, settleWinner, stepPlayerBr, zoneRadius,
+} from '../../src/lib/fanAIWorld/battleRoyale'
 import { llmNpcInput, pickBatch } from '../../src/lib/fanAIWorld/bridge'
 import { FAN_GAME_TEXT } from '../../src/lib/fanAIWorld/copy'
-import { buildPersonaPrompt, classifyIntent, fallbackReply, type FanDialogueContext } from '../../src/lib/fanAIWorld/dialogue'
+import {
+  buildChatMessages, buildPersonaPrompt, classifyIntent, fallbackReply, FAN_HISTORY_TURNS, type FanChatTurn, type FanDialogueContext,
+} from '../../src/lib/fanAIWorld/dialogue'
 import { startAction } from '../../src/lib/fanAIWorld/executor'
 import {
   applyUrlOverrides, buildDecisionPrompt, cleanText, DEFAULT_LLM_SETTINGS, parseDecisionReply, sanitizeLlmSettings, type FanLlmNpcInput,
@@ -33,9 +37,10 @@ function world(monsters: FanMonster[] = []): FanWorldEnv & { now: number } {
   return env
 }
 
-function run(sim: FanWorldSim, env: FanWorldEnv & { now: number }, frames: number): void {
+function run(sim: FanWorldSim, env: FanWorldEnv & { now: number }, frames: number, dt = DT): void {
+  env.dt = dt
   for (let i = 0; i < frames; i++) {
-    env.now += DT * 1000
+    env.now += dt * 1000
     sim.step(env)
   }
 }
@@ -224,13 +229,30 @@ test('answers dialogue with world context and rule-based replies in three langua
   }
 })
 
+test('long chats still open with the player and carry the persona in the first user message', () => {
+  const turns: FanChatTurn[] = []
+  for (let i = 1; i <= 12; i++) turns.push({ speaker: 'player', text: `p${i}` }, { speaker: 'npc', text: `n${i}` })
+  turns.push({ speaker: 'player', text: 'p13' })
+  const messages = buildChatMessages(turns, 'PERSONA', 'Traveler')
+  expect(messages[0]).toEqual({ role: 'user', text: 'PERSONA\n\nTraveler: p4' })
+  expect(messages).toHaveLength(FAN_HISTORY_TURNS - 1)
+  expect(messages.at(-1)).toEqual({ role: 'user', text: 'p13' })
+  expect(messages.every((m, i) => m.role === (i % 2 === 0 ? 'user' : 'assistant'))).toBe(true)
+  expect(messages.slice(1).some(m => m.text.includes('PERSONA'))).toBe(false)
+  expect(buildChatMessages([{ speaker: 'player', text: 'hi' }], 'P', 'T')).toEqual([{ role: 'user', text: 'P\n\nT: hi' }])
+})
+
 test('battle royale shrinks the zone, poisons, heals with held G, feigns and names a winner', () => {
   const br = createBattleRoyale({ x: 0, z: 0 }, 0)
   expect(zoneRadius(br, 10_000)).toBe(BR_START_RADIUS)
   expect(zoneRadius(br, 70_000)).toBeCloseTo(BR_START_RADIUS * 0.66)
-  expect(zoneRadius(br, 400_000)).toBeCloseTo(BR_START_RADIUS * 0.07)
+  expect(zoneRadius(br, 275_000)).toBeCloseTo(BR_START_RADIUS * 0.07)
+  expect(zoneRadius(br, BR_CLOSED_AT_S * 1000)).toBe(0)
+  expect(zoneRadius(br, 900_000)).toBe(0)
   expect(insideZone(br, { x: 500, z: 0 }, 0)).toBe(true)
   expect(insideZone(br, { x: 500, z: 0 }, 90_000)).toBe(false)
+  expect(insideZone(br, { x: 0, z: 0 }, 300_000)).toBe(true)
+  expect(insideZone(br, { x: 0, z: 0 }, BR_CLOSED_AT_S * 1000)).toBe(false)
   br.player.hp = 40
   br.medkits = [{ id: 'kit-1', x: 10, z: 0 }]
   const hold = (seconds: number, bite: { damage: number; killer: 'monster' } | null = null) => {
@@ -280,6 +302,58 @@ test('the sim eliminates NPCs by poison, freezes a feigning player and reports t
   const snap = snapshotWorld(sim, null)
   expect(snap.br).toMatchObject({ over: true, winner: 'Traveler', alive: 0 })
   expect(snap.br?.eliminations.map(e => e.killer)).toEqual(['poison', 'poison', 'poison', 'poison'])
+})
+
+test('a full battle royale match ends with a winner without any scripted HP or position edits', () => {
+  for (const seed of [1, 2, 3]) {
+    const env = world()
+    const sim = new FanWorldSim(seed, text)
+    sim.setRoster(buildBuiltinRoster('en', 18, seed))
+    run(sim, env, 1)
+    sim.startBattleRoyale()
+    // The player walks far out of the zone and falls to the poison; the NPCs play the match out alone.
+    env.player = { x: 2500, z: 0 }
+    const names = sim.npcs.map(npc => npc.profile.name)
+    for (let s = 0; s < BR_CLOSED_AT_S + 60 && !sim.br?.over; s++) run(sim, env, 10, 0.1)
+    const br = sim.br!
+    expect(br.over).toBe(true)
+    expect(br.player.status).toBe('eliminated')
+    expect(names).toContain(br.winner)
+    expect(sim.npcs.filter(npc => npc.status === 'active').length).toBeLessThanOrEqual(1)
+    expect(sim.events.at(-1)?.text).toBe(`Match over. Winner: ${br.winner}.`)
+    expect(snapshotWorld(sim, null).br).toMatchObject({ over: true, winner: br.winner })
+  }
+})
+
+test('during a battle royale wandering, patrol and flight stay inside the safe zone', () => {
+  const env = world()
+  const sim = new FanWorldSim(6, text)
+  sim.setRoster(buildBuiltinRoster('en', 18, 6))
+  run(sim, env, 1)
+  sim.startBattleRoyale()
+  expect(sim.npcs.every(npc => npc.home.x === npc.x && npc.home.z === npc.z)).toBe(true)
+  const br = sim.br!
+  sim.now = br.startedAt + 210_000
+  const reach = zoneRadius(br, sim.now) * 0.7
+  const wild = sim.npcs.find(npc => npc.profile.home === 'wild')!
+  const town = sim.npcs.find(npc => npc.profile.home === 'town')!
+  Object.assign(wild, { x: 100, z: 0 })
+  Object.assign(town, { x: 0, z: 100, home: { x: 2000, z: 0 } })
+  const option = (type: 'wander' | 'patrol' | 'flee', target: { x: number; z: number } | null = null) => ({
+    id: type, type, label: type, targetId: null, target, risk: 'low' as const, score: 0,
+  })
+  for (let i = 0; i < 20; i++) {
+    for (const [npc, type] of [[wild, 'wander'], [town, 'wander'], [town, 'patrol']] as const) {
+      startAction(sim, npc, option(type), 'rule', 'test', '')
+      expect(Math.hypot(npc.action!.dest!.x, npc.action!.dest!.z)).toBeLessThanOrEqual(reach + 1e-6)
+    }
+  }
+  startAction(sim, wild, option('flee', { x: 0, z: 0 }), 'rule', 'test', '')
+  const fled = wild.action!.dest!
+  expect(Math.hypot(fled.x, fled.z)).toBeCloseTo(reach)
+  expect(fled.x).toBeGreaterThan(0)
+  sim.stopBattleRoyale()
+  expect(Math.hypot(town.home.x - env.town.x, town.home.z - env.town.z)).toBeLessThan(Math.min(env.town.halfX, env.town.halfZ))
 })
 
 test('the inspector snapshot exposes context, scored menu, memories and events', () => {

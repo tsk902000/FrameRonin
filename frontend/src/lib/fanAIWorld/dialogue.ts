@@ -66,6 +66,27 @@ export function buildPersonaPrompt(ctx: FanDialogueContext, lang: FanLang): stri
   ].filter(Boolean).join('\n')
 }
 
+/** How many of the latest transcript lines go to the model. */
+export const FAN_HISTORY_TURNS = 20
+
+export interface FanChatTurn { speaker: 'player' | 'npc'; text: string }
+export interface FanChatMessage { role: 'user' | 'assistant'; text: string }
+
+/**
+ * The chat request for the latest turns. The window is trimmed to open on a player line, so the
+ * first message always comes from the user and carries the persona (providers such as Gemini
+ * through GrsAI reject a conversation that opens with the model). The persona leads that first
+ * player line instead of standing alone, which keeps user and assistant turns strictly alternating.
+ */
+export function buildChatMessages(turns: readonly FanChatTurn[], persona: string, playerName: string, limit = FAN_HISTORY_TURNS): FanChatMessage[] {
+  const recent = turns.slice(-limit)
+  const first = recent.findIndex(turn => turn.speaker === 'player')
+  if (first < 0) return []
+  return recent.slice(first).map((turn, index): FanChatMessage => (turn.speaker === 'npc'
+    ? { role: 'assistant', text: turn.text }
+    : { role: 'user', text: index === 0 ? `${persona}\n\n${playerName}: ${turn.text}` : turn.text }))
+}
+
 interface ReplyText {
   greet: string; busy: string; area: string; threats: string; calm: string; questYes: string; questNo: string
   tradeYes: string; tradeNo: string; bye: string; byeDanger: string; chat: string

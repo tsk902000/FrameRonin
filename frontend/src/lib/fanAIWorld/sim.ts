@@ -308,15 +308,20 @@ export class FanWorldSim implements FanCombatHost {
     this.br = br
     for (const npc of this.npcs) {
       const at = walkablePointNear(this, center, 40, br.startRadius * 0.8) ?? walkablePointNear(this, center, 0, 120) ?? center
-      Object.assign(npc, { x: at.x, z: at.z, status: 'active', hp: npc.maxHp, action: null, allyId: null, medkits: 0, engaged: false, nextThinkAt: this.now })
+      // The drop point is home for the match, so home-bound wandering starts inside the zone.
+      Object.assign(npc, { x: at.x, z: at.z, home: { ...at }, status: 'active', hp: npc.maxHp, action: null, allyId: null, medkits: 0, engaged: false, nextThinkAt: this.now })
     }
     spawnMedkits(br, this.now, this.rng, (x, z) => this.env.isWalkable(x, z))
     this.event('battle', fill(this.text.events.brStart, { n: this.npcs.length }), [])
   }
 
+  /** Ends the match: the fallen come back in town and everyone gets a home in their own area again. */
   stopBattleRoyale(): void {
     this.br = null
-    for (const npc of this.npcs) if (npc.status !== 'active') this.revive(npc)
+    for (const npc of this.npcs) {
+      if (npc.status !== 'active') this.revive(npc)
+      npc.home = this.spawnPoint(npc.profile)
+    }
   }
 
   toggleFeign(): void {

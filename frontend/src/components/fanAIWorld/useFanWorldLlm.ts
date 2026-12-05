@@ -1,12 +1,13 @@
 // LLM brain scheduling for fanAIworld: settings persisted without secrets, one
 // batched request per interval through the local model bridge, strict menu
 // validation with rule fallback, and the decision/dialogue HUD log.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { llmNpcInput, llmWorldInput, pickBatch } from '../../lib/fanAIWorld/bridge'
 import {
   applyUrlOverrides, buildDecisionPrompt, DEFAULT_LLM_SETTINGS, FAN_MODEL_PATTERN, parseDecisionReply, sanitizeLlmSettings,
-  type FanLlmSettings,
+  type FanLlmParse, type FanLlmSettings,
 } from '../../lib/fanAIWorld/llm'
+import type { FanWorldSim } from '../../lib/fanAIWorld/sim'
 import type { FanLang } from '../../lib/fanAIWorld/types'
 import { canConnect, studioRequest, studioSettings, type StudioCredentials } from '../../lib/modelStudio'
 import type { FanWorldController } from './fanWorldController'
@@ -77,20 +78,53 @@ export interface FanLlmState {
   runNow: () => void
 }
 
-export function useFanWorldLlm(controller: FanWorldController, settings: FanLlmSettings, credentials: StudioCredentials, lang: FanLang, copy: FanUiCopy): FanLlmState {
-  const [pending, setPending] = useState(false)
-  const [lastError, setLastError] = useState('')
-  const [hud, setHud] = useState<FanHudEntry[]>([])
-  const inFlight = useRef(false)
-  const lastBatchAt = useRef(-Infinity)
-  const askedAt = useRef(new Map<string, number>())
-  const seq = useRef(0)
+type HudLog = FanLlmState['log']
 
-  const log = useCallback((entry: Omit<FanHudEntry, 'id'>) => {
+/** The newest-first decision/dialogue log shown in the AI brain tab. */
+function useHudLog(): [FanHudEntry[], HudLog, () => void] {
+  const [hud, setHud] = useState<FanHudEntry[]>([])
+  const seq = useRef(0)
+  const log = useCallback<HudLog>(entry => {
     seq.current += 1
     const id = seq.current
     setHud(list => [{ ...entry, id }, ...list].slice(0, HUD_LIMIT))
   }, [])
+  const clear = useCallback(() => setHud([]), [])
+  return [hud, log, clear]
+}
+
+/** Applies the validated decisions, falls back to the rule brain for every problem and logs each outcome. */
+function applyReply(sim: FanWorldSim, parsed: FanLlmParse, copy: FanUiCopy, log: HudLog): void {
+  const nameOf = (npcId: string) => sim.findNpc(npcId)?.profile.name ?? npcId
+  for (const decision of parsed.decisions) {
+    const result = sim.applyExternalDecision(decision.npcId, decision.optionId, decision.reason, decision.line, copy.fallbackInvalid)
+    if (result.status !== 'skipped') log({ kind: result.status === 'applied' ? 'decision' : 'fallback', npc: nameOf(decision.npcId), text: result.option.label, detail: decision.reason })
+  }
+  for (const problem of parsed.problems) {
+    const reason = problem.problem === 'invalid-option' ? copy.fallbackInvalid : copy.fallbackMissing
+    const result = sim.applyExternalDecision(problem.npcId, '', '', '', reason)
+    if (result.status !== 'skipped') log({ kind: 'fallback', npc: nameOf(problem.npcId), text: result.option.label, detail: reason })
+  }
+}
+
+/** Checks every TICK_MS and runs a batch once the configured interval has passed since the last one. */
+function useBatchTimer(settings: FanLlmSettings, credentials: StudioCredentials, lastBatchAt: MutableRefObject<number>, runBatch: () => Promise<void>): void {
+  useEffect(() => {
+    if (!settings.batch || !llmReady(settings, credentials)) return
+    const timer = window.setInterval(() => {
+      if (performance.now() - lastBatchAt.current >= settings.intervalMs) void runBatch()
+    }, TICK_MS)
+    return () => window.clearInterval(timer)
+  }, [settings, credentials, lastBatchAt, runBatch])
+}
+
+export function useFanWorldLlm(controller: FanWorldController, settings: FanLlmSettings, credentials: StudioCredentials, lang: FanLang, copy: FanUiCopy): FanLlmState {
+  const [pending, setPending] = useState(false)
+  const [lastError, setLastError] = useState('')
+  const [hud, log, clearHud] = useHudLog()
+  const inFlight = useRef(false)
+  const lastBatchAt = useRef(-Infinity)
+  const askedAt = useRef(new Map<string, number>())
 
   const runBatch = useCallback(async () => {
     if (inFlight.current || !controller.isRunning || !llmReady(settings, credentials)) return
@@ -104,18 +138,7 @@ export function useFanWorldLlm(controller: FanWorldController, settings: FanLlmS
     setPending(true)
     try {
       const reply = await askModel(settings, credentials, [{ role: 'user', text: buildDecisionPrompt(inputs, llmWorldInput(sim), lang) }])
-      const parsed = parseDecisionReply(reply, inputs)
-      for (const decision of parsed.decisions) {
-        const result = sim.applyExternalDecision(decision.npcId, decision.optionId, decision.reason, decision.line, copy.fallbackInvalid)
-        const name = sim.findNpc(decision.npcId)?.profile.name ?? decision.npcId
-        if (result.status !== 'skipped') log({ kind: result.status === 'applied' ? 'decision' : 'fallback', npc: name, text: result.option.label, detail: decision.reason })
-      }
-      for (const problem of parsed.problems) {
-        const reason = problem.problem === 'invalid-option' ? copy.fallbackInvalid : copy.fallbackMissing
-        const result = sim.applyExternalDecision(problem.npcId, '', '', '', reason)
-        const name = sim.findNpc(problem.npcId)?.profile.name ?? problem.npcId
-        if (result.status !== 'skipped') log({ kind: 'fallback', npc: name, text: result.option.label, detail: reason })
-      }
+      applyReply(sim, parseDecisionReply(reply, inputs), copy, log)
       setLastError('')
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -128,17 +151,7 @@ export function useFanWorldLlm(controller: FanWorldController, settings: FanLlmS
     }
   }, [controller, settings, credentials, lang, copy, log])
 
-  useEffect(() => {
-    if (!settings.batch || !llmReady(settings, credentials)) return
-    const timer = window.setInterval(() => {
-      if (performance.now() - lastBatchAt.current >= settings.intervalMs) void runBatch()
-    }, TICK_MS)
-    return () => window.clearInterval(timer)
-  }, [settings, credentials, runBatch])
+  useBatchTimer(settings, credentials, lastBatchAt, runBatch)
 
-  return {
-    pending, lastError, hud, log,
-    clearHud: () => setHud([]),
-    runNow: () => { void runBatch() },
-  }
+  return { pending, lastError, hud, log, clearHud, runNow: () => { void runBatch() } }
 }

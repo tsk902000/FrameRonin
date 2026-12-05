@@ -14,6 +14,9 @@ const STUCK_ABORT = 2.6
 const ATTACK_RANGE = 16
 const ATTACK_COOLDOWN_MS = 900
 const MEDKIT_HEAL = 50
+/** During a battle royale, roaming destinations stay within this share of the zone radius. */
+const ZONE_MARGIN = 0.7
+const RUSH_SPREAD = 60
 
 export const ACTION_EMOJI: Record<FanActionType, string> = {
   wander: '🚶', hold: '…', patrol: '👀', gather_wood: '🪓', deliver_wood: '📦', gather_herbs: '🌿', hail: '👋',
@@ -63,22 +66,52 @@ function fleeSpot(host: FanExecHost, npc: FanNpcState, threat: FanPoint): FanPoi
   return walkablePointNear(host, away, 0, 50) ?? away
 }
 
+/** How far from the zone centre a roaming NPC may aim right now, or null outside a match. */
+function zoneReach(host: FanExecHost): number | null {
+  return host.br ? zoneRadius(host.br, host.now) * ZONE_MARGIN : null
+}
+
+/** Moves `p` toward the zone centre until it lies within the safe reach (direction kept). */
+function pullIntoZone(host: FanExecHost, p: FanPoint): FanPoint {
+  const reach = zoneReach(host)
+  const centre = host.br?.center
+  if (reach === null || !centre) return p
+  const d = distance(p, centre)
+  if (d <= reach) return p
+  const k = reach / d
+  return { x: centre.x + (p.x - centre.x) * k, z: centre.z + (p.z - centre.z) * k }
+}
+
+/** Keeps a roaming point that is already safe; otherwise picks a walkable one inside the zone. */
+function roamInZone(host: FanExecHost, p: FanPoint | null): FanPoint | null {
+  const reach = zoneReach(host)
+  const centre = host.br?.center
+  if (reach === null || !centre || (p && distance(p, centre) <= reach)) return p
+  return walkablePointNear(host, centre, 0, reach) ?? { ...centre }
+}
+
 function skirtSpot(host: FanExecHost, npc: FanNpcState): FanPoint | null {
   const br = host.br
   if (!br) return null
-  const r = zoneRadius(br, host.now) * 0.7
+  const r = zoneRadius(br, host.now) * ZONE_MARGIN
   const d = distance(npc, br.center) || 1
   return { x: br.center.x + ((npc.x - br.center.x) / d) * r, z: br.center.z + ((npc.z - br.center.z) / d) * r }
+}
+
+function rushSpot(host: FanExecHost): FanPoint | null {
+  const br = host.br
+  if (!br) return null
+  return walkablePointNear(host, br.center, 0, Math.min(RUSH_SPREAD, zoneRadius(br, host.now) * ZONE_MARGIN)) ?? { ...br.center }
 }
 
 function initialDest(host: FanExecHost, npc: FanNpcState, option: FanActionOption): FanPoint | null {
   const wild = npc.profile.home === 'wild'
   switch (option.type) {
-    case 'wander': return walkablePointNear(host, wild ? npc : npc.home, 20, wild ? 110 : 60)
-    case 'patrol': return walkablePointNear(host, npc.home, 10, 70)
+    case 'wander': return roamInZone(host, walkablePointNear(host, wild ? npc : npc.home, 20, wild ? 110 : 60))
+    case 'patrol': return roamInZone(host, walkablePointNear(host, npc.home, 10, 70))
     case 'deliver_wood': case 'rest_village': return townSpot(host)
-    case 'flee': return option.target ? fleeSpot(host, npc, option.target) : null
-    case 'br_rush_center': return host.br ? walkablePointNear(host, host.br.center, 0, 60) ?? host.br.center : null
+    case 'flee': return option.target ? pullIntoZone(host, fleeSpot(host, npc, option.target)) : null
+    case 'br_rush_center': return rushSpot(host)
     case 'br_skirt_inside': return skirtSpot(host, npc)
     case 'hold': case 'level_up': case 'br_use_medkit': return null
     default: return option.target

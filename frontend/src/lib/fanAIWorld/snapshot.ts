@@ -1,6 +1,6 @@
 // Plain, immutable views of the simulation for React: the roster list, the
 // runtime inspector for the nearest NPC, the event log and battle-royale status.
-import { zoneRadius } from './battleRoyale'
+import { insideZone, zoneRadius } from './battleRoyale'
 import { clockLabel, describeContext, type FanContext } from './context'
 import { distance, retrieveMemories, xpToNext, type FanNpcState } from './npcState'
 import type { FanWorldSim } from './sim'
@@ -116,7 +116,7 @@ function brSnapshot(sim: FanWorldSim): FanBrSnapshot | null {
     eliminations: br.eliminations.slice(-8).reverse().map(({ name, killer }) => ({ name, killer })),
     winner: br.winner,
     over: br.over,
-    outside: Math.hypot(sim.env.player.x - br.center.x, sim.env.player.z - br.center.z) > radius,
+    outside: !insideZone(br, sim.env.player, sim.now),
   }
 }
 

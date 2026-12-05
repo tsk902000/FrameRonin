@@ -35,7 +35,7 @@ import {
   type CityGenParams,
   type CityPropDef,
 } from './infiniteMapCity'
-import type { InfiniteMapFrame, InfiniteMapView, InfiniteMapWorldLayer } from './infiniteMapWorldLayer'
+import { isTextEntryTarget, type InfiniteMapFrame, type InfiniteMapView, type InfiniteMapWorldLayer } from './infiniteMapWorldLayer'
 
 /**
  * @fileoverview 无限地图主场景：程序化地形 + 透视/俯视双模式 + 小镇/树/野怪/粒子/兽人小屋。
@@ -1479,12 +1479,6 @@ function drawScenePostFx(
 
 // ---------- 可选世界层（fanAIworld）：投影与每帧世界快照 ----------
 
-/** 输入框内打字时不触发移动键 */
-function isEditableTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-}
-
 function layerView(edit: boolean, camX: number, camZ: number, topCx: number, topCz: number): InfiniteMapView {
   return {
     topdown: edit,
@@ -1980,7 +1974,7 @@ export default function InfiniteMapScene({
 
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return
+      if (isTextEntryTarget(e.target)) return
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault()
       }

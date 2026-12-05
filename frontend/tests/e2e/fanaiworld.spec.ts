@@ -39,7 +39,11 @@ test('tile 37 opens fanAIworld; F greets a camp NPC with rule-based dialogue and
   const rows = page.getByRole('table', { name: 'NPC roster' }).locator('tbody tr')
   await expect(rows).toHaveCount(18)
   await expect(page.getByText('Your NPC library is empty.', { exact: false })).toBeVisible()
-  await focusWorld(page)
+  // A focused checkbox does not take typed text, so F still greets without refocusing the map.
+  const libraryToggle = page.getByRole('checkbox', { name: 'NPCs from my NPC library' })
+  await libraryToggle.uncheck()
+  await libraryToggle.check()
+  await expect(libraryToggle).toBeFocused()
   await page.keyboard.press('KeyF')
   const transcript = page.getByRole('list', { name: 'Transcript' })
   await expect(page.getByText(/^Talking with /)).toBeVisible()
