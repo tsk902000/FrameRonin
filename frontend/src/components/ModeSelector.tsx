@@ -62,6 +62,7 @@ const GEM_CHAR_V3_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURICom
 const IMAGE_WORKFLOW_CARDS = [
   { mode: 'apiImage', title: 'apiCatalogTitle', description: 'apiCatalogIntro', Icon: PictureOutlined },
   { mode: 'freeImage', title: 'freeImageTitle', description: 'freeImageIntro', Icon: PictureOutlined },
+  { mode: 'uiIcons', title: 'uiIconsTitle', description: 'uiIconsIntro', Icon: AppstoreOutlined },
   { mode: 'starterCharacter', title: 'starterCharacterTitle', description: 'starterCharacterIntro', Icon: PictureOutlined },
   { mode: 'turnaround', title: 'sequenceTurnaroundTitle', description: 'sequenceTurnaroundIntro', Icon: ArrowsAltOutlined },
   { mode: 'actionPack', title: 'actionPackTitle', description: 'actionPackIntro', Icon: ArrowsAltOutlined },
@@ -128,6 +129,8 @@ export default function ModeSelector({ onSelect }: Props) {
   const { t, lang } = useLanguage()
   const cardText = (key: string) => key === 'apiCatalogTitle' ? {en:'API generation', zh:'API 生图', ja:'API 画像生成'}[lang] :
     key === 'apiCatalogIntro' ? {en:'One Image action sheets, Free Sequence and Quick Reskin.',zh:'一图系列动作图集、自由序列与快速换皮。',ja:'1枚絵アクションシート、自由シーケンス、クイック着せ替え。'}[lang] :
+    key === 'uiIconsTitle' ? {en:'UI & Icons', zh:'UI&图标', ja:'UI＆アイコン'}[lang] :
+    key === 'uiIconsIntro' ? {en:'Extract one UI element from a screenshot or generate a transparent game icon.',zh:'从截图中提取单个 UI 元素，或生成透明游戏图标。',ja:'スクリーンショットから UI 要素を抽出、または透明なゲームアイコンを生成。'}[lang] :
     key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
   const openPreset = useGemImagePreset()
   const { openGenerator } = useAgentImageGenerator()
