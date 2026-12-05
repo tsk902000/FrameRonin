@@ -4,7 +4,7 @@ import { generateAgentImage, type ImageAgent } from '../api'
 import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import SpinDirectionPicker from './SpinDirectionPicker'
-import { actions, directions, outputDirections, packArchive, packCheckpoint, readJob, requestedCellSide, splitTurnaround, type Action, type Direction, type Pack, type SpinSelection } from '../lib/actionPack'
+import { ACTION_PROMPT_LIMIT, actionPrompt, actions, defaultActionPrompt, directions, outputDirections, packArchive, packCheckpoint, readJob, requestedCellSide, splitTurnaround, type Action, type Direction, type Pack, type SpinSelection } from '../lib/actionPack'
 
 function downloadFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -38,6 +38,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
   const [exportDirection, setExportDirection] = useState<Direction | 'all'>('all')
   const [delay, setDelay] = useState(100)
   const [pack, setPack] = useState<Pack>()
+  const [draftPrompts, setDraftPrompts] = useState<Partial<Record<Action, string>>>({})
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -90,7 +91,15 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     if ((!sheet && !spin) || !selected.length) return
     const refs = spin?.refs ?? await splitTurnaround(sheet!, independent)
     const jobs: Pack['jobs'] = selected.flatMap(action => directions.filter(d => refs[d]).map(direction => ({action,direction,status:'pending'})))
-    await save({id:crypto.randomUUID(), revision:'', provider, delay, refs, jobs, spin:spin?.metadata})
+    const prompts = Object.fromEntries(selected.map(action => [action, (draftPrompts[action] ?? defaultActionPrompt(action)).slice(0, ACTION_PROMPT_LIMIT)]))
+    await save({id:crypto.randomUUID(), revision:'', provider, delay, refs, jobs, spin:spin?.metadata, prompts})
+    setDraftPrompts({})
+  }
+
+  async function savePrompts() {
+    if (!pack) return
+    await save({...pack, prompts: {...pack.prompts, ...draftPrompts}})
+    setDraftPrompts({})
   }
 
   async function run(index?: number) {
@@ -108,7 +117,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
         'Animate the referenced character facing ' + job.direction + ' throughout a ' + job.action + ' action.',
         'Return one transparent PNG atlas, exactly 6 columns by ' + rows + ' rows, equal square cells of ' + side + ' pixels.',
         'Use all ' + (rows * 6) + ' frames in row-major chronological order. Show distinct natural motion phases, consistent scale, feet anchor and facing. No text, grid lines or shadows.',
-        job.action === 'attack' ? 'Show anticipation, strike, follow-through and recovery in one attack.' : 'Build a seamless animation loop.'
+        actionPrompt(next.prompts, job.action)
       ].join(' ')
       job.status = 'running'
       job.detail = undefined
@@ -134,6 +143,11 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     downloadFile(await packArchive(subset, exportDirection === 'all' ? undefined : exportDirection), 'action-pack.zip')
   }
   const canRun = ready && !busy && !unsaved && local && !!connection.token.trim()
+  const promptActions = pack ? actions.filter(a => pack.jobs.some(j => j.action === a)) : selected
+  const promptFields = promptActions.map(a => <label key={a} style={{display:'block',width:'100%'}}>{l('Action prompt','动作提示词','アクションプロンプト')} · {actionNames[a]}
+    <Input.TextArea aria-label={l('Action prompt','动作提示词','アクションプロンプト') + ' · ' + actionNames[a]} disabled={busy} maxLength={ACTION_PROMPT_LIMIT} autoSize={{minRows:1,maxRows:4}}
+      value={draftPrompts[a] ?? (pack ? actionPrompt(pack.prompts, a) : defaultActionPrompt(a))}
+      onChange={e => setDraftPrompts(current => ({...current, [a]: e.target.value}))}/></label>)
   return <Card><Flex vertical gap={12} align="start">
     <Button disabled={busy} onClick={onBack}>{l('Back','返回','戻る')}</Button>
     <h2>{l('Eight-direction action pack','八方向角色动作包','8方向アクションパック')}</h2>
@@ -147,6 +161,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
         onChange={e => setSelected(e.target.checked ? [...selected,a] : selected.filter(v => v !== a))}/>{actionNames[a]}</label>)}</Flex>
       <label><input type="checkbox" checked={spin ? true : independent} disabled={busy || !!spin} onChange={e => setIndependent(e.target.checked)}/>{l('Generate all eight directions independently (default mirrors the three right views)','八向独立生成（默认逐帧镜像补齐右侧三向）','8方向を個別生成（既定では右側3方向を反転）')}</label>
       <label>{l('Frame duration (ms)','帧时长（毫秒）','フレーム時間（ms）')} <InputNumber min={10} max={2000} step={10} value={delay} onChange={v => setDelay(Math.max(10,Math.min(2000,Math.round((v ?? 100)/10)*10)))}/></label>
+      {promptFields}
     </>}
     <label>{t('agentImageProvider')} <Select<ImageAgent> aria-label={t('agentImageProvider')} disabled={!!pack || busy} value={pack?.provider ?? provider} onChange={setProvider}
       options={['codex','claude','antigravity'].map(value => ({value,label:value}))}/></label>
@@ -162,6 +177,11 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
         <Button disabled={busy || !pack.jobs.some(j => j.sheet && (exportAction === 'all' || exportAction === j.action) && (exportDirection === 'all' || outputDirections(pack, j.direction).includes(exportDirection)))} onClick={() => void work(download, true)}>{l('Export completed animations (ZIP)','导出已完成动画（ZIP）','完了したアニメを出力（ZIP）')}</Button>
         {unsaved && <Button disabled={busy} onClick={() => void work(() => save(pack))}>{l('Retry saving','重新保存','保存を再試行')}</Button>}
       </Flex>
+      <details style={{width:'100%'}}><summary>{l('Action prompts','动作提示词','アクションプロンプト')}</summary>
+        <Flex vertical gap={8} align="start">{promptFields}
+          <Button disabled={busy || unsaved || !Object.keys(draftPrompts).length} onClick={() => void work(savePrompts)}>{l('Save prompts','保存提示词','プロンプトを保存')}</Button>
+        </Flex>
+      </details>
       <ol>{pack.jobs.map((j,i) => <li key={j.action+j.direction}>{actionNames[j.action]} · {directionName(j.direction)} · {j.status === 'running' && !busy ? l('interrupted — check before retry','中断，请核对后重试','中断。確認後に再実行') : statusNames[j.status]}
         {j.frameSide && <span> · {j.frameSide}×{j.frameSide} px</span>}
         {j.rejectedSheet && <Button onClick={() => downloadFile(j.rejectedSheet!, j.rejectedSheet!.name)}>{l('Download rejected sheet','下载未通过检查的图集','検査に失敗したシートを保存')}</Button>}
