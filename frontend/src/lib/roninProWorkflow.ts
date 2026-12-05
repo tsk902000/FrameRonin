@@ -89,6 +89,26 @@ export interface WorkflowAgentImageSettings {
   useReference: boolean
 }
 
+/** Compose provider-independent requests after per-line batching and reference selection. */
+export function workflowAgentPrompt(settings: WorkflowAgentImageSettings) {
+  const prompt = settings.prompt.trim()
+  if (!settings.hosted) return prompt
+  const { size, ratio } = settings.hosted
+  const hints: string[] = []
+  if (/^[1-9]\d?:[1-9]\d?$/.test(ratio)) hints.push('aspect ratio ' + ratio)
+  if (/^[124]K$/i.test(size)) hints.push('resolution ' + size.toUpperCase())
+  if (!hints.length) return prompt
+  const request = prompt + '\n\nRequested image composition: ' + hints.join(', ') + '.'
+  if (request.length > 4000) throw new Error('Shorten the image prompt so it fits 4,000 characters including the imported composition settings.')
+  return request
+}
+
+export function validateWorkflowAgentPrompts(settings: WorkflowAgentImageSettings) {
+  if (!settings.hosted) return
+  const prompts = settings.onePromptPerLine ? settings.prompt.split(/\r\n?|\n/) : [settings.prompt]
+  for (const prompt of prompts) workflowAgentPrompt({ ...settings, prompt })
+}
+
 export type WorkflowImageGenerator = (settings: WorkflowAgentImageSettings, reference?: Blob, nodeId?: string) => Promise<Blob>
 
 export const DEFAULT_WORKFLOW_AGENT_IMAGE: WorkflowAgentImageSettings = {

@@ -348,12 +348,14 @@ def jobs_for(kind, plan, base, prep, *, frozen_inputs=False):
             animation(out, split(image, cols, rows, count), cols, [delay] * count)
 
         roles = ", ".join(p.stem for p in images)
-        yield job(
-            "sequence",
-            f"Create a transparent {cols}-column by {rows}-row square-cell atlas, {count} ordered animation frames row-major. References in order: {roles}. Preserve positions, scale and endpoints. {prompt}",
-            images,
-            export,
-        )
+        draw_count = integer(plan.get("drawCount", 1), 1, 20)
+        for index in range(1, draw_count + 1):
+            yield job(
+                "sequence" if draw_count == 1 else f"sequence-{index:02}",
+                f"Create a transparent {cols}-column by {rows}-row square-cell atlas, {count} ordered animation frames row-major. References in order: {roles}. Preserve positions, scale and endpoints. {prompt}",
+                images,
+                export,
+            )
     elif kind == "action-pack":
         source = raster(path(plan["turnaround"]))
         if max(source.size) > 3072 or (
@@ -680,6 +682,11 @@ def run(
         raise ValueError("--retry requires --resume.")
     plan_bytes = plan_file.read_bytes()
     plan = json.loads(plan_bytes.decode("utf-8-sig"))
+    if resume and kind == "free-sequence":
+        # Older versions ignored drawCount and recorded one unnumbered job.
+        recorded = json.loads((out / "manifest.json").read_text(encoding="utf8"))
+        if set(recorded["jobs"]) == {"sequence"}:
+            plan["drawCount"] = 1
     with TemporaryDirectory(prefix="frameronin-plan-") as scratch:
         jobs = list(jobs_for(kind, plan, plan_file.resolve().parent, Path(scratch), frozen_inputs=resume))
         names = [j[0] for j in jobs]

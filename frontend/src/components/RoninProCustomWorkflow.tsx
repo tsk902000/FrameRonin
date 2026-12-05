@@ -27,6 +27,8 @@ import { generateAgentImage, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import {
   DEFAULT_WORKFLOW_AGENT_IMAGE,
+  workflowAgentPrompt,
+  validateWorkflowAgentPrompts,
   WORKFLOW_DRAG_INPUT_IMAGE_INDEX,
   WORKFLOW_PALETTE,
   batchConfigurationKey,
@@ -467,6 +469,12 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
           message.warning(t('roninProWorkflowAgentPromptRequired'))
           return
         }
+        try {
+          agentSettings.forEach(validateWorkflowAgentPrompts)
+        } catch (error) {
+          message.warning(error instanceof Error ? error.message : String(error))
+          return
+        }
         if (executedNodes.some((node) => node.agentImage?.uploadReference && !uploads.has(node.id))) {
           message.warning(t('hostedWorkflowUpload'))
           return
@@ -494,7 +502,7 @@ export default function RoninProCustomWorkflow({ onSendToFineProcess }: RoninPro
             [reference], 'blueprint-reference.png', { type: reference.type }
           )
           try {
-            const blob = await generateAgentImage(settings.provider, settings.prompt.trim(), connection.token.trim(), controller.signal, file)
+            const blob = await generateAgentImage(settings.provider, workflowAgentPrompt(settings), connection.token.trim(), controller.signal, file)
             if (nodeId) {
               const ambiguous = previewCache.images.has(nodeId) || retry || (batchPlan && batchPlan.outputs.length > 1) ||
                 ((strategy.kind === 'all' || strategy.kind === 'dag_per_file') && fileItems.length > 1)

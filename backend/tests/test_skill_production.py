@@ -48,6 +48,44 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(atlas.size, (8, 8))
             self.assertEqual(atlas.getpixel((7, 7))[3], 0)
 
+    def test_free_sequence_recovers_variant_without_rendering_again(self):
+        Image.new("RGBA", (7, 5), "green").save(self.root / "first.png")
+        colors = iter(("red", "blue"))
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            Image.new("RGBA", (8, 4), next(colors)).save(work / "original.png")
+
+        self.execute("free-sequence", {"first": "first.png", "frames": 2, "drawCount": 2}, render)
+        second = self.out / "sequence-02" / "atlas.png"
+        second.unlink()
+        production.run("free-sequence", None, self.out, "codex", self.root, resume=True,
+                       renderer=Mock(side_effect=AssertionError("unexpected generation")))
+        with Image.open(second) as atlas:
+            self.assertEqual(atlas.getpixel((0, 0)), (0, 0, 255, 255))
+        with Image.open(self.out / "sequence-01" / "atlas.png") as atlas:
+            self.assertEqual(atlas.getpixel((0, 0)), (255, 0, 0, 255))
+
+    def test_legacy_free_sequence_ignores_unused_draw_count_on_resume(self):
+        Image.new("RGBA", (4, 4), "red").save(self.root / "first.png")
+        jobs_for = production.jobs_for
+
+        def legacy_jobs(kind, plan, *args, **kwargs):
+            return jobs_for(kind, {**plan, "drawCount": 1}, *args, **kwargs)
+
+        def render(agent, repo, prompt, refs, work):
+            work.mkdir()
+            Image.new("RGBA", (8, 4), "red").save(work / "original.png")
+
+        with patch.object(production, "jobs_for", legacy_jobs):
+            self.execute("free-sequence", {"first": "first.png", "frames": 2, "drawCount": 7}, render)
+        atlas = self.out / "sequence" / "atlas.png"
+        atlas.unlink()
+        production.run("free-sequence", None, self.out, "codex", self.root, resume=True,
+                       renderer=Mock(side_effect=AssertionError("unexpected generation")))
+        self.assertTrue(atlas.is_file())
+        self.assertEqual(list(self.out.glob("sequence-*")), [])
+
     def test_reskin_preserves_absent_infinite_and_finite_gif_repeat_counts(self):
         sequences = []
         for name, repeat in (("once", None), ("forever", 0), ("finite", 513)):

@@ -100,7 +100,7 @@ for (const template of ['text-to-image', 'image-connection', 'image-upload']) {
     const fixture = JSON.parse(await readFile(`tests/fixtures/hosted-workflows/api-${template}.json`, 'utf8'))
     const hosted = fixture.nodes.find((node: { type: string }) => node.type === 'apiImageGenerate')
     const privateFields = { apiKey: 'fixture-private-key', endpoint: 'https://private.invalid', path: 'private-reference.png' }
-    Object.assign(hosted.apiImage, privateFields)
+    Object.assign(hosted.apiImage, privateFields, { aspectRatio: '16:9', imageSize: '2K' })
     await connect(page)
     let submissions = 0
     const reference = template !== 'text-to-image'
@@ -108,6 +108,8 @@ for (const template of ['text-to-image', 'image-connection', 'image-upload']) {
       submissions++
       const body = route.request().postDataBuffer()!
       expect(body.toString()).toContain(prompt)
+      expect(body.toString()).toContain('aspect ratio 16:9, resolution 2K')
+      expect(body.toString()).not.toContain('nano-banana-2')
       if (template === 'image-upload') expect(body.includes(png)).toBe(true)
       if (template === 'image-connection') {
         const pngOffset = body.indexOf(Buffer.from([137, 80, 78, 71]))
@@ -243,7 +245,7 @@ for (const template of ['text-to-image', 'image-upload', 'image-connection']) {
         const offset = body.indexOf(Buffer.from([137, 80, 78, 71]))
         expect(offset).toBeGreaterThan(0)
         expect(body.readUInt32BE(offset + 16)).toBe(template === 'image-upload' ? 64 : 512)
-      } else expect(route.request().postDataJSON().prompt).toBe(line)
+      } else expect(route.request().postDataJSON().prompt).toBe(line + '\n\nRequested image composition: resolution 1K.')
       requests.push(line)
       if (requests.length === 1) return route.fulfill({ status: 503, json: { detail: 'Fixture failure' } })
       return route.fulfill({ contentType: 'image/png', body: png })
@@ -352,4 +354,15 @@ test('preflights and runs two connected multi-prompt generation stages', async (
   await page.getByRole('button',{name:'Run workflow',exact:true}).click()
   await expect(page.getByRole('button',{name:'Download PNG'})).toHaveCount(6)
   expect([heads,branches]).toEqual([2,6])
+})
+test('rejects an imported composition over the prompt cap before submitting', async ({page}) => {
+  await importBlueprint(page,[{id:'gen',type:'apiImageGenerate',apiImage:{
+    prompt:'a'.repeat(4000),imageToImage:false,aspectRatio:'2:1',imageSize:'2K',
+  }}])
+  await connect(page)
+  let requests=0
+  await page.route('**/api/image-agents/generate*', route=>{requests++;return route.abort()})
+  await page.getByRole('button',{name:'Run workflow',exact:true}).click()
+  await expect(page.getByText(/Shorten the image prompt/).first()).toBeVisible()
+  expect(requests).toBe(0)
 })

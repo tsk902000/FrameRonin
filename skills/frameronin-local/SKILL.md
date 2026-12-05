@@ -38,7 +38,7 @@ python <skill-directory>/scripts/production.py action-pack --repo . --agent code
 python <skill-directory>/scripts/production.py max-batch --repo . --agent codex --plan characters.json --output ./characters
 ```
 
-**Free Sequence.** Supply the first pose and requested frame count (2–256). Optional fields include a last pose, motion GIF or motion sheet, square canvas padding in pixels, and independent integer x/y offsets from center. Positive offsets move right and down. The helper centers each endpoint at its original pixel size on the same transparent square, rounds the side up to a multiple of 64 and rejects clipping. A motion GIF becomes a row-major pose reference. The generated sheet must have equally sized square cells and the specified column count. Trailing empty cells are excluded from exported frames.
+**Free Sequence.** Supply the first pose and requested frame count (2–256). Optional fields include a last pose, motion GIF or motion sheet, square canvas padding in pixels, and independent integer x/y offsets from center. Positive offsets move right and down. The helper centers each endpoint at its original pixel size on the same transparent square, rounds the side up to a multiple of 64 and rejects clipping. A motion GIF becomes a row-major pose reference. The generated sheet must have equally sized square cells and the specified column count. Trailing empty cells are excluded from exported frames. Set `drawCount` from 1 to 20 to request that many independent sequence jobs. Multiple results use numbered directories with their own original, exports and recovery status.
 
 ```json
 {"first":"start.png","last":"landing.png","motion":"jump.gif","frames":12,"columns":4,"padding":16,"firstOffset":[0,12],"lastOffset":[0,12],"delayMs":80,"prompt":"Jump and land with a soft crouch."}
@@ -120,3 +120,16 @@ python <skill-directory>/scripts/turnaround_frames.py select --preview-run ./spi
 ```
 
 Inspect the numbered contact sheets, then write a UTF-8 JSON object mapping each direction to its 1-based frame number and a short visual reason. For four directions use `front`, `back`, `left` and `right`. Eight directions also use `frontLeft`, `frontRight`, `backLeft` and `backRight`. For a still atlas give `preview` its `--columns` and `--frames`. The selector writes the original selected frames, a contact sheet, a provenance manifest and a 3×3 direction grid. Use an eight-view grid for Action Pack.
+
+## Execute a RoninPro Blueprint
+
+Use `scripts/blueprint.mjs` to execute an exported v13 workflow JSON and deliver its actual image files. It bundles the checkout's browser execution engine and runs it in headless Chromium. Use the frontend dependencies installed with `npm ci` in `frontend`, and install Chromium there with `npx playwright install chromium`. Alternatively set `FRAMERONIN_E2E_BROWSER_CHANNEL` to an installed Playwright channel such as `chrome` or `msedge`. Image processing runs offline.
+
+```text
+node <skill-directory>/scripts/blueprint.mjs --repo . --graph frontend/tests/fixtures/blueprint-v13/double-background.json --input black.png --input white.png --output ./matte
+node <skill-directory>/scripts/blueprint.mjs --repo . --graph character-graph.json --agent antigravity --upload generate=design.png --output ./character-results
+```
+
+Pass ordered images with repeated `--input`. For a node-local reference, use `--upload NODE_ID=FILE`. For a connected reference, supply the upstream inputs. Fill each generation node's prompt in the JSON and pass the user's explicit `--agent codex`, `antigravity` or `claude` for the whole run. Hosted API templates use the selected signed-in renderer. An explicit aspect ratio and a supported resolution (1K, 2K or 4K) are included as composition requests in each submitted prompt. The renderer chooses its model and actual output dimensions. The combined prompt must fit 4,000 characters. Use `--python PATH` when its backend dependencies live in a virtual environment. Per-line generation uses the editor's staged batch planner and 32-request limit.
+
+Choose a fresh output directory. The command saves the validated graph as `workflow.json`, with the same field filtering as the browser editor. It numbers images in execution order and stops on the first error. Earlier completed outputs survive a later failure. Inspect dimensions, alpha and key pixels against the requested workflow before delivering.
