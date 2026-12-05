@@ -22,6 +22,7 @@ from .config import (
     UPLOAD_DIR,
 )
 from .image_agents import router as image_agents_router
+from .local_matte_api import router as local_matte_router
 from .model_studio import router as model_studio_router
 from .grsai_video import router as grsai_video_router
 
@@ -88,6 +89,7 @@ app.add_middleware(
 )
 app.include_router(image_agents_router)
 app.include_router(model_studio_router)
+app.include_router(local_matte_router)
 app.include_router(grsai_video_router)
 
 

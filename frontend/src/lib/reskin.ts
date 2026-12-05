@@ -1,3 +1,4 @@
+import { matteGrid } from './localMatte'
 import { decodeBoundedRaster, rasterDimensions } from './rasterDimensions'
 import { readMotionGifWithMetadata, readSequenceSheet, sequenceAtlas, type SequenceFrame } from './sequenceFrames'
 
@@ -173,7 +174,9 @@ export async function validateReskinOverlay(file: File, width: number, height: n
   } finally { bitmap.close() }
 }
 
-export async function unpackReskin(file: File, sources: ReskinSource[], width: number, height: number, effect?: File, cutoutColor?: ReskinColor) {
+export async function unpackReskin(file: File, sources: ReskinSource[], width: number, height: number, effect?: File, cutoutColor?: ReskinColor | 'ai', signal?: AbortSignal) {
+  if (cutoutColor === 'ai' && (sources.reduce((n,s) => n + s.delays.length, 0) > 1000 ||
+      Math.max(width,height) > 16384 || width * height > 32_000_000)) throw Error('Local AI limit: 1000 frames / 32 MP.')
   if (file.size > 64 * 1024 * 1024) throw new Error('64 MiB')
   const size = rasterDimensions(await file.arrayBuffer(), file.type)
   if (size.width * height !== size.height * width) throw new Error(`Aspect ratio: ${size.width} × ${size.height} px (expected proportions of ${width} × ${height} px)`)
@@ -191,7 +194,9 @@ export async function unpackReskin(file: File, sources: ReskinSource[], width: n
       const ctx = canvas.getContext('2d')!
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(bitmap, 0, -top, width, height)
-      if (cutoutColor) {
+      if (cutoutColor === 'ai') {
+        await matteGrid(canvas, source.columns, source.rows, source.delays.length, signal)
+      } else if (cutoutColor) {
         const rgb = reskinColors[cutoutColor]
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
         for (let i = 0; i < pixels.data.length; i += 4) {

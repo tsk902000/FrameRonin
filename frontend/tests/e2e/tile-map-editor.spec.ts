@@ -74,3 +74,40 @@ test('rejects a project with a remote atlas URL without requesting it', async ({
   await expect(page.getByRole('button', { name: 'Export PNG' })).toBeDisabled()
   expect(fetched).toBe(false)
 })
+
+test('imports tiles through distinct horizontal and vertical gutters and margins', async ({ page }) => {
+  const bytes = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 2 * 3 + 2 * 16 + 5
+    c.height = 2 * 2 + 2 * 16 + 1
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = 'magenta'; ctx.fillRect(0, 0, c.width, c.height)
+    ;['red','lime','blue','yellow'].forEach((color, i) => {
+      ctx.fillStyle = color
+      ctx.fillRect(3 + (i % 2) * 21, 2 + Math.floor(i / 2) * 17, 16, 16)
+    })
+    return c.toDataURL().split(',')[1]
+  })
+  await page.getByText('Atlas import spacing (px)').click()
+  for (const [label, value] of [['Horizontal margin', '3'], ['Vertical margin', '2'], ['Horizontal gutter', '5'], ['Vertical gutter', '1']]) {
+    await page.getByLabel(label).fill(value)
+  }
+  await page.locator('input[accept=".png,image/png"]').setInputFiles({ name: 'spaced.png', mimeType: 'image/png', buffer: Buffer.from(bytes, 'base64') })
+  const palette = page.getByRole('group', { name: 'Tile palette' })
+  await expect(palette.getByRole('button')).toHaveCount(4)
+  await palette.getByRole('button', { name: 'Tile 4', exact: true }).click()
+  const canvas = page.getByLabel('Tile map canvas')
+  await canvas.press('Space')
+  const checkPaint = () => canvas.evaluate(element => {
+    const data = (element as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 16, 16).data
+    return data.every((v, i) => v === (i % 4 === 2 ? 0 : 255))
+  })
+  await expect.poll(checkPaint).toBe(true)
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save project' }).click()
+  const project = await readFile((await (await pending).path())!)
+  const atlas = Buffer.from(JSON.parse(project.toString()).atlas.png, 'base64')
+  expect([atlas.readUInt32BE(16), atlas.readUInt32BE(20)]).toEqual([32,32])
+  await page.getByLabel('Load project', { exact: true }).setInputFiles({ name: 'project.json', mimeType: 'application/json', buffer: project })
+  await expect.poll(checkPaint).toBe(true)
+})

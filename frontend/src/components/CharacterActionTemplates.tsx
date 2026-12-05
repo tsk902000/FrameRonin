@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Flex } from 'antd'
+import { Button, Flex, Input } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
@@ -37,6 +37,7 @@ export default function CharacterActionTemplates() {
   const l = labels[lang]
   const { openGenerator } = useAgentImageGenerator()
   const [sheet, setSheet] = useState<File>()
+  const [character, setCharacter] = useState('')
   const [appearance, setAppearance] = useState<File>()
   const [cols, setCols] = useState(4)
   const [rows, setRows] = useState(4)
@@ -55,6 +56,8 @@ export default function CharacterActionTemplates() {
     return () => URL.revokeObjectURL(url)
   }, [sheet])
 
+  const promptFor = (key: keyof typeof prompts) => [prompts[key] + format, character.trim() && 'Target character: ' + character.trim()].filter(Boolean).join('\n')
+
   async function accept(file: File) {
     const image = await decodeBoundedRaster(file, 20 * 1024 ** 2, 16 * 1024 ** 2)
     image.close()
@@ -70,12 +73,15 @@ export default function CharacterActionTemplates() {
       const image = await decodeBoundedRaster(sheet, 20 * 1024 ** 2, 16 * 1024 ** 2)
       try {
         const refs = [await extractPose(image, cols, rows, front, 'front.png'), await extractPose(image, cols, rows, back, 'back.png')]
-        openGenerator({ title: l.battle, initialPrompt: prompts.battle + format, referenceImages: refs })
+        openGenerator({ title: l.battle, initialPrompt: promptFor('battle'), referenceImages: refs })
       } finally { image.close() }
     } catch { setError(l.invalid) }
     finally { setBusy(false) }
   }
   return <Flex vertical gap={8} style={{ marginBottom: 20 }}>
+    <label>{{ en: 'Target character', zh: '目标角色', ja: '対象キャラクター' }[lang]}
+      <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
+    </label>
     <label>{{en: 'Character reference (optional)', zh: '角色参考图（可选）', ja: 'キャラクターの参考画像（任意）'}[lang]} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e => {
       const file = e.currentTarget.files?.[0]
       if (!file) { setAppearance(undefined); return }
@@ -88,7 +94,7 @@ export default function CharacterActionTemplates() {
     }} /></label>
     <Flex gap={8} wrap="wrap">
       {(Object.keys(prompts) as (keyof typeof prompts)[]).map(key => <Button key={key} onClick={() => openGenerator({
-        title: l[key], initialPrompt: prompts[key] + format, referenceImages: appearance ? [appearance] : [], onUseImage: key === 'pro' ? accept : undefined,
+        title: l[key], initialPrompt: promptFor(key), referenceImages: appearance ? [appearance] : [], onUseImage: key === 'pro' ? accept : undefined,
       })}>{l[key]}</Button>)}
       <label>{l.load} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
         const file = e.currentTarget.files?.[0]

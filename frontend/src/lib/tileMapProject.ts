@@ -66,6 +66,35 @@ export async function readTileAtlas(file: Blob): Promise<ImageBitmap> {
   return bitmap
 }
 
+export interface AtlasSpacing {
+  marginX: number
+  marginY: number
+  gapX: number
+  gapY: number
+}
+
+export async function packSpacedAtlas(file: File, grid: TileMapGrid, spacing: AtlasSpacing, rule?: AutoRule) {
+  const bitmap = await readTileAtlas(file)
+  try {
+    const { marginX, marginY, gapX, gapY } = spacing
+    if (!Object.values(spacing).every(n => Number.isInteger(n) && n >= 0)) throw new Error('Invalid atlas spacing')
+    const innerW = bitmap.width - 2 * marginX, innerH = bitmap.height - 2 * marginY
+    const shape = rule && ruleLayout(rule)
+    const w = shape ? (innerW - gapX * (shape.columns - 1)) / shape.columns : grid.tileWidth
+    const h = shape ? (innerH - gapY * (shape.rows - 1)) / shape.rows : grid.tileHeight
+    const cols = (innerW + gapX) / (w + gapX), rows = (innerH + gapY) / (h + gapY)
+    if (!isBoundedInteger(w, TILE_MAP_MAX_TILE_SIZE) || !isBoundedInteger(h, TILE_MAP_MAX_TILE_SIZE)
+      || !isBoundedInteger(cols, TILE_MAP_MAX_PALETTE_TILES) || !isBoundedInteger(rows, TILE_MAP_MAX_PALETTE_TILES)
+      || cols * rows > TILE_MAP_MAX_PALETTE_TILES) throw new Error('Spacing does not fit the atlas grid')
+    const canvas = new OffscreenCanvas(cols * w, rows * h)
+    const ctx = canvas.getContext('2d')!
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      ctx.drawImage(bitmap, marginX + x * (w + gapX), marginY + y * (h + gapY), w, h, x * w, y * h, w, h)
+    }
+    return new File([await canvas.convertToBlob({ type: 'image/png' })], file.name, { type: 'image/png' })
+  } finally { bitmap.close() }
+}
+
 export function resizeTileMapCells(
   cells: number[],
   previous: TileMapGrid,

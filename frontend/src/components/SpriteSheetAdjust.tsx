@@ -61,6 +61,8 @@ function frameCropDrawParams(iw: number, ih: number, cr: FrameCrop) {
 
 const ShiftedFrameCanvas = forwardRef<HTMLCanvasElement | null, {
   src: string
+  tint?: string
+  label?: string
   dx: number
   dy: number
   displayWidth?: number
@@ -74,6 +76,8 @@ const ShiftedFrameCanvas = forwardRef<HTMLCanvasElement | null, {
   style?: React.CSSProperties
 }>(function ShiftedFrameCanvas({
   src,
+  tint,
+  label,
   dx,
   dy,
   displayWidth,
@@ -117,16 +121,24 @@ const ShiftedFrameCanvas = forwardRef<HTMLCanvasElement | null, {
         ctx.drawImage(img, 0, 0, iw, ih, dx, dy, iw, ih)
         onSize?.(iw, ih)
       }
+      if (tint) {
+        ctx.globalCompositeOperation = 'source-in'
+        ctx.fillStyle = tint
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.globalCompositeOperation = 'source-over'
+      }
     }
     img.src = src
     return () => {
+      img.onload = null
       img.src = ''
     }
-  }, [src, dx, dy, onSize, onContentSize, cropIn?.top, cropIn?.bottom, cropIn?.left, cropIn?.right, layoutCellW, layoutCellH])
+  }, [src, tint, dx, dy, onSize, onContentSize, cropIn?.top, cropIn?.bottom, cropIn?.left, cropIn?.right, layoutCellW, layoutCellH])
 
   return (
     <canvas
       ref={innerRef}
+      aria-label={label}
       style={{
         width: displayWidth ? `${displayWidth}px` : '100%',
         height: displayHeight ? `${displayHeight}px` : '100%',
@@ -265,7 +277,8 @@ export interface SpriteSheetAdjustProps {
 }
 
 export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteSheetAdjustProps = {}) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
   const [file, setFile] = useState<File | null>(null)
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
   const [cols, setCols] = useState(8)
@@ -283,6 +296,10 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
   const [currentIdx, setCurrentIdx] = useState(0)
   const [speedScale, setSpeedScale] = useState(1)
   const [previewZoom, setPreviewZoom] = useState(4)
+  const [onionSkin, setOnionSkin] = useState(false)
+  const [onionOpacity, setOnionOpacity] = useState(45)
+  const [magnified, setMagnified] = useState(false)
+  const displayZoom = previewZoom * (magnified ? 2 : 1)
   const [previewImgSize, setPreviewImgSize] = useState<{ w: number; h: number } | null>(null)
   const [previewBg, setPreviewBg] = useState<'checkered' | string>('#e4dbcf')
   const [previewBgColor, setPreviewBgColor] = useState('#e4dbcf')
@@ -980,6 +997,9 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
   const selectedIndices = frameUrls.map((_, i) => i).filter((i) => selected[i])
   const displayIdx = selectedIndices.length > 0 ? selectedIndices[currentIdx % selectedIndices.length] ?? 0 : 0
   const displayUrl = frameUrls[displayIdx]
+  const previewCell = integratedSplit && layoutReady ? { layoutCellW: cellW, layoutCellH: cellH } : {}
+  const updatePreviewSize = useCallback((w: number, h: number) => setPreviewImgSize({ w, h }), [])
+  const updateContentSize = useCallback((w: number, h: number) => setPreviewContentSize({ w, h }), [])
   const proCropRefIdx = frameUrls.length > 0 ? Math.min(proCropPreviewIdx, frameUrls.length - 1) : 0
   const proCropRefUrl = frameUrls[proCropRefIdx]
   const proCropRefSize = naturalSizes[proCropRefIdx]
@@ -2044,6 +2064,18 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                       </div>
                     </Space>
                   )}
+                  {integratedSplit && <Space wrap>
+                    <Checkbox checked={onionSkin} onChange={e => setOnionSkin(e.target.checked)}>
+                      {l('Onion skin (previous red, next blue)', '洋葱皮（上一帧红色，下一帧蓝色）', 'オニオンスキン（前は赤、次は青）')}
+                    </Checkbox>
+                    {onionSkin && <label>{l('Neighbor opacity', '邻帧透明度', '隣接コマの不透明度')}
+                      <input type="range" min={5} max={100} step={5} value={onionOpacity} onChange={e => setOnionOpacity(Number(e.target.value))} />
+                      {onionOpacity}%
+                    </label>}
+                    <Checkbox checked={magnified} onChange={e => setMagnified(e.target.checked)}>
+                      {l('2× nearest-neighbor magnifier', '2× 最近邻预览放大', '2倍ニアレストネイバー拡大')}
+                    </Checkbox>
+                  </Space>}
                   <Space style={{ marginBottom: 12 }} wrap>
                     <Slider
                       min={0.25}
@@ -2120,7 +2152,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                       >
                         <MinusOutlined />
                       </button>
-                      <Text type="secondary" style={{ fontSize: 12, minWidth: 32, textAlign: 'center' }}>{previewZoom}×</Text>
+                      <Text type="secondary" style={{ fontSize: 12, minWidth: 32, textAlign: 'center' }}>{displayZoom}×</Text>
                       <button
                         type="button"
                         onClick={() => setPreviewZoom((z) => Math.min(8, z + 1))}
@@ -2199,23 +2231,33 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                             style={{
                               position: 'relative',
                               display: 'inline-block',
-                              width: previewImgSize ? previewImgSize.w * previewZoom : undefined,
-                              height: previewImgSize ? previewImgSize.h * previewZoom : undefined,
+                              width: previewImgSize ? previewImgSize.w * displayZoom : undefined,
+                              height: previewImgSize ? previewImgSize.h * displayZoom : undefined,
                               border: '1px solid rgba(154,139,120,0.9)',
                               boxSizing: 'border-box',
                             }}
                           >
+                            {integratedSplit && onionSkin && layoutReady && ([-1, 1] as const).map(step => {
+                              const i = selectedIndices[currentIdx % selectedIndices.length + step]
+                              if (i === undefined) return null
+                              return <ShiftedFrameCanvas key={step}
+                                label={step < 0 ? t('prevFrame') : t('nextFrame')}
+                                src={frameUrls[i]} tint={step < 0 ? '#ff0000' : '#0000ff'}
+                                dx={frameOffsets[i]?.dx ?? 0} dy={frameOffsets[i]?.dy ?? 0}
+                                crop={effectiveFrameCrops[i]} {...previewCell}
+                                style={{ position: 'absolute', inset: 0, opacity: onionOpacity / 100, pointerEvents: 'none' }} />
+                            })}
                             <ShiftedFrameCanvas
                               ref={previewCanvasRef}
                               src={displayUrl}
                               dx={frameOffsets[displayIdx]?.dx ?? 0}
                               dy={frameOffsets[displayIdx]?.dy ?? 0}
                               crop={effectiveFrameCrops[displayIdx]}
-                              {...(useIntegratedLayoutCanvas ? { layoutCellW: cellW, layoutCellH: cellH } : {})}
-                              displayWidth={previewImgSize ? previewImgSize.w * previewZoom : undefined}
-                              displayHeight={previewImgSize ? previewImgSize.h * previewZoom : undefined}
-                              onSize={(w, h) => setPreviewImgSize({ w, h })}
-                              onContentSize={(sw, sh) => setPreviewContentSize({ w: sw, h: sh })}
+                              {...previewCell}
+                              displayWidth={previewImgSize ? previewImgSize.w * displayZoom : undefined}
+                              displayHeight={previewImgSize ? previewImgSize.h * displayZoom : undefined}
+                              onSize={updatePreviewSize}
+                              onContentSize={updateContentSize}
                               style={{ display: 'block', position: 'relative', zIndex: 1 }}
                             />
                             {/* 背景网格线：每 2 像素一格，叠加在图上以辅助对齐 */}
@@ -2228,7 +2270,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                                     linear-gradient(to right, rgba(0,0,0,0.06) 1px, transparent 1px),
                                     linear-gradient(to bottom, rgba(0,0,0,0.06) 1px, transparent 1px)
                                   `,
-                                  backgroundSize: `${2 * previewZoom}px ${2 * previewZoom}px`,
+                                  backgroundSize: `${2 * displayZoom}px ${2 * displayZoom}px`,
                                   pointerEvents: 'none',
                                   zIndex: 2,
                                 }}
@@ -2270,10 +2312,10 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                                 key={idx}
                                 style={{
                                   position: 'absolute',
-                                  left: fix.imgX * previewZoom,
-                                  top: fix.imgY * previewZoom,
-                                  width: fix.range * previewZoom,
-                                  height: fix.range * previewZoom,
+                                  left: fix.imgX * displayZoom,
+                                  top: fix.imgY * displayZoom,
+                                  width: fix.range * displayZoom,
+                                  height: fix.range * displayZoom,
                                   backgroundColor: 'rgba(181,82,51,0.35)',
                                   border: '2px solid #b55233',
                                   boxSizing: 'border-box',
@@ -2289,10 +2331,10 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                         <div
                           style={{
                             position: 'absolute',
-                            left: previewMousePos.x - (fixedPixelRange * previewZoom) / 2,
-                            top: previewMousePos.y - (fixedPixelRange * previewZoom) / 2,
-                            width: fixedPixelRange * previewZoom,
-                            height: fixedPixelRange * previewZoom,
+                            left: previewMousePos.x - (fixedPixelRange * displayZoom) / 2,
+                            top: previewMousePos.y - (fixedPixelRange * displayZoom) / 2,
+                            width: fixedPixelRange * displayZoom,
+                            height: fixedPixelRange * displayZoom,
                             border: '2px solid #b55233',
                             borderRadius: 2,
                             pointerEvents: 'none',

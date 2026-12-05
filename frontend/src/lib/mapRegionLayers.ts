@@ -1,3 +1,4 @@
+import { readMapView, type MapView } from './mapView'
 import JSZip from 'jszip'
 import { MapArchiveReader } from './mapRegionArchive'
 import { validateRegionPolygon, type RegionPolygon } from './mapRegionPolygons'
@@ -14,6 +15,7 @@ export interface MapRegion {
   files: Partial<Record<MapLayer, File>>
 }
 export interface RegionMap {
+  view?: MapView
   width: number
   height: number
   regions: MapRegion[]
@@ -112,7 +114,7 @@ export async function mapProjectZip(map: RegionMap) {
     }
     regions.push({ ...region, files })
   }
-  zip.file(manifestName, JSON.stringify({ version: 1, width: map.width, height: map.height, regions }))
+  zip.file(manifestName, JSON.stringify({ version: 1, view: readMapView(map.view), width: map.width, height: map.height, regions }))
   return zip
 }
 const layerLimit = 32 * 1024 * 1024
@@ -169,6 +171,12 @@ async function openLegacyGodotMap(zip: JSZip, reader: MapArchiveReader): Promise
   }
   // Earlier Map Stitch scenes permit overlapping rectangles. Bake their original draw order
   // before cutting into editable ground regions so append and neighbor expansion share a grid.
+  return splitStitchedRegions(combined, w, h, readMapView(manifest.view))
+}
+
+export async function splitStitchedRegions(combined: HTMLCanvasElement, w: number, h: number, view: MapView): Promise<RegionMap> {
+  const { width, height } = combined
+  if (w * h > 16_000_000 || Math.ceil(width / w) * Math.ceil(height / h) > 256) throw Error('Region map exceeds editor limits')
   const regions: MapRegion[] = []
   let outputBytes = 0
   for (let y = 0; y < Math.ceil(height / h); y++)
@@ -183,7 +191,7 @@ async function openLegacyGodotMap(zip: JSZip, reader: MapArchiveReader): Promise
       region.files.ground = new File([png], 'ground.png', { type: 'image/png' })
       regions.push(region)
     }
-  return { width: w, height: h, regions }
+  return { width: w, height: h, view, regions }
 }
 export async function openRegionMap(file: File): Promise<RegionMap> {
   if (file.size > maxBytes) throw Error('128 MiB archive limit')
@@ -249,7 +257,7 @@ export async function openRegionMap(file: File): Promise<RegionMap> {
     }
     regions.push(region)
   }
-  return { width: data.width, height: data.height, regions }
+  return { width: data.width, height: data.height, view: readMapView(data.view), regions }
 }
 export function appendRegionMap(current: RegionMap, incoming: RegionMap, x: number, y: number) {
   if (!current.width) return incoming

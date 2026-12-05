@@ -1,3 +1,4 @@
+import { localMatteProxy } from './localMatteProxy'
 import type { Plugin } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig } from 'vite'
@@ -95,7 +96,7 @@ const photoCraftAssets: Plugin = {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin(), photoCraftAssets],
+  plugins: [localMatteProxy, opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin(), photoCraftAssets],
   optimizeDeps: {
     include: [
       '@techstark/opencv-js', 'ag-psd', '@gltf-transform/core', '@gltf-transform/extensions',

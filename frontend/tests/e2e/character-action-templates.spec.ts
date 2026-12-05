@@ -24,6 +24,7 @@ test('carries different front and back poses from a Pro result into Battle Eight
   })
   await page.route('**/api/image-agents', route => route.fulfill({json: {codex: true}}))
   await page.route('**/api/image-agents/generate', route => route.fulfill({contentType: 'image/png', body: Buffer.from(sheet, 'base64')}))
+  await page.getByLabel('Target character').fill('Explorer with a green scarf')
   await page.getByRole('button', {name: 'One Image Pro', exact: true}).click()
   const pro = page.getByRole('dialog', {name: 'One Image Pro'})
   await pro.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
@@ -42,6 +43,7 @@ test('carries different front and back poses from a Pro result into Battle Eight
   await battle.getByRole('button', {name: 'Generate image', exact: true}).click()
   const sent = await request
   const form = await new Response(sent.postDataBuffer(), {headers: {'Content-Type': sent.headers()['content-type']}}).formData()
+  expect(form.get('prompt')).toContain('Target character: Explorer with a green scarf')
   const refs = form.getAll('reference') as File[]
   expect(refs.map(file => file.name)).toEqual(['front.png', 'back.png'])
   const colors = []

@@ -1,7 +1,7 @@
 /** 工具函数：帧处理、画布、抠图等 */
 import { resizeImageToBlobCanvasLegacy } from './utilsResizeCanvasLegacy'
 
-/** 裁切图片：按 left/top/right/bottom 裁掉边缘 */
+/** Signed edges crop source pixels or add transparent padding. */
 export async function cropImageBlob(
   blob: Blob,
   crop: { left: number; top: number; right: number; bottom: number }
@@ -21,15 +21,20 @@ export async function cropImageBlob(
   const srcH = img.height
   const dstW = Math.max(1, srcW - left - right)
   const dstH = Math.max(1, srcH - top - bottom)
-  const canvas = document.createElement('canvas')
-  canvas.width = dstW
-  canvas.height = dstH
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return blob
-  ctx.drawImage(img, left, top, dstW, dstH, 0, 0, dstW, dstH)
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('ERR_TOBLOB'))), 'image/png', 0.95)
-  })
+  try {
+    if (Math.min(left, top, right, bottom) < 0 && (Math.max(dstW, dstH) > 16384 || dstW * dstH > 32_000_000)) {
+      throw new Error('Maximum padded image: 16384 px per edge and 32 MP.')
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = dstW
+    canvas.height = dstH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('ERR_TOBLOB')
+    ctx.drawImage(img, -left, -top)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('ERR_TOBLOB'))), 'image/png')
+    })
+  } finally { if ('close' in img) img.close() }
 }
 
 /** 单图缩放：按比例缩放至目标尺寸内，居中放置。pixelated=true 时使用 PS 风格最近邻（硬边缘）；false 时平滑缩放 */

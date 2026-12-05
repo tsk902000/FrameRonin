@@ -5,6 +5,7 @@ import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { loadLocalModel, optimizeLocalModel } from '../lib/modelOptimizer'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
+import type { TextureCompression } from '../lib/modelKtx'
 import ModelPreview from './ModelPreview'
 
 const copy = {
@@ -48,8 +49,11 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [view, setView] = useState<'original' | 'optimized'>('original')
   const [retain, setRetain] = useState(75)
   const [edge, setEdge] = useState(1024)
+  const [textureCompression, setTextureCompression] = useState<TextureCompression>('original')
+  const [jpegQuality, setJpegQuality] = useState(88)
   const [pixelated, setPixelated] = useState(false)
   const [compress, setCompress] = useState(false)
+  const [atlasSize, setAtlasSize] = useState(0)
   const [planarUV, setPlanarUV] = useState(false)
   const [bakeTint, setBakeTint] = useState(false)
   const [textureIndex, setTextureIndex] = useState(0)
@@ -74,7 +78,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     if (!source) return
     setBusy(true); setError('')
     try {
-      const output = await optimizeLocalModel(source.bytes, { retain, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV, replacements })
+      const output = await optimizeLocalModel(source.bytes, { retain, textureCompression, jpegQuality, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV: planarUV && !atlasSize, atlasSize, replacements })
       setResult(output); setView('optimized'); setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
@@ -124,14 +128,20 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             onChange={v => setView(v as typeof view)} />}
           <span aria-live="polite">{active.stats.triangles} {c.tris} · {active.stats.textures} {c.tex} · {active.stats.animations} {c.anim} · {c.packed} {(active.bytes.byteLength / 1024).toFixed(1)} KiB</span>
         </Flex>
-        <ModelPreview key={revision + view + lang} bytes={view === 'optimized' && result?.previewBytes ? result.previewBytes : active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable} />
+        <ModelPreview key={revision + view + lang} bytes={active.previewBytes ?? active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable} />
         <Flex align="end" gap={24} wrap>
           <div style={{ width: 225 }}>{c.retain} · {retain}%<Slider aria-label={c.retain} min={5} max={100} step={5} value={retain} onChange={setRetain} disabled={busy} /></div>
           <label>{c.edge} <Select aria-label={c.edge} value={edge} disabled={busy} onChange={setEdge}
             options={[0, 64, 128, 256, 512, 1024, 2048, 4096].map(n => ({ value: n, label: n ? n + ' px' : c.keep }))} /></label>
+          <label>{lang === 'en' ? 'Texture encoding' : lang === 'zh' ? '贴图编码' : 'テクスチャ形式'} <Select aria-label="Texture encoding" value={textureCompression} onChange={setTextureCompression} disabled={busy}
+            options={[{ value: 'original', label: lang === 'en' ? 'Keep format' : lang === 'zh' ? '保留格式' : '元の形式' }, { value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }, { value: 'etc1s', label: 'KTX2 · ETC1S' }, { value: 'uastc', label: 'KTX2 · UASTC' }]} /></label>
+          {textureCompression === 'jpeg' && <label style={{ width: 160 }}>{lang === 'en' ? 'JPEG quality' : lang === 'zh' ? 'JPEG 质量' : 'JPEG 品質'} · {jpegQuality}%
+            <Slider aria-label="JPEG quality" min={1} max={100} value={jpegQuality} onChange={setJpegQuality} disabled={busy} /></label>}
           <Checkbox checked={pixelated} disabled={busy} onChange={e => setPixelated(e.target.checked)}>{c.pixel}</Checkbox>
           <Checkbox checked={compress} disabled={busy} onChange={e=>setCompress(e.target.checked)}>Draco · KHR_draco_mesh_compression</Checkbox>
-          <Checkbox checked={planarUV} disabled={busy} onChange={e=>setPlanarUV(e.target.checked)}>{lang==='en'?'Generate missing planar UV coordinates':lang==='zh'?'为缺少 UV 的表面生成平面 UV':'不足する平面 UV 座標を生成'}</Checkbox>
+          <Checkbox checked={planarUV && !atlasSize} disabled={busy || !!atlasSize} onChange={e=>setPlanarUV(e.target.checked)}>{lang==='en'?'Generate missing planar UV coordinates':lang==='zh'?'为缺少 UV 的表面生成平面 UV':'不足する平面 UV 座標を生成'}</Checkbox>
+          <label>{lang === 'en' ? 'Unwrap UV charts and rebake base color' : lang === 'zh' ? '展开 UV 岛并重烘焙基础色' : 'UV チャート展開とベースカラーの再ベイク'} <Select aria-label="UV chart atlas" value={atlasSize} disabled={busy} onChange={setAtlasSize}
+            options={[{ value: 0, label: lang === 'en' ? 'Off' : lang === 'zh' ? '关闭' : 'オフ' }, ...[128, 256, 512, 1024].map(n => ({ value: n, label: n + ' × ' + n }))]} /></label>
           <Checkbox checked={bakeTint} disabled={busy} onChange={e => setBakeTint(e.target.checked)}>{c.tint}</Checkbox>
         </Flex>
         {!!(source.textures.length + source.materials.length) && <Flex align="center" gap={8} wrap>
@@ -139,7 +149,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             options={[...source.textures.map((tex, i) => ({ value: i, label: `${tex.name} · ${tex.width}×${tex.height}` })),
               ...source.materials.map((m, i) => ({ value: source.textures.length + i, label: m.name }))]} />
           <Button onClick={generateTexture} disabled={busy}>{material ? c.surface : c.generate}</Button>
-          {material && <span>{c.projection}</span>}
+          {material && !atlasSize && <span>{c.projection}</span>}
           {replacements.has(textureIndex) && <><span>{c.selected} · {replacements.get(textureIndex)?.name}</span>
             <Button onClick={() => setReplacements(current => { const next = new Map(current); next.delete(textureIndex); return next })} disabled={busy}>{c.reset}</Button></>}
         </Flex>}

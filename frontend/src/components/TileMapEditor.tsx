@@ -11,6 +11,8 @@ import {
   getAtlasGrid,
   loadTileMapProject,
   readTileAtlas,
+  packSpacedAtlas,
+  type AtlasSpacing,
   resizeTileMapCells,
   saveTileMapProject,
   validTileMapGrid,
@@ -62,6 +64,12 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const { message } = App.useApp()
   const { token } = theme.useToken()
   const id = useId()
+  const [spacing, setSpacing] = useState<AtlasSpacing>({ marginX: 0, marginY: 0, gapX: 0, gapY: 0 })
+  const spacingLabels = {
+    en: ['Atlas import spacing (px)', 'Horizontal margin', 'Vertical margin', 'Horizontal gutter', 'Vertical gutter'],
+    zh: ['图集导入间距（像素）', '左右边距', '上下边距', '水平间隙', '垂直间隙'],
+    ja: ['アトラス読み込み間隔（px）', '左右の余白', '上下の余白', '横の間隔', '縦の間隔'],
+  }[lang]
   const [grid, setGrid] = useState(DEFAULT_GRID)
   const [cells, setCells] = useState(() => Array<number>(DEFAULT_GRID.columns * DEFAULT_GRID.rows).fill(EMPTY_TILE))
   const [atlas, setAtlas] = useState<AtlasSource>()
@@ -110,10 +118,13 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setCursor(({ x, y }) => ({ x: Math.min(x, next.columns - 1), y: Math.min(y, next.rows - 1) }))
   }
 
-  async function importAtlas(file: File, rule?: AutoRule, tileSize?: { tileWidth: number; tileHeight: number }) {
+  async function importAtlas(file: File, rule?: AutoRule, tileSize?: { tileWidth: number; tileHeight: number }, importSpacing?: AtlasSpacing) {
     const request = ++requestId.current
     setLoading(true)
     try {
+      if (importSpacing && Object.values(importSpacing).some(value => value > 0)) {
+        file = await packSpacedAtlas(file, grid, importSpacing, rule)
+      }
       const bitmap = await readTileAtlas(file)
       if (request !== requestId.current) {
         bitmap.close()
@@ -317,7 +328,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       <Flex wrap="wrap" gap={20} align="start">
         <Flex vertical gap={12} style={{ flex: '1 1 250px', minWidth: 0, maxWidth: 350 }}>
           <StashDropZone
-            onStashDrop={importAtlas}
+            onStashDrop={file => importAtlas(file, undefined, undefined, spacing)}
             maxSizeMB={TILE_MAP_MAX_ATLAS_BYTES / (1024 * 1024)}
             onSizeError={() => void message.error(t('tileMapInvalidAtlas'))}
           >
@@ -326,7 +337,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               disabled={loading}
               showUploadList={false}
               beforeUpload={(file) => {
-                void importAtlas(file)
+                void importAtlas(file, undefined, undefined, spacing)
                 return false
               }}
             >
@@ -351,13 +362,23 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               </Flex>
             ))}
           </Flex>
+          <details>
+            <summary>{spacingLabels[0]}</summary>
+            <Flex wrap="wrap" gap={12}>
+              {(['marginX', 'marginY', 'gapX', 'gapY'] as const).map((key, index) => <Flex vertical key={key}>
+                <label htmlFor={id + key}>{spacingLabels[index + 1]}</label>
+                <InputNumber id={id + key} value={spacing[key]} min={0} max={4096} precision={0} disabled={loading}
+                  onChange={value => setSpacing(prev => ({ ...prev, [key]: value ?? 0 }))} />
+              </Flex>)}
+            </Flex>
+          </details>
           <Typography.Text strong>{labels[0]} · {autoRule ? ruleNames[autoRule] : labels[1]}</Typography.Text>
           <select aria-label={labels[0]} disabled={loading} value={choice} onChange={e => setChoice(e.target.value as AutoRule)}>
             {Object.entries(ruleNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
           </select>
           <Typography.Text type="secondary">{shape.columns} × {shape.rows} · {labels[11]}</Typography.Text>
           <Flex wrap="wrap" gap={6}>
-            <Upload accept="image/png" disabled={loading} showUploadList={false} beforeUpload={file => { void importAtlas(file, choice); return false }}>
+            <Upload accept="image/png" disabled={loading} showUploadList={false} beforeUpload={file => { void importAtlas(file, choice, undefined, spacing); return false }}>
               <Button disabled={loading}>{{ en: 'Import rule atlas', zh: '导入规则图集', ja: 'ルールアトラスを読み込む' }[lang]}</Button>
             </Upload>
             <Button disabled={loading || !atlas} onClick={applyRule}>{labels[5]}</Button>

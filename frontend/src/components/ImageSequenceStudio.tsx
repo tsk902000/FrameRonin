@@ -1,3 +1,7 @@
+import { SequenceColorKeyOption } from './SequenceColorKeyOption'
+import { defaultSequenceColorKey, keySequenceSheet } from '../lib/sequenceColorKey'
+import SequenceMatteOption from './SequenceMatteOption'
+import { matteSheet } from '../lib/localMatte'
 import type { EffectTemplateHandoff } from '../lib/effectLibrary'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
@@ -11,6 +15,7 @@ import SequencePosePreview from './SequencePosePreview'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import QuickReskin from './QuickReskin'
 import GatheringMotions from './GatheringMotions'
+import SequenceMotionLibrary from './SequenceMotionLibrary'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
 
@@ -77,6 +82,7 @@ interface SheetGrid {
 
 interface AcceptedSheet extends SheetGrid {
   file: File
+  original?: File
   version: number
 }
 
@@ -89,9 +95,10 @@ function sequencePrompt(
   grid: SheetGrid,
   description: string,
   referenceNotes: string,
+  backdrop = 'a truly transparent background',
 ) {
   const layout = gridDescription(grid)
-  const canvas = 'Return one PNG with a truly transparent background. No captions, borders, checkerboard, or visible grid lines.'
+  const canvas = `Return one PNG with ${backdrop}. No captions, borders, checkerboard, or visible grid lines.`
   if (mode === 'turnaround') {
     const positions = COMPASS_GRID.map(({ prompt }, index) =>
       `Row ${Math.floor(index / 3) + 1}, column ${index % 3 + 1}: ${prompt}.`,
@@ -149,10 +156,17 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   const [poseLayout, setPoseLayout] = useState(defaultPoseLayout)
   const [background, setBackground] = useState('auto')
   const [customColor, setCustomColor] = useState('#00ff00')
+  const [processingMatte, setProcessingMatte] = useState(false)
+  const [traditional, setTraditional] = useState(false)
+  const [colorKey, setColorKey] = useState(defaultSequenceColorKey)
+  const [aiMatte, setAiMatte] = useState(false)
+  const activeMatte = useRef<AbortController | null>(null)
+  useEffect(() => () => activeMatte.current?.abort(), [])
   const [rawUrl, setRawUrl] = useState('')
   const words = lang === 'zh' ? ['动作留边与位置', '左', '右', '上', '下', '水平偏移', '垂直偏移', '背景', '自动选色', '透明', '自定义', '下载原始图集'] :
     lang === 'ja' ? ['余白と位置', '左', '右', '上', '下', '横位置', '縦位置', '背景', '自動選択', '透明', '指定色', '元のシートを保存'] :
     ['Motion padding and placement', 'Left', 'Right', 'Top', 'Bottom', 'Horizontal offset', 'Vertical offset', 'Background', 'Auto color', 'Transparent', 'Custom', 'Download original sheet']
+  const [character, setCharacter] = useState('')
   const [description, setDescription] = useState(template?.name ?? '')
   const [effect, setEffect] = useState<Effect>('fire')
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
@@ -161,7 +175,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
   useEffect(() => {
     if (!sheet) return
-    const url = URL.createObjectURL(sheet.file)
+    const url = URL.createObjectURL(sheet.original ?? sheet.file)
     setRawUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [sheet])
@@ -202,12 +216,21 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
 
   async function acceptSheet(file: File, layout: SheetGrid) {
     const version = ++resultVersion.current
+    activeMatte.current?.abort()
+    const controller = new AbortController()
+    activeMatte.current = controller
+    setProcessingMatte(mode === 'freeSequence' && (aiMatte || traditional))
+    let processed = file
     let frames: SequenceFrame[] = []
     try {
-      if (mode === 'freeSequence' || mode === 'effects') frames = await readSequenceSheet(file, layout.columns, layout.rows)
+      if (mode === 'freeSequence' && aiMatte) processed = await matteSheet(file, layout.columns, layout.rows, controller.signal)
+      else if (mode === 'freeSequence' && traditional) processed = await keySequenceSheet(file, layout.columns, layout.rows, colorKey, controller.signal)
+      if (mode === 'freeSequence' || mode === 'effects') frames = await readSequenceSheet(processed, layout.columns, layout.rows)
     } catch (cause) {
       if (version !== resultVersion.current) return false
       throw cause
+    } finally {
+      if (version === resultVersion.current) setProcessingMatte(false)
     }
     if (version !== resultVersion.current) return false
     if (template) {
@@ -217,7 +240,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       frames = frames.map((f, i) => ({ ...f, delay: template.delays[i] }))
     }
     setResultFrames(frames)
-    setSheet({ file, ...layout, version })
+    setSheet({ file:processed, original:file, ...layout, version })
     setReferenceError('')
     return true
   }
@@ -243,7 +266,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
         if (inputs.start) inputs.start = poses.files.start
         else if (inputs.primary) inputs.primary = poses.files.start
         inputs.end = poses.files.end
-        canvasNote = `Endpoint canvases are ${poses.side}×${poses.side} px with ${poses.color} background. Preserve the subject's original size, anchor and movement space. Return transparent output.`
+        canvasNote = `Endpoint canvases are ${poses.side}×${poses.side} px with ${poses.color} background. Preserve the subject's original size, anchor and movement space.`
       } catch (cause) { setReferenceError(copy.failure + ' (' + String(cause) + ')'); return }
       finally { setWorking(false) }
     }
@@ -283,8 +306,10 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       return
     }
     if (canvasNote) referenceNotes.push(canvasNote)
+    if (mode === 'freeSequence' && character.trim()) referenceNotes.push('Target character: ' + character.trim())
     openGenerator({
-      initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' ')),
+      initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' '),
+        mode === 'freeSequence' && traditional ? `a flat solid ${colorKey.color} background edge to edge, including the spaces between frames` : undefined),
       title: t(title),
       referenceImages: [...selected.map(({ file }) => file), ...(motionFile ? [motionFile] : [])],
       onUseImage: file => acceptSheet(file, grid),
@@ -318,11 +343,17 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
           </Flex>
         )}
         {template && <Card size="small" title={template.name}><strong>{template.columns} × {template.rows}</strong> · {template.width} × {template.height} px · {template.delays.length} {t('sequenceFrameCount')} · {template.delays.join(' / ')} ms</Card>}
-        {mode === 'freeSequence' && !template && <GatheringMotions onSelect={motion => {
-          setDescription(motion)
-          setPreferredColumns(6)
-          setFrameCount(12)
-        }} />}
+        {mode === 'freeSequence' && !template && <>
+          <GatheringMotions onSelect={(motion, columns, rows) => {
+            setDescription(motion)
+            setPreferredColumns(columns)
+            setFrameCount(columns * rows)
+          }} />
+          <SequenceMotionLibrary apply={setDescription} />
+          <label>{{ en: 'Target character', zh: '目标角色', ja: '対象キャラクター' }[lang]}
+            <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
+          </label>
+        </>}
         {mode !== 'turnaround' && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-description`}>
@@ -484,6 +515,16 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
           </tbody>
         </table>
 
+        {mode === 'freeSequence' && <>
+          <SequenceMatteOption enabled={aiMatte} change={value => { setAiMatte(value); if (value) setTraditional(false) }}/>
+          <SequenceColorKeyOption enabled={traditional} settings={colorKey} change={setColorKey}
+            toggle={value => { setTraditional(value); if (value) setAiMatte(false) }} />
+          {sheet?.original && <Button disabled={processingMatte} onClick={() => {
+            void acceptSheet(sheet.original!, { columns: sheet.columns, rows: sheet.rows })
+              .catch(cause => setReferenceError(copy.failure + ' (' + String(cause) + ')'))
+          }}>{{ en: 'Rebuild frames from original with current settings', zh: '按当前设置从原图重建帧', ja: '現在の設定で元画像からコマを再作成' }[lang]}</Button>}
+        </>}
+        {processingMatte && <span role="status">{{en:'Removing frame backgrounds locally…',zh:'正在本地逐帧去除背景…',ja:'ローカルで各コマの背景を除去しています…'}[lang]}</span>}
         {mode === 'freeSequence' && <label>{copy.sheet} <input type="file" aria-label={copy.sheet} accept={REFERENCE_TYPES.join(',')} onChange={event => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
@@ -497,7 +538,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
-          {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={sheet.file.name}>{words[11]}</Button>}
+          {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
           <SpriteSheetTool key={`sheet-${sheet.version}`} initialSheet={sheet} />

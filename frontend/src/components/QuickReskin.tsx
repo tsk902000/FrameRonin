@@ -1,3 +1,4 @@
+import SequenceMatteOption from './SequenceMatteOption'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
@@ -58,6 +59,9 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
   const [appearance, setAppearance] = useState('')
   const [effect, setEffect] = useState<File>()
   const [background, setBackground] = useState<ReskinBackground>('transparent')
+  const [aiMatte, setAiMatte] = useState(false)
+  const activeMatte = useRef<AbortController | null>(null)
+  useEffect(() => () => activeMatte.current?.abort(), [])
   const [removeBackground, setRemoveBackground] = useState(true)
   const [noHeldItems, setNoHeldItems] = useState(false)
   const [error, setError] = useState('')
@@ -120,10 +124,13 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
           noHeldItems ? 'Draw the character with empty hands in every frame.' : 'Preserve equipment intent.',
           'Return ' + backdrop + ' at exactly ' + packed.width + ' × ' + packed.height + ' pixels.'].join('\n'),
         onUseImage: async file => {
+          activeMatte.current?.abort()
+          const controller = new AbortController()
+          activeMatte.current = controller
           setRaw(file)
           try {
             const {results, generatedSize} = await unpackReskin(file, sources, packed.width, packed.height, effect,
-              color !== 'transparent' && removeBackground ? color : undefined)
+              aiMatte ? 'ai' : color !== 'transparent' && removeBackground ? color : undefined, controller.signal)
             setResults(results)
             setResizeNotice(generatedSize.width === packed.width ? '' :
               `${copy.resize}: ${generatedSize.width} × ${generatedSize.height} → ${packed.width} × ${packed.height} px`)
@@ -150,9 +157,10 @@ export default function QuickReskin({ onBack }: {onBack: () => void}) {
                ja: ['透明','自動','白','緑','青','紫','赤','黄','シアン','マゼンタ'] }[lang][i]}
           </option>)}
         </select></label>
-        {background !== 'transparent' && <label><input type="checkbox" checked={removeBackground}
+        {!aiMatte && background !== 'transparent' && <label><input type="checkbox" checked={removeBackground}
           onChange={e => setRemoveBackground(e.target.checked)} />{{ en: 'Remove exact backdrop color', zh: '移除与背景完全相同的颜色', ja: '背景と完全一致する色を除去' }[lang]}</label>}
       </Flex>
+      <SequenceMatteOption enabled={aiMatte} change={setAiMatte}/>
       <Typography.Text>{copy.help}</Typography.Text>
       <Flex gap={12} align="center" wrap>
         <label>{words[2]} <select value={preset} onChange={e => {

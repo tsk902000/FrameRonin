@@ -76,12 +76,20 @@ function fnv1a32(bytes: Uint8Array): number {
   return h >>> 0
 }
 
-/** 返回若干组「全局帧下标」（0-based），每组至少 2 个下标且像素内容完全相同 */
-export function findDuplicateFrameIndexGroups(canvases: HTMLCanvasElement[]): number[][] {
+/** 返回若干组「全局帧下标」（0-based），每组至少 2 个下标且在所选比较模式下相同 */
+export function findDuplicateFrameIndexGroups(canvases: HTMLCanvasElement[], mode: 'rgba' | 'silhouette' = 'rgba'): number[][] {
   const imageDatas: ImageData[] = []
   for (const c of canvases) {
     const ctx = c.getContext('2d')!
-    imageDatas.push(ctx.getImageData(0, 0, c.width, c.height))
+    const pixels = ctx.getImageData(0, 0, c.width, c.height)
+    if (mode === 'silhouette') {
+      const data = pixels.data
+      for (let index = 0; index < data.length; index += 4) {
+        data[index] = data[index + 1] = data[index + 2] = 0
+        data[index + 3] = data[index + 3] > 0 ? 255 : 0
+      }
+    }
+    imageDatas.push(pixels)
   }
 
   const n = imageDatas.length

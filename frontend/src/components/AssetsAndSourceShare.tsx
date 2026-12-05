@@ -7,9 +7,8 @@ const { Text } = Typography
 const GITHUB_REPO_URL = 'https://github.com/systemchester/FrameRonin'
 const ASSETS_URL = 'https://github.com/systemchester/Spritesheetweapon/tree/master/01-%E7%BE%8E%E6%9C%AF'
 const GODOT_CODE_URL = 'https://github.com/systemchester/Spritesheetweapon/tree/master/02-%E7%A8%8B%E5%BA%8F/godot%E8%84%9A%E6%9C%AC'
-// TODO: 替换为成品项目链接
-const FINISHED_PROJECT_URL = 'https://github.com/systemchester/Spritesheetweapon'
-const AI_PIXEL_SHOP_URL = 'https://github.com/systemchester/Spritesheetweapon/tree/master/05-%E6%88%90%E5%93%81%E9%A1%B9%E7%9B%AE/AI%E5%83%8F%E7%B4%A0%E5%95%86K'
+const FINISHED_PROJECT_URL = 'https://github.com/systemchester/Spritesheetweapon/tree/master/05-%E6%88%90%E5%93%81%E9%A1%B9%E7%9B%AE'
+const AI_PIXEL_SHOP_URL = FINISHED_PROJECT_URL + '/AI%E5%83%8F%E7%B4%A0%E5%95%86K'
 
 export default function AssetsAndSourceShare() {
   const { t } = useLanguage()
@@ -25,7 +24,7 @@ export default function AssetsAndSourceShare() {
         <Button
           type="primary"
           icon={<GithubOutlined />}
-          onClick={() => window.open(GITHUB_REPO_URL, '_blank')}
+          href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer"
         >
           {t('assetsAndSourceRepo')}
         </Button>
@@ -40,7 +39,7 @@ export default function AssetsAndSourceShare() {
         <Text strong style={{ display: 'block', marginBottom: 8 }}>{t('assetsAndSourceDownloads')}</Text>
         <Button
           icon={<CloudDownloadOutlined />}
-          onClick={() => window.open(ASSETS_URL, '_blank')}
+          href={ASSETS_URL} target="_blank" rel="noopener noreferrer"
         >
           {t('assetsAndSourceReleases')}
         </Button>
@@ -56,11 +55,11 @@ export default function AssetsAndSourceShare() {
         <Space wrap>
           <Button
             icon={<RocketOutlined />}
-            onClick={() => window.open(FINISHED_PROJECT_URL, '_blank')}
+            href={FINISHED_PROJECT_URL} target="_blank" rel="noopener noreferrer"
           >
             {t('assetsAndSourceFinishedProjectBtn')}
           </Button>
-          <Button onClick={() => window.open(AI_PIXEL_SHOP_URL, '_blank')}>
+          <Button href={AI_PIXEL_SHOP_URL} target="_blank" rel="noopener noreferrer">
             {t('assetsAndSourceAiPixelShop')}
           </Button>
         </Space>
@@ -84,7 +83,7 @@ export default function AssetsAndSourceShare() {
 
       <div>
         <Text strong style={{ display: 'block', marginBottom: 8 }}>{t('assetsAndSourceBilibili')}</Text>
-        <Button onClick={() => window.open(GODOT_CODE_URL, '_blank')}>
+        <Button href={GODOT_CODE_URL} target="_blank" rel="noopener noreferrer">
           {t('assetsAndSourceGodotBtn')}
         </Button>
       </div>

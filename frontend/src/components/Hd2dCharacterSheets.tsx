@@ -415,7 +415,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
               setAlignment({ file, url: URL.createObjectURL(file) })
               if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
             }} />}
-          <Hd2dCutout key={alignment?.url ?? sheet.url} url={alignment?.url ?? sheet.url} background={background} onUseResult={file => {
+          <Hd2dCutout grid={{columns:sheet.columns, rows:sheet.rows}} key={alignment?.url ?? sheet.url} url={alignment?.url ?? sheet.url} background={background} onUseResult={file => {
             setCutout({file, url: URL.createObjectURL(file)})
             if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
           }} />

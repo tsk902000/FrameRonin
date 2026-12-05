@@ -6,6 +6,9 @@ test('preflights every source, packs three appearance views, and restores indivi
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
+  await page.route('**/api/local-matte', route => route.request().method() === 'GET'
+    ? route.fulfill({json:{ready:true,model:'u2netp'}})
+    : route.fallback())
   await page.getByRole('button', {name: 'Quick Reskin', exact: true}).click()
   const gif = Buffer.from('R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBEwABACwAAAAABAAEAIEA/wAAAAAAAAAAAAAICQABCBxIsCCAgAA7', 'base64')
   const png = async (width: number, height: number) => Buffer.from(await page.evaluate(([w,h]) => {
@@ -30,6 +33,14 @@ test('preflights every source, packs three appearance views, and restores indivi
   }
   await page.getByLabel('Replacement appearance').fill('Winter coat')
   await page.getByLabel('Empty hands in every frame').check()
+  await page.getByLabel('Local AI · U²-Net small').check()
+  const matteDimensions: number[][] = []
+  await page.route('**/api/local-matte', async route => {
+    if (route.request().method() === 'GET') return route.fallback()
+    const frame = route.request().postDataBuffer()!
+    matteDimensions.push([frame.readUInt32BE(16), frame.readUInt32BE(20)])
+    await route.fulfill({contentType:'image/png', body:frame})
+  })
   await page.getByLabel('Effect overlay (PNG)').setInputFiles(still)
   await page.getByRole('button', {name:'Generate sheet'}).click()
   await expect(page.getByRole('alert')).toContainText('expected 8 × 12')
@@ -59,6 +70,7 @@ test('preflights every source, packs three appearance views, and restores indivi
   await dialog.getByRole('button',{name:'Generate image',exact:true}).click()
   await dialog.getByRole('button',{name:'Use in this tool',exact:true}).click()
   await expect(page.getByText(/nearest-neighbor sampling/)).toContainText('16 × 24 → 8 × 12')
+  expect(matteDimensions).toEqual([...Array(8).fill([2,4]), [4,4], [4,4]])
   const result = page.locator('section').filter({has:page.getByRole('heading',{name:'walk.gif',exact:true})}).last()
   const download = page.waitForEvent('download')
   await result.getByRole('button',{name:'Download frames and timing (ZIP)'}).click()

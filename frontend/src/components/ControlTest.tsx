@@ -12,6 +12,7 @@ type ControlTestVariant = 'topdown' | 'arcade'
 
 interface ControlTestProps {
   onBack?: () => void
+  initialAction?: { file: File; fps: number }
   variant?: ControlTestVariant
 }
 
@@ -121,6 +122,7 @@ const ANIMS: { name: string; frames: string[]; loop: boolean; speed: number }[] 
   { name: 'walkup', frames: ['umveo', 'v6ado', 'syfy0', 'us0w8', 'pf2m2', '876dv'], loop: true, speed: 5 },
 ]
 
+const stripFrames = ['0', '1', '2', '3', '4', '5']
 const MOVE_SPEED = 0.375
 const RUN_SPEED_MUL = 2
 const ARENA_W = 480
@@ -173,10 +175,11 @@ function extractFrame(img: HTMLImageElement, key: string): HTMLCanvasElement | n
   return c
 }
 
-export default function ControlTest({ onBack, variant = 'topdown' }: ControlTestProps) {
+export default function ControlTest({ onBack, initialAction, variant = 'topdown' }: ControlTestProps) {
   const { t } = useLanguage()
   const isArcade = variant === 'arcade'
-  const [spriteFile, setSpriteFile] = useState<File | null>(null)
+  const [spriteFile, setSpriteFile] = useState<File | null>(initialAction?.file ?? null)
+  const strip = initialAction && spriteFile === initialAction.file ? initialAction : undefined
   const [bgFile, setBgFile] = useState<File | null>(null)
   const [fgFile, setFgFile] = useState<File | null>(null)
   const [musicFile, setMusicFile] = useState<File | null>(null)
@@ -319,7 +322,16 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
   useEffect(() => {
     const buildFrames = (img: HTMLImageElement) => {
       const map = new Map<string, HTMLCanvasElement>()
-      for (const key of Object.keys(REGIONS)) {
+      if (strip) {
+        const side = img.naturalHeight
+        if (img.naturalWidth !== 6 * side) return
+        for (let index = 0; index < 6; index++) {
+          const frame = document.createElement('canvas')
+          frame.width = frame.height = side
+          frame.getContext('2d')!.drawImage(img, index * side, 0, side, side, 0, 0, side, side)
+          map.set(String(index), frame)
+        }
+      } else for (const key of Object.keys(REGIONS)) {
         const c = extractFrame(img, key)
         if (c) map.set(key, c)
       }
@@ -335,6 +347,7 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
       }
       img.src = url
       return () => {
+        img.onload = null
         URL.revokeObjectURL(url)
         imgRef.current = null
         setFrameCanvases(new Map())
@@ -349,7 +362,7 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
       setFrameCanvases(new Map())
       setReady(false)
     }
-  }, [spriteFile])
+  }, [spriteFile, strip])
 
   const spriteFileRef = useRef<File | null>(null)
   spriteFileRef.current = spriteFile
@@ -654,13 +667,14 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
       nextAnim = facing === 1 ? 'idleL' : 'idledown'
     }
 
+    if (strip) nextAnim = 'selected-strip'
     let useAnim = anim
     if (nextAnim !== anim.name) {
       useAnim = { name: nextAnim, frameIdx: 0, accum: 0 }
       animRef.current = useAnim
     }
 
-    const aDef = ANIMS.find((x) => x.name === useAnim.name) || ANIMS.find((x) => x.name === 'idledown')!
+    const aDef = strip ? { frames: stripFrames, speed: strip.fps, loop: true } : ANIMS.find((x) => x.name === useAnim.name) || ANIMS.find((x) => x.name === 'idledown')!
     const frameKey = aDef.frames[useAnim.frameIdx % aDef.frames.length]
     const frameCanvas = frameCanvases.get(frameKey)
 
@@ -736,12 +750,12 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
 
     // 添加玩家
     if (frameCanvas) {
+      const feetY = pos.y + (strip ? CHAR_H : frameCanvas.height)
       entities.push({
         type: 'player',
-        y: pos.y + frameCanvas.height,
+        y: feetY,
         render: () => {
-          const feetX = pos.x + frameCanvas.width / 2
-          const feetY = pos.y + frameCanvas.height
+          const feetX = pos.x + (strip ? CHAR_W : frameCanvas.width) / 2
           const shadowTex = getShadowTexture()
           const sw = shadowTex.width
           const sh = shadowTex.height
@@ -754,7 +768,7 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
           ctx.restore()
 
           ctx.save()
-          ctx.translate(pos.x + frameCanvas.width / 2, pos.y + frameCanvas.height)
+          ctx.translate(feetX, feetY)
           ctx.scale(facingRef.current, 1)
           ctx.translate(-frameCanvas.width / 2, -frameCanvas.height)
           ctx.drawImage(frameCanvas, 0, 0)
@@ -858,7 +872,7 @@ export default function ControlTest({ onBack, variant = 'topdown' }: ControlTest
       }
     }
     animRef.current = useAnim
-  }, [ready, frameCanvases, arenaW, arenaH, isArcade])
+  }, [ready, frameCanvases, arenaW, arenaH, isArcade, strip])
 
   useEffect(() => {
     lastTimeRef.current = 0

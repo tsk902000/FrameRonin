@@ -1,3 +1,5 @@
+import LocalAiCutout from './LocalAiCutout'
+import { localMatteLabel } from '../lib/localMatte'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, ColorPicker, Segmented, Slider, Space, Spin, Typography, Upload } from 'antd'
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons'
@@ -260,7 +262,7 @@ function whiteKeyErodeGLSL(
 
   const tol = (tolerance / 100) * 0.4 + 0.55
   const smooth = (smoothness / 100) * 0.12 + 0.02
-  const erodePasses = Math.min(5, Math.round((erosion / 100) * 10))
+  const erodePasses = erosion
 
   function drawQuad(program: WebGLProgram) {
     gl.useProgram(program)
@@ -311,11 +313,11 @@ function whiteKeyErodeGLSL(
   return outCanvas
 }
 
-type AlgorithmType = 'chroma' | 'whiteErode' | 'doubleBg'
+type AlgorithmType = 'ai' | 'chroma' | 'whiteErode' | 'doubleBg'
 
 export default function ImageMatte() {
   const { message } = App.useApp()
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const { addImage } = useImageStash()
   const [file, setFile] = useState<File | null>(null)
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
@@ -328,7 +330,7 @@ export default function ImageMatte() {
   const [tolerance, setTolerance] = useState(35)
   const [smoothness, setSmoothness] = useState(34)
   const [spill, setSpill] = useState(75)
-  const [erosion, setErosion] = useState(77)
+  const [erosion, setErosion] = useState(1)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [bgColorActive, setBgColorActive] = useState(true)
   const [bgColor, setBgColor] = useState('#37634d')
@@ -550,13 +552,13 @@ export default function ImageMatte() {
       void run()
       return
     }
-    if (!sourceReady || !sourceImgRef.current) return
+    if (algorithm === 'ai' || !sourceReady || !sourceImgRef.current) return
     const img = sourceImgRef.current
     try {
       let canvas: HTMLCanvasElement
       if (algorithm === 'chroma') {
         canvas = chromaKeyCanvas(img, keyColor, tolerance, smoothness, spill)
-        const erodePasses = Math.min(5, Math.round((erosion / 100) * 10))
+        const erodePasses = erosion
         if (erodePasses > 0) {
           canvas = erodeAlphaOnCanvas(canvas, erodePasses)
         }
@@ -746,7 +748,7 @@ export default function ImageMatte() {
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <div>
-        <Text type="secondary" style={{ display: 'block' }}>{hintByAlgo}</Text>
+        <Text type="secondary" style={{ display: 'block' }}>{algorithm === 'ai' ? localMatteLabel[lang] : hintByAlgo}</Text>
         {algorithm === 'doubleBg' && (
           <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12, lineHeight: 1.55 }}>
             {t('chromaDoubleBgAttributionLine')}
@@ -757,12 +759,13 @@ export default function ImageMatte() {
         value={algorithm}
         onChange={(v) => setAlgorithmAndClear(v as AlgorithmType)}
         options={[
+          { label: localMatteLabel[lang], value: 'ai' },
           { label: t('chromaAlgoChroma'), value: 'chroma' },
           { label: t('chromaAlgoWhite'), value: 'whiteErode' },
           { label: t('chromaAlgoDoubleBg'), value: 'doubleBg' },
         ]}
       />
-      {algorithm !== 'doubleBg' && (
+      {algorithm !== 'ai' && algorithm !== 'doubleBg' && (
         <Space wrap>
           <Button size="small" onClick={() => setKeyColor(GREEN)} style={{ background: '#00ff00', borderColor: '#00aa00' }}>
             {t('chromaGreen')}
@@ -872,7 +875,8 @@ export default function ImageMatte() {
         </Dragger>
       </StashDropZone>
       )}
-      {algorithm !== 'doubleBg' && file && originalUrl && (
+      {algorithm === 'ai' && originalUrl && <LocalAiCutout key={originalUrl} url={originalUrl}/>}
+      {algorithm !== 'ai' && algorithm !== 'doubleBg' && file && originalUrl && (
         <>
           <Text strong style={{ display: 'block' }}>{t('imgOriginalPreview')} <Text type="secondary" style={{ fontWeight: 'normal', fontSize: 12 }}>({t('chromaPickHint')})</Text></Text>
           <div
@@ -895,7 +899,7 @@ export default function ImageMatte() {
         </>
       )}
       <Space wrap>
-        {resultUrl && (
+        {algorithm !== 'ai' && resultUrl && (
           <>
             <Button icon={<DownloadOutlined />} onClick={download}>
               {t('imgDownload')}
@@ -925,7 +929,7 @@ export default function ImageMatte() {
           </>
         )}
       </Space>
-      {resultUrl && (
+      {algorithm !== 'ai' && resultUrl && (
         <>
           <Text strong style={{ display: 'block' }}>{t('imgPreview')}</Text>
           <div
@@ -1054,7 +1058,7 @@ export default function ImageMatte() {
                 )}
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
                   <Text style={{ color: '#fff', fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>{t('chromaErosion')}</Text>
-                  <Slider min={0} max={100} value={erosion} onChange={setErosion} style={{ flex: 1, margin: '0 4px' }} />
+                  <Slider aria-label={t('chromaErosion')} min={0} max={5} step={1} value={erosion} onChange={setErosion} style={{ flex: 1, margin: '0 4px' }} />
                   <Text style={{ color: '#aaa', fontSize: 10, width: 20, textAlign: 'right' }}>{erosion}</Text>
                 </span>
               </div>

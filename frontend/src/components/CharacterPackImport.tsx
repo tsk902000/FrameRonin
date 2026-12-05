@@ -9,7 +9,7 @@ const copy = {
   zh: ['导入本地角色包', '选择官方角色 ZIP 或 384 × 832 PNG，单帧为 64 像素。', '选择角色包或序列图', '角色文件', '动作行', '向下跑', '向左跑', '向上跑', '下载动作 PNG', '打开序列图编辑器', '无法读取角色包。请使用官网 ZIP 或 384 × 832 PNG。', '暂停', '播放', '载入官方免费角色包', '下载官方 ZIP', '无法连接官网下载。可选择已下载的角色包。'],
   ja: ['ローカルのキャラクターパックを読み込む', '公式 ZIP または 64px フレームの 384 × 832 PNG を選択してください。', 'パックまたはシートを選択', 'キャラクターファイル', 'アクション行', '下に走る', '左に走る', '上に走る', 'アクション PNG を保存', 'シートエディターで開く', '読み込みに失敗しました。公式 ZIP または 384 × 832 PNG を選択してください。', '一時停止', '再生', '公式無料パックを読み込む', '公式 ZIP を保存', '公式サイトに接続できません。保存済みのファイルを選択できます。'],
 }
-export default function CharacterPackImport({ onEdit }: { onEdit: (sheet: { file: File; columns: number; rows: number }) => void }) {
+export default function CharacterPackImport({ onEdit, onControl }: { onControl: (file: File, fps: number) => void; onEdit: (sheet: { file: File; columns: number; rows: number }) => void }) {
   const { lang } = useLanguage()
   const l = copy[lang]
   const [source, setSource] = useState<File>()
@@ -90,7 +90,8 @@ export default function CharacterPackImport({ onEdit }: { onEdit: (sheet: { file
     </Flex>}
     {preview && <><div className="character-stage"><div className="character-motion" role="img" aria-label={preview.file.name} style={{ backgroundImage: `url("${preview.url}")`, animationDuration: '0.75s', animationPlayState: playing ? 'running' : 'paused' }} /></div>
       <Flex gap={8} wrap="wrap"><Button aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? l[11] : l[12]}</Button>
-        <Button href={preview.url} download={preview.file.name}>{l[8]}</Button><Button onClick={() => onEdit({ file: preview.file, columns: 6, rows: 1 })}>{l[9]}</Button></Flex></>}
+        <Button href={preview.url} download={preview.file.name}>{l[8]}</Button><Button onClick={() => onEdit({ file: preview.file, columns: 6, rows: 1 })}>{l[9]}</Button>
+        <Button onClick={() => onControl(preview.file, 8)}>{({ en: 'Open in Control Test', zh: '打开控制测试', ja: '操作テストで開く' })[lang]}</Button></Flex></>}
     {error && <p role="alert">{l[10]}</p>}
   </section>
 }

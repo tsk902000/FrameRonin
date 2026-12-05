@@ -1,10 +1,11 @@
+import OperationGuide from './OperationGuide'
 import { useState, type ReactNode } from 'react'
 import HomeLayout from './HomeLayout'
 import { Button, Flex, Modal, Select } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useGemImagePreset } from '../lib/gemImagePrompts'
-import { GEM_RPGMAKER_URL_V1, GEM_RPGMAKER_URL_V1_1, GEM_RPGMAKER_URL_V3,
+import { GEM_CHAR_V23OT_URL, GEM_MONSTER_ZOMBIE_B1, GEM_MONSTER_ZOMBIE_B2, GEM_RPGMAKER_URL_V1, GEM_RPGMAKER_URL_V1_1, GEM_RPGMAKER_URL_V3,
   GEM_SCENE_URL, GEM_SCENE_URL_2, GEM_SCENE_URL_3, GEM_SCENE_URL_4, GEM_V2_URL, GEM_V2_URL_2, GEM_V3_URL } from '../lib/gemPixelUrls'
 import RpgBattlerStudio from './RpgBattlerStudio'
 import inventory from '../config/hostedIndex.json'
@@ -43,6 +44,7 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
   const { openGenerator } = useAgentImageGenerator()
   const preset = useGemImagePreset()
   const [open, setOpen] = useState(false)
+  const [guide, setGuide] = useState(false)
   const [history, setHistory] = useState(false)
   const [keys, setKeys] = useState(false)
   const [menu, setMenu] = useState<keyof typeof presetMenus | 'follow' | null>(null)
@@ -81,6 +83,7 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
   return <>
     <Flex data-feature-home gap={8} align="center" wrap="wrap" style={{ marginBottom: 12 }}>
       <Button type="primary" onClick={() => setOpen(true)}>{l('Feature index','功能周期表','機能一覧')}</Button>
+      <Button onClick={() => setGuide(true)}>{l('Operation guide','使用说明','操作ガイド')}</Button>
       <Select aria-label={l('Theme','主题','テーマ')} value={theme} onChange={onTheme} options={[
         { value: 'wasteland', label: l('Wasteland','废土','荒野') }, { value: 'forest', label: l('Forest','森林','森林') },
         { value: 'ocean', label: l('Ocean','海洋','海洋') },
@@ -118,6 +121,15 @@ export default function FeatureIndex({ onSelect, onStash, theme, onTheme, childr
       {Object.entries(homeKeys).map(([code, d]) => { const row = inventory.find(r => JSON.stringify(destinations[r.id]) === JSON.stringify(d))
         return <p key={code}><kbd>{code.slice(3)}</kbd> {row?.[lang] ?? t('pixelAlignmentTitle')}</p>
       })}</Modal>
+    <OperationGuide open={guide} close={() => setGuide(false)} launch={id => {
+      setGuide(false)
+      if (typeof id === 'number') launch(destinations[id]!)
+      else if (id === 'alignment') launch(homeKeys.KeyW)
+      else if (id === 'zombieB1') preset(GEM_MONSTER_ZOMBIE_B1, 'moduleGemMonsterZombieB1')
+      else if (id === 'zombieB2') preset(GEM_MONSTER_ZOMBIE_B2, 'moduleGemMonsterZombieB2')
+      else if (id === 'v23') preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')
+      else launch({hosted:id === 'about' ? '/pro' : '/api-image'})
+    }} />
     <AgentImageHistory open={history} onClose={() => setHistory(false)} />
     <Modal open={menu !== null} onCancel={() => setMenu(null)} footer={null}
       title={inventory.find(r => r.id === ({ follow: 47, presets: 8, scenePreset: 13, rpgPreset: 32 }[menu ?? 'presets']))?.[lang]}>

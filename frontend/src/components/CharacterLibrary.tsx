@@ -18,11 +18,12 @@ const labels = {
 }
 
 interface Props {
+  onControl: (file: File, fps: number) => void
   onBack: () => void
   onEdit: (sheet: { file: File; columns: number; rows: number }) => void
 }
 
-export default function CharacterLibrary({ onBack, onEdit }: Props) {
+export default function CharacterLibrary({ onBack, onEdit, onControl }: Props) {
   const { lang } = useLanguage()
   const l = labels[lang]
   const [character, setCharacter] = useState<Character>('ember-fox')
@@ -32,13 +33,15 @@ export default function CharacterLibrary({ onBack, onEdit }: Props) {
   const [error, setError] = useState(false)
   const name = `${character}-${action}.png`
   const src = base + name
-  async function edit() {
+  async function openAction(control: boolean) {
     setBusy(true)
     setError(false)
     try {
       const response = await fetch(src)
       if (!response.ok) throw new Error(String(response.status))
-      onEdit({ file: new File([await response.blob()], name, { type: 'image/png' }), columns: 6, rows: 1 })
+      const file = new File([await response.blob()], name, { type: 'image/png' })
+      if (control) onControl(file, rates[action])
+      else onEdit({ file, columns: 6, rows: 1 })
     } catch { setError(true) }
     finally { setBusy(false) }
   }
@@ -66,10 +69,11 @@ export default function CharacterLibrary({ onBack, onEdit }: Props) {
     <Flex gap={10} wrap="wrap" align="center">
       <Button type="primary" href={src} download={name}>{l.sheet}</Button>
       <Button href={base + character + '.zip'} download={character + '.zip'}>{l.pack}</Button>
-      <Button loading={busy} onClick={edit}>{l.edit}</Button>
+      <Button loading={busy} onClick={() => void openAction(false)}>{l.edit}</Button>
+      <Button disabled={busy} onClick={() => void openAction(true)}>{({ en: 'Open in Control Test', zh: '打开控制测试', ja: '操作テストで開く' })[lang]}</Button>
       <a href={base + 'LICENSE.txt'} target="_blank" rel="noreferrer">{l.license}</a>
     </Flex>
     {error && <p role="alert">{l.error}</p>}
-    <CharacterPackImport onEdit={onEdit} />
+    <CharacterPackImport onEdit={onEdit} onControl={onControl} />
   </section>
 }

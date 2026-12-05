@@ -13,6 +13,10 @@ import {
 } from '@ant-design/icons'
 import { Button, Input, InputNumber, Modal, message, Select, Slider, Space, Typography } from 'antd'
 import JSZip from 'jszip'
+import MapStitchLayers from './MapStitchLayers'
+import { mapViewLabels, mapViews, readMapView, type MapView } from '../lib/mapView'
+import { MapArchiveReader } from '../lib/mapRegionArchive'
+import { mapProjectZip, openRegionMap, splitStitchedRegions, type RegionMap } from '../lib/mapRegionLayers'
 import { generateAgentImage, type ImageAgent } from '../api'
 import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
@@ -65,6 +69,7 @@ type SavedImageState = {
 }
 
 type SavedMapStitchState = {
+  view?: unknown
   version?: number
   source?: SavedImageState
   tiles?: Record<string, Partial<Tile>>
@@ -574,7 +579,12 @@ interface Props {
 }
 
 export default function MapStitch({ onBack }: Props) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
+  const [view, setView] = useState<MapView>('topdown')
+  const [layerCopy, setLayerCopy] = useState<RegionMap | null>(null)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const [copying, setCopying] = useState(false)
   const { openGenerator } = useAgentImageGenerator()
   const { connection, provider, setProvider } = useAgentImageSession()
   const [queueOpen, setQueueOpen] = useState(false)
@@ -848,6 +858,7 @@ export default function MapStitch({ onBack }: Props) {
     }
     try {
       const loaded = await loadImageFile(file)
+      setLayerCopy(null)
       const initTiles = [CENTER_TILE, ...initialTilesForSplit]
       const minX = Math.min(...initTiles.map((tile) => tile.x))
       const maxX = Math.max(...initTiles.map((tile) => tile.x + tile.w))
@@ -1150,6 +1161,7 @@ export default function MapStitch({ onBack }: Props) {
         JSON.stringify(
           {
             version: 1,
+            view,
             coordinate_system: 'top_left_origin_y_down_pixels',
             canvas: { width: bounds.width, height: bounds.height },
             source: {
@@ -1204,6 +1216,7 @@ export default function MapStitch({ onBack }: Props) {
 
       const state = {
         version: STATE_ARCHIVE_VERSION,
+        view,
         savedAt: new Date().toISOString(),
         format: 'pixelwork-map-stitch-state',
         source: addImageToArchive(source, `source_${source.file.name}`),
@@ -1221,6 +1234,7 @@ export default function MapStitch({ onBack }: Props) {
         replacePixelTiles,
       }
 
+      if (layerCopy) zip.file('region-project.zip', await (await mapProjectZip(layerCopy)).generateAsync({ type: 'uint8array' }))
       zip.file(STATE_MANIFEST_NAME, JSON.stringify(state, null, 2))
       downloadBlob(
         await zip.generateAsync({ type: 'blob', compression: 'STORE' }),
@@ -1237,6 +1251,9 @@ export default function MapStitch({ onBack }: Props) {
       throw new Error('不是有效的拼接状态文件')
     }
 
+    const regionProject = zip?.file('region-project.zip')
+    const archiveLimit = 128 * 1024 * 1024
+    const nextLayerCopy = regionProject ? await openRegionMap(new File([await new MapArchiveReader(archiveLimit).read(regionProject, archiveLimit)], 'region-project.zip')) : null
     const nextSource = await loadImageFile(await savedImageStateToFile(
       state.source,
       'map_tile.png',
@@ -1270,6 +1287,8 @@ export default function MapStitch({ onBack }: Props) {
       return nextTileUploads
     })
     setReplacePixelTiles(booleanRecord(state.replacePixelTiles))
+    setLayerCopy(nextLayerCopy)
+    setView(readMapView(state.view))
     setTiles(nextTiles)
     setTileFeathers(normalizeFeathersState(state.tileFeathers))
     setSelectedKey(typeof state.selectedKey === 'string' ? state.selectedKey : null)
@@ -1395,7 +1414,7 @@ export default function MapStitch({ onBack }: Props) {
         const overlap = await createTileTemplate(currentKey, 32 * 1024 * 1024, layout, uploads)
         if (stopAfterTile.current) break
         controller.signal.throwIfAborted()
-        const instruction = `Generate one complete map tile at (${currentKey}), matching the first reference tile at (${previousKey}). Coordinates increase rightward and downward. Use the same perspective, lighting, terrain and scale. Target size ${Math.round(source.width * tile.w)} × ${Math.round(source.height * tile.h)} pixels.`
+        const instruction = `Generate one complete map tile at (${currentKey}), matching the first reference tile at (${previousKey}). Coordinates increase rightward and downward. Use a ${mapViewLabels.en[view]} camera. Match the lighting, terrain and scale. Target size ${Math.round(source.width * tile.w)} × ${Math.round(source.height * tile.h)} pixels.`
         const prompt = [queuePrompt.trim(), instruction, overlap ? 'The second reference is the target canvas. Preserve its painted overlap pixels and extend the terrain into its transparent area.' : ''].join('\n')
         const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal, overlap ? [previous.file, overlap] : [previous.file])
         controller.signal.throwIfAborted()
@@ -1428,7 +1447,7 @@ export default function MapStitch({ onBack }: Props) {
   const mapGenerationTitle = t(generationTile ? 'agentImageMapTile' : 'agentImageMapSource')
   useEffect(() => () => {
     generationRequest.current++
-  }, [selectedKey, source, tiles, tileUploads])
+  }, [selectedKey, source, tiles, tileUploads, view])
 
   const openMapGenerator = async () => {
     const request = ++generationRequest.current
@@ -1444,7 +1463,7 @@ export default function MapStitch({ onBack }: Props) {
     if (request !== generationRequest.current) return
     openGenerator({
       title: mapGenerationTitle,
-      initialPrompt: t(generationTile ? 'agentImageMapTilePrompt' : 'agentImageMapSourcePrompt')
+      initialPrompt: t(generationTile ? 'agentImageMapTilePrompt' : 'agentImageMapSourcePrompt', { view: mapViewLabels[lang][view] })
         + (referenceImage ? ` ${t('agentImageMapOverlapPrompt')}` : ''),
       geminiUrl: GENERATE_STITCH_URL,
       referenceImage,
@@ -1452,9 +1471,38 @@ export default function MapStitch({ onBack }: Props) {
     })
   }
 
+  const openLayerCopy = async () => {
+    if (!source) return
+    setCopying(true)
+    try {
+      const bounds = exportBoundsFor(completedTiles())
+      if (!bounds || bounds.width > 16384 || bounds.height > 16384 || bounds.width * bounds.height > 32_000_000) throw Error('Maximum canvas: 16384 px / 32 MP')
+      const canvas = await createStitchedCanvas()
+      if (!canvas) throw Error('Cannot render map')
+      const copy = await splitStitchedRegions(canvas, source.width, source.height, view)
+      setLayerCopy(copy)
+      setLayersOpen(true)
+    } catch (error) {
+      message.error(String(error))
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  if (layersOpen && layerCopy) return <MapStitchLayers initialMap={layerCopy} onBack={onBack} onReturn={map => { setLayerCopy(map); setLayersOpen(false) }} />
   return (
     <div className="map-stitch-fullscreen">
       <div className="map-stitch-float-actions">
+        <label>{l('Map view', '地图视角', 'マップ視点')}{' '}
+          <select disabled={queueRunning || copying} value={view} onChange={event => setView(readMapView(event.target.value))}>
+            {mapViews.map(value => <option key={value} value={value}>{mapViewLabels[lang][value]}</option>)}
+          </select>
+        </label>
+        {layerCopy && <Button onClick={() => setLayersOpen(true)}>{l('Resume layer copy', '继续编辑图层副本', 'レイヤーのコピーを再開')}</Button>}
+        <Button disabled={!source || queueRunning} loading={copying} onClick={() => {
+          if (layerCopy) Modal.confirm({ zIndex: 2100, title: l('Replace layer copy with current artwork?', '用当前地图替换图层副本？', '現在のマップでレイヤーのコピーを置き換えますか？'), onOk: openLayerCopy })
+          else void openLayerCopy()
+        }}>{l('Copy to layer editor', '复制到图层编辑器', 'レイヤー編集にコピー')}</Button>
         <Button
           className="map-stitch-generate-float"
           type="primary"

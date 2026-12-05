@@ -326,7 +326,7 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
     }
   }
 
-  const hasCrop = cropRegion.left > 0 || cropRegion.top > 0 || cropRegion.right > 0 || cropRegion.bottom > 0
+  const hasCrop = Object.values(cropRegion).some(edge => edge !== 0)
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%', paddingTop: 8 }}>
@@ -444,8 +444,9 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
               <Row gutter={8}>
                 <Col span={12}>
                   <InputNumber
-                    min={0}
-                    max={originalSize.w - 1}
+                    aria-label={t('left')}
+                    min={-16384} precision={0}
+                    max={originalSize.w - Math.max(0, cropRegion.right) - 1}
                     value={cropRegion.left}
                     onChange={(v) => setCropRegion((r) => ({ ...r, left: v ?? 0 }))}
                     addonBefore={t('left')}
@@ -454,8 +455,9 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
                 </Col>
                 <Col span={12}>
                   <InputNumber
-                    min={0}
-                    max={originalSize.w - cropRegion.left - 1}
+                    aria-label={t('right')}
+                    min={-16384} precision={0}
+                    max={originalSize.w - Math.max(0, cropRegion.left) - 1}
                     value={cropRegion.right}
                     onChange={(v) => setCropRegion((r) => ({ ...r, right: v ?? 0 }))}
                     addonBefore={t('right')}
@@ -464,8 +466,9 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
                 </Col>
                 <Col span={12}>
                   <InputNumber
-                    min={0}
-                    max={originalSize.h - 1}
+                    aria-label={t('top')}
+                    min={-16384} precision={0}
+                    max={originalSize.h - Math.max(0, cropRegion.bottom) - 1}
                     value={cropRegion.top}
                     onChange={(v) => setCropRegion((r) => ({ ...r, top: v ?? 0 }))}
                     addonBefore={t('top')}
@@ -474,8 +477,9 @@ export default function ImageResizeStroke({ onSendToFineProcess }: ImageResizeSt
                 </Col>
                 <Col span={12}>
                   <InputNumber
-                    min={0}
-                    max={originalSize.h - cropRegion.top - 1}
+                    aria-label={t('bottom')}
+                    min={-16384} precision={0}
+                    max={originalSize.h - Math.max(0, cropRegion.top) - 1}
                     value={cropRegion.bottom}
                     onChange={(v) => setCropRegion((r) => ({ ...r, bottom: v ?? 0 }))}
                     addonBefore={t('bottom')}

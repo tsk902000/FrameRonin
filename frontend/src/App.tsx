@@ -137,12 +137,14 @@ function App() {
   })
   const stashPanel = useRef<{ open: () => void }>(null)
   const [sequenceReference, setSequenceReference] = useState<File>()
+  const [controlAction, setControlAction] = useState<{ file: File; fps: number }>()
   const [librarySheet, setLibrarySheet] = useState<{file: File; columns: number; rows: number}>()
   const [effectTemplate, setEffectTemplate] = useState<EffectTemplateHandoff>()
   const [tavernNpc, setTavernNpc] = useState<File>()
   const [wallTiles, setWallTiles] = useState(false)
   const [hd2dLayout, setHd2dLayout] = useState<'actions' | 'max1'>()
   const goHome = useCallback(() => {
+    setControlAction(undefined)
     setLibrarySheet(undefined)
     setWallTiles(false)
     setHd2dLayout(undefined)
@@ -411,7 +413,10 @@ function App() {
           ) : mode === 'resourceLibrary' ? (
             <Suspense fallback={<Spin />}><ResourceLibrary onBack={goHome} /></Suspense>
           ) : mode === 'characterLibrary' ? (
-            <Suspense fallback={<Spin />}><CharacterLibrary onBack={goHome} onEdit={next => {
+            <Suspense fallback={<Spin />}><CharacterLibrary onBack={goHome} onControl={(file, fps) => {
+              setControlAction({ file, fps })
+              setMode('controlTest')
+            }} onEdit={next => {
               setLibrarySheet(next)
               setMode('spritesheet')
             }} /></Suspense>
@@ -535,7 +540,7 @@ function App() {
               <AssetsAndSourceShare />
             </Card>
           ) : mode === 'controlTest' ? (
-            <ControlTest onBack={() => goHome()} variant="topdown" />
+            <ControlTest initialAction={controlAction} onBack={() => goHome()} variant="topdown" />
           ) : mode === 'controlTestArcade' ? (
             <ControlTest onBack={() => goHome()} variant="arcade" />
           ) : mode === 'roninPro' ? (
@@ -589,9 +594,9 @@ function App() {
             <Suspense fallback={<Spin />}><WanVideoStudio onBack={() => goHome()} onUseVideo={video => {
               setFile(video); setStep('params'); setMode('video')
             }} /></Suspense>
-          ) : mode === 'spriteEquipment' ? (
+          ) : mode === 'spriteEquipment' || mode === 'replaceCharacter' ? (
             <Suspense fallback={<Spin />}>
-              <SpriteEquipment onBack={() => goHome()} onContinue={(next, reference) => {
+              <SpriteEquipment initialOperation={mode === 'replaceCharacter' ? 'replace' : 'hold'} onBack={() => mode === 'replaceCharacter' ? setMode('reskin') : goHome()} onContinue={(next, reference) => {
                 setSequenceReference(reference)
                 setMode(next)
               }} />
@@ -609,11 +614,12 @@ function App() {
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (
+            <>{mode === 'reskin' && <Button onClick={() => setMode('replaceCharacter')}>{{ en: 'Replace a single character', zh: '换人物（单帧）', ja: '1コマのキャラクターを交換' }[lang]}</Button>}
             <ImageSequenceStudio key={mode} mode={mode} initialReference={sequenceReference} effectTemplate={effectTemplate}
               onOpenEffectTemplate={template => { setEffectTemplate(template); setSequenceReference(undefined); setMode('freeSequence') }} onBack={() => {
               setSequenceReference(undefined)
               goHome()
-            }} />
+            }} /></>
           ) : mode === 'freeImage' ? (
             <FreeImageCanvas onBack={() => goHome()} />
           ) : mode === 'starterCharacter' ? (

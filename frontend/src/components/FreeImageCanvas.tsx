@@ -5,7 +5,7 @@ import { useImageStash, type StashItem } from '../stash/context'
 import { useLocalWorkspace } from '../localWorkspace/context'
 import { canvasText } from '../i18n/freeImageCanvas'
 import { useAgentImageGenerator } from '../agentImage/context'
-import { edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
+import { edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type CanvasPreset, type ResolutionGoal, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
 
 export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
   const { lang, t } = useLanguage()
@@ -63,6 +63,10 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
   function generate() {
     const refs: File[] = []
     const instructions = [project.prompt]
+    if (project.artStyle.trim()) instructions.push('Art direction: ' + project.artStyle.trim())
+    if (project.avoid.trim()) instructions.push('Avoid: ' + project.avoid.trim())
+    if (project.resolution) instructions.push('Requested resolution: ' + project.resolution + '.')
+    if (project.transparent) instructions.push('Return a PNG with transparent background pixels in its alpha channel.')
     for (const role of ['content', 'style'] as const) {
       const ref = project.cards.find(c => c.id === project[role])
       if (ref) {
@@ -98,8 +102,36 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
     <section aria-label={tr('freeImageTitle')}>
       <Typography.Title level={3}>{tr('freeImageTitle')}</Typography.Title>
       <Flex vertical gap={12}>
+        <label>{tr('preset')}{' '}
+          <select value={project.preset} onChange={e => {
+            const preset = e.target.value as CanvasPreset
+            setProject(p => ({ ...p, preset,
+              artStyle: preset === 'ui' ? tr('uiBrief') : preset === 'character' ? tr('characterBrief') : '',
+              resolution: preset === 'ui' ? '4K' : preset === 'character' ? '1K' : '',
+              transparent: preset === 'ui',
+            }))
+          }}>
+            <option value="custom">{tr('customPreset')}</option>
+            <option value="ui">{tr('uiPreset')}</option>
+            <option value="character">{tr('characterPreset')}</option>
+          </select>
+        </label>
         <label>{tr('prompt')}<Input.TextArea value={project.prompt} maxLength={4000}
           onChange={e => setProject({ ...project, prompt: e.target.value })} /></label>
+        <label>{tr('artStyle')}<Input.TextArea value={project.artStyle} maxLength={1200} rows={2}
+          onChange={e => setProject({ ...project, artStyle: e.target.value })} /></label>
+        <label>{tr('avoid')}<Input value={project.avoid} maxLength={1200}
+          onChange={e => setProject({ ...project, avoid: e.target.value })} /></label>
+        <Flex gap={12} wrap="wrap">
+          <label>{tr('resolutionGoal')}{' '}
+            <select value={project.resolution} onChange={e => setProject({ ...project, resolution: e.target.value as ResolutionGoal })}>
+              <option value="">{tr('unspecified')}</option><option>1K</option><option>4K</option>
+            </select>
+          </label>
+          <label><input type="checkbox" checked={project.transparent}
+            onChange={e => setProject({ ...project, transparent: e.target.checked })} /> {tr('alphaGoal')}</label>
+        </Flex>
+        <Typography.Text type="secondary">{tr('outputHint')}</Typography.Text>
         <Flex gap={8} wrap="wrap">
           <Button type="primary" disabled={busy || !project.prompt.trim()} onClick={generate}>{tr(project.style ? 'refStyle' : 'generate')}</Button>
           <Button disabled={busy} onClick={() => importInput.current?.click()}>{tr('import')}</Button>

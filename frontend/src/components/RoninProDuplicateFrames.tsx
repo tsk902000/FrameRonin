@@ -13,7 +13,9 @@ const { Text } = Typography
 const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
 
 export default function RoninProDuplicateFrames() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
+  const [mode, setMode] = useState<'rgba' | 'silhouette'>('rgba')
   const [spriteFile, setSpriteFile] = useState<File | null>(null)
   const [spritePreviewUrl, setSpritePreviewUrl] = useState<string | null>(null)
   const [columns, setColumns] = useState(8)
@@ -58,7 +60,7 @@ export default function RoninProDuplicateFrames() {
       const c = Math.max(1, Math.min(64, Math.floor(columns)))
       const r = Math.max(1, Math.min(64, Math.floor(rows)))
       const cells = splitSpriteSheetGrid(img, c, r)
-      const groups = findDuplicateFrameIndexGroups(cells)
+      const groups = findDuplicateFrameIndexGroups(cells, mode)
 
       const urls: string[] = []
       for (const canvas of cells) {
@@ -135,13 +137,23 @@ export default function RoninProDuplicateFrames() {
                 style={{ width: 72, marginLeft: 8 }}
               />
             </span>
+            <label>{l('Compare frames by', '帧比较方式', 'コマの比較方法')}{' '}
+              <select value={mode} disabled={loading} onChange={e => {
+                setMode(e.target.value === 'silhouette' ? 'silhouette' : 'rgba')
+                setDuplicateGroups([])
+                setThumbUrls([])
+              }}>
+                <option value="rgba">{l('Exact RGBA pixels', '完整 RGBA 像素', 'RGBA の完全一致')}</option>
+                <option value="silhouette">{l('Visible silhouette', '可见像素轮廓', '可視シルエット')}</option>
+              </select>
+            </label>
             <Button type="primary" icon={<SearchOutlined />} loading={loading} onClick={runAnalyze}>
               {t('roninProDupFramesRun')}
             </Button>
           </div>
 
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {t('roninProDupFramesLogicHint')}
+            {mode === 'rgba' ? t('roninProDupFramesLogicHint') : l('Compares the positions of all pixels with alpha above zero.', '比较所有不完全透明像素的位置。', 'アルファがゼロより大きい全ピクセルの位置を比較します。')}
           </Text>
 
           <div
@@ -232,9 +244,8 @@ export default function RoninProDuplicateFrames() {
                     }}
                   >
                     <Text style={{ display: 'block', marginBottom: 8 }}>
-                      {t('roninProDupFramesGroupLine', {
-                        list: g.map((idx) => String(idx + 1)).join(', '),
-                      })}
+                      {mode === 'rgba' ? t('roninProDupFramesGroupLine', { list: g.map(idx => idx + 1).join(', ') })
+                        : l('Matching silhouettes', '轮廓相同', '一致するシルエット') + ' — ' + g.map(idx => idx + 1).join(', ')}
                     </Text>
                     <Space wrap size="small">
                       {g.map((idx) => (

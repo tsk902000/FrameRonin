@@ -4,6 +4,7 @@ import { BorderOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { formatError } from '../i18n/locales'
+import BeadPattern from './BeadPattern'
 import StashableImage from './StashableImage'
 import StashDropZone from './StashDropZone'
 import { maxSafeUpscaleForImage } from '../lib/pixellise/safeUpscale'
@@ -379,9 +380,9 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
   const [limitColors, setLimitColors] = useState(false)
   const [engineColors, setEngineColors] = useState(16)
   const [edgeErosion, setEdgeErosion] = useState(0)
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [activeTab, setActiveTab] = useState<
-    'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel'
+    'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads'
   >('perfectPixel')
   const [color16Method, setColor16Method] = useState<'rgb' | 'lab'>('lab')
   const [color16Dither, setColor16Dither] = useState(true)
@@ -901,7 +902,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
       <Tabs
         activeKey={activeTab}
         onChange={(k) =>
-          setActiveTab(k as 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel')
+          setActiveTab(k as 'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel' | 'beads')
         }
         items={[
           {
@@ -1043,6 +1044,7 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
               </Space>
             ),
           },
+          { key: 'beads', label: { en: 'Bead pattern', zh: '拼豆图纸', ja: 'ビーズ図案' }[lang], children: <BeadPattern file={file} /> },
           {
             key: 'perfectPixel',
             label: t('pixelateTabPerfectPixel'),
@@ -1202,18 +1204,18 @@ export default function ImagePixelate({ workbench, onSendToFineProcess }: ImageP
         {activeTab === 'advanced' && advStatusKey && loading && (
           <Text type="secondary">{t(advStatusKey)}</Text>
         )}
-        {resultBlob && onSendToFineProcess && (
+        {activeTab !== 'beads' && resultBlob && onSendToFineProcess && (
           <Button onClick={() => onSendToFineProcess(resultBlob, (file?.name.replace(/\.[^.]+$/, '') || 'pixel') + '.png')}>
             {t('imgSendToFineProcess')}
           </Button>
         )}
-        {resultUrl && (
+        {activeTab !== 'beads' && resultUrl && (
           <Button icon={<DownloadOutlined />} onClick={download}>
             {t('imgDownload')}
           </Button>
         )}
       </Space>
-      {resultUrl && (
+      {activeTab !== 'beads' && resultUrl && (
         <>
           <Text strong style={{ display: 'block' }}>{t('imgPreview')}</Text>
           <div

@@ -167,9 +167,9 @@ For a Max sheet with uneven row spacing, **Align pose rows** previews the correc
 
 **Eight-direction action pack** turns a 3×3 compass sheet into walk, run, idle or attack animations. Use five generated directions and mirror the other three, or generate each direction independently. Export the completed animations with PNG frames, GIFs and timing metadata.
 
-**Sprite Equipment** takes a character frame and an item sketch, description or preset. Choose a variation, download the PNG or send it directly into **Character Turnaround** or **Free Sequence**. Connected-background removal is optional.
+**Sprite Equipment** takes a character frame and an item sketch, description or one of 177 numbered publisher silhouettes. Choosing a number downloads its PNG from FrameRonin and attaches it to the selected image agent. **Save silhouette PNG** keeps a local copy for reuse. **Quick Reskin → Replace a single character** uses separate pose/size and portrait references. Download the fitted replacement or the original agent result.
 
-In **Free Sequence**, **Fishing and gathering** and **Mining and woodcutting** each set up a two-row atlas with six frames per action. You can edit the motion description and layout before generating.
+In **Free Sequence**, fishing/gathering, mining/woodcutting and Eight Attacks provide editable layouts. **Motion prompt library** contains 12 motion templates, with facing, slash and elemental choices where applicable. The target character description stays in place when switching motions. **Traditional color key** removes a selected backdrop in each frame and adjusts tolerance, edge shrink and hard edges. Rebuild from the original sheet to compare settings.
 
 In **Effects**, download an original shockwave, comet or frost animation, edit its frames, or choose **Customize selected effect** to send the edited atlas to your CLI. Godot scene ZIPs preserve the frame timing and loop setting.
 
@@ -190,6 +190,21 @@ Select **One prompt per line** on a blueprint image node to run up to 32 prompts
 In **RoninPro**, **Large Map Split** previews overlapping crops and exports a ZIP that opens in Map Stitch. **Square to Isometric** converts a square-tile atlas into a transparent diamond-tile atlas. **Pixel Alignment** adjusts the pixel grid, while **Pixel Engine** adds palette and edge controls and can send the processed image to Fine Processing.
 
 For 3D assets, open **HD-2D Model Optimizer** and select one glTF or GLB plus any companion files, or select their folder. Preview the original and optimized model, then download the packed GLB. You can reduce triangles, resize textures, apply nearest-neighbor sampling and bake base-color tints. For a new material texture, choose the material and open the local image generator. Models and companion files are processed in the browser. A generation request sends its prompt and selected texture reference to your chosen CLI.
+
+The home **Operation guide** covers all 56 module headings in the installed Codex and Antigravity guides. Search by question or tool name, expand the instructions and open the tool. **Pixel Image Optimization → Bead pattern** exports a numbered pattern and a per-color bead count. **Single Image Pro** provides red/blue onion skins for frame alignment. In the tile editor, you can import an atlas with margins and gaps between cells.
+
+### Local AI background removal
+
+Image Matte, HD-2D, Quick Reskin and Free Sequence support U²-Net small on the native local API. From this repository, run the following in the Python environment used by Uvicorn.
+
+```sh
+python -m pip install -r backend/requirements.txt onnxruntime
+python -m backend.app.local_matte --install
+```
+
+The installer downloads the published 4.6 MB ONNX checkpoint, verifies its SHA-256 and caches it under `~/.cache/frameronin/`. Inference uses the CPU on the API host. In the editor, select **Local AI · U²-Net small**. Sequences process one native-sized cell at a time. Free Sequence and Quick Reskin keep the original sheet. [Published model](https://github.com/danielgatis/rembg/blob/main/rembg/sessions/u2netp.py)
+
+For a computer already running Docker Compose, start the native Uvicorn API on a separate loopback port such as 8098. In the frontend terminal set `FRAMERONIN_API_PORT=8098` and run `npm --prefix frontend run dev -- --host 127.0.0.1 --port 5188`. Open `http://127.0.0.1:5188`. The same browser app can then use the signed-in CLIs and the CPU model.
 
 ### Test the image generation UI
 

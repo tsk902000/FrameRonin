@@ -1,4 +1,4 @@
-import type { Document, Primitive } from '@gltf-transform/core'
+import type { Document, Primitive, Texture } from '@gltf-transform/core'
 
 function primitives(doc: Document) {
   return doc.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
@@ -32,12 +32,12 @@ export function addPlanarUVs(doc: Document, primitive: Primitive) {
   primitive.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(values))
 }
 
-export function addMaterialTexture(doc: Document, index: number, name: string) {
+export function addMaterialTexture(doc: Document, index: number, name: string, planar = true) {
   const original = index === -1 ? null : doc.getRoot().listMaterials()[index]
   const material = original ?? doc.createMaterial('FrameRonin material')
   for (const prim of primitives(doc)) {
     if (prim.getMaterial() !== original) continue
-    addPlanarUVs(doc, prim)
+    if (planar) addPlanarUVs(doc, prim)
     prim.setMaterial(material)
   }
   const texture = doc.createTexture(name)
@@ -51,7 +51,7 @@ function tintChannel(byte: number, factor: number) {
   return Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055))
 }
 
-export async function bakeMaterialTints(doc: Document, totalPixels: number) {
+export async function bakeMaterialTints(doc: Document, totalPixels: number, inheritFormat: (texture: Texture, original: Texture) => void) {
   for (const material of doc.getRoot().listMaterials()) {
     const base = material.getBaseColorTexture()
     const bytes = base?.getImage()
@@ -79,6 +79,7 @@ export async function bakeMaterialTints(doc: Document, totalPixels: number) {
       const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Texture bake failed')), 'image/png'))
       const baked = doc.createTexture((material.getName() || 'Material') + ' baked tint')
       baked.setMimeType('image/png').setImage(new Uint8Array(await png.arrayBuffer()))
+      inheritFormat(baked, base)
       material.setBaseColorTexture(baked).setBaseColorFactor([1, 1, 1, 1])
       if (base.listParents().every(p => p === doc.getRoot())) base.dispose()
     } finally { image.close() }

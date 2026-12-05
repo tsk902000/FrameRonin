@@ -1,3 +1,5 @@
+import LocalAiCutout from './LocalAiCutout'
+import { localMatteLabel } from '../lib/localMatte'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Flex } from 'antd'
 import { useLanguage } from '../i18n/context'
@@ -10,8 +12,9 @@ const labels = {
   ja: ['背景除去', '背景色', '許容値', '左上に連結した背景のみ除去', '切り抜きをプレビュー', '処理した PNG を保存'],
 }
 
-export default function Hd2dCutout({ url, background, onUseResult }: {
+export default function Hd2dCutout({ url, background, grid, onUseResult }: {
   url: string
+  grid?: {columns:number; rows:number}
   background: string
   onUseResult?: (file: File) => void | Promise<void>
 }) {
@@ -23,7 +26,7 @@ export default function Hd2dCutout({ url, background, onUseResult }: {
     zh: ['处理方式', '按颜色抠图', '自动分割前景（本地 GrabCut）', '快速', '精细'],
     ja: ['処理方法', '色で切り抜く', '前景を自動抽出（ローカル GrabCut）', '高速', '高品質'],
   }[lang]
-  const [method, setMethod] = useState<'color' | SegmentationQuality>('color')
+  const [method, setMethod] = useState<'color' | 'ai' | SegmentationQuality>('color')
   const [autoColor,setAutoColor]=useState(false)
   const [protect,setProtect]=useState(false)
   const [foreground,setForeground]=useState('#000000')
@@ -44,6 +47,7 @@ export default function Hd2dCutout({ url, background, onUseResult }: {
   }, [file])
   const [error, setError] = useState('')
   async function process() {
+    if (method === 'ai') return
     setBusy(true)
     setError('')
     setFile(undefined)
@@ -81,6 +85,7 @@ export default function Hd2dCutout({ url, background, onUseResult }: {
         setFile(undefined)
         setError('')
       }}>
+        <option value="ai">{localMatteLabel[lang]}</option>
         <option value="color">{options[1]}</option>
         <option value="fast">{options[2]} · {options[3]}</option>
         <option value="quality">{options[2]} · {options[4]}</option>
@@ -94,7 +99,7 @@ export default function Hd2dCutout({ url, background, onUseResult }: {
       {!connected&&<Checkbox disabled={busy} checked={eyes} onChange={e=>{setEyes(e.target.checked);setResult('')}}>{extra[3]}</Checkbox>}
       <label>{extra[4]} <input type="number" min={0} max={64} disabled={busy} value={specks} onChange={e=>{setSpecks(Math.min(64,Math.max(0,Math.round(Number(e.target.value)))));setResult('')}}/></label>
       {autoColor&&result&&<span>{extra[5]} {detected}</span>}</>}
-      <Button loading={busy} onClick={process}>{words[4]}</Button>
+      {method === 'ai' ? <LocalAiCutout key={url} url={url} grid={grid} onUseResult={onUseResult}/> : <Button loading={busy} onClick={process}>{words[4]}</Button>}
       {result && <><img src={result} alt={words[4]} style={{ maxHeight: 320, maxWidth: '100%', imageRendering: 'pixelated' }} /><Button href={result} download="max-cutout.png">{words[5]}</Button>{onUseResult && <Button disabled={busy} onClick={useResult}>
         {{en:'Use cutout', zh:'使用抠图结果', ja:'切り抜き結果を使う'}[lang]}
       </Button>}</>}

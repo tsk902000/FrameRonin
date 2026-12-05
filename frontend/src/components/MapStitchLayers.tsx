@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Checkbox, Flex, Input, InputNumber, Typography } from 'antd'
+import { mapViewLabels, mapViews, readMapView } from '../lib/mapView'
 import { useLanguage } from '../i18n/context'
 import { useAgentImageGenerator } from '../agentImage/context'
 import {
@@ -103,10 +104,10 @@ function MapOverview({
   )
 }
 
-export default function MapStitchLayers({ onBack }: { onBack: () => void }) {
+export default function MapStitchLayers({ onBack, initialMap, onReturn }: { onBack: () => void; initialMap?: RegionMap; onReturn?: (map: RegionMap) => void }) {
   const { lang, t } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
-  const [map, setMap] = useState<RegionMap>(emptyMap)
+  const [map, setMap] = useState<RegionMap>(initialMap ?? emptyMap)
   const [point, setPoint] = useState([0, 0])
   const [layer, setLayer] = useState<MapLayer>('ground')
   const [direction, setDirection] = useState<keyof typeof directions>('E')
@@ -193,7 +194,7 @@ export default function MapStitchLayers({ onBack }: { onBack: () => void }) {
     else regions[index] = updated
     const size = regions.reduce((n, r) => n + Object.values(r.files).reduce((n, f) => n + f.size, 0), 0)
     if (size > 120 * 1024 * 1024) throw Error('120 MiB project limit')
-    commit({ width, height, regions })
+    commit({ ...latest, width, height, regions })
     setPoint([x, y])
     return true
   }
@@ -236,7 +237,7 @@ export default function MapStitchLayers({ onBack }: { onBack: () => void }) {
       title: l('Map Stitch 2', '地图拼接 2', 'マップ連結 2') + ' · ' + labels[layer],
       referenceImages: references,
       initialPrompt:
-        'Generate a seamless top-down map ' +
+        'Generate a seamless ' + mapViewLabels.en[readMapView(map.view)] + ' map ' +
         layer +
         ' layer at grid (' +
         x +
@@ -296,9 +297,16 @@ export default function MapStitchLayers({ onBack }: { onBack: () => void }) {
   }
   return (
     <Card>
-      <Button onClick={onBack}>{t('backToHome')}</Button>
-      <Typography.Title level={4}>{l('Map Stitch 2', '地图拼接 2', 'マップ連結 2')}</Typography.Title>
+      <Flex wrap="wrap" gap={12} justify="space-between" align="center">
+        <Typography.Title level={4}>{l('Map Stitch 2', '地图拼接 2', 'マップ連結 2')}</Typography.Title>
+        <Button disabled={busy} onClick={() => onReturn ? onReturn(map) : onBack()}>{onReturn ? l('Return to stitching', '返回拼接', '結合に戻る') : t('backToHome')}</Button>
+      </Flex>
       <Flex vertical gap={14}>
+        <label>{l('Map view', '地图视角', 'マップ視点')}{' '}
+          <select value={readMapView(map.view)} onChange={event => commit({ ...map, view: readMapView(event.target.value) })}>
+            {mapViews.map(value => <option key={value} value={value}>{mapViewLabels[lang][value]}</option>)}
+          </select>
+        </label>
         <MapOverview map={map} selected={selected} onSelect={(r) => setPoint([r.x, r.y])} />
         <Flex wrap="wrap" gap={10} align="center">
           <label>

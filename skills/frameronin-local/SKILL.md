@@ -72,6 +72,20 @@ Repeat the original command with `--resume`; the plan argument is optional once 
 python <skill-directory>/scripts/production.py max-batch --repo . --agent codex --output ./characters --resume --retry mage-plus2
 ```
 
+## Sprite equipment and character replacement
+
+Use `equipment.py weapons` to list the same 177 publisher weapon numbers and silhouette URLs as the web picker. Lookup is offline. `equip` downloads only the selected public PNG anonymously and gives the local image agent the character frame followed by the silhouette. `replace` takes a size and pose sample followed by the new identity portrait. Both commands make one image request and take a new output directory. Input still PNG, JPEG or WebP files must total at most 20 MiB and each fit 16 megapixels.
+
+```text
+python <skill-directory>/scripts/equipment.py weapons --search 1000
+python <skill-directory>/scripts/equipment.py equip --repo . --agent codex --character scout.png --number 1000 --output ./armed-scout
+python <skill-directory>/scripts/equipment.py replace --repo . --agent antigravity --sample pose.png --portrait scout.png --background "#00ff00" --output ./scout-replacement
+```
+
+Both render commands preserve `original.png`. Replacement also writes `replacement.png` with the sample’s exact width and height. If dimensions differ, it scales the whole result proportionally with nearest-neighbor sampling and centers it on the selected background. The default background is white. Check the pose, identity and silhouette visually.
+
+If the publisher refuses an automatic silhouette download, open Sprite Equipment, select the number and choose **Save silhouette PNG**. Add `--silhouette path/to/weapon-6510.png` to the matching `equip --number 6510` command to use those bytes offline.
+
 ## Local effects library
 
 The fork’s headless Effects Library uses PNG samples rendered by the local browser library. Run `effects.py list` to see the three templates and their frame timings. Use `sample` to export existing pixels without invoking a model. Use `customize` for one signed-in image generation with the selected atlas as its reference. If export is interrupted after generation, use `export` with the saved original PNG to finish in a new directory without another generation request. Each export command takes a new output directory.

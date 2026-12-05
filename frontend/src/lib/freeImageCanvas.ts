@@ -8,13 +8,20 @@ export interface ImageCard {
   width: number
   height: number
 }
+export type CanvasPreset = 'custom' | 'ui' | 'character'
+export type ResolutionGoal = '' | '1K' | '4K'
 export interface ImageProject {
+  preset: CanvasPreset
+  artStyle: string
+  avoid: string
+  resolution: ResolutionGoal
+  transparent: boolean
   cards: ImageCard[]
   prompt: string
   content: string | null
   style: string | null
 }
-export const emptyProject: ImageProject = { cards: [], prompt: '', content: null, style: null }
+export const emptyProject: ImageProject = { cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', transparent: false }
 const MiB = 1024 * 1024
 const maxPixels = 16 * MiB
 const maxFile = 12 * MiB
@@ -51,6 +58,10 @@ export async function readProject(file: File): Promise<ImageProject> {
   const project = JSON.parse(await file.text())
   if (project?.format !== 'frameronin-image-canvas/1' || !Array.isArray(project.cards) || project.cards.length > maxCards ||
       typeof project.prompt !== 'string' || project.prompt.length > 8000) throw new Error('Invalid project')
+  const { preset = 'custom', artStyle = '', avoid = '', resolution = '', transparent = false } = project
+  if (!['custom', 'ui', 'character'].includes(preset) || !['', '1K', '4K'].includes(resolution)
+    || typeof transparent !== 'boolean' || [artStyle, avoid].some(text => typeof text !== 'string' || text.length > 1200))
+    throw new Error('Invalid creative settings')
   const cards: ImageCard[] = []
   const ids = new Set<string>()
   for (const c of project.cards) {
@@ -65,7 +76,7 @@ export async function readProject(file: File): Promise<ImageProject> {
     ids.add(c.id)
   }
   for (const ref of [project.content, project.style]) if (ref !== null && !ids.has(ref)) throw new Error('Invalid reference')
-  return { cards, content: project.content, style: project.style, prompt: project.prompt }
+  return { cards, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, transparent }
 }
 
 

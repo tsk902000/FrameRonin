@@ -1,3 +1,5 @@
+import JSZip from 'jszip'
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 const png = Buffer.from(
@@ -21,6 +23,7 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
   await page.goto('/')
   await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
+  await page.getByLabel('Map view').selectOption('sideScroll')
   await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: png })
   await page.getByRole('button', { name: '自动扩图' }).click()
   await page.getByRole('button', { name: '连接本地生成代理' }).click()
@@ -49,9 +52,56 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
   await dialog.getByRole('button', { name: '开始生成 1 块' }).click()
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(2)
   expect(requests).toHaveLength(3)
+  expect(requests.every(body => body.includes('side-scrolling camera'))).toBe(true)
   expect(requests[0]).toContain('filename="seed.png"')
   for (const body of requests.slice(1)) {
     expect(body).toContain('filename="tile_0.85,0.png"')
     expect(body).toContain('overlap_template.png')
   }
+})
+
+
+test('stitch and region projects reopen together with their views and original artwork', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.getByRole('button', { name: '继续使用' }).click()
+  await page.getByText('Map Stitch', { exact: true }).click()
+  await page.getByLabel('Map view').selectOption('angled45')
+  await page.getByRole('button', { name: 'Generate map image' }).click()
+  const generator = page.getByRole('dialog')
+  await expect(generator.getByLabel('Image description')).toHaveValue(/45° oblique/)
+  await generator.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: png })
+  await page.getByRole('button', { name: 'Copy to layer editor' }).click()
+  await expect(page.getByLabel('Map view')).toHaveValue('angled45')
+  await expect(page.getByText('64 × 16 px')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Hide region' }).check()
+  await page.getByRole('button', { name: 'Return to stitching' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '保存拼接状态' }).click()
+  const saved = await readFile((await (await download).path())!)
+  const state = await JSZip.loadAsync(saved)
+  const regions = await JSZip.loadAsync(await state.file('region-project.zip')!.async('uint8array'))
+  const ground = await regions.file('sources/0-ground.png')!.async('base64')
+  const pixelsMatch = await page.evaluate(async ([original, copy]) => {
+    async function pixels(data: string) {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    }
+    const [a, b] = await Promise.all([pixels(original), pixels(copy)])
+    return a.length === b.length && a.every((value, i) => value === b[i])
+  }, [png.toString('base64'), ground])
+  expect(pixelsMatch).toBe(true)
+  await page.getByLabel('Map view').selectOption('sideScroll')
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'map.zip', mimeType: 'application/zip', buffer: saved })
+  await expect(page.getByLabel('Map view')).toHaveValue('angled45')
+  await page.getByRole('button', { name: 'Resume layer copy' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Hide region' })).toBeChecked()
 })

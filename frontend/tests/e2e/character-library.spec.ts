@@ -114,3 +114,38 @@ test('official pack download enforces size and can be cancelled', async ({ page 
   await expect(panel.getByLabel('Choose a pack or sheet')).toBeEnabled()
   await expect(panel.getByRole('alert')).toHaveCount(0)
 })
+
+test('plays the selected catalogue action strip in Control Test while moving the player', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button', { name: 'Feature index', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 384; canvas.height = 832
+    const ctx = canvas.getContext('2d')!
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = `rgb(${201 + i}, 7, 214)`
+      ctx.fillRect(i * 64, 8 * 64, 64, 64)
+    }
+    return canvas.toDataURL().split(',')[1]
+  })
+  const panel = page.locator('.character-import')
+  await panel.getByLabel('Choose a pack or sheet').setInputFiles({ name: 'runner.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await panel.getByLabel('Action row').selectOption('8')
+  await panel.getByRole('button', { name: 'Open in Control Test' }).click()
+  await expect(page.getByText('runner-row-9.png', { exact: true })).toBeVisible()
+  const scan = () => page.locator('canvas').evaluate(element => {
+    const c = element as HTMLCanvasElement
+    const pixels = c.getContext('2d')!.getImageData(0, 275, c.width, 1).data
+    const first = pixels.findIndex((value, i) => i % 4 === 0 && value >= 201 && value <= 206 && pixels[i+1] === 7 && pixels[i+2] === 214)
+    return { x: first / 4, frame: pixels[first] }
+  })
+  await expect.poll(async () => (await scan()).x).toBeGreaterThan(0)
+  const before = await scan()
+  await expect.poll(async () => (await scan()).frame).not.toBe(before.frame)
+  await page.keyboard.down('d')
+  try { await expect.poll(async () => (await scan()).x).toBeGreaterThan(before.x + 8) }
+  finally { await page.keyboard.up('d') }
+})
