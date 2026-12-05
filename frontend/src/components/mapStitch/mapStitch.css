@@ -145,6 +145,22 @@
   border-radius: 14px;
 }
 
+.map-stitch-memory-over {
+  color: #7a1f12;
+  background: rgba(214, 92, 64, 0.16);
+  border-color: #b5442a;
+}
+
+.map-memory-guard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .map-beginner fieldset {
   min-width: 0;
   margin: 0;

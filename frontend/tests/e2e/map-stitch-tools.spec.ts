@@ -109,7 +109,7 @@ test('settings JSON, batch JPG, hidden cards, stacking order and append load at 
   const exported = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: 'Export settings JSON' }).click()
   const settings = JSON.parse(await readFile((await (await exported).path())!, 'utf8'))
-  expect(settings).toMatchObject({ version: 1, scope: 'map-stitch-settings', provider: 'codex', concurrency: 1 })
+  expect(settings).toMatchObject({ version: 2, scope: 'map-stitch-settings', provider: 'codex', concurrency: 1, memoryGuard: false, memoryLimitMb: 2048 })
   expect(settings.layerPrompts.include).toBe('buildings and trees')
   expect(JSON.stringify(settings)).not.toMatch(/token|apiKey/i)
   const edited = { ...settings, queuePrompt: 'Imported coastline', view: 'sideScroll', concurrency: 2, token: 'must-be-ignored' }

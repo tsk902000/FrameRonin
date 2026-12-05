@@ -15,6 +15,7 @@ import {
 } from '@ant-design/icons'
 import { Button } from 'antd'
 import { featheredImageCanvas, hasFeather, type Feather, type LoadedImage, type Side, type TileKey } from '../../lib/mapStitchCore'
+import type { StitchLayer } from '../../lib/mapTileLayers'
 import { fill, type MapStitchCopy } from './copy'
 
 function FeatheredPreviewImage({ upload, width, height, feather, alt, maskImage }: {
@@ -46,7 +47,11 @@ function FeatheredPreviewImage({ upload, width, height, feather, alt, maskImage 
 
 export interface TileFrameActions {
   select: () => void
+  /** Upload an image as the active layer (the overall image replaces the main image on the centre tile). */
   upload: () => void
+  /** Remove the active derived layer of this tile. */
+  unloadLayer: () => void
+  downloadOverall: () => void
   downloadTemplate: () => void
   removeWatermark: () => void
   expand: () => void
@@ -81,6 +86,9 @@ interface MapTileFrameProps {
   processing: boolean
   overlay: ReactNode
   actions: TileFrameActions
+  activeLayer: StitchLayer
+  /** True when the tile has its own image for the active derived layer. */
+  hasActiveLayer: boolean
 }
 
 function FeatherButton({ side, value, icon, actions }: { side: Side; value: number; icon: ReactNode; actions: TileFrameActions }) {
@@ -124,21 +132,39 @@ function OrderButtons({ copy, order, actions }: { copy: MapStitchCopy; order: nu
   )
 }
 
+/** Upload, download and unload buttons for the active layer of a tile. */
+function LayerFileButtons(props: MapTileFrameProps) {
+  const { overall, actions, isCenter, copy, activeLayer } = props
+  const layerLabel = copy.layer[activeLayer]
+  if (activeLayer !== 'overall') {
+    if (!overall) return null
+    const isMask = activeLayer === 'mask'
+    return <>
+      <Button className="map-stitch-action-btn" icon={<UploadOutlined />} disabled={isMask} title={isMask ? copy.maskReadonly : undefined}
+        onClick={(event) => { event.stopPropagation(); actions.upload() }}>{fill(copy.uploadLayer, { layer: layerLabel })}</Button>
+      {props.hasActiveLayer && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />}
+        onClick={(event) => { event.stopPropagation(); actions.unloadLayer() }}>{fill(copy.unloadLayer, { layer: layerLabel })}</Button>}
+    </>
+  }
+  return <>
+    <Button className="map-stitch-action-btn" icon={<UploadOutlined />} onMouseDown={(event) => event.stopPropagation()}
+      title={isCenter ? copy.centreUnloadHint : undefined} onClick={(event) => { event.stopPropagation(); actions.upload() }}>上传</Button>
+    {!isCenter && <Button className="map-stitch-action-btn" type="primary" icon={<DownloadOutlined />} onClick={actions.downloadTemplate}>下载</Button>}
+    {overall && <Button className="map-stitch-action-btn" icon={<DownloadOutlined />} title={copy.downloadOverallHint} onClick={actions.downloadOverall}>{copy.downloadOverall}</Button>}
+  </>
+}
+
 function FrameCard(props: MapTileFrameProps) {
   const { overall, actions, isCenter, copy } = props
   return (
     <span className={`map-stitch-frame-actions ${overall && !isCenter ? 'map-stitch-frame-actions-wide' : ''}`}
       style={{ transform: `translate(-50%, -50%) scale(${1 / props.stageScale})` }} onClick={(event) => event.stopPropagation()}>
-      {!isCenter && <>
-        <Button className="map-stitch-action-btn" icon={<UploadOutlined />} onMouseDown={(event) => event.stopPropagation()}
-          onClick={(event) => { event.stopPropagation(); actions.upload() }}>上传</Button>
-        <Button className="map-stitch-action-btn" type="primary" icon={<DownloadOutlined />} onClick={actions.downloadTemplate}>下载</Button>
-      </>}
+      <LayerFileButtons {...props} />
       {overall && <>
         {!isCenter && <Button className="map-stitch-action-btn" loading={props.processing} onClick={actions.removeWatermark}>去水印</Button>}
         <Button className="map-stitch-action-btn" icon={<ExpandOutlined />} onClick={actions.expand}>扩展</Button>
         <OrderButtons copy={copy} order={props.order} actions={actions} />
-        {!isCenter && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />} title="卸载图片"
+        {!isCenter && props.activeLayer === 'overall' && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />} title="卸载图片"
           onClick={(event) => { event.stopPropagation(); actions.unload() }}>卸载图片</Button>}
       </>}
       {overall && !isCenter && <FeatherControls feather={props.feather} isImageHidden={props.isImageHidden} hideBorders={props.hideBorders} actions={actions} />}

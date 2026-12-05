@@ -76,6 +76,7 @@ const SkillPage = lazy(() => import('./components/SkillPage'))
 const PixelLabHub = lazy(() => import('./components/PixelLabHub'))
 const RpgMakerStudio = lazy(() => import('./components/RpgMakerStudio'))
 import { PIXEL_LAB_BACK } from './components/pixelLabEntries'
+import { RONIN_PRO_BACK } from './components/roninProEntries'
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
@@ -171,8 +172,8 @@ function App() {
     setDirectionsGrid(undefined)
   }, [])
   const {
-    mode, setMode, labReturn, wallTiles, hd2dLayout, roninProFeature, setRoninProFeature,
-    imageSubMode, setImageSubMode, goHome, openTool, openFromLab,
+    mode, setMode, labReturn, roninReturn, wallTiles, hd2dLayout, roninProFeature, setRoninProFeature,
+    imageSubMode, setImageSubMode, goHome, openTool, openFromLab, openFromRonin,
   } = useAppRoute(clearHandoffs)
   const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 常规处理 → 精细处理 图稿传递 */
@@ -372,8 +373,11 @@ function App() {
                 : undefined
           }
         >
-          {labReturn && mode !== null && mode !== 'pixelLab' && (
+          {labReturn && !roninReturn && mode !== null && mode !== 'pixelLab' && (
             <Button type="link" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8 }} onClick={() => goHome()}>{PIXEL_LAB_BACK[lang]}</Button>
+          )}
+          {roninReturn && mode !== null && mode !== 'roninPro' && (
+            <Button type="link" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8 }} onClick={() => goHome()}>{RONIN_PRO_BACK[lang]}</Button>
           )}
           {mode === null ? (
             <Card>
@@ -579,7 +583,7 @@ function App() {
                 onBack={goHome}
                 feature={roninProFeature}
                 onFeatureChange={setRoninProFeature}
-                onNavigate={openTool}
+                onNavigate={openFromRonin}
                 onSendToFineProcess={(blob, suggestedFilename) => {
                   const name = /\.(png|jpe?g|webp)$/i.test(suggestedFilename)
                     ? suggestedFilename

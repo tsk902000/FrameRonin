@@ -106,3 +106,11 @@ export function resolveRoninFeature(id: string | null): string | null {
   if (!id) return null
   return RONIN_FEATURE_ALIASES[id] ?? id
 }
+
+/** The full-page module a RoninPro feature id opens, or undefined for tools shown inside the hub. */
+export function roninNavigationTarget(id: string | null): RoninProNavigation | undefined {
+  const feature = resolveRoninFeature(id)
+  return feature && Object.hasOwn(RONIN_FEATURE_NAVIGATION, feature) ? RONIN_FEATURE_NAVIGATION[feature] : undefined
+}
+
+export const RONIN_PRO_BACK: RoninProLabel = { zh: '返回 RoninPro', en: 'Back to RoninPro', ja: 'RoninPro へ戻る' }

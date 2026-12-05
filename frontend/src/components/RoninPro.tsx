@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, Card, Col, Row, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
@@ -25,8 +25,8 @@ import SmartLayerComposer from './smartLayerComposer/SmartLayerComposer'
 import {
   CONTROL_TEST_CHOICES,
   RONIN_FEATURE_ENTRIES,
-  RONIN_FEATURE_NAVIGATION,
   resolveRoninFeature,
+  roninNavigationTarget,
   type RoninProNavigation,
 } from './roninProEntries'
 
@@ -138,16 +138,18 @@ export default function RoninPro({
   const { t, lang } = useLanguage()
   const [localFeature, setLocalFeature] = useState(() => resolveRoninFeature(feature))
   // With onFeatureChange the parent (URL route) owns the open sub-tool; otherwise `feature` only seeds it.
-  const displayedFeature = onFeatureChange ? resolveRoninFeature(feature) : localFeature
+  const ownedFeature = onFeatureChange ? resolveRoninFeature(feature) : localFeature
+  // Full-page modules are opened by navigation (the route resolves their deep links), never shown inside the hub.
+  const displayedFeature = roninNavigationTarget(ownedFeature) ? null : ownedFeature
   const setActiveFeature = onFeatureChange ?? setLocalFeature
   const shellMaxWidth = displayedFeature && WIDE_FEATURES.has(displayedFeature) ? 'min(calc(100vw - 40px), 1920px)' : 1200
 
-  useEffect(() => {
-    const target = displayedFeature ? RONIN_FEATURE_NAVIGATION[displayedFeature] : undefined
-    if (target && onNavigate) onNavigate(target.mode, target.feature)
-  }, [displayedFeature, onNavigate])
-
-  const open = (id: string) => setActiveFeature(id)
+  /** Embedded tools open inside the hub; full-page modules navigate on the click itself, so Back returns here. */
+  const open = (id: string) => {
+    const target = roninNavigationTarget(id)
+    if (!target) setActiveFeature(id)
+    else onNavigate?.(target.mode, target.feature)
+  }
 
   const grid = (
     <div>

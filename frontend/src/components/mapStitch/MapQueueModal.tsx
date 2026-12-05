@@ -1,9 +1,9 @@
-import { Button, Checkbox, Flex, Input, InputNumber, Modal, Select, Space, Typography } from 'antd'
+import { Button, Checkbox, Flex, Input, InputNumber, Modal, Select, Slider, Space, Typography } from 'antd'
 import type { ImageAgent } from '../../api'
 import type { Lang } from '../../i18n/locales'
 import type { Side, TileKey } from '../../lib/mapStitchCore'
 import { mapStylePresets } from '../../lib/mapStylePresets'
-import { CONCURRENCY_OPTIONS } from '../../lib/mapStitchSettings'
+import { clampMemoryLimitMb, CONCURRENCY_OPTIONS, MEMORY_LIMIT_MAX_MB, MEMORY_LIMIT_MIN_MB, MEMORY_LIMIT_STEP_MB } from '../../lib/mapStitchSettings'
 import { fill, type MapStitchCopy } from './copy'
 
 const { Text } = Typography
@@ -23,6 +23,9 @@ export interface QueueControls {
   extra: string
   concurrency: number
   autoStart: boolean
+  /** Pause dispatching while decoded image memory is above memoryLimitMb (off by default). */
+  memoryGuard: boolean
+  memoryLimitMb: number
 }
 
 interface MapQueueModalProps {
@@ -70,6 +73,22 @@ function StyleRefPicker({ copy, selected, options, disabled, onChange }: { copy:
   )
 }
 
+function MemoryGuardControls({ copy, controls, disabled, onChange }: { copy: MapStitchCopy; controls: QueueControls; disabled: boolean; onChange: (patch: Partial<QueueControls>) => void }) {
+  return (
+    <fieldset className="map-memory-guard">
+      <Checkbox checked={controls.memoryGuard} disabled={disabled} onChange={event => onChange({ memoryGuard: event.target.checked })}>{copy.memoryGuard}</Checkbox>
+      {controls.memoryGuard && <Flex align="center" gap={8} wrap="wrap">
+        <Text type="secondary">{copy.memoryLimit}</Text>
+        <Slider style={{ flex: '1 1 160px', minWidth: 140 }} min={MEMORY_LIMIT_MIN_MB} max={MEMORY_LIMIT_MAX_MB} step={MEMORY_LIMIT_STEP_MB} disabled={disabled}
+          value={controls.memoryLimitMb} onChange={value => onChange({ memoryLimitMb: clampMemoryLimitMb(value) })} />
+        <InputNumber aria-label={copy.memoryLimit} min={MEMORY_LIMIT_MIN_MB} max={MEMORY_LIMIT_MAX_MB} step={MEMORY_LIMIT_STEP_MB} precision={0} disabled={disabled}
+          value={controls.memoryLimitMb} onChange={value => onChange({ memoryLimitMb: clampMemoryLimitMb(value, controls.memoryLimitMb) })} />
+      </Flex>}
+      <Text type="secondary">{copy.memoryGuardHint}</Text>
+    </fieldset>
+  )
+}
+
 export default function MapQueueModal(props: MapQueueModalProps) {
   const { controls, running, copy, lang } = props
   const set = (patch: Partial<QueueControls>) => props.onControls({ ...controls, ...patch })
@@ -93,7 +112,8 @@ export default function MapQueueModal(props: MapQueueModalProps) {
           </label>
         </Space>
         {props.bridgeLimit !== null && <Text type="secondary" data-testid="map-bridge-limit">
-          {fill(copy.bridgeLimit, { limit: props.bridgeLimit, effective: Math.min(props.bridgeLimit, controls.concurrency) })}</Text>}
+          {fill(copy.bridgeLimit, { limit: props.bridgeLimit, effective: Math.min(props.bridgeLimit, controls.concurrency) })}
+          {props.bridgeLimit < controls.concurrency && <> {copy.bridgeEnvHint}</>}</Text>}
         {controls.mode === 'grid' ? <Space wrap>
           <Select aria-label="扩展方向" disabled={running} value={controls.direction} onChange={direction => set({ direction })}
             options={[{ value: 'right', label: '向右' }, { value: 'left', label: '向左' }, { value: 'top', label: '向上' }, { value: 'bottom', label: '向下' }]} />
@@ -114,6 +134,7 @@ export default function MapQueueModal(props: MapQueueModalProps) {
           <Input.TextArea aria-label={copy.promptPreview} readOnly rows={6} value={props.promptPreview} />
         </details>
         <Checkbox checked={controls.autoStart} disabled={running} onChange={event => set({ autoStart: event.target.checked })}>{copy.autoStart}</Checkbox>
+        <MemoryGuardControls copy={copy} controls={controls} disabled={running} onChange={set} />
         <Text>计划 {props.plannedCount} 块，跳过已填充的 {props.plannedCount - props.pendingCount} 块。</Text>
         <Text role="status">{props.status}</Text>
       </Space>

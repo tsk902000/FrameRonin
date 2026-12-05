@@ -27,6 +27,8 @@ import JSZip from 'jszip'
 import type { Lang } from '../i18n/locales'
 import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
+import ScatterPerfectPixelPanel from './scatterSlice/ScatterPerfectPixelPanel'
+import { useScatterPerfectPixel } from './scatterSlice/useScatterPerfectPixel'
 
 const { Dragger } = Upload
 const { Paragraph, Text, Title } = Typography
@@ -565,6 +567,14 @@ function resizeSprite(origin: SliceBox, handle: ResizeHandle, point: Point, imag
   return { ...origin, x, y, w, h }
 }
 
+function imageDataCanvas(data: ImageData) {
+  const canvas = createOffscreenCanvas(data.width, data.height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('ctx missing')
+  ctx.putImageData(data, 0, 0)
+  return canvas
+}
+
 function cropBox(sourceCanvas: HTMLCanvasElement, box: SliceBox) {
   const canvas = createOffscreenCanvas(box.w, box.h)
   const ctx = canvas.getContext('2d')
@@ -626,6 +636,8 @@ export default function RoninProScatterSlice() {
   const [resolutionFontSize, setResolutionFontSize] = useState(16)
   const [statusText, setStatusText] = useState(text.statusDefault)
   const [interaction, setInteraction] = useState<InteractionState>(null)
+  const perfectPixel = useScatterPerfectPixel(sourceCanvasRef)
+  const { runIfEnabled: runPerfectPixel, resultFor: perfectPixelFor } = perfectPixel
 
   const setStatus = useCallback((value: string) => {
     setStatusText(value)
@@ -1024,7 +1036,8 @@ export default function RoninProScatterSlice() {
     setTool('edit')
     setInteraction(null)
     setStatus(formatText(text.detectDone, { count: sorted.length }))
-  }, [detect, imageInfo, messageApi, orderedBoxes, setStatus, text.detectDone, text.detectNeedImage])
+    runPerfectPixel(sorted)
+  }, [detect, imageInfo, messageApi, orderedBoxes, runPerfectPixel, setStatus, text.detectDone, text.detectNeedImage])
 
   const defaultNameFor = useCallback(
     (box: SliceBox, index: number, ordered: SliceBox[]) => {
@@ -1061,7 +1074,9 @@ export default function RoninProScatterSlice() {
       const ordered = orderedBoxes(boxes)
       for (let index = 0; index < ordered.length; index += 1) {
         const box = ordered[index]!
-        const blob = await canvasToBlob(cropBox(sourceCanvasRef.current, box), format, quality)
+        // With per-slice Perfect Pixel on, fresh results replace the raw crops; failed or edited slices keep the crop.
+        const pixel = perfectPixelFor(box)
+        const blob = await canvasToBlob(pixel ? imageDataCanvas(pixel.data) : cropBox(sourceCanvasRef.current, box), format, quality)
         zip.file(`${defaultNameFor(box, index, ordered)}.${outputSuffix(format)}`, blob)
       }
       const archive = await zip.generateAsync({ type: 'blob' })
@@ -1084,6 +1099,7 @@ export default function RoninProScatterSlice() {
     imageInfo,
     messageApi,
     orderedBoxes,
+    perfectPixelFor,
     quality,
     setStatus,
     sprites,
@@ -1422,6 +1438,14 @@ export default function RoninProScatterSlice() {
               {imageInfo ? `${imageInfo.width} x ${imageInfo.height}` : text.notLoaded}
             </Text>
           </Card>
+          </Col>
+        </Row>
+
+        <Row gutter={[18, 18]}>
+          <Col span={24}>
+            <Card styles={{ body: { padding: 14 } }} style={PANEL_STYLE}>
+              <ScatterPerfectPixelPanel lang={lang} perfectPixel={perfectPixel} boxes={currentBoxes} />
+            </Card>
           </Col>
         </Row>
 

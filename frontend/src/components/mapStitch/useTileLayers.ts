@@ -39,9 +39,17 @@ export interface TileLayerPipeline {
   stop: () => void
   replaceAll: (next: TileLayerImages) => void
   setTileLayers: (key: TileKey, next: Partial<Record<DerivedLayer, LoadedImage>> | undefined) => void
+  /** Use a hand-made image as one layer of a tile (fitted to the overall size). The mask cannot be uploaded. */
+  uploadLayer: (key: TileKey, layer: Exclude<DerivedLayer, 'mask'>, file: File) => Promise<void>
+  /** Remove one layer of a tile, together with the layers built from it. */
+  unloadLayer: (key: TileKey, layer: DerivedLayer) => void
 }
 
 const OBJECT_CHAIN: readonly DerivedLayer[] = ['black', 'white', 'object', 'mask']
+/** Layers computed from a layer; they go stale when it changes. */
+const DEPENDENTS: Readonly<Record<DerivedLayer, readonly DerivedLayer[]>> = {
+  surface: [], black: ['object', 'mask'], white: ['object', 'mask'], object: ['mask'], mask: [],
+}
 
 type TileLayerSet = Partial<Record<DerivedLayer, LoadedImage>>
 
@@ -224,5 +232,23 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
     setStopping(true)
   }, [])
 
-  return { layers, status, running, stopping, busyKey, generate, regenerateObjects, stop, replaceAll, setTileLayers }
+  /** The tile's layers without `removed` and the layers built from them. */
+  const withoutLayers = useCallback((key: TileKey, removed: readonly DerivedLayer[]): TileLayerSet => {
+    const dropped = new Set(removed.flatMap(layer => [layer, ...DEPENDENTS[layer]]))
+    return Object.fromEntries(Object.entries(layersRef.current[key] ?? {}).filter(([layer]) => !dropped.has(layer as DerivedLayer)))
+  }, [])
+
+  const uploadLayer = useCallback(async (key: TileKey, layer: Exclude<DerivedLayer, 'mask'>, file: File) => {
+    const overall = sourceRef.current.overallFor(key)
+    if (!overall) throw new Error(settingsRef.current.copy.missingOverall)
+    const name = `${layer}_${key.replace(',', '_')}.png`
+    const image = await loadImageFile(await fitImageFile(file, overall.width, overall.height, name))
+    setTileLayers(key, { ...withoutLayers(key, [layer]), [layer]: image })
+  }, [setTileLayers, withoutLayers])
+
+  const unloadLayer = useCallback((key: TileKey, layer: DerivedLayer) => {
+    setTileLayers(key, withoutLayers(key, [layer]))
+  }, [setTileLayers, withoutLayers])
+
+  return { layers, status, running, stopping, busyKey, generate, regenerateObjects, stop, replaceAll, setTileLayers, uploadLayer, unloadLayer }
 }

@@ -6,6 +6,13 @@ import { readMapView, type MapView } from './mapView'
 
 export const SETTINGS_SCOPE = 'map-stitch-settings'
 export const CONCURRENCY_OPTIONS = [1, 2, 3, 4] as const
+/** Memory guard limits for auto expansion, in MB of decoded RGBA pixels. */
+export const MEMORY_LIMIT_MIN_MB = 128
+export const MEMORY_LIMIT_MAX_MB = 16384
+export const MEMORY_LIMIT_STEP_MB = 128
+export const DEFAULT_MEMORY_LIMIT_MB = 2048
+/** Version 2 added the memory guard; version 1 files read with it switched off. */
+const SETTINGS_VERSION = 2
 const MAX_TEXT = 4000
 
 /** Generation settings that can be shared separately from a map. Never holds the local connection token. */
@@ -20,10 +27,19 @@ export interface MapStitchSettings {
   expandSplit: ExpandSplit
   horizontalOverlapPercent: number
   verticalOverlapPercent: number
+  memoryGuard: boolean
+  memoryLimitMb: number
 }
 
 export function settingsJson(settings: MapStitchSettings): string {
-  return JSON.stringify({ version: 1, scope: SETTINGS_SCOPE, ...settings }, null, 2)
+  return JSON.stringify({ version: SETTINGS_VERSION, scope: SETTINGS_SCOPE, ...settings }, null, 2)
+}
+
+/** Clamp a memory limit to the allowed range and step. */
+export function clampMemoryLimitMb(value: unknown, fallback: number = DEFAULT_MEMORY_LIMIT_MB): number {
+  const mb = numberOr(value, fallback)
+  const stepped = Math.round(mb / MEMORY_LIMIT_STEP_MB) * MEMORY_LIMIT_STEP_MB
+  return Math.max(MEMORY_LIMIT_MIN_MB, Math.min(MEMORY_LIMIT_MAX_MB, stepped))
 }
 
 function text(value: unknown, fallback: string): string {
@@ -42,7 +58,12 @@ export function parseSettingsJson(raw: string, fallback: MapStitchSettings): Map
   } catch {
     throw new Error('设置文件不是有效的 JSON')
   }
-  if (!isRecord(data) || data.scope !== SETTINGS_SCOPE || data.version !== 1) throw new Error('不是地图拼接设置文件')
+  if (!isRecord(data) || data.scope !== SETTINGS_SCOPE || (data.version !== 1 && data.version !== SETTINGS_VERSION)) throw new Error('不是地图拼接设置文件')
+  // Version 1 predates the memory guard: it stays off and keeps the current limit.
+  const guard = data.version === 1 ? { memoryGuard: false, memoryLimitMb: fallback.memoryLimitMb } : {
+    memoryGuard: data.memoryGuard === true,
+    memoryLimitMb: clampMemoryLimitMb(data.memoryLimitMb, fallback.memoryLimitMb),
+  }
   const prompts = isRecord(data.layerPrompts) ? data.layerPrompts : {}
   const provider = data.provider === 'codex' || data.provider === 'antigravity' || data.provider === 'claude' ? data.provider : fallback.provider
   const concurrency = (CONCURRENCY_OPTIONS as readonly number[]).includes(Number(data.concurrency)) ? Number(data.concurrency) : fallback.concurrency
@@ -62,6 +83,7 @@ export function parseSettingsJson(raw: string, fallback: MapStitchSettings): Map
     expandSplit: data.expandSplit === 8 || data.expandSplit === 12 || data.expandSplit === 4 ? data.expandSplit : fallback.expandSplit,
     horizontalOverlapPercent: percent(data.horizontalOverlapPercent, fallback.horizontalOverlapPercent),
     verticalOverlapPercent: percent(data.verticalOverlapPercent, fallback.verticalOverlapPercent),
+    ...guard,
   }
 }
 

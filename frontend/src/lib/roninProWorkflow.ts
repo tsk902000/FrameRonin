@@ -426,7 +426,8 @@ const pixelParameterRanges = {
   regionDelete: regionRanges,
   movePixels: { x1: coordRange, y1: coordRange, x2: coordRange, y2: coordRange, moveOffsetX: coordRange, moveOffsetY: coordRange },
   perfectPixel: { sampleMode: [0, 2], minSize: [2, 2048], peakWidth: [1, 2048], refineX100: [0, 50], fixSquare: [0, 1], manualGrid: [0, 1], gridCols: [2, 2048], gridRows: [2, 2048] },
-  colorQuantize: { qColors: [2, 4096], qDelta: [0, 442] },
+  // qAlphaBinary / qAlphaThreshold are optional: graphs without them keep their exact params.
+  colorQuantize: { qColors: [2, 4096], qDelta: [0, 442], qAlphaBinary: [0, 1], qAlphaThreshold: [0, 255] },
   pngToJpg: { jpgQuality: [1, 100] },
 } as const
 
@@ -436,6 +437,7 @@ function pixelParams(type: PixelNodeType, params: Record<string, number>) {
   const defaults = WORKFLOW_PALETTE.find((entry) => entry.type === type)!.defaultParams
   const result = { ...defaults }
   for (const [key, [min, max]] of Object.entries(pixelParameterRanges[type])) {
+    if (!Number.isFinite(params[key]) && defaults[key] === undefined) continue
     const value = Number.isFinite(params[key]) ? params[key] : defaults[key]!
     result[key] = Math.min(max, Math.max(min, key === 'qDelta' ? value : Math.round(value)))
   }
@@ -464,6 +466,23 @@ function editPixelRegion(ctx: CanvasRenderingContext2D, bitmap: ImageBitmap, typ
   if (moving || p.clearTargetFirst) ctx.clearRect(destX, destY, width, height)
   // The decoded bitmap retains the source pixels across overlapping canvas edits.
   ctx.drawImage(bitmap, x, y, width, height, destX, destY, width, height)
+}
+
+/** Default alpha threshold of the colour quantize node's optional alpha binarisation. */
+export const QUANTIZE_ALPHA_THRESHOLD = 128
+
+/**
+ * Hard alpha for the colour quantize node: alpha becomes 255 when it is above 0 and at least `threshold`,
+ * otherwise 0 with the colour cleared, so quantizing never sees half-transparent pixels.
+ */
+export function binarizeAlpha(image: ImageData, threshold: number): ImageData {
+  const data = image.data
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3]!
+    if (alpha > 0 && alpha >= threshold) data[i + 3] = 255
+    else data.fill(0, i, i + 4)
+  }
+  return image
 }
 
 async function quantizeColors(image: ImageData, colors: number, delta: number) {
@@ -532,7 +551,11 @@ async function runPixelNode(blob: Blob, type: PixelNodeType, params: Record<stri
       ))
     }
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    if (type === 'colorQuantize') return perfectPixelImageDataToPngBlob(await quantizeColors(image, p.qColors, p.qDelta))
+    if (type === 'colorQuantize') {
+      const source = p.qAlphaBinary ? binarizeAlpha(image, p.qAlphaThreshold ?? QUANTIZE_ALPHA_THRESHOLD) : image
+      // Quantizing changes only RGB, so the binarised alpha carries through to the output.
+      return perfectPixelImageDataToPngBlob(await quantizeColors(source, p.qColors, p.qDelta))
+    }
     if (image.width < 4 || image.height < 4) return perfectPixelImageDataToPngBlob(image)
     return perfectPixelImageDataToPngBlob(getPerfectPixel(image, {
       sampleMethod: (['center', 'median', 'majority'] as const)[p.sampleMode],
