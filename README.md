@@ -38,6 +38,10 @@
 - **扩图与缩图**：按 N×M 格子裁切后合并
 - **Gemini 水印去除**：去除 Gemini 生成图片的可见水印
 
+### AI 图片生成
+
+- 支持通过本地后端调用 Codex CLI、Antigravity CLI 和 Claude Code 生成 PNG，可下载或加入图片暂存区。也可复制提示词并导入在独立会话中生成的图片。请参阅[本地配置](README.en.md#local-image-generation)。
+
 ### nanobanana 系列（需 Ronin 登录）
 - **nanobanana RPG Maker 角色素材生成**：链接 Gemini 生成 RPG Maker 角色素材
 - **nanobanana 像素场景生成**、**立绘生成**：链接 Gemini

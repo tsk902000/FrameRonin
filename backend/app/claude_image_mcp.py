@@ -1,0 +1,41 @@
+"""Expose one local raster generator to a headless Claude Code session."""
+
+import argparse
+from pathlib import Path
+
+from image_agent_runner import ImageAgentError
+from image_agent_runner import generate_image as render_image
+from mcp.server.fastmcp import FastMCP
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("renderer", choices=("codex", "antigravity"))
+    parser.add_argument("workspace", type=Path)
+    parser.add_argument("timeout_seconds", type=int)
+    args = parser.parse_args()
+    mcp = FastMCP("FrameRonin")
+    attempted = False
+
+    @mcp.tool()
+    def generate_image(prompt: str) -> str:
+        """Generate one raster image from a description and save it for FrameRonin."""
+        nonlocal attempted
+        prompt = prompt.strip()
+        if not 1 <= len(prompt) <= 4000:
+            return "Provide an image description of 1 to 4000 characters."
+        if attempted:
+            return "This request already used its image generation attempt."
+        # Keep automatic tool retries from spending quota on additional images.
+        attempted = True
+        try:
+            render_image(args.renderer, prompt, args.workspace, args.timeout_seconds, nested=True)
+        except ImageAgentError as exc:
+            return str(exc)
+        return "Saved the generated image to image.png."
+
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

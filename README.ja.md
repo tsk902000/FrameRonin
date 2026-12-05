@@ -40,6 +40,10 @@ AIピクセルショップK プレビュー
 - **拡大・縮小**：N×Mグリッド裁断・結合
 - **Gemini 透かし除去**：Gemini生成画像の透かしを除去
 
+### AI 画像生成
+
+- ローカルバックエンドから Codex CLI、Antigravity CLI、Claude Code を使って PNG を生成し、ダウンロードまたは画像ストックに保存できます。別のエージェントセッションで生成した画像の取り込みにも対応しています。[ローカル設定](README.en.md#local-image-generation)
+
 ### nanobanana シリーズ（Roninログイン要）
 
 - **nanobanana RPG Maker キャラ素材生成**：GeminiでRPG Makerキャラ素材生成

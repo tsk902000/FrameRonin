@@ -38,6 +38,10 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 - **Expand & Shrink**: N×M grid crop and merge
 - **Gemini Watermark Removal**: Remove visible watermark from Gemini-generated images
 
+### AI Image Generation
+
+- **Codex CLI, Antigravity CLI, and Claude Code** generate PNGs through the optional local backend. The image generation page also supports downloading results, saving them to the image stash, and importing images made in a separate agent session. See [local setup](#local-image-generation).
+
 ### nanobanana (Ronin login required)
 - **nanobanana RPG Maker Character**: Link to Gemini for RPG Maker character assets
 - **nanobanana Pixel Scene** & **Standing Illustration**: Link to Gemini
@@ -112,6 +116,34 @@ Open http://localhost:5173
 ### 4. rembg / U2Net (Backend only)
 
 The frontend uses chroma key for "Video to Frames" and does not require the model. For backend + Worker server-side matting, U2Net (~176MB) will be downloaded on first run.
+
+## Local image generation
+
+Install current versions of the CLIs you want to use and sign in on the machine running FrameRonin.
+
+| Agent | Image generator |
+|-------|-----------------|
+| Codex CLI (`codex`) | Codex's built-in ImageGen with an image-enabled ChatGPT account. Sign in with `codex login`. |
+| Antigravity CLI (`agy`) | Antigravity's built-in image generator. Run `agy` once to sign in with Google. |
+| Claude Code (`claude`) | Claude uses FrameRonin's bundled MCP tool with the installed Codex CLI, or Antigravity CLI when Codex is absent. Sign in to both Claude Code and the renderer. |
+
+FrameRonin uses each CLI's existing sign-in, so the bundled setup needs no image API key. For Claude Code, you can also set `FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG` to the absolute path to a trusted local [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp) and `FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL` to the full tool ID, such as `mcp__my_renderer__generate_image`. The custom tool must be able to save a PNG locally at the absolute output path supplied in the prompt.
+
+After installing the backend dependencies, generate a local bridge token and start the API on loopback. In PowerShell, run this from the repository root.
+
+```powershell
+$env:FRAMERONIN_IMAGE_AGENT_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+Write-Output $env:FRAMERONIN_IMAGE_AGENT_TOKEN
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+On macOS or Linux, use `export FRAMERONIN_IMAGE_AGENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"`, print it with `printf '%s\n' "$FRAMERONIN_IMAGE_AGENT_TOKEN"`, and start the same Uvicorn command with `python3`.
+
+Start the frontend with `npm run dev:frontend` from the repository root. Open **AI Image Generation** at `http://localhost:5173`, choose your agent, and connect with the token printed in the backend terminal. Enter a prompt and generate a PNG. The local bridge runs one request at a time and needs no Redis worker. Use it on a private local instance because it runs agents with your CLI sign-ins.
+
+If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` and set the same port in the frontend terminal before starting Vite. Use `$env:FRAMERONIN_API_PORT = "8099"` in PowerShell or `export FRAMERONIN_API_PORT=8099` on macOS or Linux.
+
+The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
 
 ## GitHub Pages Preview
 

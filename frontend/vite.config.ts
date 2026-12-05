@@ -72,6 +72,11 @@ function infiniteMapMonsterScanPlugin(): Plugin {
   }
 }
 
+const apiPort = Number(process.env.FRAMERONIN_API_PORT ?? 8000)
+if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
+  throw new Error('FRAMERONIN_API_PORT must be an integer between 1 and 65535.')
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [opencvUmdGlobalThisFix(), infiniteMapMonsterScanPlugin(), react(), copy404Plugin()],
@@ -86,7 +91,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: `http://127.0.0.1:${apiPort}`,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
         timeout: 300000, // 5 分钟，支持大文件下载

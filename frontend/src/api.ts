@@ -1,5 +1,46 @@
 const API_BASE = '/api'
 
+export type ImageAgent = 'codex' | 'antigravity' | 'claude'
+
+async function requestImageAgent(path: string, token: string, init: RequestInit) {
+  const headers = new Headers(init.headers)
+  headers.set('X-FrameRonin-Image-Agent-Token', token)
+  const response = await fetch(`${API_BASE}/image-agents${path}`, { ...init, headers, redirect: 'error' })
+  if (!response.ok) {
+    const error = await response.json().catch(() => null)
+    throw new Error(
+      typeof error?.detail === 'string' ? error.detail : `Local image agent request failed (${response.status}).`,
+    )
+  }
+  return response
+}
+
+export async function getImageAgents(token: string, signal?: AbortSignal): Promise<Record<ImageAgent, boolean>> {
+  const response = await requestImageAgent('', token, { signal, cache: 'no-store' })
+  if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
+    throw new Error('Start the local FrameRonin backend to connect to the image agent bridge.')
+  }
+  return response.json()
+}
+
+export async function generateAgentImage(
+  provider: ImageAgent,
+  prompt: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await requestImageAgent('/generate', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider, prompt }),
+    signal,
+  })
+  if (response.headers.get('Content-Type') !== 'image/png') {
+    throw new Error('The local image agent did not return a PNG.')
+  }
+  return response.blob()
+}
+
 export interface JobParams {
   fps?: number
   frame_range?: { start_sec?: number; end_sec?: number }

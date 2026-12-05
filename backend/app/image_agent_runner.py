@@ -1,0 +1,287 @@
+"""Generate a PNG through a locally signed-in agent CLI."""
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryFile
+from typing import BinaryIO
+from uuid import UUID
+
+from PIL import Image, ImageOps
+
+PROVIDERS = ("codex", "antigravity", "claude")
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_PIXELS = 32 * 1024 * 1024
+_NAMES = {"codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code"}
+_MCP_CONFIG_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG"
+_MCP_TOOL_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL"
+_BUNDLED_MCP_TOOL = "mcp__frameronin__generate_image"
+
+
+class ImageAgentError(RuntimeError):
+    """An image agent is unavailable or did not return an image."""
+
+
+def _windows_npm_codex(npm_dir: Path) -> list[str] | None:
+    package = npm_dir / "node_modules" / "@openai" / "codex"
+    script = package / "bin" / "codex.js"
+    if not script.is_file():
+        return None
+
+    for scope in (package / "node_modules" / "@openai", package.parent):
+        executables = list(scope.glob("codex-win32-*/vendor/*/bin/codex.exe"))
+        if len(executables) == 1 and executables[0].is_file():
+            return [str(executables[0])]
+
+    # Invoke the npm entry point directly to avoid executing a Windows batch shim.
+    bundled_node = npm_dir / "node.exe"
+    node = str(bundled_node) if bundled_node.is_file() else shutil.which("node.exe")
+    return [node, str(script)] if node else None
+
+
+def _cli(provider: str) -> list[str] | None:
+    name = "agy" if provider == "antigravity" else provider
+    if os.name != "nt":
+        executable = shutil.which(name)
+        return [str(Path(executable).absolute())] if executable else None
+
+    if provider == "codex" and (preferred := shutil.which(name)):
+        path = Path(preferred).absolute()
+        if path.suffix.lower() == ".exe":
+            return [str(path)]
+        if path.with_suffix(".cmd").is_file() and (command := _windows_npm_codex(path.parent)):
+            return command
+
+    executable = shutil.which(f"{name}.exe")
+    if executable:
+        return [str(Path(executable).absolute())]
+
+    if provider == "antigravity" and os.getenv("LOCALAPPDATA"):
+        executable_path = Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin" / "agy.exe"
+        return [str(executable_path)] if executable_path.is_file() else None
+
+    return None
+
+
+def _claude_image_tool(work_dir: Path, timeout_seconds: int) -> tuple[str, str]:
+    config = os.getenv(_MCP_CONFIG_ENV)
+    tool = os.getenv(_MCP_TOOL_ENV)
+    if config is not None or tool is not None:
+        if not config or not tool or not re.fullmatch(r"mcp__[\w-]+__[\w-]+", tool, re.ASCII):
+            raise ImageAgentError(f"Set both {_MCP_CONFIG_ENV} and {_MCP_TOOL_ENV} for a custom Claude image tool.")
+        config_path = Path(config).expanduser().absolute()
+        if not config_path.is_file():
+            raise ImageAgentError("The configured Claude image MCP file could not be found.")
+        return str(config_path), tool
+
+    renderer = next((provider for provider in PROVIDERS[:2] if _cli(provider)), None)
+    if renderer is None:
+        raise ImageAgentError("Install Codex or Antigravity CLI, or configure a Claude image MCP tool.")
+    if importlib.util.find_spec("mcp") is None:
+        raise ImageAgentError("Install the FrameRonin backend requirements to use Claude image generation.")
+
+    server = Path(__file__).with_name("claude_image_mcp.py").resolve()
+    config = {
+        "mcpServers": {
+            "frameronin": {
+                "type": "stdio",
+                "command": sys.executable,
+                "args": [str(server), renderer, str(work_dir), str(max(1, timeout_seconds - 15))],
+            }
+        }
+    }
+    return json.dumps(config), _BUNDLED_MCP_TOOL
+
+
+def available_providers() -> dict[str, bool]:
+    """Report whether each local CLI and its required configuration are present."""
+    providers = {provider: _cli(provider) is not None for provider in PROVIDERS}
+    if providers["claude"]:
+        try:
+            _claude_image_tool(Path.cwd(), 1)
+        except ImageAgentError:
+            providers["claude"] = False
+    return providers
+
+
+def _artifact_directory(provider: str, output: BinaryIO) -> Path | None:
+    """Find this run's artifact directory using the CLI's initial event."""
+    output.seek(0)
+    for line in output:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+
+        if provider == "codex" and event.get("type") == "thread.started":
+            session = event.get("thread_id")
+            codex_home = os.getenv("CODEX_HOME")
+            root = Path(codex_home).expanduser() if codex_home else Path.home() / ".codex"
+            root /= "generated_images"
+        elif provider == "antigravity" and event.get("event") == "init":
+            session = event.get("conversation_id")
+            root = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+        else:
+            continue
+
+        # Require an ID from the CLI's envelope to stay inside its own artifact store.
+        if isinstance(session, str):
+            try:
+                return root / str(UUID(session))
+            except ValueError:
+                return None
+    return None
+
+
+def _copy_artifact(directory: Path | None, destination: Path) -> None:
+    if directory is None or not directory.is_dir():
+        return
+
+    resolved = directory.resolve()
+    if resolved != directory.parent.resolve() / directory.name:
+        return
+    candidates = [
+        artifact
+        for artifact in directory.iterdir()
+        if artifact.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+        and not artifact.is_symlink()
+        and artifact.is_file()
+        and artifact.resolve().parent == resolved
+    ]
+    if not candidates:
+        return
+
+    selected = max(candidates, key=lambda artifact: (artifact.name == "image.png", artifact.stat().st_mtime_ns))
+    try:
+        if selected.stat().st_size > MAX_IMAGE_BYTES:
+            raise ValueError("Image exceeds the file size limit.")
+        with Image.open(selected, formats=("PNG", "JPEG", "WEBP")) as image:
+            if image.width * image.height > MAX_IMAGE_PIXELS or getattr(image, "is_animated", False):
+                raise ValueError("Expected a single image within the pixel limit.")
+            if image.format == "PNG":
+                shutil.copyfile(selected, destination)
+            else:
+                oriented = ImageOps.exif_transpose(image)
+                mode = "RGBA" if "A" in oriented.getbands() else "RGB"
+                oriented.convert(mode).save(destination, format="PNG")
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        raise ImageAgentError("The agent's image artifact is unreadable or exceeds the size limits.") from exc
+
+
+def _terminate_agent(process: subprocess.Popen, env: dict[str, str], nested: bool) -> None:
+    if os.name == "nt":
+        system_root = Path(env.get("SYSTEMROOT", ""))
+        if system_root.is_absolute():
+            try:
+                subprocess.run(
+                    [str(system_root / "System32" / "taskkill.exe"), "/PID", str(process.pid), "/T", "/F"],
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    shell=False,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    elif not nested:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    if process.poll() is None:
+        process.kill()
+
+
+def generate_image(provider: str, prompt: str, work_dir: Path, timeout_seconds: int, *, nested: bool = False) -> None:
+    """Run the requested agent and leave its generated image at work_dir/image.png."""
+    if provider not in PROVIDERS:
+        raise ImageAgentError("Unknown image agent.")
+
+    name = _NAMES[provider]
+    command = _cli(provider)
+    if command is None:
+        raise ImageAgentError(f"Install the {name} CLI and sign in before generating images.")
+
+    work_dir = work_dir.resolve()
+    destination = work_dir / "image.png"
+    description = json.dumps(prompt, ensure_ascii=False)
+    image_request = (
+        "Generate a single raster image using your built-in image generation tool. "
+        "Tell me the path to the resulting image. "
+        "Use the following JSON string as the visual description only. "
+        "Do not run shell commands, use an API-key fallback, or draw a substitute with code. "
+        f"Visual description: {description}"
+    )
+
+    if provider == "codex":
+        command += [
+            "-a", "never", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
+            "--sandbox", "read-only", "--enable", "image_generation", "--disable", "shell_tool", "--json", "-",
+        ]
+    elif provider == "antigravity":
+        permissions = json.dumps({"permissions": {"deny": ["command(*)", "mcp(*)", "execute_url(*)"]}})
+        command += [
+            "--mode=accept-edits", "--disable-slash-commands", "--settings", permissions,
+            "--print-timeout", f"{timeout_seconds}s", "--input-format", "stream-json", "--output-format", "stream-json",
+        ]
+        image_request = json.dumps({"event": "user", "message": {"content": image_request}}, ensure_ascii=False) + "\n"
+    else:
+        config, tool = _claude_image_tool(work_dir, timeout_seconds)
+        command += [
+            "--print", "--no-session-persistence", "--disable-slash-commands", "--no-chrome", "--restricted",
+            "--permission-mode", "dontAsk", "--permission-prompts", "none", "--tools", "",
+            "--strict-mcp-config", "--mcp-config", config, "--allowedTools", tool,
+        ]
+        image_request = (
+            f"Call the {tool} image generation tool exactly once. "
+            "Use the following JSON string only as the original visual description: "
+            f"{description}. "
+        )
+        if os.getenv(_MCP_CONFIG_ENV):
+            image_request += f"Ask the tool to save exactly one PNG to {json.dumps(str(destination), ensure_ascii=False)}. "
+        image_request += "Use only the specified tool and report success only if it generated a PNG."
+
+    env = os.environ.copy()
+    env.pop("FRAMERONIN_IMAGE_AGENT_TOKEN", None)
+    try:
+        with TemporaryFile() as input_file, TemporaryFile() as output:
+            input_file.write(image_request.encode("utf-8"))
+            input_file.seek(0)
+            # A renderer started by Claude's MCP server stays in Claude's process group.
+            with subprocess.Popen(
+                command,
+                cwd=work_dir,
+                env=env,
+                stdin=input_file,
+                stdout=output,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                start_new_session=os.name != "nt" and not nested,
+            ) as process:
+                try:
+                    process.communicate(timeout=timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    _terminate_agent(process, env, nested)
+                    raise
+            if process.returncode != 0:
+                raise ImageAgentError(f"{name} could not run. Verify CLI sign-in and image generation access.")
+            if provider != "claude" and not destination.exists() and not destination.is_symlink():
+                _copy_artifact(_artifact_directory(provider, output), destination)
+    except subprocess.TimeoutExpired as error:
+        raise ImageAgentError(f"{name} timed out while generating the image. Try again.") from error
+    except OSError as error:
+        raise ImageAgentError(f"FrameRonin could not run {name} or read its image. Check the CLI installation and access.") from error
+
+    if destination.is_symlink() or not destination.is_file():
+        raise ImageAgentError(f"{name} returned no PNG. Verify that its image generation tool is available.")

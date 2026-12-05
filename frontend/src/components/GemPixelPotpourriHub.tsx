@@ -1,9 +1,10 @@
-import { Button, Card, Typography } from 'antd'
+import { Button, Card, Divider, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useLanguage } from '../i18n/context'
 import { GEM_PIXEL_POTPOURRI_HUB_SLOTS } from '../lib/gemPixelUrls'
+import AgentImageGenerator from './AgentImageGenerator'
 
-const { Text, Title } = Typography
+const { Title } = Typography
 
 const base =
   import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
@@ -30,9 +31,9 @@ export default function GemPixelPotpourriHub({ onBack }: GemPixelPotpourriHubPro
       <Title level={4} style={{ marginTop: 0 }}>
         {t('moduleGemPixelPotpourri')}
       </Title>
-      <Text type="secondary" style={{ display: 'block', marginBottom: 20, maxWidth: 560 }}>
-        {t('gemPixelPotpourriPageHint')}
-      </Text>
+      <AgentImageGenerator />
+      <Divider />
+      <Title level={5}>{t('gemPixelPotpourriPresets')}</Title>
       <div
         style={{
           display: 'grid',

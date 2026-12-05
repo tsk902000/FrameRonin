@@ -21,6 +21,7 @@ from .config import (
     TEMP_DIR,
     UPLOAD_DIR,
 )
+from .image_agents import router as image_agents_router
 
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_IMAGE_MB = 20
@@ -83,6 +84,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(image_agents_router)
 
 
 def _init_job(job_id: str, params: JobParams, rq_job_id: str = ""):
