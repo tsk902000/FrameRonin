@@ -1,4 +1,5 @@
-import type { Document, Primitive, Texture } from '@gltf-transform/core'
+import type { Transform } from '@gltf-transform/extensions'
+import type { Document, Primitive, Texture, TextureInfo } from '@gltf-transform/core'
 
 function primitives(doc: Document) {
   return doc.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
@@ -14,8 +15,14 @@ export function untexturedMaterials(doc: Document) {
   return targets
 }
 
+export function textureUVChannel(info?: TextureInfo | null) {
+  return info?.getExtension<Transform>('KHR_texture_transform')?.getTexCoord() ?? info?.getTexCoord() ?? 0
+}
+
 export function addPlanarUVs(doc: Document, primitive: Primitive) {
-  if (primitive.getAttribute('TEXCOORD_0')) return
+  const channels = new Set(['TEXCOORD_0', 'TEXCOORD_' + textureUVChannel(primitive.getMaterial()?.getBaseColorTextureInfo())])
+  const missing = [...channels].filter(channel => !primitive.getAttribute(channel))
+  if (!missing.length) return
   const position = primitive.getAttribute('POSITION')
   if (!position) throw new Error('Surface has no vertex positions.')
   const min = position.getMinNormalized([])
@@ -29,7 +36,8 @@ export function addPlanarUVs(doc: Document, primitive: Primitive) {
     values[2 * i] = (vector[u] - min[u]) / (extent[u] || 1)
     values[2 * i + 1] = 1 - (vector[v] - min[v]) / (extent[v] || 1)
   }
-  primitive.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(values))
+  const uv = doc.createAccessor().setType('VEC2').setArray(values)
+  for (const channel of missing) primitive.setAttribute(channel, uv)
 }
 
 export function addMaterialTexture(doc: Document, index: number, name: string, planar = true) {

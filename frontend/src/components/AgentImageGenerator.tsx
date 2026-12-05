@@ -2,7 +2,7 @@ import { AgentImageImportError } from '../agentImage/context'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
-import { useAgentImageSession, type UseAgentImage } from '../agentImage/context'
+import { useAgentImageSession, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
@@ -36,6 +36,7 @@ interface ImagePreview {
 }
 
 interface AgentImageGeneratorProps {
+  batch?: AgentImageGeneratorOptions['batch']
   initialPrompt?: string
   referenceImage?: File
   referenceImages?: readonly File[]
@@ -45,6 +46,7 @@ interface AgentImageGeneratorProps {
 }
 
 export default function AgentImageGenerator({
+  batch,
   initialPrompt = '',
   referenceImage,
   referenceImages,
@@ -64,6 +66,11 @@ export default function AgentImageGenerator({
   const requestRef = useRef<AbortController | null>(null)
   const [prompt, setPrompt] = useState(initialPrompt)
   const [busy, setBusy] = useState<'connect' | 'generate' | null>(null)
+  const [completed, setCompleted] = useState(0)
+  const [pending, setPending] = useState<{ file: File; url: string } | null>(null)
+  const [stopping, setStopping] = useState(false)
+  const stopAfterDraw = useRef(false)
+  const batchInserting = useRef(false)
   const [using, setUsing] = useState(false)
   const [localError, setLocalError] = useState('')
   const [importError, setImportError] = useState('')
@@ -72,6 +79,8 @@ export default function AgentImageGenerator({
   const [manualReferences, setManualReferences] = useState<File[]>([])
   const [invalidReferences, setInvalidReferences] = useState(false)
 
+  const batchFull = !!batch && completed >= batch.count
+  const stopLabel = { en: 'Stop after current image', zh: '当前图完成后停止', ja: '現在の画像の完了後に停止' }[lang]
   const name = AGENT_NAMES[provider]
   const description = prompt.trim()
   const canAttachReferences = !referenceImages && !referenceImage && !onUseImage
@@ -85,6 +94,7 @@ export default function AgentImageGenerator({
     t(DESKTOP_PROMPT_KEYS[provider]),
     references.length ? t('agentImageAttachReference') : '',
     description,
+    batch ? `Generate ${batch.count - completed} separate PNG images. Return each image as a separate file.` : '',
   ].filter(Boolean).join('\n\n')
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
@@ -94,13 +104,40 @@ export default function AgentImageGenerator({
     if (previewUrl) URL.revokeObjectURL(previewUrl)
   }, [previewUrl])
 
+  useEffect(() => () => {
+    if (pending) URL.revokeObjectURL(pending.url)
+  }, [pending])
+
+  function retainOriginal(file: File) {
+    setPending({ file, url: URL.createObjectURL(file) })
+  }
+
+  async function insertPending() {
+    if (!batch || !pending || requestRef.current || batchInserting.current) return
+    batchInserting.current = true
+    setUsing(true)
+    onBusyChange?.(true)
+    setLocalError('')
+    try {
+      await batch.onImage(pending.file)
+      setCompleted(count => count + 1)
+      setPending(null)
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : String(error))
+    } finally {
+      batchInserting.current = false
+      setUsing(false)
+      onBusyChange?.(false)
+    }
+  }
+
   function showImage(blob: Blob, filename: string) {
     setImportError('')
     setPreview({ blob, filename, url: URL.createObjectURL(blob), ready: false })
   }
 
   async function runLocalAction(action: 'connect' | 'generate') {
-    if (!localAgentHost || requestRef.current || using) return
+    if (!localAgentHost || requestRef.current || using || (action === 'generate' && pending)) return
     const request = new AbortController()
     const requestToken = token.trim()
     requestRef.current = request
@@ -113,6 +150,21 @@ export default function AgentImageGenerator({
         const available = await getImageAgents(requestToken, request.signal)
         if (!request.signal.aborted) {
           setConnection((current) => current.token.trim() === requestToken ? { ...current, agents: available } : current)
+        }
+      } else if (batch) {
+        stopAfterDraw.current = false
+        setStopping(false)
+        for (let index = completed; index < batch.count && !stopAfterDraw.current; index++) {
+          const image = await generateAgentImage(provider, description, requestToken, request.signal, references)
+          request.signal.throwIfAborted()
+          const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
+          try {
+            await batch.onImage(file)
+          } catch (error) {
+            retainOriginal(file)
+            throw error
+          }
+          setCompleted(index + 1)
         }
       } else if (repaint && area) {
         const ref = await cropReference(area)
@@ -154,7 +206,9 @@ export default function AgentImageGenerator({
       setImportError(t('agentImageImportInvalid'))
       return
     }
-    showImage(file, file.name)
+    if (batch) {
+      if (!pending && completed < batch.count) retainOriginal(file)
+    } else showImage(file, file.name)
   }
 
   async function sendPreviewToTool() {
@@ -188,7 +242,7 @@ export default function AgentImageGenerator({
             id={`${id}-provider`}
             options={AGENT_OPTIONS}
             value={provider}
-            disabled={busy === 'generate' || using}
+            disabled={busy === 'generate' || using || completed > 0 || !!pending}
             onChange={(next: ImageAgent) => {
               setProvider(next)
               setLocalError('')
@@ -204,7 +258,7 @@ export default function AgentImageGenerator({
             maxLength={repaint ? 4000 - REPAINT_PREFIX.length : 4000} showCount={repaint}
             value={prompt}
             placeholder={t('agentImagePromptPlaceholder')}
-            disabled={busy === 'generate' || using}
+            disabled={busy === 'generate' || using || completed > 0 || !!pending}
             onChange={(event) => setPrompt(event.target.value)}
           />
         </Flex>
@@ -268,18 +322,22 @@ export default function AgentImageGenerator({
                       : t('agentImageUnavailable', { name })}
                   </Text>
                 )}
-                <Checkbox checked={repaint} disabled={busy !== null || using} onChange={event => { setRepaint(event.target.checked); setArea(null) }}>{repaintLabels[lang].mode}</Checkbox>
+                {!batch && <Checkbox checked={repaint} disabled={busy !== null || using} onChange={event => { setRepaint(event.target.checked); setArea(null) }}>{repaintLabels[lang].mode}</Checkbox>}
                 {repaint && <AreaRepaintEditor area={area} onChange={setArea} preview={preview?.ready ? preview.blob : undefined} disabled={busy !== null || using} />}
-                {localError && <Alert type="error" title={localError} showIcon />}
+
                 <div>
                   <Button
                     type="primary"
                     loading={busy === 'generate'}
-                    disabled={!agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
+                    disabled={!!pending || batchFull || !agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
                     onClick={() => void runLocalAction('generate')}
                   >
-                    {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}
+                    {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}{batch && ` (${completed}/${batch.count})`}
                   </Button>
+                  {batch && busy === 'generate' && <Button disabled={stopping} onClick={() => {
+                    stopAfterDraw.current = true
+                    setStopping(true)
+                  }}>{stopLabel}</Button>}
                 </div>
               </Flex>
             ),
@@ -295,17 +353,17 @@ export default function AgentImageGenerator({
                   <Button
                     type="primary"
                     icon={<CopyOutlined />}
-                    disabled={!description}
+                    disabled={!description || !!pending || batchFull}
                     onClick={() => void copyPrompt()}
                   >
                     {t('agentImageCopyPrompt')}
                   </Button>
                   <Button
                     icon={<UploadOutlined />}
-                    disabled={busy === 'generate' || using}
+                    disabled={busy === 'generate' || using || !!pending || batchFull}
                     onClick={() => inputRef.current?.click()}
                   >
-                    {t('agentImageImport')}
+                    {t('agentImageImport')}{batch && ` (${completed}/${batch.count})`}
                   </Button>
                   <input
                     ref={inputRef}
@@ -336,6 +394,12 @@ export default function AgentImageGenerator({
         ].filter(({ key }) => localAgentHost || key === 'desktop')}
       />
 
+      {localError && <Alert type="error" title={localError} showIcon />}
+      {pending && <Flex gap={8} wrap align="center" style={{ marginTop: 12 }}>
+        <Text>{pending.file.name}</Text>
+        <Button icon={<DownloadOutlined />} href={pending.url} download={pending.file.name}>{t('agentImageDownload')}</Button>
+        <Button loading={using} disabled={busy !== null} onClick={() => void insertPending()}>{t('agentImageUseInTool')}</Button>
+      </Flex>}
       {importError && <Alert type="error" title={importError} showIcon style={{ marginTop: 12 }} />}
       {preview && (
         <Flex vertical gap={8} align="start" style={{ marginTop: 16 }}>

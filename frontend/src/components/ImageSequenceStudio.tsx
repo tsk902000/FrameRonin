@@ -1,16 +1,20 @@
+import { SequenceArchive } from './SequenceArchive'
+import { rememberSequencePrompt, type SequenceResultArchive } from '../lib/sequenceResultArchive'
 import { SequenceColorKeyOption } from './SequenceColorKeyOption'
 import { defaultSequenceColorKey, keySequenceSheet } from '../lib/sequenceColorKey'
 import SequenceMatteOption from './SequenceMatteOption'
 import { matteSheet } from '../lib/localMatte'
 import type { EffectTemplateHandoff } from '../lib/effectLibrary'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
-import { posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
+import { defaultSequenceOutput } from '../lib/sequenceOutput'
+import { rasterDimensions } from '../lib/rasterDimensions'
+import { checkCanvasSize, posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
 import SequencePosePreview from './SequencePosePreview'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import QuickReskin from './QuickReskin'
@@ -84,6 +88,7 @@ interface AcceptedSheet extends SheetGrid {
   file: File
   original?: File
   version: number
+  archiveView?: SequenceResultArchive['view']
 }
 
 function gridDescription({ columns, rows }: SheetGrid) {
@@ -139,6 +144,8 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   const [resultFrames, setResultFrames] = useState<SequenceFrame[]>([])
   const [working, setWorking] = useState(false)
   const resultVersion = useRef(0)
+  const archiveView = useRef<SequenceResultArchive['view']>({ index: 0, columns: 1 })
+  const rememberView = useCallback((view: SequenceResultArchive['view']) => { archiveView.current = view }, [])
   const { token } = theme.useToken()
   const { openGenerator } = useAgentImageGenerator()
   const id = useId()
@@ -173,6 +180,16 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
   const [frameCount, setFrameCount] = useState(template?.delays.length ?? 8)
   const [preferredColumns, setPreferredColumns] = useState(template?.columns ?? 4)
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
+  const [variants, setVariants] = useState<{ sheet: AcceptedSheet; frames: SequenceFrame[] }[]>([])
+  const batchVersion = useRef(0)
+  const [resultCount, setResultCount] = useState(1)
+  const quantityLabel = {en:'Result count', zh:'生成数量', ja:'生成数'}[lang]
+  const retained = useRef(new Map<File, { pixels: number; bytes: number }>())
+  const capacityError = {en:'Results can hold 20 variants, 32 MP and 128 MiB total. Remove a result variant to free space.',
+    zh:'结果最多保留 20 个候选，总计 3200 万像素及 128 MiB。可移除结果候选释放空间。',
+    ja:'結果は合計20件、3200万画素、128 MiBまでです。結果の候補を削除すると空きが増えます。'}[lang]
+  const [outputSettings, setOutputSettings] = useState(defaultSequenceOutput)
+  const variantLabel = { en: 'Result variant', zh: '结果候选', ja: '結果の候補' }[lang]
   useEffect(() => {
     if (!sheet) return
     const url = URL.createObjectURL(sheet.original ?? sheet.file)
@@ -213,18 +230,36 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
 
   const canGenerate = (!requiresReference || Boolean(references.primary))
     && (mode === 'turnaround' || Boolean(activeDescription))
+    && (mode !== 'freeSequence' || resultCount + variants.length <= 20)
 
-  async function acceptSheet(file: File, layout: SheetGrid) {
+  async function acceptSheet(file: File, layout: SheetGrid, archive?: SequenceResultArchive) {
     const version = ++resultVersion.current
     activeMatte.current?.abort()
     const controller = new AbortController()
     activeMatte.current = controller
-    setProcessingMatte(mode === 'freeSequence' && (aiMatte || traditional))
+    setProcessingMatte(!archive && mode === 'freeSequence' && (aiMatte || traditional))
     let processed = file
     let frames: SequenceFrame[] = []
+    let pixels = 0
+    let retainedBytes = 0
     try {
-      if (mode === 'freeSequence' && aiMatte) processed = await matteSheet(file, layout.columns, layout.rows, controller.signal)
+      if (mode === 'freeSequence') {
+        if (file.size > 64 * 1024 ** 2) throw Error('64 MiB')
+        const previous = Array.from(retained.current).filter(([original]) => original !== file)
+        retainedBytes = previous.reduce((total, [, entry]) => total + entry.bytes, 0)
+        if (previous.length >= 20 || retainedBytes + file.size > 128 * 1024 ** 2) throw Error(capacityError)
+        const {width, height} = rasterDimensions(await file.arrayBuffer(), file.type)
+        if (version !== resultVersion.current) return false
+        checkCanvasSize(width, height)
+        const padded = (w: number, h: number) => Math.ceil(w / layout.columns) * layout.columns * Math.ceil(h / layout.rows) * layout.rows
+        pixels = padded(width, height)
+        if (file.type === 'image/jpeg') pixels = Math.max(pixels, padded(height, width))
+        if (previous.reduce((sum, [, entry]) => sum + entry.pixels, pixels) > 32_000_000) throw Error(capacityError)
+      }
+      if (archive) processed = archive.processed ?? file
+      else if (mode === 'freeSequence' && aiMatte) processed = await matteSheet(file, layout.columns, layout.rows, controller.signal)
       else if (mode === 'freeSequence' && traditional) processed = await keySequenceSheet(file, layout.columns, layout.rows, colorKey, controller.signal)
+      if (mode === 'freeSequence' && retainedBytes + file.size + (processed === file ? 0 : processed.size) > 128 * 1024 ** 2) throw Error(capacityError)
       if (mode === 'freeSequence' || mode === 'effects') frames = await readSequenceSheet(processed, layout.columns, layout.rows)
     } catch (cause) {
       if (version !== resultVersion.current) return false
@@ -239,16 +274,41 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       }
       frames = frames.map((f, i) => ({ ...f, delay: template.delays[i] }))
     }
+    if (archive) {
+      frames = archive.frames.map(({ sourceIndex, delay }) => {
+        const frame = frames[sourceIndex]
+        if (!frame) throw Error(copy.failure)
+        return { ...frame, delay }
+      })
+    }
     setResultFrames(frames)
-    setSheet({ file:processed, original:file, ...layout, version })
+    const accepted = { file:processed, original:file, ...layout, version, archiveView: archive?.view }
+    setSheet(accepted)
+    if (mode === 'freeSequence') retained.current.set(file, {pixels, bytes: file.size + (processed === file ? 0 : processed.size)})
+    if (mode === 'freeSequence') setVariants(previous => {
+      const entry = { sheet: accepted, frames }
+      return previous.some(v => v.sheet.original === file)
+        ? previous.map(v => v.sheet.original === file ? entry : v)
+        : [...previous, entry]
+    })
     setReferenceError('')
     return true
   }
 
   async function generateSheet() {
     if (!canGenerate) return
+    if (mode === 'freeSequence') {
+      try { rememberSequencePrompt(activeDescription) }
+      catch (e) { setReferenceError(String(e)) }
+    }
+    const batch = mode === 'freeSequence' && resultCount > 1 ? {
+      count: resultCount,
+      onImage: async (file: File) => {
+        if (!await acceptSheet(file, grid)) throw Error(copy.failure)
+      },
+    } : undefined
     if (template) {
-      openGenerator({ title: template.name, referenceImage: template.reference,
+      openGenerator({ title: template.name, referenceImage: template.reference, batch,
         initialPrompt: [activeDescription, `Effect template: ${template.name}; ${template.columns} columns × ${template.rows} rows, ${template.width} × ${template.height} pixels per frame.`,
           'Match the attached template atlas and return a transparent PNG at its original dimensions.',
           'Frame durations in milliseconds: ' + template.delays.join(', ') + '.',
@@ -308,6 +368,7 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
     if (canvasNote) referenceNotes.push(canvasNote)
     if (mode === 'freeSequence' && character.trim()) referenceNotes.push('Target character: ' + character.trim())
     openGenerator({
+      batch,
       initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' '),
         mode === 'freeSequence' && traditional ? `a flat solid ${colorKey.color} background edge to edge, including the spaces between frames` : undefined),
       title: t(title),
@@ -525,11 +586,22 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
           }}>{{ en: 'Rebuild frames from original with current settings', zh: '按当前设置从原图重建帧', ja: '現在の設定で元画像からコマを再作成' }[lang]}</Button>}
         </>}
         {processingMatte && <span role="status">{{en:'Removing frame backgrounds locally…',zh:'正在本地逐帧去除背景…',ja:'ローカルで各コマの背景を除去しています…'}[lang]}</span>}
-        {mode === 'freeSequence' && <label>{copy.sheet} <input type="file" aria-label={copy.sheet} accept={REFERENCE_TYPES.join(',')} onChange={event => {
-          const file = event.currentTarget.files?.[0]
+        {mode === 'freeSequence' && <label>{copy.sheet} <input type="file" multiple aria-label={copy.sheet} accept={REFERENCE_TYPES.join(',')} onChange={async event => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          const batch = ++batchVersion.current
           event.currentTarget.value = ''
-          if (file) acceptSheet(file, grid).catch(cause => setReferenceError(copy.failure + ' (' + String(cause) + ')'))
+          if (files.length > 20) { setReferenceError(capacityError); return }
+          const errors: string[] = []
+          for (const file of files) {
+            if (batch !== batchVersion.current) return
+            try { if (!await acceptSheet(file, grid)) return }
+            catch (cause) { errors.push(file.name + ': ' + String(cause)) }
+          }
+          if (errors.length && batch === batchVersion.current) setReferenceError(copy.failure + ' (' + errors.join(', ') + ')')
         }} /></label>}
+        {mode === 'freeSequence' && <label>{quantityLabel} <InputNumber aria-label={quantityLabel} min={1} max={20} precision={0} value={resultCount}
+          onChange={value => setResultCount(Math.max(1, Math.min(20, value ?? 1)))} /></label>}
+        {mode === 'freeSequence' && resultCount + variants.length > 20 && <Alert type="warning" title={capacityError} />}
         <div>
           <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working}>{t('hd2dGenerateSheet')}</Button>
         </div>
@@ -538,12 +610,58 @@ function SequenceStudio({ mode, onBack, initialReference, effectTemplate: incomi
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
+          {mode === 'freeSequence' && variants.length > 1 && <label>{variantLabel} <select aria-label={variantLabel} value={sheet.version} onChange={event => {
+            const selected = variants.find(v => v.sheet.version === Number(event.target.value))
+            if (!selected) return
+            ++batchVersion.current
+            ++resultVersion.current
+            activeMatte.current?.abort()
+            setProcessingMatte(false)
+            setSheet(selected.sheet)
+            setResultFrames(selected.frames)
+          }}>
+            {variants.map((v, i) => <option key={v.sheet.version} value={v.sheet.version}>{i + 1}. {v.sheet.original?.name}</option>)}
+          </select></label>}
+          {mode === 'freeSequence' && <Button onClick={() => {
+            ++batchVersion.current
+            ++resultVersion.current
+            activeMatte.current?.abort()
+            setProcessingMatte(false)
+            retained.current.delete(sheet.original ?? sheet.file)
+            const remaining = variants.filter(v => v.sheet.version !== sheet.version)
+            const next = remaining[remaining.length - 1]
+            setVariants(remaining)
+            setSheet(next?.sheet ?? null)
+            setResultFrames(next?.frames ?? [])
+            setReferenceError('')
+          }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
-          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={frames => {
+            setResultFrames(frames)
+            setVariants(previous => previous.map(v => v.sheet.version === sheet.version ? { ...v, frames } : v))
+          }} />}
+          {mode === 'freeSequence' && <Typography.Title level={5}>{{en:'Source sheet tools', zh:'源图集工具', ja:'元シートのツール'}[lang]}</Typography.Title>}
           <SpriteSheetTool key={`sheet-${sheet.version}`} initialSheet={sheet} />
         </section>
       )}
+      {mode === 'freeSequence' && <SequenceArchive ready={!!sheet && resultFrames.length > 0 && !processingMatte}
+        prompt={description} changePrompt={setDescription}
+        capture={() => sheet && ({
+          original: sheet.original ?? sheet.file, processed: sheet.original !== sheet.file ? sheet.file : undefined,
+          columns: sheet.columns, rows: sheet.rows, description, character, view: { ...archiveView.current },
+          output: outputSettings, frames: resultFrames.map(frame => ({ sourceIndex: frame.sourceIndex!, delay: frame.delay })),
+        })}
+        restore={async entry => {
+          ++batchVersion.current
+          if (!await acceptSheet(entry.original, { columns: entry.columns, rows: entry.rows }, entry)) return
+          setDescription(entry.description)
+          setCharacter(entry.character)
+          setFrameCount(entry.columns * entry.rows)
+          setPreferredColumns(entry.columns)
+          setOutputSettings(entry.output)
+        }}
+      />}
     </Card>
   )
 }

@@ -6,6 +6,7 @@ export class AgentImageImportError extends Error {}
 export type UseAgentImage = (file: File) => void | boolean | Promise<void | boolean>
 
 export interface AgentImageGeneratorOptions {
+  batch?: { count: number; onImage: (file: File) => Promise<void> }
   initialPrompt?: string
   title?: string
   geminiUrl?: string

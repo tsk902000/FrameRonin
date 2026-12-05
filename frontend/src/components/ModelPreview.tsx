@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
+import type { Face } from '../lib/modelFaceProjection'
+
 function releaseModel(model: GLTF) {
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>()
@@ -26,9 +28,11 @@ function releaseModel(model: GLTF) {
   for (const geometry of geometries) geometry.dispose()
 }
 
-export default function ModelPreview({ bytes, label, still, unavailable }: { bytes: Uint8Array<ArrayBuffer>; label: string; still: string; unavailable: string }) {
+export default function ModelPreview({ bytes, label, still, unavailable, selection, onPick }: { bytes: Uint8Array<ArrayBuffer>; label: string; still: string; unavailable: string; selection?: Face[]; onPick?: (face: Face) => void }) {
   const surface = useRef<HTMLDivElement>(null)
   const play = useRef<(index: number) => void>(() => {})
+  const editor = useRef({ selection, onPick })
+  useEffect(() => { editor.current = { selection, onPick } }, [selection, onPick])
   const [clips, setClips] = useState<string[]>([])
   const [clip, setClip] = useState(-1)
   const [error, setError] = useState('')
@@ -63,6 +67,29 @@ export default function ModelPreview({ bytes, label, still, unavailable }: { byt
       camera.aspect = Math.max(1, w) / Math.max(1, h)
       camera.updateProjectionMatrix()
     }
+    const ray = new THREE.Raycaster()
+    const overlay = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+      color: 0xff9900, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }))
+    overlay.frustumCulled = false
+    scene.add(overlay)
+    const meshes = new Map<string, THREE.Mesh[]>()
+    const start = new THREE.Vector2()
+    const down = (e: PointerEvent) => { start.set(e.clientX, e.clientY) }
+    const up = (e: PointerEvent) => {
+      if (!model || !editor.current.onPick || e.button !== 0 || start.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 4) return
+      const rect = renderer.domElement.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2), camera)
+      const hit = ray.intersectObject(model.scene, true).find(h => h.object instanceof THREE.Mesh)
+      if (!hit || hit.faceIndex == null) return
+      const assoc = model.parser.associations.get(hit.object)
+      if (assoc?.meshes == null || assoc.primitives == null) return
+      const prim = model.parser.json.meshes[assoc.meshes].primitives[assoc.primitives]
+      if ((prim.mode ?? 4) === 4) editor.current.onPick({ mesh: assoc.meshes, primitive: assoc.primitives, face: hit.faceIndex })
+    }
+    renderer.domElement.addEventListener('pointerdown', down)
+    renderer.domElement.addEventListener('pointerup', up)
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(node)
@@ -74,6 +101,14 @@ export default function ModelPreview({ bytes, label, still, unavailable }: { byt
     new GLTFLoader(manager).parseAsync(bytes.buffer, '').then(asset => {
       if (disposed) { releaseModel(asset); return }
       model = asset
+      asset.scene.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return
+        const a = asset.parser.associations.get(object)
+        if (a?.meshes == null || a.primitives == null) return
+        const key = [a.meshes, a.primitives].join('/')
+        if (!meshes.has(key)) meshes.set(key, [])
+        meshes.get(key)!.push(object)
+      })
       scene.add(asset.scene)
       const sphere = new THREE.Box3().setFromObject(asset.scene, true).getBoundingSphere(new THREE.Sphere())
       const radius = sphere.radius > 0 ? sphere.radius : 1
@@ -95,6 +130,23 @@ export default function ModelPreview({ bytes, label, still, unavailable }: { byt
         if (document.hidden) { previous = time; return }
         mixer!.update(Math.max(0, Math.min(0.1, (time - previous) / 1000)))
         previous = time
+        const faces = editor.current.selection ?? []
+        overlay.visible = faces.length > 0
+        if (overlay.visible) {
+          asset.scene.updateMatrixWorld(true)
+          const points: number[] = []
+          const point = new THREE.Vector3()
+          for (const f of faces) for (const mesh of meshes.get([f.mesh, f.primitive].join('/')) ?? []) {
+            for (let j = 0; j < 3; j++) {
+              const corner = 3 * f.face + j
+              mesh.getVertexPosition(mesh.geometry.index?.getX(corner) ?? corner, point).applyMatrix4(mesh.matrixWorld)
+              points.push(point.x, point.y, point.z)
+            }
+          }
+          const attr = overlay.geometry.getAttribute('position')
+          if (attr && attr.array.length === points.length) { attr.array.set(points); attr.needsUpdate = true }
+          else { overlay.geometry.dispose(); overlay.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)) }
+        }
         renderer.render(scene, camera)
       })
     }).catch(e => { if (!disposed) setError(String(e)) })
@@ -102,6 +154,10 @@ export default function ModelPreview({ bytes, label, still, unavailable }: { byt
       disposed = true
       observer.disconnect()
       renderer.setAnimationLoop(null)
+      renderer.domElement.removeEventListener('pointerdown', down)
+      renderer.domElement.removeEventListener('pointerup', up)
+      overlay.geometry.dispose()
+      overlay.material.dispose()
       controls.dispose()
       mixer?.stopAllAction()
       if (model) releaseModel(model)

@@ -10,7 +10,11 @@ export interface ImageCard {
 }
 export type CanvasPreset = 'custom' | 'ui' | 'character'
 export type ResolutionGoal = '' | '1K' | '4K'
+export const aspectRatios = ['', '1:1', '16:9', '9:16', '4:3', '3:4'] as const
+export const drawCounts = [1, 2, 3, 4] as const
 export interface ImageProject {
+  aspect: typeof aspectRatios[number]
+  draws: typeof drawCounts[number]
   preset: CanvasPreset
   artStyle: string
   avoid: string
@@ -21,7 +25,7 @@ export interface ImageProject {
   content: string | null
   style: string | null
 }
-export const emptyProject: ImageProject = { cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', transparent: false }
+export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, style: null, preset: 'custom', artStyle: '', avoid: '', resolution: '', transparent: false }
 const MiB = 1024 * 1024
 const maxPixels = 16 * MiB
 const maxFile = 12 * MiB
@@ -58,8 +62,8 @@ export async function readProject(file: File): Promise<ImageProject> {
   const project = JSON.parse(await file.text())
   if (project?.format !== 'frameronin-image-canvas/1' || !Array.isArray(project.cards) || project.cards.length > maxCards ||
       typeof project.prompt !== 'string' || project.prompt.length > 8000) throw new Error('Invalid project')
-  const { preset = 'custom', artStyle = '', avoid = '', resolution = '', transparent = false } = project
-  if (!['custom', 'ui', 'character'].includes(preset) || !['', '1K', '4K'].includes(resolution)
+  const { draws = 1, aspect = '', preset = 'custom', artStyle = '', avoid = '', resolution = '', transparent = false } = project
+  if (!drawCounts.includes(draws) || !aspectRatios.includes(aspect) || !['custom', 'ui', 'character'].includes(preset) || !['', '1K', '4K'].includes(resolution)
     || typeof transparent !== 'boolean' || [artStyle, avoid].some(text => typeof text !== 'string' || text.length > 1200))
     throw new Error('Invalid creative settings')
   const cards: ImageCard[] = []
@@ -76,7 +80,7 @@ export async function readProject(file: File): Promise<ImageProject> {
     ids.add(c.id)
   }
   for (const ref of [project.content, project.style]) if (ref !== null && !ids.has(ref)) throw new Error('Invalid reference')
-  return { cards, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, transparent }
+  return { cards, draws, aspect, content: project.content, style: project.style, prompt: project.prompt, preset, artStyle, avoid, resolution, transparent }
 }
 
 

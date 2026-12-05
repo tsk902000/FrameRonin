@@ -6,7 +6,9 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { loadLocalModel, optimizeLocalModel } from '../lib/modelOptimizer'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import type { TextureCompression } from '../lib/modelKtx'
+import ModelUVPicker from './ModelUVPicker'
 import ModelPreview from './ModelPreview'
+import { faceKey, type Face, type FaceEdit } from '../lib/modelFaceProjection'
 
 const copy = {
   en: {
@@ -54,6 +56,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [pixelated, setPixelated] = useState(false)
   const [compress, setCompress] = useState(false)
   const [atlasSize, setAtlasSize] = useState(0)
+  const [repairUV, setRepairUV] = useState(false)
   const [planarUV, setPlanarUV] = useState(false)
   const [bakeTint, setBakeTint] = useState(false)
   const [textureIndex, setTextureIndex] = useState(0)
@@ -61,6 +64,22 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [faces, setFaces] = useState<Face[]>([])
+  const [editing, setEditing] = useState(false)
+  const [projection, setProjection] = useState<FaceEdit['projection']>('planar')
+  const [axis, setAxis] = useState<FaceEdit['axis']>('auto')
+  const [edits, setEdits] = useState<FaceEdit[]>([])
+  const labels = {
+    en: ['Select faces', 'selected faces', 'Clear selection', 'Planar', 'Box', 'Cylindrical', 'Auto axis', 'Queue UV projection', 'Undo projection', 'queued projections'],
+    zh: ['选择面', '个已选面', '清除选择', '平面', '盒式', '圆柱', '自动轴', '添加 UV 投影', '撤销投影', '个待应用投影'],
+    ja: ['面を選択', '選択面', '選択を解除', '平面', 'ボックス', '円柱', '自動軸', 'UV 投影を追加', '投影を取り消す', '件の投影待ち'],
+  }[lang]
+  function toggleFace(f: Face) {
+    setFaces(prev => prev.some(p => faceKey(p) === faceKey(f)) ? prev.filter(p => faceKey(p) !== faceKey(f)) : [...prev, f])
+  }
+  function changeEdits(next: FaceEdit[]) {
+    setEdits(next); setResult(undefined); setView('original')
+  }
   const active = view === 'optimized' && result ? result : source
   const material = source?.materials[textureIndex - source.textures.length]
 
@@ -69,6 +88,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     setBusy(true); setError('')
     try {
       const next = await loadLocalModel(files)
+      setFaces([]); setEdits([]); setEditing(false)
       setSource(next); setResult(undefined); setReplacements(new Map()); setTextureIndex(0); setView('original')
       setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
@@ -78,7 +98,7 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
     if (!source) return
     setBusy(true); setError('')
     try {
-      const output = await optimizeLocalModel(source.bytes, { retain, textureCompression, jpegQuality, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV: planarUV && !atlasSize, atlasSize, replacements })
+      const output = await optimizeLocalModel(source.bytes, { retain, repairUV, faceEdits: edits, textureCompression, jpegQuality, textureLimit: edge, pixelated, bakeTint, draco:compress, planarUV: planarUV && !atlasSize, atlasSize, replacements })
       setResult(output); setView('optimized'); setRevision(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
@@ -128,7 +148,23 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             onChange={v => setView(v as typeof view)} />}
           <span aria-live="polite">{active.stats.triangles} {c.tris} · {active.stats.textures} {c.tex} · {active.stats.animations} {c.anim} · {c.packed} {(active.bytes.byteLength / 1024).toFixed(1)} KiB</span>
         </Flex>
-        <ModelPreview key={revision + view + lang} bytes={active.previewBytes ?? active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable} />
+        <ModelPreview key={revision + view + lang} bytes={active.previewBytes ?? active.bytes} label={c.preview} still={c.still} unavailable={c.unavailable}
+          selection={editing && view === 'original' ? faces : undefined}
+          onPick={editing && view === 'original' && !busy ? toggleFace : undefined} />
+        {editing && !busy && view === 'original' && <ModelUVPicker surfaces={source.uvSurfaces} selected={faces} toggle={toggleFace} lang={lang} />}
+        <Flex align="center" gap={8} wrap>
+          <Checkbox checked={editing} disabled={busy || view !== 'original'} onChange={e => setEditing(e.target.checked)}>{labels[0]}</Checkbox>
+          {editing && view === 'original' && <>
+            <span aria-live="polite">{faces.length} {labels[1]}</span>
+            <Button disabled={busy || !faces.length} onClick={() => setFaces([])}>{labels[2]}</Button>
+            <Select aria-label="UV projection method" value={projection} disabled={busy} onChange={setProjection}
+              options={['planar', 'box', 'cylindrical'].map((value, i) => ({ value, label: labels[i + 3] }))} />
+            <Select aria-label="UV projection axis" value={axis} disabled={busy || projection === 'box'} onChange={setAxis}
+              options={['auto', 'x', 'y', 'z'].map(value => ({ value, label: value === 'auto' ? labels[6] : value.toUpperCase() }))} />
+            <Button disabled={busy || !faces.length} onClick={() => changeEdits([...edits, { faces, axis, projection }])}>{labels[7]}</Button>
+          </>}
+          {!!edits.length && <><span>{edits.length} {labels[9]}</span><Button disabled={busy} onClick={() => changeEdits(edits.slice(0, -1))}>{labels[8]}</Button></>}
+        </Flex>
         <Flex align="end" gap={24} wrap>
           <div style={{ width: 225 }}>{c.retain} · {retain}%<Slider aria-label={c.retain} min={5} max={100} step={5} value={retain} onChange={setRetain} disabled={busy} /></div>
           <label>{c.edge} <Select aria-label={c.edge} value={edge} disabled={busy} onChange={setEdge}
@@ -139,6 +175,13 @@ export default function ModelOptimizer({ onBack }: { onBack: () => void }) {
             <Slider aria-label="JPEG quality" min={1} max={100} value={jpegQuality} onChange={setJpegQuality} disabled={busy} /></label>}
           <Checkbox checked={pixelated} disabled={busy} onChange={e => setPixelated(e.target.checked)}>{c.pixel}</Checkbox>
           <Checkbox checked={compress} disabled={busy} onChange={e=>setCompress(e.target.checked)}>Draco · KHR_draco_mesh_compression</Checkbox>
+          <Checkbox checked={repairUV} disabled={busy} onChange={e => setRepairUV(e.target.checked)}>
+            {lang === 'en' ? 'Repair missing or collapsed triangle UVs' : lang === 'zh' ? '修复缺失或退化的三角面 UV' : '欠落・退化した三角形 UV を修復'}
+          </Checkbox>
+          {result?.repair && view === 'optimized' && <span role="status">{lang === 'en'
+            ? `Repaired ${result.repair.repaired} faces · ${result.repair.skipped} zero-area faces skipped`
+            : lang === 'zh' ? `已修复 ${result.repair.repaired} 个面 · 已跳过 ${result.repair.skipped} 个零面积面`
+            : `修復 ${result.repair.repaired} 面 · ゼロ面積 ${result.repair.skipped} 面をスキップ`}</span>}
           <Checkbox checked={planarUV && !atlasSize} disabled={busy || !!atlasSize} onChange={e=>setPlanarUV(e.target.checked)}>{lang==='en'?'Generate missing planar UV coordinates':lang==='zh'?'为缺少 UV 的表面生成平面 UV':'不足する平面 UV 座標を生成'}</Checkbox>
           <label>{lang === 'en' ? 'Unwrap UV charts and rebake base color' : lang === 'zh' ? '展开 UV 岛并重烘焙基础色' : 'UV チャート展開とベースカラーの再ベイク'} <Select aria-label="UV chart atlas" value={atlasSize} disabled={busy} onChange={setAtlasSize}
             options={[{ value: 0, label: lang === 'en' ? 'Off' : lang === 'zh' ? '关闭' : 'オフ' }, ...[128, 256, 512, 1024].map(n => ({ value: n, label: n + ' × ' + n }))]} /></label>

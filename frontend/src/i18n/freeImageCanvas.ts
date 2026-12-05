@@ -18,6 +18,8 @@ const strings = {
   characterBrief: ['全身像素角色。统一像素大小，控制色数，保证脸部、服装与姿势清晰。', 'A full-body game character in pixel art. Use a consistent pixel grid, a limited palette, and a readable face, costume and pose.', '全身のドット絵キャラクター。ピクセルの大きさと色数を揃え、顔や衣装、ポーズを明瞭に。'],
   artStyle: ['画风与美术要求', 'Art direction', '画風・アート指示'],
   avoid: ['负面提示词（需避开的内容）', 'Things to avoid', '避けたい要素'],
+  ratioGoal: ['期望宽高比', 'Requested aspect ratio', '希望する縦横比'],
+  draws: ['生成数量', 'Image count', '生成枚数'],
   resolutionGoal: ['期望分辨率', 'Requested resolution', '希望する解像度'],
   unspecified: ['未指定', 'Unspecified', '指定なし'],
   alphaGoal: ['期望透明背景（PNG alpha）', 'Request transparent PNG alpha', '透過 PNG を希望'],

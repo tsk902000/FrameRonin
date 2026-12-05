@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Flex, InputNumber } from 'antd'
+import type { SequenceResultArchive } from '../lib/sequenceResultArchive'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Button, Checkbox, Flex, InputNumber } from 'antd'
+import { defaultSequenceOutput, sequenceOutput, type SequenceGrid } from '../lib/sequenceOutput'
 import { useLanguage } from '../i18n/context'
 import { sequenceArchive, sequenceAtlas, sequenceGif, type SequenceFrame } from '../lib/sequenceFrames'
 
 import { sequenceCopy } from '../i18n/sequenceFrames'
 
-export function SequenceFrameEditor({ frames, change, name, initialColumns, gifLoopCount }: {
+export function SequenceFrameEditor({ frames, change, name, initialColumns, initialView, onViewChange, gifLoopCount, outputSettings = defaultSequenceOutput, changeOutput }: {
+  initialView?: SequenceResultArchive['view']
+  onViewChange?: (view: SequenceResultArchive['view']) => void
+  outputSettings?: typeof defaultSequenceOutput
+  changeOutput?: (settings: typeof defaultSequenceOutput) => void
   frames: SequenceFrame[]
   change: (frames: SequenceFrame[]) => void
   name: string
@@ -14,14 +20,22 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, gifL
 }) {
   const { lang } = useLanguage()
   const labels = sequenceCopy[lang]
-  const [selected, setSelected] = useState(0)
+  const [selected, setSelected] = useState(initialView?.index ?? 0)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
-  const [preferredColumns, setPreferredColumns] = useState(initialColumns ?? Math.ceil(Math.sqrt(frames.length)))
+  const [preferredColumns, setPreferredColumns] = useState(initialView?.columns ?? initialColumns ?? Math.ceil(Math.sqrt(frames.length)))
   const columns = Math.min(preferredColumns, frames.length)
   const preview = useRef<HTMLCanvasElement>(null)
   const index = Math.min(selected, frames.length - 1)
-  const current = frames[index]
+  useEffect(() => {
+    onViewChange?.({ index, columns })
+  }, [onViewChange, index, columns])
+  const { grid, cell, aa } = outputSettings
+  const output = useMemo(() => sequenceOutput(frames, grid, cell, aa), [frames, grid, cell, aa])
+  const current = output[index]
+  const words = lang === 'zh' ? ['输出抗锯齿', '输出像素网格', '关闭', '从首帧检测', '手动', '网格边长'] :
+    lang === 'ja' ? ['出力アンチエイリアス', '出力ピクセルグリッド', 'オフ', '先頭コマから検出', '手動', 'セルの辺長'] :
+    ['Output anti-aliasing', 'Output pixel grid', 'Off', 'Detect from first frame', 'Manual', 'Cell size']
   useEffect(() => {
     const target = preview.current
     if (!target || !current) return
@@ -38,7 +52,7 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, gifL
   function move(offset: number) {
     const next = [...frames]
     next.splice(index, 1)
-    next.splice(index + offset, 0, current)
+    next.splice(index + offset, 0, frames[index])
     change(next)
     setSelected(index + offset)
   }
@@ -48,7 +62,7 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, gifL
   async function download(format: 'gif' | 'png' | 'zip') {
     setError('')
     try {
-      const blob = format === 'gif' ? sequenceGif(frames, gifLoopCount === null ? -1 : gifLoopCount) : format === 'png' ? await sequenceAtlas(frames, columns) : await sequenceArchive(frames, columns, gifLoopCount)
+      const blob = format === 'gif' ? sequenceGif(output, gifLoopCount === null ? -1 : gifLoopCount) : format === 'png' ? await sequenceAtlas(output, columns) : await sequenceArchive(output, columns, gifLoopCount)
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
       link.download = name.replace(/\.[^.]+$/, '') + '-sequence.' + format
@@ -57,6 +71,14 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, gifL
     } catch (cause) { setError(copyError(cause)) }
   }
   return <Flex vertical gap={8} align="start">
+    {changeOutput && <Flex gap={12} align="center" wrap="wrap">
+      <Checkbox checked={aa} onChange={e => changeOutput({ ...outputSettings, aa: e.target.checked })}>{words[0]}</Checkbox>
+      <label>{words[1]} <select value={grid} onChange={e => changeOutput({ ...outputSettings, grid: e.target.value as SequenceGrid })}>
+        <option value="off">{words[2]}</option><option value="auto">{words[3]}</option><option value="manual">{words[4]}</option>
+      </select></label>
+      {grid === 'manual' && <label>{words[5]} <InputNumber aria-label={words[5]} min={1} max={64} precision={0} value={cell} onChange={v => v && changeOutput({ ...outputSettings, cell: Math.max(1, Math.min(64, v)) })} /></label>}
+      <span>{current.canvas.width} × {current.canvas.height} px</span>
+    </Flex>}
     <canvas ref={preview} aria-label={labels.frame + ' ' + (index + 1)} style={{ maxWidth: '100%', maxHeight: 200, imageRendering: 'pixelated' }} />
     <Flex gap={8} align="center" wrap="wrap">
       <Button onClick={() => setPlaying(!playing)}>{playing ? labels.stop : labels.play}</Button>

@@ -288,3 +288,133 @@ test('downloads original Effects library artwork and preserves frame timing in G
   }, customized.toString('base64'))
   expect(pixels).toEqual(Array.from({ length: 12 }, (_, i) => [0, (i + 1) * 10, 0, 0, 128]))
 })
+
+test('processes returned variants without changing their originals or timing', async ({ page }) => {
+  await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
+  const original = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 32; c.height = 16
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = 'red'
+    for (let i = 0; i < 8; i++) ctx.fillRect(i % 4 * 8 + 2, Math.floor(i / 4) * 8 + 2, 4, 4)
+    return c.toDataURL().split(',')[1]
+  }), 'base64')
+  await page.getByLabel('Import sheet to edit with this layout').setInputFiles(['one.png', 'two.png'].map(name => ({name, mimeType: 'image/png', buffer: original})))
+  const variant = page.getByLabel('Result variant')
+  await expect(variant.locator('option')).toHaveCount(2)
+  await variant.selectOption({index: 0})
+  const delay = page.getByRole('spinbutton', {name: 'Duration (ms)'})
+  await delay.fill('250')
+  await delay.blur()
+  await variant.selectOption({index: 1})
+  await expect(delay).toHaveValue('100')
+  await variant.selectOption({index: 0})
+  await expect(delay).toHaveValue('250')
+  await page.getByLabel('Output pixel grid').selectOption('auto')
+  await page.getByLabel('Output anti-aliasing').check()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', {name:'Download frames and timing (ZIP)'}).click()
+  const zip = await JSZip.loadAsync(await readFile(await (await downloading).path()))
+  const meta = JSON.parse(await zip.file('sequence.json')!.async('string'))
+  expect(meta.frames[0].durationMs).toBe(250)
+  const png = await zip.file('frame_0001.png')!.async('base64')
+  const sample = await page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + bytes)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width; canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    return [bitmap.width, bitmap.height, ...ctx.getImageData(1, 1, 1, 1).data]
+  }, png)
+  expect(sample).toEqual([4,4,255,0,0,191])
+  await page.getByLabel('Output pixel grid').selectOption('manual')
+  await page.getByRole('spinbutton', {name: 'Cell size'}).fill('4')
+  await page.getByRole('spinbutton', {name: 'Cell size'}).blur()
+  const gifDownload = page.waitForEvent('download')
+  await page.getByRole('button', {name: 'Download animated GIF'}).click()
+  const gif = await readFile(await (await gifDownload).path())
+  expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([2, 2])
+  const raw = page.waitForEvent('download')
+  await page.getByRole('link', {name:'Download original sheet'}).click()
+  expect(await readFile(await (await raw).path())).toEqual(original)
+})
+
+test('rejects cumulative variant pixels before decoding and releases removed originals', async ({page}) => {
+  await page.getByRole('button', {name:'Free Sequence', exact:true}).click()
+  const input = page.getByLabel('Import sheet to edit with this layout')
+  const normal = await fixtureSheet(page, 4, 2)
+  const upload = (name: string, buffer: Buffer) => input.setInputFiles({name, mimeType:'image/png', buffer})
+  await upload('keep.png', normal)
+  const remove = page.getByRole('button', {name:'Remove result variant'})
+  await expect(remove).toBeVisible()
+  const oversized = Buffer.from(normal)
+  oversized.writeUInt32BE(8000, 16)
+  oversized.writeUInt32BE(4000, 20)
+  await page.evaluate(() => {
+    const create = window.createImageBitmap.bind(window)
+    window.createImageBitmap = ((...args: Parameters<typeof create>) => {
+      if (args[0] instanceof File && args[0].name === 'large.png') {
+        document.body.dataset.triedDecode = 'yes'
+        throw Error('Decoded oversize sheet')
+      }
+      return create(...args)
+    }) as typeof create
+  })
+  await upload('large.png', oversized)
+  await expect(page.getByText(/Results can hold 20 variants/)).toBeVisible()
+  expect(await page.locator('body').getAttribute('data-tried-decode')).toBeNull()
+  await remove.click()
+  await expect(remove).toHaveCount(0)
+  await upload('large.png', oversized)
+  await expect(page.locator('body')).toHaveAttribute('data-tried-decode', 'yes')
+  await upload('small.png', normal)
+  await expect(remove).toBeVisible()
+  await expect(page.getByText(/Results can hold 20 variants/)).toHaveCount(0)
+})
+
+test('generates Free Sequence variants with the same endpoints and retains a rejected original', async ({page}) => {
+  await page.getByRole('button', {name: 'Free Sequence', exact: true}).click()
+  await page.getByLabel('Motion', {exact:true}).fill('Leap over a puddle')
+  await attach(page, 'pose.png', await fixtureSheet(page, 1, 1))
+  await page.getByLabel('Result count', {exact:true}).fill('3')
+  const valid = await fixtureSheet(page, 4, 2)
+  const invalid = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 1
+    return c.toDataURL().split(',')[1]
+  }), 'base64')
+  const inputs: Buffer[] = []
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const request = route.request()
+    const form = await new Response(request.postDataBuffer(), {headers:{'Content-Type':request.headers()['content-type']}}).formData()
+    expect(form.get('prompt')).toEqual(expect.stringContaining('exactly 4 columns and 2 rows'))
+    expect(form.get('prompt')).toEqual(expect.stringContaining('Endpoint canvases are 64×64'))
+    inputs.push(Buffer.from(await (form.get('reference') as File).arrayBuffer()))
+    await route.fulfill({contentType:'image/png', body:inputs.length === 3 ? invalid : valid})
+  })
+  await page.getByRole('button', {name:'Generate sheet'}).click()
+  const dialog = page.getByRole('dialog', {name:'Free Sequence'})
+  await dialog.getByLabel('Agent', {exact:true}).click()
+  await page.getByText('Codex', {exact:true}).last().click()
+  await dialog.getByLabel('Local connection token').fill('sequence-fixture-token-0123456789')
+  await dialog.getByRole('button', {name:'Connect',exact:true}).click()
+  await dialog.getByRole('button', {name:'Generate image (0/3)'}).click()
+  await expect(dialog.getByRole('button', {name:'Generate image (2/3)'})).toBeDisabled()
+  const pending = page.waitForEvent('download')
+  await dialog.getByRole('link', {name:'Download image'}).click()
+  expect(await readFile(await (await pending).path())).toEqual(invalid)
+  await dialog.getByRole('button', {name:'Use in this tool'}).click()
+  await expect(dialog.getByRole('button', {name:'Generate image (2/3)'})).toBeDisabled()
+  expect(inputs).toEqual([inputs[0],inputs[0],inputs[0]])
+  await dialog.getByRole('button', {name:'Close',exact:true}).click()
+  const variants = page.getByLabel('Result variant')
+  await expect(variants.locator('option')).toHaveCount(2)
+  await variants.selectOption({index:0})
+  const delay = page.getByRole('spinbutton', {name:'Duration (ms)'})
+  await delay.fill('220')
+  await delay.blur()
+  await variants.selectOption({index:1})
+  await expect(delay).toHaveValue('100')
+  await variants.selectOption({index:0})
+  await expect(delay).toHaveValue('220')
+})

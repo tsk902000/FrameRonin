@@ -1,3 +1,4 @@
+import { applyFaceEdits, collectUVSurfaces, repairFaceUVs, type FaceEdit } from './modelFaceProjection'
 import { TextureInfo, WebIO, type Document, type JSONDocument, type Material, type Texture } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions'
 import { draco, simplify, unpartition } from '@gltf-transform/functions'
@@ -129,10 +130,12 @@ export async function loadLocalModel(files: File[]) {
   doc.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_texture_basisu')?.dispose()
   const preview = await io.writeBinary(doc)
   return { name: models[0].name.replace(/\.(glb|gltf)$/i, ''), bytes: sourceBytes ?? preview, previewBytes: hasBasis ? preview : undefined, textures,
-    materials: untexturedMaterials(doc), stats: modelStats(doc) }
+    uvSurfaces: collectUVSurfaces(doc), materials: untexturedMaterials(doc), stats: modelStats(doc) }
 }
 
 export interface OptimizeOptions {
+  repairUV?: boolean
+  faceEdits?: FaceEdit[]
   retain: number
   textureCompression?: TextureCompression
   jpegQuality?: number
@@ -176,14 +179,16 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
     if (i < originalTextures.length) { edits.set(i, file); continue }
     const target = targets[i - originalTextures.length]
     if (!target) throw new Error('Unknown target material')
-    const texture = addMaterialTexture(doc, target.index, target.name, !options.atlasSize)
+    const texture = addMaterialTexture(doc, target.index, target.name, !options.atlasSize && !options.repairUV)
     const material = doc.getRoot().listMaterials().find(m => m.getBaseColorTexture() === texture)!
     generated.add(material)
     edits.set(doc.getRoot().listTextures().indexOf(texture), file)
   }
+  const repair = options.repairUV ? repairFaceUVs(doc) : undefined
   if (options.planarUV) {
     for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) addPlanarUVs(doc, prim)
   }
+  if (options.faceEdits?.length) applyFaceEdits(doc, options.faceEdits)
   if (options.retain < 100) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: options.retain / 100, error: 0.01 }))
   const textures = doc.getRoot().listTextures()
   let totalPixels = 0
@@ -266,7 +271,7 @@ export async function optimizeLocalModel(source: Uint8Array<ArrayBuffer>, option
       await decodeKtxTexture(texture, width, height)
     }
     decoded.getRoot().listExtensionsUsed().find(ext => ext.extensionName === 'KHR_texture_basisu')?.dispose()
-    return { bytes, previewBytes: await io.writeBinary(decoded), stats: modelStats(decoded) }
+    return { bytes, repair, previewBytes: await io.writeBinary(decoded), stats: modelStats(decoded) }
   }
-  return { bytes, stats: modelStats(doc), previewBytes: undefined }
+  return { bytes, repair, stats: modelStats(doc), previewBytes: undefined }
 }

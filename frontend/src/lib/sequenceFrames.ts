@@ -5,11 +5,12 @@ import { decompressFrame, parseGIF } from 'gifuct-js'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 
 export interface SequenceFrame {
+  sourceIndex?: number
   canvas: HTMLCanvasElement
   delay: number
 }
 
-function checkCanvasSize(width: number, height: number) {
+export function checkCanvasSize(width: number, height: number) {
   if (width < 1 || height < 1 || width > 16384 || height > 16384 || width * height > 32_000_000) {
     throw new Error(width + ' x ' + height + ' (max. 16384 px / 32 MP)')
   }
@@ -89,7 +90,7 @@ export async function readSequenceSheet(file: File, cols: number, rows: number) 
       const w = Math.floor((col + 1) * img.width / cols) - x, h = Math.floor((row + 1) * img.height / rows) - y
       const out = canvas(Math.ceil(img.width / cols), Math.ceil(img.height / rows))
       out.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h)
-      return { canvas: out, delay: 100 }
+      return { canvas: out, delay: 100, sourceIndex: i }
     })
   } finally { img.close() }
 }

@@ -4,7 +4,8 @@ import { ArrowsAltOutlined, AppstoreOutlined, BlockOutlined, BugOutlined, Enviro
 import RpgBattlerStudio from './RpgBattlerStudio'
 import { canvasText } from '../i18n/freeImageCanvas'
 import { useLanguage } from '../i18n/context'
-import { useGemImagePreset } from '../lib/gemImagePrompts'
+import { useGemImagePreset, zombieB1Climb } from '../lib/gemImagePrompts'
+import { useAgentImageGenerator } from '../agentImage/context'
 import {
   GEM_CHAR_V23OT_URL,
   GEM_ILLUST_URL,
@@ -121,6 +122,8 @@ export default function ModeSelector({ onSelect }: Props) {
   const { t, lang } = useLanguage()
   const cardText = (key: string) => key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) : t(key)
   const openPreset = useGemImagePreset()
+  const { openGenerator } = useAgentImageGenerator()
+  const climbTitle = { en: 'Zombie B1 · Climb', zh: '僵尸 B1 · 攀爬', ja: 'ゾンビ B1 · はしご登り' }[lang]
 
   function handlePresetKey(event: KeyboardEvent, url: string, labelKey: string) {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -381,6 +384,7 @@ export default function ModeSelector({ onSelect }: Props) {
                   {t('moduleGemMonsterZombieB1')}
                 </Button>
               </Tooltip>
+              <Button size="small" onClick={() => openGenerator({initialPrompt: zombieB1Climb, title: climbTitle})}>{climbTitle}</Button>
               <Tooltip
                 placement="bottom"
                 overlayStyle={{ maxWidth: 240 }}

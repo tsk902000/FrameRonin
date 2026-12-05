@@ -5,7 +5,7 @@ import { useImageStash, type StashItem } from '../stash/context'
 import { useLocalWorkspace } from '../localWorkspace/context'
 import { canvasText } from '../i18n/freeImageCanvas'
 import { useAgentImageGenerator } from '../agentImage/context'
-import { edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type CanvasPreset, type ResolutionGoal, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
+import { aspectRatios, drawCounts, edgeNames, zeroEdges, asFile, checkCapacity, emptyProject, imageTypes, importCard, processCard, readProject, type CanvasPreset, type ResolutionGoal, type ImageCard, type NodeKind } from '../lib/freeImageCanvas'
 
 export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
   const { lang, t } = useLanguage()
@@ -66,6 +66,7 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
     if (project.artStyle.trim()) instructions.push('Art direction: ' + project.artStyle.trim())
     if (project.avoid.trim()) instructions.push('Avoid: ' + project.avoid.trim())
     if (project.resolution) instructions.push('Requested resolution: ' + project.resolution + '.')
+    if (project.aspect) instructions.push('Requested aspect ratio: ' + project.aspect + '.')
     if (project.transparent) instructions.push('Return a PNG with transparent background pixels in its alpha channel.')
     for (const role of ['content', 'style'] as const) {
       const ref = project.cards.find(c => c.id === project[role])
@@ -83,9 +84,19 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
       setError(t('hd2dReferenceTotalLimit'))
       return
     }
+    try { checkCapacity(project.cards, project.draws) }
+    catch (error) { setError(String(error)); return }
+    const cards = [...project.cards]
+    const onImage = async (file: File) => {
+      const card = await importCard(file, project.content ?? project.style)
+      checkCapacity([...cards, card])
+      cards.push(card)
+      setProject(current => ({ ...current, cards: [...current.cards, card] }))
+    }
     setError('')
     openGenerator({ title: tr('freeImageTitle'), initialPrompt: prompt, referenceImages: refs,
-      onUseImage: async file => { append([await importCard(file, project.content ?? project.style)]) },
+      batch: project.draws > 1 ? { count: project.draws, onImage } : undefined,
+      onUseImage: onImage,
     })
   }
   function save() {
@@ -123,6 +134,16 @@ export default function FreeImageCanvas({ onBack }: { onBack: () => void }) {
         <label>{tr('avoid')}<Input value={project.avoid} maxLength={1200}
           onChange={e => setProject({ ...project, avoid: e.target.value })} /></label>
         <Flex gap={12} wrap="wrap">
+          <label>{tr('ratioGoal')}{' '}
+            <select value={project.aspect} onChange={e => setProject({ ...project, aspect: e.target.value as typeof project.aspect })}>
+              {aspectRatios.map(ratio => <option key={ratio} value={ratio}>{ratio || tr('unspecified')}</option>)}
+            </select>
+          </label>
+          <label>{tr('draws')}{' '}
+            <select value={project.draws} onChange={e => setProject({ ...project, draws: Number(e.target.value) as typeof project.draws })}>
+              {drawCounts.map(count => <option key={count}>{count}</option>)}
+            </select>
+          </label>
           <label>{tr('resolutionGoal')}{' '}
             <select value={project.resolution} onChange={e => setProject({ ...project, resolution: e.target.value as ResolutionGoal })}>
               <option value="">{tr('unspecified')}</option><option>1K</option><option>4K</option>

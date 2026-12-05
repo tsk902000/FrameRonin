@@ -1,5 +1,6 @@
 import type { Accessor, Document, Material, Primitive, Texture, TextureInfo, TypedArray, TypedArrayConstructor } from '@gltf-transform/core'
 
+import { textureUVChannel } from './modelMaterials'
 import type { Transform } from '@gltf-transform/extensions'
 
 interface AtlasMesh {
@@ -33,7 +34,7 @@ function charts(primitives: Primitive[], size: number) {
   })
 }
 
-function remap(accessor: Accessor, source: Uint32Array) {
+export function remap(accessor: Accessor, source: Uint32Array) {
   const original = accessor.getArray()!
   const channels = accessor.getElementSize()
   const ctor = original.constructor as TypedArrayConstructor
@@ -130,7 +131,7 @@ export async function unwrapAtlas(doc: Document, size: number, generated: Set<Ma
     const material = prim.getMaterial()
     const info = material?.getBaseColorTextureInfo()
     if (material && info && !generated.has(material)) {
-      const channel = info.getExtension<Transform>('KHR_texture_transform')?.getTexCoord() ?? info.getTexCoord()
+      const channel = textureUVChannel(info)
       if (!prim.getAttribute('TEXCOORD_' + channel)) throw new Error('Base-color rebaking requires existing source UVs.')
       pixels += size * size
       if (pixels > 48_000_000) throw new Error('Baked UV atlases exceed 48 megapixels.')
@@ -148,7 +149,7 @@ export async function unwrapAtlas(doc: Document, size: number, generated: Set<Ma
       if (!generated.has(material)) {
         const original = material.getBaseColorTexture()!
         const info = material.getBaseColorTextureInfo()!
-        const sourceChannel = info.getExtension<Transform>('KHR_texture_transform')?.getTexCoord() ?? info.getTexCoord()
+        const sourceChannel = textureUVChannel(info)
         const old = prim.getAttribute('TEXCOORD_' + sourceChannel)!
         const image = await bakeBaseColor(material, old, chart, size)
         const baked = original.clone().setName(original.getName() + ' UV atlas').setImage(image).setURI('').setMimeType('image/png')

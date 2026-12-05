@@ -49,6 +49,7 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
             <div data-agent-image-dialog>
               <AgentImageGenerator
                 key={dialog.id}
+                batch={request.batch}
                 initialPrompt={request.initialPrompt}
                 referenceImage={request.referenceImage}
                 referenceImages={request.referenceImages}

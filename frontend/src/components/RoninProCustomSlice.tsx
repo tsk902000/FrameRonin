@@ -22,6 +22,10 @@ const { Text } = Typography
 const IMAGE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp']
 const REARRANGE_STORAGE_KEY = 'roninpro-customslice-rearrange'
 
+function frameFilename(index: number) {
+  return `frame_${String(index).padStart(3, '0')}.png`
+}
+
 /** 找出完全透明的行索引 */
 function findTransparentRows(data: Uint8ClampedArray, width: number, height: number): number[] {
   const rows: number[] = []
@@ -518,6 +522,7 @@ export default function RoninProCustomSlice() {
   const [zipUrl, setZipUrl] = useState<string | null>(null)
   const [framePreviewUrls, setFramePreviewUrls] = useState<string[]>([])
   const [frameBlobUrls, setFrameBlobUrls] = useState<string[]>([])
+  const [downloadFrame, setDownloadFrame] = useState(1)
   const [frameSizes, setFrameSizes] = useState<{ w: number; h: number }[]>([])
   const [rearrangeRows, setRearrangeRows] = useState(() => {
     try {
@@ -875,7 +880,7 @@ export default function RoninProCustomSlice() {
         const blob = await new Promise<Blob>((resolve, reject) => {
           frames[i].toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), 'image/png')
         })
-        zip.file(`frame_${String(i).padStart(3, '0')}.png`, blob)
+        zip.file(frameFilename(i), blob)
         const url = URL.createObjectURL(blob)
         allBlobUrls.push(url)
         sizes.push({ w: frames[i].width, h: frames[i].height })
@@ -884,6 +889,7 @@ export default function RoninProCustomSlice() {
         }
       }
       setFrameBlobUrls(allBlobUrls)
+      setDownloadFrame(1)
       setFrameSizes(sizes)
       setFramePreviewUrls(previewUrls)
       const zipBlob = await zip.generateAsync({ type: 'blob' })
@@ -1666,6 +1672,15 @@ export default function RoninProCustomSlice() {
       {framePreviewUrls.length > 0 && (
         <>
           <Text strong>{t('imgPreview')} ({t('roninProCustomSliceFrameIndex')}: 1~{frameBlobUrls.length}, 0={t('roninProCustomSliceTransparent')}, {t('roninProCustomSliceFrameIndexFlipHint')})</Text>
+          <Space wrap>
+            <label htmlFor="custom-slice-download-frame">{t('roninProCustomSliceFrameIndex')}</label>
+            <InputNumber id="custom-slice-download-frame" min={1} max={frameBlobUrls.length}
+              precision={0} value={downloadFrame} onChange={value => setDownloadFrame(value ?? 1)} />
+            <Button href={frameBlobUrls[downloadFrame - 1]} download={frameFilename(downloadFrame - 1)}
+              disabled={!frameBlobUrls[downloadFrame - 1]} icon={<DownloadOutlined />}>
+              {t('downloadPng')}
+            </Button>
+          </Space>
           <div
             style={{
               padding: 16,

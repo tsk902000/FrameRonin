@@ -28,7 +28,7 @@ function edgeStrength(data: Uint8ClampedArray, a: number, b: number) {
     alpha * (Math.abs(data[a] - data[b]) + Math.abs(data[a + 1] - data[b + 1]) + Math.abs(data[a + 2] - data[b + 2]))
   )
 }
-function automaticGrid(image: ImageData, max: number) {
+export function automaticGrid(image: ImageData, max: number) {
   const { width, height, data } = image
   const xEnergy = new Float64Array(width),
     yEnergy = new Float64Array(height)
@@ -56,7 +56,7 @@ function automaticGrid(image: ImageData, max: number) {
   return best
 }
 
-function reduceCells(source: ImageData, size: number) {
+export function reduceCells(source: ImageData, size: number) {
   if (size === 1) return source
   const output = new ImageData(Math.ceil(source.width / size), Math.ceil(source.height / size))
   const rgba = new Uint32Array(source.data.buffer, source.data.byteOffset, source.data.length / 4)
