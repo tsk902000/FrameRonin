@@ -1,6 +1,6 @@
 import { Alert, Button, Flex, Radio, Select, Typography } from 'antd'
 import {
-  classesForStyle, layoutDocument, placedInTown, readBuildingLayout, recipeForClass, type BuildingRecipe, type ParamKey,
+  classesForStyle, layoutDocument, placedInTown, readBuildingLayout, recipeForClass, withCurrentCatalogue, type BuildingRecipe, type ParamKey,
 } from '../../lib/buildingGenerator'
 import type { GeneratedWorld } from '../../lib/worldTypes'
 import { seedNumber, withTownLayout, type TownFacing, type WuxiaLang, type WuxiaProject, type WuxiaTownPlan } from '../../lib/wuxiaProject'
@@ -33,7 +33,7 @@ interface Props {
 
 function withRecipe(town: WuxiaTownPlan, recipe: BuildingRecipe): WuxiaTownPlan {
   const reshuffled = (Object.keys(recipe) as (keyof BuildingRecipe)[]).some(key => !COSMETIC.has(key) && recipe[key] !== town.recipe[key])
-  return { ...town, recipe, overrides: reshuffled ? {} : town.overrides }
+  return reshuffled ? { ...town, recipe: withCurrentCatalogue(recipe), overrides: {} } : { ...town, recipe }
 }
 
 function SitePlacement({ project, update, copy: c, world, placed }: Pick<Props, 'project' | 'update' | 'copy' | 'world' | 'placed'>) {

@@ -3,7 +3,7 @@ import {
   type BuildingClass, type BuildingOverride, type BuildingOverrides, type BuildingParamPatch, type BuildingStyle, type BuildParams,
   type DoorStyle, type Enclosure, type Landmark, type Roof, type RoofKind, type TownLayout,
 } from './buildingTypes'
-import { classBaseParams, getClass } from './buildingCatalog'
+import { CATALOGUE_WAVE, classBaseParams, getClass, LEGACY_CATALOGUE_WAVE } from './buildingCatalog'
 
 export type BuildingRecipe = {
   version: 2
@@ -19,11 +19,13 @@ export type BuildingRecipe = {
   wall: string; tile: string; trim: string; accent: string
   mixClasses: boolean; streetWidth: number; center: Landmark; enclosure: Enclosure
   night: boolean
+  /** Catalogue wave the town mixes its plots from (see CATALOGUE_WAVE); a saved town keeps it so it rebuilds unchanged. */
+  catalogue: number
 }
 
 export const paramGroups = ['body', 'roof', 'openings', 'decor', 'colors', 'town', 'lighting'] as const
 export type ParamGroup = typeof paramGroups[number]
-export type ParamKey = Exclude<keyof BuildingRecipe, 'version' | 'style' | 'classId'>
+export type ParamKey = Exclude<keyof BuildingRecipe, 'version' | 'style' | 'classId' | 'catalogue'>
 export type ParamDef =
   | { key: ParamKey; group: ParamGroup; kind: 'int' | 'number'; min: number; max: number; step: number }
   | { key: ParamKey; group: ParamGroup; kind: 'bool' }
@@ -78,9 +80,14 @@ const seedRecipe: BuildingRecipe = {
   width: 11, depth: 9, floors: 2, floorHeight: 3.2, plinth: 0.45, roofPitch: 0.75, overhang: 0.7, eaveCurve: 0.6, doubleEave: false,
   windows: 3, windowSize: 1, door: 'double', balcony: true, columns: true, sign: true, chimney: false, lanterns: true,
   wall: '#e8dcc3', tile: '#4b5560', trim: '#8f2e24', accent: '#3d6c6a',
-  mixClasses: true, streetWidth: 5, center: 'none', enclosure: 'none', night: false,
+  mixClasses: true, streetWidth: 5, center: 'none', enclosure: 'none', night: false, catalogue: CATALOGUE_WAVE,
 }
 export const defaultBuildingRecipe: BuildingRecipe = recipeForClass(seedRecipe, 'wx-inn')
+
+/** A re-rolled town (its per-building edits dropped) is a new town, so it mixes from the whole current catalogue. */
+export function withCurrentCatalogue(recipe: BuildingRecipe): BuildingRecipe {
+  return recipe.catalogue === CATALOGUE_WAVE ? recipe : { ...recipe, catalogue: CATALOGUE_WAVE }
+}
 
 /** Effective parameters for one building of class `cls` in the town described by `recipe`. */
 export function resolveParams(recipe: BuildingRecipe, cls: BuildingClass, primary: boolean, rand: () => number): BuildParams {
@@ -122,8 +129,15 @@ export function migrateV1Recipe(r: Record<string, unknown>): BuildingRecipe {
   return {
     ...base, layout: r.layout as TownLayout, roof: roofKind, seed: r.seed as number, count: r.count as number,
     width: r.width as number, depth: r.depth as number, floors: r.floors as number,
-    wall: (r.wall as string).toLowerCase(), tile: (r.tile as string).toLowerCase(), mixClasses: false,
+    wall: (r.wall as string).toLowerCase(), tile: (r.tile as string).toLowerCase(), mixClasses: false, catalogue: LEGACY_CATALOGUE_WAVE,
   }
+}
+
+/** Catalogue wave of a saved recipe: recipes saved before waves were recorded were made from the legacy catalogue. */
+function readCatalogue(value: unknown): number {
+  if (value === undefined) return LEGACY_CATALOGUE_WAVE
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= CATALOGUE_WAVE) return value
+  throw Error('Invalid recipe value: catalogue')
 }
 
 /** Validates a recipe from an untrusted file; accepts version 1 (migrated) and version 2. */
@@ -136,11 +150,14 @@ export function readBuildingRecipe(input: unknown): BuildingRecipe {
   const cls = typeof r.classId === 'string' ? getClass(r.classId) : undefined
   if (!cls || (r.style !== 'mixed' && cls.style !== r.style)) throw Error('Invalid recipe value: classId')
   const values = Object.fromEntries(PARAMS.map(def => [def.key, readParam(def, r[def.key])]))
-  return { ...values, version: 2, style: r.style as BuildingStyle, classId: cls.id } as BuildingRecipe
+  return { ...values, version: 2, style: r.style as BuildingStyle, classId: cls.id, catalogue: readCatalogue(r.catalogue) } as BuildingRecipe
 }
 
 export const LAYOUT_FORMAT = 'frameronin-building-layout'
-/** Version 3 adds per-building parameter patches (override.params); version 2 layouts read unchanged. */
+/**
+ * Version 3 adds per-building parameter patches (override.params); version 2 layouts read unchanged. Recipes record
+ * their catalogue wave (recipe.catalogue); a recipe without one reads as the legacy wave, so its town does not re-roll.
+ */
 export const LAYOUT_VERSION = 3
 export const MAX_OVERRIDES = 400
 export type BuildingLayout = { recipe: BuildingRecipe; overrides: BuildingOverrides }

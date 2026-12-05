@@ -18,6 +18,21 @@ export function getClass(id: string): BuildingClass | undefined {
   return byId.get(id)
 }
 
+/** Catalogue waves, oldest first. A recipe records its wave, so classes added later never re-roll a saved town. */
+const WAVES: readonly (readonly BuildingClass[])[] = [
+  [...WUXIA_CLASSES, ...STYLE_CLASSES], [...WUXIA_EXTRA_CLASSES, ...STYLE_EXTRA_CLASSES], [...WUXIA_THIRD_CLASSES, ...STYLE_THIRD_CLASSES],
+]
+/** Wave of the current catalogue: new towns mix plots from every class. */
+export const CATALOGUE_WAVE = WAVES.length
+/** Wave of the 89-class catalogue that recipes saved before they recorded a wave were generated from. */
+export const LEGACY_CATALOGUE_WAVE = 2
+const waveById = new Map(WAVES.flatMap((classes, index) => classes.map(c => [c.id, index + 1] as const)))
+
+/** The catalogue wave that added the class. */
+export function classWave(cls: BuildingClass): number {
+  return waveById.get(cls.id) ?? CATALOGUE_WAVE
+}
+
 /** Classes offered for a style; the mixed style can use every class. */
 export function classesForStyle(style: BuildingStyle): BuildingClass[] {
   return style === 'mixed' ? [...BUILDING_CLASSES] : BUILDING_CLASSES.filter(c => c.style === style)

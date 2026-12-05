@@ -71,10 +71,18 @@ export function directionalLayout(sources: readonly Pick<DirectionalSource, 'fra
   return { columns, width, height }
 }
 
+/** Frame duration range the NPC library validator accepts, in seconds. */
+const FRAME_SECONDS = { min: 0.001, max: 10 } as const
+
+/**
+ * Kept frames share the source clip's total time, so each one carries its exact duration; a whole-number fps cannot
+ * hold it at low rates (600 ms would round to 2 fps = 500 ms). fps stays as the rounded fallback for readers.
+ */
 function clipOf(source: DirectionalSource, row: number, kept: number, cell: number): NpcClip {
   const frameMs = source.frameMs * source.frameCount / kept
   const fps = Math.min(60, Math.max(1, Math.round(1000 / frameMs)))
-  const frames = Array.from({ length: kept }, (_, column) => ({ x: column * cell, y: row * cell, w: cell, h: cell }))
+  const duration = Math.min(FRAME_SECONDS.max, Math.max(FRAME_SECONDS.min, frameMs / 1000))
+  const frames = Array.from({ length: kept }, (_, column) => ({ x: column * cell, y: row * cell, w: cell, h: cell, duration }))
   return { fps, loop: source.loop, frames }
 }
 

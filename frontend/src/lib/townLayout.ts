@@ -1,5 +1,5 @@
 import type { BuildingClass, BuildingOverride, BuildingOverrides, BuildParams, Part, Street, Town, TownBounds, TownItem, Vec2 } from './buildingTypes'
-import { BUILDING_CLASSES, classesForStyle, getClass } from './buildingCatalog'
+import { BUILDING_CLASSES, classesForStyle, classWave, getClass } from './buildingCatalog'
 import { resolveParams, roofFor, type BuildingRecipe } from './buildingRecipe'
 import { DEG, distanceToSegment, footprintCorners, footprintsOverlap, partMesh, partTransform, seededRandom, transformPoint } from './buildingMath'
 import { uniqueNames } from './buildingParts'
@@ -43,8 +43,13 @@ const WEIGHTS: Record<string, (rank: number) => number> = {
   sacred: r => r > 0.5 ? 1.2 : 0.3, workshop: r => r > 0.5 ? 0.8 : 0.2, water: r => r > 0.6 ? 0.8 : 0.05, civic: () => 0.4,
 }
 
+/**
+ * Plot classes a town mixes: those of the recipe's catalogue wave or older, so a saved town keeps its classes and street
+ * pitch when the catalogue grows, plus the recipe's own class.
+ */
 function plotPool(recipe: BuildingRecipe): BuildingClass[] {
-  return (recipe.style === 'mixed' ? [...BUILDING_CLASSES] : classesForStyle(recipe.style)).filter(c => c.plot)
+  return (recipe.style === 'mixed' ? BUILDING_CLASSES : classesForStyle(recipe.style))
+    .filter(c => c.plot && (classWave(c) <= recipe.catalogue || c.id === recipe.classId))
 }
 
 /** Plot class that lines the streets of an unmixed town whose selected class cannot take a plot: the style's first dwelling. */

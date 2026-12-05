@@ -7,7 +7,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { expect, test, type Page } from '@playwright/test'
-import { defaultGameplay, NPC_DIRECTIONS_8, type NpcDirection, type NpcEntry } from '../../src/lib/npcLibrary'
+import { defaultGameplay, frameDuration, NPC_DIRECTIONS_8, type NpcDirection, type NpcEntry } from '../../src/lib/npcLibrary'
 import { readNpcEntry } from '../../src/lib/npcLibraryValidate'
 import { directionalPick } from '../../src/lib/npcDirections'
 import { sampleFrames } from '../../src/lib/npcDirectionalSheet'
@@ -129,9 +129,11 @@ test('Action Pack registers a directional NPC that the studio previews per direc
   expect(npc.sheet).toEqual({ width: 6 * 64, height: 10 * 64 })
   expect(npc.directions?.mode).toBe(8)
   expect(npc.directions?.clips.walk).toEqual(Object.fromEntries(facings.map(d => [d, `walk_${d}`])))
-  // 36 frames of 100 ms sampled to 6 keep the 3.6 s loop: 600 ms per frame.
+  // 36 frames of 100 ms sampled to 6 keep the 3.6 s loop: each frame carries 600 ms, fps 2 is only the rounded fallback.
   expect(npc.clips.walk_down).toMatchObject({ fps: 2, loop: true })
   expect(npc.clips.walk_down.frames).toHaveLength(6)
+  expect(npc.clips.walk_down.frames.map(frame => frame.duration)).toEqual(Array(6).fill(0.6))
+  expect(npc.clips.walk_down.frames.reduce((total, frame) => total + frameDuration(npc.clips.walk_down, frame), 0)).toBeCloseTo(3.6, 6)
   expect(sampleFrames(36, 6)).toEqual([0, 6, 12, 18, 24, 30])
   expect(npc.meta).toMatchObject({ style: 'directional', category: 'action-pack' })
   expect(npc.pivot.x).toBe(32)
