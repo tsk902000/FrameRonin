@@ -12,6 +12,8 @@ export interface FrameSelection {
   sample: (ratio: SamplingRatio) => void
   /** Carries exclusions over to frames that replace `previous` one-for-one (same order). */
   carryOver: (previous: readonly SequenceFrame[], next: readonly SequenceFrame[]) => void
+  /** Forgets exclusions of canvases that are no longer in any of `lists` (current frames and undo history). */
+  retain: (lists: readonly (readonly SequenceFrame[])[]) => void
 }
 
 /**
@@ -49,5 +51,10 @@ export function useFrameSelection(frames: readonly SequenceFrame[], initialExclu
     previous.forEach((frame, index) => { if (current.has(frame.canvas) && next[index]) updated.add(next[index].canvas) })
     return updated
   }), [])
-  return { selected, indices, excludedIndices, setMany, selectAll, clear, sample, carryOver }
+  const retain = useCallback((lists: readonly (readonly SequenceFrame[])[]) => setExcluded(current => {
+    const alive = new Set(lists.flatMap(list => list.map(frame => frame.canvas)))
+    const kept = new Set([...current].filter(canvas => alive.has(canvas)))
+    return kept.size === current.size ? current : kept
+  }), [])
+  return { selected, indices, excludedIndices, setMany, selectAll, clear, sample, carryOver, retain }
 }

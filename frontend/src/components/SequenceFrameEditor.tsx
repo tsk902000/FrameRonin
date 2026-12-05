@@ -14,7 +14,7 @@ import { FrameStrip, SelectionTools } from './sequenceEditor/FrameStrip'
 import { PreviewStage } from './sequenceEditor/PreviewStage'
 import { ResultAdjustments } from './sequenceEditor/ResultAdjustments'
 import type { SequenceSource } from './sequenceEditor/EffectCutoutPanel'
-import { errorText, MAX_HISTORY } from './sequenceEditor/editorUtils'
+import { errorText, trimHistory } from './sequenceEditor/editorUtils'
 
 export interface SequenceFrameEditorProps {
   frames: SequenceFrame[]
@@ -103,7 +103,9 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, init
   if (!current) return null
   const base = name.replace(/\.[^.]+$/, '')
   function commit(next: SequenceFrame[]) {
-    setHistory(previous => [...previous.slice(1 - MAX_HISTORY), frames])
+    const kept = trimHistory([...history, frames])
+    setHistory(kept)
+    selection.retain([next, ...kept])
     change(next)
   }
   function apply(next: SequenceFrame[]) {

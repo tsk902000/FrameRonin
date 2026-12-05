@@ -3,6 +3,16 @@ import type { SequenceFrame } from '../../lib/sequenceFrames'
 export const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3] as const
 export const ZOOM_STEPS = [0.25, 0.5, 1, 2, 3, 4, 6, 8] as const
 export const MAX_HISTORY = 10
+/** Undo snapshots beyond this many pixels in total are dropped (oldest first); the newest is always kept. */
+export const HISTORY_PIXEL_BUDGET = 32_000_000
+
+const framePixels = (frames: readonly SequenceFrame[]) => frames.reduce((sum, frame) => sum + frame.canvas.width * frame.canvas.height, 0)
+
+export function trimHistory(entries: readonly SequenceFrame[][]): SequenceFrame[][] {
+  let kept = entries.slice(-MAX_HISTORY)
+  while (kept.length > 1 && kept.reduce((sum, list) => sum + framePixels(list), 0) > HISTORY_PIXEL_BUDGET) kept = kept.slice(1)
+  return kept
+}
 
 const BACKDROP_KEY = 'frameronin-sequence-preview-backdrop'
 
