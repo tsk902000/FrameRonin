@@ -33,7 +33,7 @@ const MIN_STEP = 2
 type Rgb = [number, number, number]
 
 /** Bucket visible colours to 5 bits per channel; returns bucket means and pixel counts. */
-function colourBuckets(image: ImageData): { colors: Rgb[]; weights: number[] } {
+export function colourBuckets(image: ImageData): { colors: Rgb[]; weights: number[] } {
   const sums = new Map<number, [number, number, number, number]>()
   const d = image.data
   for (let i = 0; i < d.length; i += 4) {

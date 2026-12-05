@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Upload, message } from 'antd'
+import { Button, Upload, message } from 'antd'
 import { InboxOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import StashDropZone from '../StashDropZone'
 import ImageFineEditor from './ImageFineEditor'
+import { fineEditorCopy } from './fineEditor/fineEditorCopy'
 
 const { Dragger } = Upload
 
@@ -18,7 +19,7 @@ export interface ImageFineProcessProps {
 }
 
 export default function ImageFineProcess({ handoffFile = null, onHandoffConsumed }: ImageFineProcessProps = {}) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [file, setFile] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
 
@@ -54,6 +55,25 @@ export default function ImageFineProcess({ handoffFile = null, onHandoffConsumed
     if (!handoffFile) return
     void handleFile(handoffFile).finally(() => onHandoffConsumed?.())
   }, [handoffFile])
+
+  if (imageUrl && file) {
+    return (
+      <div style={{ width: '100%' }}>
+        <StashDropZone onStashDrop={(f) => handleFile(f)} maxSizeMB={IMAGE_MAX_MB} onSizeError={() => message.error(t('imageSizeError'))} allowGenerate={false}>
+          <div data-testid="fine-replace-strip" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '6px 10px', border: '1px dashed #9a8b78', borderRadius: 8 }}>
+            <InboxOutlined style={{ color: '#b55233' }} />
+            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '60%' }}>{file.name}</span>
+            <Upload accept={IMAGE_ALLOWED.join(',')} showUploadList={false} beforeUpload={(f) => { void handleFile(f); return false }}>
+              <Button size="small">{fineEditorCopy[lang].replace}</Button>
+            </Upload>
+          </div>
+        </StashDropZone>
+        <div style={{ marginTop: 12 }}>
+          <ImageFineEditor imageUrl={imageUrl} />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div style={{ width: '100%' }}>

@@ -49,13 +49,21 @@ async function decode(img: Locator): Promise<Decoded> {
   })
 }
 
+async function openTab(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true })
+  await expect(async () => {
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 1000 })
+  }).toPass()
+}
+
 async function upload(page: Page, name: string, base64: string, input?: Locator) {
   await (input ?? page.locator('input[type=file][accept*=".png"]').first()).setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') })
 }
 
 test('palette match remaps the target onto the template palette and keeps alpha', async ({ page }) => {
   await openPixelTool(page)
-  await page.getByRole('tab', { name: 'Palette match' }).click()
+  await openTab(page, 'Palette match')
   const [template, target] = await page.evaluate(() => {
     const draw = (colors: string[]) => {
       const c = document.createElement('canvas')
@@ -87,7 +95,7 @@ test('palette match remaps the target onto the template palette and keeps alpha'
 test('super perfect pixel detects a fractional grid and honours an exact target size', async ({ page }) => {
   await openPixelTool(page)
   await upload(page, 'sheet.png', await makeSheet(page, { frames: 2, scale: 6.5, pad: 0, bg: null }))
-  await page.getByRole('tab', { name: 'Super Perfect Pixel' }).click()
+  await openTab(page, 'Super Perfect Pixel')
   await page.getByRole('button', { name: 'Run Super Perfect Pixel' }).click()
   await expect(page.getByTestId('super-perfect-meta')).toHaveText('16 × 8px · cell ≈ 6.5px')
   const auto = await decode(page.getByRole('img', { name: 'Super Perfect Pixel result' }))
