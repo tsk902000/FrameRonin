@@ -4,10 +4,14 @@ import { WUXIA_CLASSES, WUXIA_STYLE_DEFAULTS } from './wuxiaBuildings'
 import { WUXIA_EXTRA_CLASSES } from './wuxiaBuildingsExtra'
 import { STYLE_CLASSES, STYLE_DEFAULTS } from './styleBuildings'
 import { STYLE_EXTRA_CLASSES } from './styleBuildingsExtra'
+import { WUXIA_THIRD_CLASSES } from './wuxiaBuildingsThird'
+import { STYLE_THIRD_CLASSES } from './styleBuildingsThird'
 import { shade } from './buildingBodies'
 
 /** Original classes of every style, first wave first, so each style's first class and first dwelling stay the same. */
-export const BUILDING_CLASSES: readonly BuildingClass[] = [...WUXIA_CLASSES, ...WUXIA_EXTRA_CLASSES, ...STYLE_CLASSES, ...STYLE_EXTRA_CLASSES]
+export const BUILDING_CLASSES: readonly BuildingClass[] = [
+  ...WUXIA_CLASSES, ...WUXIA_EXTRA_CLASSES, ...WUXIA_THIRD_CLASSES, ...STYLE_CLASSES, ...STYLE_EXTRA_CLASSES, ...STYLE_THIRD_CLASSES,
+]
 const byId = new Map(BUILDING_CLASSES.map(c => [c.id, c]))
 
 export function getClass(id: string): BuildingClass | undefined {

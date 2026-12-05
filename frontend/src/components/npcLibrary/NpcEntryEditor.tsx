@@ -198,7 +198,7 @@ export default function NpcEntryEditor({ record, onClose }: Props) {
         <DialogueFields draft={draft} copy={copy} onDraft={setDraft} />
         <ClipTable clips={draft.clips} copy={copy} onChange={clips => setDraft({ ...draft, clips })} />
         <ClipRoles draft={draft} copy={copy} onDraft={setDraft} />
-        <NpcDirectionEditor draft={draft} copy={copy} onDraft={setDraft} />
+        <NpcDirectionEditor draft={draft} copy={copy} onDraft={setDraft} image={sprite.image} />
         <NpcEmoteEditor draft={draft} copy={copy} onDraft={setDraft} />
         {issues.length > 0 && <Alert type="error" title={copy.invalid} description={<NpcIssueList issues={issues} copy={copy} />} />}
         <ActionBar record={record} draft={draft} invalid={issues.length > 0} copy={copy} onClose={onClose} />

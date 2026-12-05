@@ -8,6 +8,8 @@ import { DIAGONALS, directionArchive, directionCell, EIGHT_DIRECTIONS, FOUR_DIRE
 import type { DirectionResult } from '../../lib/perfectDirectionsHistory'
 import { alphaBounds, canvasBlob, canvasFile, downloadBlob, errorText } from '../../lib/spriteCanvas'
 import BlobImage from '../BlobImage'
+import NpcDirectionalRegister from '../npcLibrary/NpcDirectionalRegister'
+import { directionResultSources } from '../../lib/npcDirectionalSources'
 import { fill, SLOT_NAMES, type PerfectCopy } from './copy'
 
 interface ResultPanelProps {
@@ -20,7 +22,8 @@ interface ResultPanelProps {
   onReturn?: (file: File) => void
 }
 
-const RETURN_LABEL: Record<Lang, string> = { zh: '返回自由生图（作为分支卡片）', en: 'Back to Free Image as a branch card', ja: '自由画像に分岐カードとして戻す' }
+const NPC_NAME: Record<Lang, string> = { zh: '八方向角色', en: 'Eight-direction character', ja: '8方向キャラクター' }
+const RETURN_LABEL: Record<Lang, string> ={ zh: '返回自由生图（作为分支卡片）', en: 'Back to Free Image as a branch card', ja: '自由画像に分岐カードとして戻す' }
 
 function sheetName(result: DirectionResult): string {
   return result.count === 4 && result.kind === 'basic' ? 'perfect-four-directions.png' : 'perfect-eight-directions.png'
@@ -93,6 +96,8 @@ export default function ResultPanel({ lang, copy, result, busy, onFollowUp, onRe
     </Flex>}
     {onReturn && <Button type="primary" disabled={gridLocked}
       onClick={() => onReturn(new File([result.gridBlob], sheetName(result), { type: 'image/png' }))}>{RETURN_LABEL[lang]}</Button>}
+    <NpcDirectionalRegister animated={false} pack="perfect-directions" disabled={locked} defaultName={NPC_NAME[lang]}
+      sources={() => directionResultSources(result)} />
     {result.brief && <Typography.Text type="secondary">{result.brief}</Typography.Text>}
     {error && <Alert type="error" showIcon title={error} />}
   </Flex>

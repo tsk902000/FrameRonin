@@ -82,6 +82,40 @@ export function fitDirections(value: NpcDirections | undefined, mode: 4 | 8, cli
   return Object.keys(clips).length ? { mode, clips } : undefined
 }
 
+/** Directions tried in order when one is missing, the same order as the exported Godot runtime. */
+const DIRECTION_FALLBACK: Readonly<Record<NpcDirection, readonly NpcDirection[]>> = {
+  down: ['down', 'down_right', 'down_left', 'right', 'left'], up: ['up', 'up_right', 'up_left', 'right', 'left'],
+  left: ['left', 'down_left', 'up_left', 'down', 'up'], right: ['right', 'down_right', 'up_right', 'down', 'up'],
+  down_left: ['down_left', 'left', 'down'], down_right: ['down_right', 'right', 'down'],
+  up_left: ['up_left', 'left', 'up'], up_right: ['up_right', 'right', 'up'],
+}
+const DIRECTION_MIRROR: Readonly<Record<NpcDirection, NpcDirection>> = {
+  left: 'right', right: 'left', down_left: 'down_right', down_right: 'down_left', up_left: 'up_right', up_right: 'up_left', down: 'down', up: 'up',
+}
+
+export interface DirectionalPick { clip: string; mirrored: boolean }
+
+/**
+ * The clip a directional set plays while facing `direction`: the clip itself, a near direction, or the opposite side
+ * mirrored, exactly as the exported runtime picks it. Null when the set has no usable clip.
+ */
+export function directionalPick(set: NpcDirectionSet | undefined, direction: NpcDirection, has: (clip: string) => boolean): DirectionalPick | null {
+  if (!set) return null
+  for (const candidate of DIRECTION_FALLBACK[direction]) {
+    const clip = set[candidate]
+    if (clip && has(clip)) return { clip, mirrored: false }
+    const mirror = DIRECTION_MIRROR[candidate]
+    const mirrored = set[mirror]
+    if (mirror !== candidate && mirrored && has(mirrored)) return { clip: mirrored, mirrored: true }
+  }
+  return null
+}
+
+/** The action a wandering preview walks with: walk, else run, when the entry has a directional set for it. */
+export function wanderAction(entry: { directions?: NpcDirections }): NpcStandardClip | null {
+  return (['walk', 'run'] as const).find(action => entry.directions?.clips[action]) ?? null
+}
+
 /** One action's clip for one direction set to `clip`, or cleared when `clip` is empty. */
 export function withDirectionClip(value: NpcDirections | undefined, mode: 4 | 8, action: NpcStandardClip, direction: NpcDirection, clip: string): NpcDirections | undefined {
   const current = value ?? { mode, clips: {} }

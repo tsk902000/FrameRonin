@@ -131,6 +131,23 @@ func _check_directions() -> void:
 	_expect(String(walker.sprite.animation) == "idle_down_left", "idle after walking down-right plays %s" % walker.sprite.animation)
 
 
+## An enemy whose attack clip has its own name ("slash") still plays its directional attack set.
+func _check_named_attack() -> void:
+	var brute = null
+	for node in get_nodes_in_group("npc"):
+		if str(node.npc_id) == "brute":
+			brute = node
+	_expect(brute != null, "no brute NPC")
+	if brute == null:
+		return
+	var clip: String = brute.get_node("Role").attack_clip
+	_expect(clip == "slash", "brute attacks with '%s', expected slash" % clip)
+	for item in [["up", "slash_up"], ["down", "slash"]]:
+		brute.facing_dir = item[0]
+		brute.play_action(clip)
+		_expect(String(brute.sprite.animation) == item[1], "brute attacking %s plays %s, expected %s" % [item[0], brute.sprite.animation, item[1]])
+
+
 func _run() -> void:
 	change_scene_to_file(MAIN)
 	await _wait(SETTLE_SECONDS)
@@ -143,6 +160,7 @@ func _run() -> void:
 		_check_quick_actions(hud, player)
 		_check_enemy(hud)
 		await _check_directions()
+		_check_named_attack()
 	if failures.is_empty():
 		print("NPC runtime smoke: OK")
 		quit(0)

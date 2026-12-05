@@ -59,9 +59,16 @@ function walker(): NpcEntry {
   return { ...base, directions: guessDirections(Object.keys(base.clips)) }
 }
 
+/** An enemy whose attack clip is named "slash", with a directional attack set (down: slash, up: slash_up). */
+function brute(): NpcEntry {
+  const base = entry('brute', 'enemy', ['idle', 'walk', 'run', 'slash', 'slash_up', 'hit'])
+  const gameplay = { ...defaultGameplay('enemy'), attackClip: 'slash' }
+  return { ...base, gameplay, directions: { mode: 4, clips: { attack: { down: 'slash', up: 'slash_up' } } } }
+}
+
 const cast = (): NpcRecord[] => [
   record(entry('hero', 'player')), record(entry('ally', 'party')), record(walker()), record(entry('trader', 'merchant')),
-  record(entry('bandit', 'enemy')), record(entry('brute', 'enemy')), record(entry('raider', 'enemy')),
+  record(entry('bandit', 'enemy')), record(brute()), record(entry('raider', 'enemy')),
 ]
 
 // ---------- schema ----------

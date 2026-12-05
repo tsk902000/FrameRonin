@@ -415,7 +415,8 @@ function runGodot(args: string[]): Promise<{ code: number; output: string }> {
 const lampCount = (scene: string) => (scene.match(/type="OmniLight3D" parent="Lights"/g) ?? []).length
 
 test('day/night scenes carry a TownLights controller and a lamp at every door, hidden by day; static scenes keep their old lighting', () => {
-  const t = buildTown(town({ count: 8, lanterns: false, night: false }))
+  // Open-front shops and stalls have no door, so the sample town is large enough to hold at least six doors.
+  const t = buildTown(town({ count: 12, lanterns: false, night: false }))
   const doors = t.buildings.filter(b => doorLampPoint(b.parts)).length
   expect(doors).toBeGreaterThanOrEqual(6)
   const day = renderTownScene(t, { dayNight: true })
@@ -595,6 +596,36 @@ test('the original catalogue covers courtyard, Taoist, defence and water-works w
   for (const seed of [1, 2, 3, 4, 5, 6]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
   const firstWave = ['wx-residence', 'wx-courtyard', 'wx-shop', 'wx-inn', 'wx-teahouse', 'wx-temple', 'wx-watermill', 'wx-smithy', 'wx-granary']
   expect([...placed].filter(id => getClass(id)!.style === 'wuxia' && !firstWave.includes(id)).length).toBeGreaterThanOrEqual(5)
+})
+
+test('the third wave brings 108 wuxia classes and 48 classes in the other styles, each with its own geometry', () => {
+  const count = (style: string) => BUILDING_CLASSES.filter(c => c.style === style).length
+  expect(count('wuxia')).toBe(108)
+  expect(BUILDING_CLASSES.length - count('wuxia')).toBe(48)
+  for (const style of ['forest', 'city', 'desert']) expect(count(style), style).toBe(8)
+  const covered = new Set<string>(BUILDING_CLASSES.filter(c => c.style === 'wuxia').map(c => c.category))
+  for (const category of ['dwelling', 'inn', 'shop', 'sacred', 'workshop', 'civic', 'defense', 'bridge', 'water']) expect(covered.has(category), category).toBe(true)
+  const parts = (id: string, patch: Partial<BuildingRecipe> = {}) => buildTown({ ...single(id), ...patch }).buildings[0].parts.map(p => p.name)
+  expect(parts('wx-tulou').filter(n => /^Ring\d+$/.test(n))).toHaveLength(15)
+  expect(parts('wx-tulou')).toEqual(expect.arrayContaining(['Court', 'GateLintel', 'GateDoorLeft', 'HallWalls0']))
+  expect(parts('wx-market-stalls', { width: 15 }).filter(n => n.startsWith('Awning'))).toHaveLength(5)
+  expect(parts('wx-noodle-stall')).toEqual(expect.arrayContaining(['Goods0Pot', 'Goods0Fire', 'E0tableTop', 'E1tableStoolR']))
+  expect(parts('wx-silk-shop')).toEqual(expect.arrayContaining(['P0clothStrip2', 'P1clothPole', 'Banner']))
+  expect(parts('wx-buddha-hall')).toEqual(expect.arrayContaining(['Terrace', 'Stair', 'CenserBowl', 'LanternLLamp', 'BalusFLPost0']))
+  expect(parts('wx-moon-gate').filter(n => n.startsWith('Rim'))).toHaveLength(16)
+  expect(parts('wx-rope-bridge', { width: 16 }).filter(n => n.startsWith('Plank'))).toHaveLength(20)
+  expect(parts('wx-pagoda-dense').filter(n => /^Eave\d+$/.test(n)).length).toBeGreaterThanOrEqual(8)
+  expect(parts('wx-pailou-grand').filter(n => n.startsWith('DrumStone'))).toHaveLength(12)
+  expect(parts('wx-barbican')).toEqual(expect.arrayContaining(['GateLintel', 'GateDoor', 'Arc0', 'Arc8', 'Loft']))
+  expect(parts('de-kasbah').filter(n => /^Tower\dMerlon\d$/.test(n))).toHaveLength(16)
+  expect(parts('ci-bank')).toEqual(expect.arrayContaining(['Pediment', 'Column0', 'Entablature', 'Cornice']))
+  // New plot classes join mixed towns; new centrepiece classes can stand at the town centre.
+  const placed = new Set<string>()
+  for (const seed of [11, 12, 13, 14, 15, 16]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
+  const third = new Set(BUILDING_CLASSES.slice(50, 108).map(c => c.id))
+  expect([...placed].filter(id => third.has(id)).length).toBeGreaterThanOrEqual(5)
+  for (const id of ['wx-pagoda-dense', 'wx-dharani-pillar', 'wx-pailou-grand', 'wx-rockery']) expect(placedInTown(getClass(id)!), id).toBe(true)
+  expect(searchPresets(BUILDING_PRESETS, { query: '土楼' }).map(p => p.id)).toEqual(['wx-tulou:0', 'wx-tulou:1', 'wx-tulou:2', 'wx-tulou:3', 'wx-tulou:4'])
 })
 
 test('a moat town carries every gate street over the water on a gallery or pier bridge', () => {
