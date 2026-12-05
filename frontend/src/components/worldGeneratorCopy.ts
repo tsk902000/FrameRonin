@@ -1,0 +1,110 @@
+// UI strings for the World Generator (zh / en / ja).
+import type { BiomeName, HotspotType, WorldClimate, WorldShape, WorldWeather } from '../lib/worldTypes'
+
+export interface WorldSummary { sites: number; wanted: number; rivers: number; lakes: number; roadKm: string; plants: number; hotspots: number }
+
+interface WorldCopy {
+  back: string; title: string; intro: string; overview: string; preview3d: string
+  world: string; landform: string; waterRoads: string; towns: string; environment: string
+  seed: string; surprise: string; shape: string; climate: string; samples: string; span: string; sea: string
+  sites: string; density: string; ridges: string; terraces: string; erosion: string; rivers: string
+  padRadius: string; padShape: string; circle: string; rect: string; padAspect: string
+  weather: string; exportScale: string; heightmapSize: string; nativeGrid: string
+  baseMap: string; relief: string; height: string; biomeMap: string; temperature: string; moisture: string
+  water: string; roads: string; ecology: string; hotspots: string; pads: string; legend: string
+  mapLabel: string; preview3dLabel: string; webgl: string
+  summary: (s: WorldSummary) => string
+  padHint: string; export: string; saveTerrain: string; editTerrain: string; saveRecipe: string; loadRecipe: string
+  recipeError: string; generateError: string; publisher: string; hotspotList: string; score: string
+  shapes: Record<WorldShape, string>; climates: Record<WorldClimate, string>; weathers: Record<WorldWeather, string>
+  biomes: Record<BiomeName, string>; hotspotTypes: Record<HotspotType, string>
+}
+
+const en: WorldCopy = {
+  back: 'Back', title: 'World Generator',
+  intro: 'One seed builds landforms, rivers and lakes, climate regions, towns, roads, points of interest and vegetation, then exports a Godot 4 world.',
+  overview: '2D overview', preview3d: '3D preview',
+  world: 'World', landform: 'Landform', waterRoads: 'Water and roads', towns: 'Towns', environment: 'Environment and export',
+  seed: 'Seed', surprise: 'Surprise me', shape: 'World shape', climate: 'Climate', samples: 'Height samples', span: 'World width (m)',
+  sea: 'Sea level (%)', sites: 'Town sites', density: 'Density (%)', ridges: 'Ridged mountains (%)', terraces: 'Terraces and plateaus (%)',
+  erosion: 'Erosion (%)', rivers: 'Rivers (%)', padRadius: 'Town pad half-size (m)', padShape: 'Town pad shape', circle: 'Circle',
+  rect: 'Rectangle along the slope', padAspect: 'Rectangle depth ratio', weather: 'Weather', exportScale: 'Export scale',
+  heightmapSize: '16-bit heightmap size', nativeGrid: 'Generator grid',
+  baseMap: 'Base map', relief: 'Relief', height: 'Heightmap', biomeMap: 'Biome regions', temperature: 'Temperature', moisture: 'Moisture',
+  water: 'Water', roads: 'Roads', ecology: 'Vegetation', hotspots: 'Hotspots', pads: 'Town pads', legend: 'Legend',
+  mapLabel: 'World overview', preview3dLabel: 'World 3D preview', webgl: 'WebGL is unavailable in this browser.',
+  summary: s => `${s.sites} of ${s.wanted} town sites · ${s.rivers} rivers · ${s.lakes} lakes · ${s.roadKm} km of roads · ${s.hotspots} hotspots · ${s.plants} plants`,
+  padHint: 'Each town pad is flat ground for a whole settlement. Its footprint, entrances and road bearings are exported with the site marker.',
+  export: 'Export Godot 4 world', saveTerrain: 'Save Terrain Editor project', editTerrain: 'Edit this terrain',
+  saveRecipe: 'Save world recipe', loadRecipe: 'Load world recipe', recipeError: 'This file is not a valid world recipe.',
+  generateError: 'These settings cannot produce a world. Showing the last valid world.',
+  publisher: 'Publisher’s terrain plugin and DLC', hotspotList: 'Hotspot list', score: 'score',
+  shapes: { island: 'Island', mainland: 'Mainland', archipelago: 'Archipelago', peninsula: 'Peninsula' },
+  climates: { temperate: 'Temperate', arid: 'Arid', cold: 'Cold', volcanic: 'Volcanic' },
+  weathers: { clear: 'Clear', rain: 'Rain', snow: 'Snow' },
+  biomes: { sea: 'Sea', coast: 'Coast', grassland: 'Grassland', forest: 'Forest', plateau: 'Plateau', desert: 'Desert', snowfield: 'Snowfield', volcano: 'Volcano' },
+  hotspotTypes: { town: 'Town', pass: 'Mountain pass', ruins: 'Ruins', lake: 'Lake', lookout: 'Lookout', landmark: 'Landmark' },
+}
+
+const zh: WorldCopy = {
+  back: '返回', title: '世界生成器',
+  intro: '一颗种子生成地貌、河流与湖泊、气候区域、城镇、道路、探索热点和植被，并导出 Godot 4 世界。',
+  overview: '2D 总览', preview3d: '3D 预览',
+  world: '世界', landform: '地貌', waterRoads: '水系与道路', towns: '城镇', environment: '环境与导出',
+  seed: '种子', surprise: '随机一个', shape: '整体形态', climate: '气候', samples: '高度采样', span: '世界宽度（米）',
+  sea: '海平面（%）', sites: '城镇地点', density: '密度（%）', ridges: '山脊强度（%）', terraces: '台地与高原（%）',
+  erosion: '侵蚀（%）', rivers: '河流（%）', padRadius: '城镇平台半宽（米）', padShape: '城镇平台形状', circle: '圆形',
+  rect: '沿等高线的矩形', padAspect: '矩形进深比例', weather: '天气', exportScale: '导出比例',
+  heightmapSize: '16 位高度图尺寸', nativeGrid: '生成网格',
+  baseMap: '底图', relief: '地形晕渲', height: '高度图', biomeMap: '生态区域', temperature: '温度', moisture: '湿度',
+  water: '水系', roads: '道路', ecology: '植被', hotspots: '热点', pads: '城镇平台', legend: '图例',
+  mapLabel: '世界总览', preview3dLabel: '世界 3D 预览', webgl: '此浏览器无法使用 WebGL。',
+  summary: s => `城镇 ${s.sites}/${s.wanted} · 河流 ${s.rivers} 条 · 湖泊 ${s.lakes} 个 · 道路 ${s.roadKm} 公里 · 热点 ${s.hotspots} 个 · 植被 ${s.plants} 株`,
+  padHint: '每个城镇平台都是可容纳整座聚落的平地；其范围、入口与道路朝向会随地点标记一起导出。',
+  export: '导出 Godot 4 世界', saveTerrain: '保存地形编辑器工程', editTerrain: '编辑此地形',
+  saveRecipe: '保存世界参数', loadRecipe: '载入世界参数', recipeError: '此文件不是有效的世界参数。',
+  generateError: '当前参数无法生成世界，正在显示上一个有效结果。',
+  publisher: '原版地形插件与 DLC', hotspotList: '热点列表', score: '评分',
+  shapes: { island: '岛屿', mainland: '大陆', archipelago: '群岛', peninsula: '半岛' },
+  climates: { temperate: '温带', arid: '干旱', cold: '寒冷', volcanic: '火山' },
+  weathers: { clear: '晴', rain: '雨', snow: '雪' },
+  biomes: { sea: '海洋', coast: '海岸', grassland: '草原', forest: '森林', plateau: '高原', desert: '沙漠', snowfield: '雪原', volcano: '火山' },
+  hotspotTypes: { town: '城镇', pass: '山口', ruins: '遗迹', lake: '湖泊', lookout: '瞭望点', landmark: '地标' },
+}
+
+const ja: WorldCopy = {
+  back: '戻る', title: 'ワールド生成',
+  intro: 'ひとつのシードから地形、川と湖、気候区分、町、道、探索スポット、植生を作り、Godot 4 のワールドとして書き出します。',
+  overview: '2D 全体図', preview3d: '3D プレビュー',
+  world: 'ワールド', landform: '地形', waterRoads: '水系と道', towns: '町', environment: '環境と書き出し',
+  seed: 'シード', surprise: 'おまかせ', shape: '全体の形', climate: '気候', samples: '高さサンプル', span: 'ワールド幅 (m)',
+  sea: '海面 (%)', sites: '町の地点', density: '密度 (%)', ridges: '山稜の強さ (%)', terraces: '段丘と台地 (%)',
+  erosion: '侵食 (%)', rivers: '川 (%)', padRadius: '町の造成地の半幅 (m)', padShape: '造成地の形', circle: '円形',
+  rect: '等高線に沿った長方形', padAspect: '長方形の奥行き比', weather: '天気', exportScale: '書き出し倍率',
+  heightmapSize: '16 ビット高さマップのサイズ', nativeGrid: '生成グリッド',
+  baseMap: 'ベースマップ', relief: '陰影起伏', height: '高さマップ', biomeMap: 'バイオーム区分', temperature: '気温', moisture: '湿度',
+  water: '水系', roads: '道', ecology: '植生', hotspots: 'スポット', pads: '町の造成地', legend: '凡例',
+  mapLabel: 'ワールド全体図', preview3dLabel: 'ワールド 3D プレビュー', webgl: 'このブラウザーでは WebGL を利用できません。',
+  summary: s => `町 ${s.sites}/${s.wanted} · 川 ${s.rivers} · 湖 ${s.lakes} · 道 ${s.roadKm} km · スポット ${s.hotspots} · 植生 ${s.plants}`,
+  padHint: '町の造成地は集落全体を置ける平地です。範囲、入口、道の向きが地点マーカーと一緒に書き出されます。',
+  export: 'Godot 4 ワールドを書き出す', saveTerrain: '地形編集用に保存', editTerrain: 'この地形を編集',
+  saveRecipe: 'ワールド設定を保存', loadRecipe: 'ワールド設定を読み込む', recipeError: '有効なワールド設定ファイルではありません。',
+  generateError: 'この設定ではワールドを作れません。最後に有効だったワールドを表示しています。',
+  publisher: '公式地形プラグインと DLC', hotspotList: 'スポット一覧', score: '評価',
+  shapes: { island: '島', mainland: '大陸', archipelago: '群島', peninsula: '半島' },
+  climates: { temperate: '温帯', arid: '乾燥', cold: '寒冷', volcanic: '火山' },
+  weathers: { clear: '晴れ', rain: '雨', snow: '雪' },
+  biomes: { sea: '海', coast: '海岸', grassland: '草原', forest: '森林', plateau: '高原', desert: '砂漠', snowfield: '雪原', volcano: '火山' },
+  hotspotTypes: { town: '町', pass: '峠', ruins: '遺跡', lake: '湖', lookout: '展望地', landmark: 'ランドマーク' },
+}
+
+export const worldCopy: Readonly<Record<'en' | 'zh' | 'ja', WorldCopy>> = { en, zh, ja }
+
+const SEED_WORDS = ['Jade', 'Misty', 'Iron', 'Crimson', 'Silver', 'Hidden', 'Windy', 'Golden', 'Quiet', 'Storm']
+const SEED_PLACES = ['Ridge', 'Coast', 'Valley', 'Basin', 'Peaks', 'Marsh', 'Steppe', 'Gorge', 'Isles', 'Highlands']
+
+/** Readable random seed for the "surprise me" button. */
+export function randomSeed(random: () => number = Math.random): string {
+  const pick = (list: string[]) => list[Math.floor(random() * list.length)]
+  return `${pick(SEED_WORDS)} ${pick(SEED_PLACES)} ${Math.floor(random() * 900) + 100}`
+}
