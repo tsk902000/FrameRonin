@@ -1,0 +1,13 @@
+{
+  "version": 13,
+  "presetName": "一图全动作2 · 6 × 8 action atlas frames (FrameRonin local)",
+  "nodes": [
+    { "id": "allact2-resize", "type": "resize", "params": { "w": 252, "h": 256, "keepAspect": 0, "pixelated": 1 }, "x": 0, "y": 0 },
+    { "id": "allact2-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },
+    { "id": "allact2-cells", "type": "evenSplitPerCellEdge", "params": { "evenCols": 6, "evenRows": 8, "cellEdgeMode": 0, "edgeL": 43, "edgeT": 48, "edgeR": 43, "edgeB": 48 }, "x": 560, "y": 0 }
+  ],
+  "edges": [
+    { "id": "allact2-e1", "source": "allact2-resize", "target": "allact2-matte" },
+    { "id": "allact2-e2", "source": "allact2-matte", "target": "allact2-cells" }
+  ]
+}

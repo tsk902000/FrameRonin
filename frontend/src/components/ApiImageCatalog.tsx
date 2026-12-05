@@ -6,6 +6,9 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import CharacterActionTemplates from './CharacterActionTemplates'
 import { motions } from '../lib/gatheringMotions'
 import ImageSequenceStudio from './ImageSequenceStudio'
+import TemplatePublisherPreview from './TemplatePublisherPreview'
+import { useApiTemplateLauncher } from '../lib/gemImagePrompts'
+import { API_TEMPLATES, TEMPLATE_GROUPS, findTemplate } from '../lib/templateCatalog'
 
 import { apiImageURL, readApiImageTask, type ApiImageTask } from '../config/apiImageRoute'
 
@@ -14,6 +17,7 @@ const SpriteEquipment = lazy(() => import('./SpriteEquipment'))
 export default function ApiImageCatalog({ onBack }: { onBack: () => void }) {
   const { lang, t } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
+  const openTemplate = useApiTemplateLauncher()
   const [task, setTask] = useState(readApiImageTask)
   const [reference, setReference] = useState<File>()
   const l = (en: string, zh: string, ja: string) => ({en,zh,ja})[lang]
@@ -54,9 +58,13 @@ export default function ApiImageCatalog({ onBack }: { onBack: () => void }) {
     <Typography.Title level={4}>{l('Character action sheets','角色动作图集','キャラクターアクションシート')}</Typography.Title>
     <Flex gap={8} wrap><Button onClick={() => select('pro')}>{pro}</Button><Button onClick={() => select('battle')}>{battle}</Button></Flex>
     <Typography.Paragraph>{l('These local templates use your agent. The publisher offers separate enterprise NPC plugin editions.', '本地模板使用你的智能体。官网另提供企业版 NPC 插件专用模板。', 'ローカルテンプレートは選択したエージェントで実行します。公式版は企業向け NPC プラグイン利用者対象です。')}</Typography.Paragraph>
-    <Typography.Title level={4}>{l('Three Kingdoms','三国风','三国志風')}</Typography.Title>
-    <Flex gap={8} wrap><Button href="https://frameronin.com/api-image" target="_blank" rel="noopener noreferrer">{l('Cavalry · publisher Studio','骑兵 · 官网工作室','騎兵 · 公式スタジオ')}</Button>
-      <span>{l('Archer, spearman and swordsman are unavailable on the publisher page.', '官网的弓兵、枪兵和剑兵尚未开放。', '公式ページの弓兵・槍兵・剣兵は利用できません。')}</span>
-    </Flex>
+    <Typography.Title level={4}>{l('Template generation','模板生图','テンプレート生成')}</Typography.Title>
+    <Typography.Paragraph type="secondary">{l('Each template opens its own settings, layout reference and one-click processing. Settings are remembered per template.', '每个模板都有独立的参数、样板参考与一键处理，参数按模板记忆。', 'テンプレートごとに設定・レイアウト参照・一括処理があり、設定はテンプレート単位で保存されます。')}</Typography.Paragraph>
+    {TEMPLATE_GROUPS.map(group => <section key={group.id} aria-label={group.title[lang]}>
+      <Typography.Title level={5}>{group.title[lang]}</Typography.Title>
+      <Flex gap={8} wrap>{API_TEMPLATES.filter(item => item.group === group.id).map(item =>
+        <Button key={item.id} onClick={() => openTemplate(item.id)}>{item.title[lang]}</Button>)}</Flex>
+      {group.id === 'threeKingdoms' && <TemplatePublisherPreview path={findTemplate('three-kingdoms-cavalry')?.publisherPreview ?? ''} title={l('Cavalry','骑兵','騎兵')} />}
+    </section>)}
   </Card>
 }

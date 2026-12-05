@@ -1,7 +1,9 @@
 import { Button, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { useGemImagePreset } from '../lib/gemImagePrompts'
+import { useApiTemplateLauncher, useGemImagePreset } from '../lib/gemImagePrompts'
+import { findTemplate } from '../lib/templateCatalog'
 import CharacterActionTemplates from './CharacterActionTemplates'
+import TemplatePublisherPreview from './TemplatePublisherPreview'
 import {
   GEM_8DIR_TOPDOWN_URL,
   GEM_HORIZONTAL_CHAR_URL,
@@ -28,8 +30,11 @@ const OTF_ALL_ACTIONS_2_GIFS = [
 ]
 
 export default function NanobananaFullChar() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const openPreset = useGemImagePreset()
+  const openTemplate = useApiTemplateLauncher()
+  const eightIdle = findTemplate('topdown-8dir-idle')
+  const previews = ['xianxia-dazuo', 'one-image-shooting'].map(id => findTemplate(id)).filter(item => item?.publisherPreview)
 
   return (
     <>
@@ -37,6 +42,15 @@ export default function NanobananaFullChar() {
         {t('nanobananaFullCharHint')}
       </Text>
       <CharacterActionTemplates />
+      <div style={{ marginBottom: 24 }}>
+        {eightIdle && <Button type="primary" onClick={() => openTemplate(eightIdle.id)}>{eightIdle.title[lang]}</Button>}
+        <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+          {{ en: 'One square sheet: eight facing rows with an idle loop and a walk cycle in each.', zh: '一张方图：八个朝向各一行，每行包含待机循环与行走。', ja: '1枚の正方形シート：8方向の各行に待機ループと歩行を配置します。' }[lang]}
+        </Text>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 8 }}>
+          {previews.map(item => item && <TemplatePublisherPreview key={item.id} path={item.publisherPreview!} title={item.title[lang]} />)}
+        </div>
+      </div>
       <div>
         <Button
           type="primary"

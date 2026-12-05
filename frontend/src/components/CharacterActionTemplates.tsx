@@ -4,12 +4,19 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { drawCharacterBrief } from '../lib/sceneCharacterDraw'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
+import { ASPECT_RATIOS } from '../lib/templateCatalog'
+
+/** Meditation and shooter run through the template dialog (settings, layout reference, processing). */
+const TEMPLATE_ACTIONS = { meditation: 'xianxia-dazuo', shooter: 'one-image-shooting' } as const
+const STYLE_CLAUSES: Record<string, string> = {
+  'pixel art': 'Style: pixel art.',
+  cartoon: 'Style: cartoon illustration with smooth outlines and flat colour. Do not use pixel art.',
+  realistic: 'Style: realistic painted rendering with natural lighting. Do not use pixel art.',
+}
 
 const prompts = {
   pro: 'Generate an original game character action atlas. Use a four-column, four-row grid. Row 1 is a front-facing walk; row 2 is the same character walking away, fully back-facing; row 3 is side-facing movement; row 4 is a side-facing dodge. Put the first standing pose in column one of each walking row.',
   battle: 'Generate an original top-down battle sprite atlas in eight rows: south, southwest, west, northwest, north, northeast, east, southeast. Each row has four consecutive poses: ready, wind-up, action and recovery. Match the front and back appearance references when provided.',
-  meditation: 'Generate a looping side-view wuxia meditation sequence. One row of eight frames. Keep the seated character, folded legs, hand position and floor anchor consistent. Animate a gentle breathing cycle and a subtle cloth movement.',
-  shooter: 'Generate a side-view arcade game sprite atlas for an original sci-fi character with a fantasy blaster. Use four frames per row for idle, running, firing a colorful energy pulse and recovery. Keep the same facing and a common foot anchor in each row.',
 }
 const format = ' Use equal cells, fixed scale and a transparent background. Keep the entire sprite inside each cell. Return one PNG without labels or grid lines.'
 const labels = {
@@ -70,9 +77,9 @@ export default function CharacterActionTemplates({ selected }: { selected?: "pro
   function promptFor(key: keyof typeof prompts) {
     const layout = selected ? format.replace('a transparent background', 'a ' + backdrop + ' background') : format
     return [prompts[key] + layout, character.trim() && 'Target character: ' + character.trim(),
-      selected && `Requested resolution: ${resolution}. Style: ${style}.`,
+      selected && `Requested resolution: ${resolution}. ${STYLE_CLAUSES[style] ?? ''}`,
       selected && aspect !== 'auto' && 'Requested sheet aspect ratio: ' + aspect + '.',
-      selected && items && 'Include the character’s held item consistently across poses.',
+      selected && (items ? 'Include the character’s held item consistently across poses.' : 'Keep both hands empty: no weapons, tools or handheld props.'),
     ].filter(Boolean).join('\n')
   }
 
@@ -122,11 +129,11 @@ export default function CharacterActionTemplates({ selected }: { selected?: "pro
     }} /></label>
     {selected && <Flex gap={12} wrap>
       <label>{label('Sheet aspect ratio','图片比例','縦横比')} <select value={aspect} onChange={e => setAspect(e.target.value)}>
-        {['auto','1:1','16:9','9:16','4:3','3:4','3:2','2:3','5:4','4:5'].map(v => <option key={v}>{v}</option>)}</select></label>
+        {ASPECT_RATIOS.map(v => <option key={v}>{v}</option>)}</select></label>
       <label>{label('Requested resolution','期望分辨率','希望解像度')} <select value={resolution} onChange={e => setResolution(e.target.value)}>
         {['1K','2K','4K'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>{label('Background','背景','背景')} <select value={backdrop} onChange={e => setBackdrop(e.target.value)}>
-        {([['transparent',label('Transparent','透明','透明')],['white',label('White','白色','白')],['black',label('Black','黑色','黒')],['green',label('Green','绿色','緑')]]).map(([v,text]) => <option key={v} value={v}>{text}</option>)}</select></label>
+        {([['transparent',label('Transparent','透明','透明')],['white',label('White','白色','白')],['black',label('Black','黑色','黒')],['green',label('Green','绿色','緑')],['blue',label('Blue','蓝色','青')],['purple',label('Purple','紫色','紫')]]).map(([v,text]) => <option key={v} value={v}>{text}</option>)}</select></label>
       <label>{label('Drawing style','生成风格','描画スタイル')} <select value={style} onChange={e => setStyle(e.target.value)}>
         {([['pixel art',label('Pixel art','像素画','ドット絵')],['cartoon',label('Cartoon','卡通','漫画風')],['realistic',label('Realistic','写实','写実風')]]).map(([v,text]) => <option key={v} value={v}>{text}</option>)}</select></label>
       <label><input type="checkbox" checked={items} onChange={e => setItems(e.target.checked)} /> {label('Include held item','包含手持物','持ち物を含める')}</label>
@@ -135,6 +142,9 @@ export default function CharacterActionTemplates({ selected }: { selected?: "pro
       {(Object.keys(prompts) as (keyof typeof prompts)[]).filter(key => !selected || key === selected).map(key => <Button key={key} disabled={!Number.isInteger(count) || count < 1 || count > 20} onClick={() => openGenerator({
         title: l[key], initialPrompt: promptFor(key), referenceImages: appearance ? [appearance] : [], onUseImage: selected ? acceptDraw : key === 'pro' ? accept : undefined,
         batch: selected && count > 1 ? { count, onImage: acceptDraw } : undefined,
+      })}>{l[key]}</Button>)}
+      {!selected && (Object.keys(TEMPLATE_ACTIONS) as (keyof typeof TEMPLATE_ACTIONS)[]).map(key => <Button key={key} onClick={() => openGenerator({
+        title: l[key], templateId: TEMPLATE_ACTIONS[key],
       })}>{l[key]}</Button>)}
       {selected !== 'battle' && <label>{l.load} <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
         const file = e.currentTarget.files?.[0]

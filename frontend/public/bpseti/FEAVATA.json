@@ -1,0 +1,13 @@
+{
+  "version": 13,
+  "presetName": "FEAVATA · tactics portrait crop (FrameRonin local)",
+  "nodes": [
+    { "id": "feav-resize", "type": "resize", "params": { "w": 128, "h": 128, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
+    { "id": "feav-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },
+    { "id": "feav-portrait", "type": "crop", "params": { "left": 0, "top": 0, "right": 32, "bottom": 32 }, "x": 560, "y": 0 }
+  ],
+  "edges": [
+    { "id": "feav-e1", "source": "feav-resize", "target": "feav-matte" },
+    { "id": "feav-e2", "source": "feav-matte", "target": "feav-portrait" }
+  ]
+}

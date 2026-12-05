@@ -1,0 +1,13 @@
+{
+  "version": 13,
+  "presetName": "一键全动作 · all-actions cleanup (FrameRonin local)",
+  "nodes": [
+    { "id": "allact-resize", "type": "resize", "params": { "w": 256, "h": 256, "keepAspect": 0, "pixelated": 1 }, "x": 0, "y": 0 },
+    { "id": "allact-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 5 }, "x": 280, "y": 0 },
+    { "id": "allact-trim", "type": "crop", "params": { "left": 0, "top": 0, "right": 4, "bottom": 4 }, "x": 560, "y": 0 }
+  ],
+  "edges": [
+    { "id": "allact-e1", "source": "allact-resize", "target": "allact-matte" },
+    { "id": "allact-e2", "source": "allact-matte", "target": "allact-trim" }
+  ]
+}

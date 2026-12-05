@@ -10,8 +10,9 @@ test('API catalogue routes each series template to its editable layout and quant
   await page.getByRole('button',{name:'Feature index',exact:true}).click()
   await page.getByRole('dialog').getByRole('button',{name:'API generation',exact:true}).click()
   await expect(page).toHaveURL(/\/api-image$/)
-  await expect(page.getByRole('link',{name:/Cavalry/})).toHaveAttribute('href','https://frameronin.com/api-image')
-  await expect(page.getByText(/Archer, spearman and swordsman are unavailable/)).toBeVisible()
+  await expect(page.getByRole('link',{name:/Cavalry/})).toHaveCount(0)
+  for (const name of ['Three Kingdoms cavalry','Three Kingdoms archer','Three Kingdoms spearman','Three Kingdoms swordsman'])
+    await expect(page.getByRole('button',{name,exact:true})).toBeVisible()
   for (const [name, preset, subject, rows, columns] of [
     ['Eight attacks','one-image-eight-attacks','eight different game attacks',8,4],
     ['Fishing and gathering','one-image-fish-gain','Row 1, fishing',2,6],

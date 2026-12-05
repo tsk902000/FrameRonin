@@ -1,0 +1,15 @@
+{
+  "version": 13,
+  "presetName": "XX2 · V2 with mirrored left walk (FrameRonin local)",
+  "nodes": [
+    { "id": "xx2-resize", "type": "resize", "params": { "w": 160, "h": 160, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
+    { "id": "xx2-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },
+    { "id": "xx2-copy-right", "type": "gridCopyRow", "params": { "gCols": 5, "gRows": 5, "rowIndex": 2, "atRow": 3 }, "x": 560, "y": 0 },
+    { "id": "xx2-mirror-left", "type": "gridFlipRow", "params": { "gCols": 5, "gRows": 6, "rowIndex": 3 }, "x": 840, "y": 0 }
+  ],
+  "edges": [
+    { "id": "xx2-e1", "source": "xx2-resize", "target": "xx2-matte" },
+    { "id": "xx2-e2", "source": "xx2-matte", "target": "xx2-copy-right" },
+    { "id": "xx2-e3", "source": "xx2-copy-right", "target": "xx2-mirror-left" }
+  ]
+}
