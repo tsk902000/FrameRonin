@@ -16,6 +16,8 @@ import PresetLibrary from './buildingGenerator/PresetLibrary'
 import ParameterPanel, { type ParamValue } from './buildingGenerator/ParameterPanel'
 import PlacementPanel from './buildingGenerator/PlacementPanel'
 import { decodeEmbeddedTexture, decodeTexture, download, MAX_LAYOUT_BYTES } from './buildingGenerator/files'
+import { godotAddonZip, godotAddonZipName, writeGodotAddon } from '../lib/godotAddons'
+import { loadGodotAddon } from '../lib/godotAddonSources'
 
 type Doc = { recipe: BuildingRecipe; overrides: BuildingOverrides }
 
@@ -38,6 +40,7 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   const [error, setError] = useState('')
   const [snap, setSnap] = useState(0.5)
   const [curvedEaves, setCurvedEaves] = useState(true)
+  const [editable, setEditable] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null), artInput = useRef<HTMLInputElement>(null), layoutInput = useRef<HTMLInputElement>(null)
   const placement = useTownPlacement({
     canvas, recipe, overrides, view, snap, texture, curvedEaves, undo: history.undo, redo: history.redo,
@@ -62,14 +65,19 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
   }
   async function exportScene() {
     try {
-      const scene = renderTownScene(town, { useWallTexture: !!texture, dayNight: true, curvedEaves })
-      if (!texture) { download('settlement.tscn', scene, 'text/plain'); setError(''); return }
+      const scene = renderTownScene(town, { useWallTexture: !!texture, dayNight: true, curvedEaves, editableBuildings: editable })
+      if (!texture && !editable) { download('settlement.tscn', scene, 'text/plain'); setError(''); return }
       const zip = new JSZip()
       zip.file('settlement.tscn', scene)
-      zip.file('wall.png', texture.toDataURL('image/png').split(',')[1], { base64: true })
+      if (texture) zip.file('wall.png', texture.toDataURL('image/png').split(',')[1], { base64: true })
+      if (editable) writeGodotAddon(zip, 'building', await loadGodotAddon('building'))
       download('settlement.zip', await zip.generateAsync({ type: 'blob' }), 'application/zip')
       setError('')
     } catch { setError(c.packFail) }
+  }
+  async function exportAddon() {
+    try { download(godotAddonZipName('building'), await godotAddonZip('building', await loadGodotAddon('building')), 'application/zip'); setError('') }
+    catch { setError(c.packFail) }
   }
   function saveLayout() {
     download('building-layout.json', JSON.stringify(layoutDocument({ recipe, overrides }, texture?.toDataURL('image/png')), null, 2), 'application/json')
@@ -131,13 +139,16 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
           <input hidden ref={artInput} type="file" accept="image/*" onChange={e => { const image = e.target.files?.[0]; if (image) void applyTexture(image); e.target.value = '' }} />
         </Space>
         <Space wrap>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Switch size="small" aria-label={c.editableBuildings} checked={editable} onChange={setEditable} />{c.editableBuildings}</label>
           <Button type="primary" onClick={() => void exportScene()}>{c.exportScene}</Button>
+          <Button onClick={() => void exportAddon()}>{c.addonOnly}</Button>
           <Button onClick={saveLayout}>{c.saveLayout}</Button>
           <Button onClick={() => layoutInput.current?.click()}>{c.loadLayout}</Button>
           <input hidden aria-label={c.loadLayout} type="file" ref={layoutInput} accept=".json,application/json" onChange={e => { void loadLayout(e.target.files?.[0]); e.target.value = '' }} />
         </Space>
         {error && <Alert type="error" showIcon role="alert" title={error} />}
         {texture && <small>{c.unzip}</small>}
+        {editable && <small>{c.editableHint}</small>}
         <small>{c.godotHint}</small>
       </div>
     </div>

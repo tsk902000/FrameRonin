@@ -1,7 +1,9 @@
 // Terrain Editor files: project save/load, heightmap PNG, mesh GLB and the Godot 4 terrain project.
 import { useState } from 'react'
-import { Alert, Button, Flex } from 'antd'
+import { Alert, Button, Checkbox, Flex } from 'antd'
 import type { TerrainCopy } from './terrainEditorCopy'
+import { godotAddonZip, godotAddonZipName } from '../lib/godotAddons'
+import { loadGodotAddon } from '../lib/godotAddonSources'
 import { readProject, renderTerrain, terrainGLB, type Terrain } from '../lib/terrain'
 import { terrainGodotProject, TERRAIN_HEIGHTMAP_SIZES, type TerrainHeightmapSize } from '../lib/terrainGodot'
 import { MAX_PROJECT_BYTES, terrainProjectJson } from '../lib/terrainProject'
@@ -26,6 +28,7 @@ interface Props {
 
 export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: Props) {
   const [heightmapSize, setHeightmapSize] = useState<TerrainHeightmapSize>(0)
+  const [withAddon, setWithAddon] = useState(false)
   const [status, setStatus] = useState('')
   const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
 
@@ -47,10 +50,14 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   function exportGodot() {
     setStatus('')
     void run(async () => {
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames)
+      const addon = withAddon ? await loadGodotAddon('terrain') : undefined
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, addon)
       download(blob, 'frameronin-terrain.zip')
       setStatus(c.exported(summary))
     })
+  }
+  function exportAddon() {
+    void run(async () => download(await godotAddonZip('terrain', await loadGodotAddon('terrain')), godotAddonZipName('terrain')))
   }
 
   return <Flex vertical gap={10}>
@@ -66,8 +73,11 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
         onChange={e => setHeightmapSize(TERRAIN_HEIGHTMAP_SIZES.find(v => String(v) === e.target.value) ?? 0)}>
         {TERRAIN_HEIGHTMAP_SIZES.map(v => <option key={v} value={v}>{v ? `${v} × ${v}` : c.editorGrid}</option>)}
       </select></label>
+      <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
+      <Button onClick={exportAddon}>{c.addonOnly}</Button>
     </Flex>
+    {withAddon && <small>{c.addonHint}</small>}
     {heightmapSize >= LARGE_HEIGHTMAP && <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(heightmapSize))} />}
     {status && <p role="status" style={{ margin: 0 }}>{status}</p>}
   </Flex>

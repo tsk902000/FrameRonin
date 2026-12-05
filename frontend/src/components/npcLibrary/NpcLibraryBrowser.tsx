@@ -6,6 +6,8 @@ import { buildNpcLibraryZip, folderSource, scanNpcLibrary, skipExisting, zipSour
 import { listNpcIds, saveNpcRecords } from '../../lib/npcLibraryStore'
 import { buildNpcGodotProject } from '../../lib/npcGodotProject'
 import type { NpcSceneDimension } from '../../lib/npcGodotScene'
+import { godotAddonZip, godotAddonZipName } from '../../lib/godotAddons'
+import { loadGodotAddon } from '../../lib/godotAddonSources'
 import { downloadBlob, errorText, npcCopy, type NpcCopy } from './npcCopy'
 import NpcCard from './NpcCard'
 import NpcEntryEditor from './NpcEntryEditor'
@@ -106,15 +108,23 @@ function ExportCard({ chosen, shown, busy, copy, run, onCheck }: {
   chosen: readonly NpcRecord[]; shown: readonly NpcRecord[]; busy: string; copy: NpcCopy; run: Run; onCheck: (ids: ReadonlySet<string>) => void
 }) {
   const [dimension, setDimension] = useState<NpcSceneDimension>('3d')
+  const [withAddon, setWithAddon] = useState(false)
+  const exportProject = () => run('godot', async () => {
+    const addon = withAddon ? await loadGodotAddon('npc') : undefined
+    downloadBlob(await buildNpcGodotProject(chosen, dimension, addon), `frameronin-npcs-${dimension}.zip`)
+  })
   return <Card size="small" title={copy.exportTitle}>
     <Flex gap={8} wrap="wrap" align="center">
       <Radio.Group value={dimension} onChange={event => setDimension(event.target.value)} optionType="button"
         options={[{ label: '2D', value: '2d' }, { label: '3D', value: '3d' }]} />
       <Button onClick={() => onCheck(new Set(shown.map(record => record.npc.id)))}>{copy.selectShown}</Button>
       <Button disabled={!chosen.length} onClick={() => onCheck(new Set())}>{copy.clearSelection}</Button>
-      <Button type="primary" loading={busy === 'godot'} disabled={!chosen.length} onClick={() => run('godot', async () =>
-        downloadBlob(await buildNpcGodotProject(chosen, dimension), `frameronin-npcs-${dimension}.zip`))}>{copy.exportSelected(chosen.length)}</Button>
+      <Checkbox checked={withAddon} title={copy.addonHint} onChange={event => setWithAddon(event.target.checked)}>{copy.includeAddon}</Checkbox>
+      <Button type="primary" loading={busy === 'godot'} disabled={!chosen.length} onClick={() => void exportProject()}>{copy.exportSelected(chosen.length)}</Button>
+      <Button loading={busy === 'addon'} onClick={() => run('addon', async () =>
+        downloadBlob(await godotAddonZip('npc', await loadGodotAddon('npc')), godotAddonZipName('npc')))}>{copy.addonOnly}</Button>
     </Flex>
+    {withAddon && <Typography.Text type="secondary">{copy.addonHint}</Typography.Text>}
   </Card>
 }
 

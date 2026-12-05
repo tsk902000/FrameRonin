@@ -1,6 +1,7 @@
 // A runnable Godot 4 demo level containing the chosen library NPCs, their role
 // scripts and the runtime HUD. Each NPC also stays a reusable scene of its own.
 import JSZip from 'jszip'
+import { enableEditorPlugins, writeGodotAddon, type GodotAddonFiles } from './godotAddons'
 import { switchRole, type NpcRole } from './npcLibrary'
 import type { NpcRecord } from './npcLibraryArchive'
 import { godotOrigin, NPC_RUNTIME_DIR, writeNpcScene, type NpcSceneDimension, type NpcSceneInfo } from './npcGodotScene'
@@ -160,15 +161,27 @@ Scripts live in npc_runtime/: npc_body_2d.gd, npc_body_3d.gd, npc_role.gd, roles
 Text-to-speech voice lines use the operating system voices for each NPC's language.
 `
 
-/** A runnable project with every chosen NPC placed in one level. */
-export async function buildNpcGodotProject(records: readonly NpcRecord[], dimension: NpcSceneDimension): Promise<Blob> {
+const ADDON_README = `
+NPC Library dock (addons/frameronin_npc_library, enabled in project.godot): every NPC has both <id>.2d.tscn and
+<id>.3d.tscn. Drag an NPC from the "NPC Library" dock into the 2D or 3D viewport to place it under the mouse.
+`
+
+/**
+ * A runnable project with every chosen NPC placed in one level. With `addon` (the FrameRonin NPC Library add-on
+ * files) each NPC also gets its scene for the other dimension and the dock is included and enabled.
+ */
+export async function buildNpcGodotProject(records: readonly NpcRecord[], dimension: NpcSceneDimension, addon?: GodotAddonFiles): Promise<Blob> {
   if (!records.length) throw new Error('Choose at least one NPC')
   if (records.length > MAX_PROJECT_NPCS) throw new Error(`Choose at most ${MAX_PROJECT_NPCS} NPCs`)
   const zip = new JSZip()
   const scenes: NpcSceneInfo[] = []
-  for (const record of singlePlayer(records)) scenes.push(await writeNpcScene(zip, record, dimension, 'npcs', NPC_RUNTIME_DIR))
-  zip.file('project.godot', projectFile(dimension))
+  for (const record of singlePlayer(records)) {
+    if (addon) await writeNpcScene(zip, record, dimension === '3d' ? '2d' : '3d', 'npcs', NPC_RUNTIME_DIR)
+    scenes.push(await writeNpcScene(zip, record, dimension, 'npcs', NPC_RUNTIME_DIR))
+  }
+  if (addon) writeGodotAddon(zip, 'npc', addon)
+  zip.file('project.godot', addon ? enableEditorPlugins(projectFile(dimension), ['npc']) : projectFile(dimension))
   zip.file('main.tscn', dimension === '3d' ? mainScene3d(scenes) : mainScene2d(scenes))
-  zip.file('README.txt', README)
+  zip.file('README.txt', README + (addon ? ADDON_README : ''))
   return zip.generateAsync({ type: 'blob' })
 }

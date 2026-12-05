@@ -3,6 +3,7 @@ import { apply, compose, eulerYXZ, footprintCorners, itemTransform, partTransfor
 import { arrayMeshBody } from './buildingArrayMesh'
 import { partsFor } from './buildingEaves'
 import { doorLampPoint, isLamp, townLightsBlocks } from './buildingLights'
+import { buildingScriptResource, editableBuildingNode, type EditableBuildingOptions } from './buildingNodeScene'
 import { STONE } from './buildingParts'
 
 /** Writes a Godot 4 .tscn (text scene) for a generated town, optionally placed on terrain. */
@@ -24,6 +25,11 @@ export type SceneOptions = {
   /** Upturned eaves as curved ArrayMesh surfaces instead of primitive skirts and corner pieces. */
   curvedEaves?: boolean
   maxLights?: number
+  /**
+   * Buildings as FrameRoninBuilding nodes of the FrameRonin Building add-on (addons/frameronin_building must be in the
+   * project): their recipe parameters become Inspector properties and the add-on builds meshes, collision and lamps.
+   */
+  editableBuildings?: boolean
 }
 
 /** Window glow: whether glow parts get emission, and its starting strength (the TownLights node changes it at runtime). */
@@ -142,6 +148,14 @@ function itemNodes(w: Writer, group: string, item: TownItem, name: string): void
   if (w.lights.length === lamps) doorLight(w, item, frame)
 }
 
+/** An editable building: the same placement and footing as itemNodes, but parameters instead of part nodes. */
+function editableItemNode(w: Writer, item: TownItem, name: string, o: Omit<EditableBuildingOptions, 'curvedEaves' | 'wallTexture'>): void {
+  const ground = groundUnder(item, w.options)
+  const drop = ground.top - ground.low + (w.options.heightAt ? Math.max(0, item.y) : 0)
+  w.nodes.push(editableBuildingNode(item, name, 'Buildings', transform3D(itemTransform(item, ground.top)), drop > 0.05 ? drop : 0,
+    { ...o, curvedEaves: !!w.options.curvedEaves, wallTexture: !!w.options.useWallTexture }))
+}
+
 function streetNodes(w: Writer, street: Street, index: number): void {
   const origin = w.options.origin ?? { x: 0, y: 0, z: 0 }, heightAt = w.options.heightAt
   const h = (x: number, z: number) => heightAt ? heightAt(origin.x + x, origin.z + z) - origin.y : 0
@@ -173,7 +187,9 @@ export function renderTownScene(town: Town, options: SceneOptions = {}): string 
     town.streets.forEach((s, i) => streetNodes(w, s, i + 1))
   }
   w.nodes.push('[node name="Buildings" type="Node3D" parent="."]')
-  town.buildings.forEach((b, i) => itemNodes(w, 'Buildings', b, nodeName(`B${i + 1}_${b.classId}`)))
+  town.buildings.forEach((b, i) => options.editableBuildings
+    ? editableItemNode(w, b, nodeName(`B${i + 1}_${b.classId}`), { night, glow: night || cycle })
+    : itemNodes(w, 'Buildings', b, nodeName(`B${i + 1}_${b.classId}`)))
   if (town.props.length) {
     w.nodes.push('[node name="Props" type="Node3D" parent="."]')
     town.props.forEach(p => itemNodes(w, 'Props', p, nodeName(p.id.charAt(0).toUpperCase() + p.id.slice(1))))
@@ -189,7 +205,10 @@ export function renderTownScene(town: Town, options: SceneOptions = {}): string 
     w.res.blocks.push(controller.resource)
     w.nodes.push(controller.node)
   }
-  const external = options.useWallTexture ? ['[ext_resource type="Texture2D" path="wall.png" id="WallTexture"]'] : []
+  const external = [
+    ...(options.useWallTexture ? ['[ext_resource type="Texture2D" path="wall.png" id="WallTexture"]'] : []),
+    ...(options.editableBuildings ? [buildingScriptResource()] : []),
+  ]
   return [`[gd_scene load_steps=${w.res.blocks.length + external.length + 1} format=3]`, ...external, ...w.res.blocks, ...w.nodes, ''].join('\n\n')
 }
 

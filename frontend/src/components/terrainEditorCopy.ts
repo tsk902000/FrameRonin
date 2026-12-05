@@ -17,6 +17,8 @@ export interface TerrainCopy {
   exportGodot: string; heightmapSize: string; editorGrid: string; largeHeightmap: (mb: number) => string
   exported: (s: { slots: number; textures: number; regions: number; holes: number }) => string
   paletteLocked: string
+  /** Godot editor add-on: include it in the export, or download it alone. */
+  includeAddon: string; addonHint: string; addonOnly: string
 }
 
 const en: TerrainCopy = {
@@ -40,6 +42,9 @@ const en: TerrainCopy = {
   largeHeightmap: mb => `4096 × 4096 adds about ${mb} MB of R16 and 16-bit PNG data. The browser needs several hundred MB of free memory while it writes the ZIP; close other heavy tabs first.`,
   exported: s => `Exported ${s.slots} material slots, ${s.textures} texture(s), ${s.regions} region(s) and ${s.holes} hole sample(s).`,
   paletteLocked: 'The palette only colours terrains without material layers.',
+  includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
+  addonHint: 'The terrain becomes a FrameRoninTerrain node: select it in the Godot editor to raise, lower, smooth, flatten and paint materials in the 3D viewport. Saving writes back to terrain.project.json, which this editor can load again.',
+  addonOnly: 'Download terrain add-on only',
 }
 
 const zh: TerrainCopy = {
@@ -63,6 +68,9 @@ const zh: TerrainCopy = {
   largeHeightmap: mb => `4096 × 4096 会增加约 ${mb} MB 的 R16 和 16 位 PNG 数据。写入 ZIP 时浏览器需要数百 MB 空闲内存，请先关闭其他占用内存的标签页。`,
   exported: s => `已导出 ${s.slots} 个材质槽、${s.textures} 张贴图、${s.regions} 个区域和 ${s.holes} 个洞穴采样点。`,
   paletteLocked: '配色只用于没有材质层的地形。',
+  includeAddon: '包含 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
+  addonHint: '地形会成为 FrameRoninTerrain 节点：在 Godot 编辑器中选中后，可在 3D 视口抬高、降低、平滑、整平并绘制材质。保存时写回 terrain.project.json，本编辑器可再次载入。',
+  addonOnly: '仅下载地形插件',
 }
 
 const ja: TerrainCopy = {
@@ -86,6 +94,9 @@ const ja: TerrainCopy = {
   largeHeightmap: mb => `4096 × 4096 では R16 と 16 ビット PNG が約 ${mb} MB 増えます。ZIP の書き出し中はブラウザに数百 MB の空きメモリが必要です。重いタブは先に閉じてください。`,
   exported: s => `${s.slots} 個のマテリアルスロット、${s.textures} 枚のテクスチャ、${s.regions} 個のリージョン、${s.holes} 個の穴サンプルを出力しました。`,
   paletteLocked: 'カラーはマテリアルレイヤーのない地形にだけ使われます。',
+  includeAddon: 'Godot エディター用アドオンを含める（Godot で編集・ペイント）',
+  addonHint: '地形は FrameRoninTerrain ノードになります。Godot エディターで選択すると、3D ビューポートで隆起・掘削・平滑化・平坦化とマテリアルのペイントができます。保存すると terrain.project.json に書き戻され、このエディターで再び読み込めます。',
+  addonOnly: '地形アドオンだけをダウンロード',
 }
 
 export const terrainCopy: Readonly<Record<Lang, TerrainCopy>> = { en, zh, ja }
