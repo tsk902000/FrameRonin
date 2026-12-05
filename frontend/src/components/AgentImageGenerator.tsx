@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckOutlined, CopyOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Flex, Input, Select, Tabs, Typography } from 'antd'
+import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } from 'antd'
 import { useAgentImageSession, type UseAgentImage } from '../agentImage/context'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
 import { useImageStash } from '../stash/context'
+
+import AreaRepaintEditor from './AreaRepaintEditor'
+import { compositeRepaint, cropReference, repaintLabels, type RepaintArea } from './areaRepaint'
 
 const { Text, Title } = Typography
 
@@ -20,6 +23,7 @@ const DESKTOP_PROMPT_KEYS: Record<ImageAgent, string> = {
   antigravity: 'agentImageAntigravityPrompt',
   claude: 'agentImageClaudePrompt',
 }
+const REPAINT_PREFIX = 'Repaint the attached crop. Return the complete replacement crop with the same framing and aspect ratio. '
 const IMPORT_MIMES = ['image/png', 'image/jpeg', 'image/webp']
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
@@ -47,7 +51,9 @@ export default function AgentImageGenerator({
   onBusyChange,
   showTitle = true,
 }: AgentImageGeneratorProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const [repaint, setRepaint] = useState(false)
+  const [area, setArea] = useState<RepaintArea | null>(null)
   const { message } = App.useApp()
   const { addImage } = useImageStash()
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
@@ -99,6 +105,12 @@ export default function AgentImageGenerator({
         if (!request.signal.aborted) {
           setConnection((current) => current.token.trim() === requestToken ? { ...current, agents: available } : current)
         }
+      } else if (repaint && area) {
+        const ref = await cropReference(area)
+        const instructions = REPAINT_PREFIX + description
+        const result = await generateAgentImage(provider, instructions, requestToken, request.signal, ref,
+          patch => compositeRepaint(area, patch))
+        if (!request.signal.aborted) showImage(result, `frameronin-${provider}-repaint.png`)
       } else {
         const png = await generateAgentImage(provider, description, requestToken, request.signal, references)
         if (!request.signal.aborted) showImage(png, `frameronin-${provider}.png`)
@@ -180,7 +192,7 @@ export default function AgentImageGenerator({
           <Input.TextArea
             id={`${id}-prompt`}
             rows={3}
-            maxLength={4000}
+            maxLength={repaint ? 4000 - REPAINT_PREFIX.length : 4000} showCount={repaint}
             value={prompt}
             placeholder={t('agentImagePromptPlaceholder')}
             disabled={busy === 'generate' || using}
@@ -231,15 +243,17 @@ export default function AgentImageGenerator({
                       : t('agentImageUnavailable', { name })}
                   </Text>
                 )}
+                <Checkbox checked={repaint} disabled={busy !== null || using} onChange={event => { setRepaint(event.target.checked); setArea(null) }}>{repaintLabels[lang].mode}</Checkbox>
+                {repaint && <AreaRepaintEditor area={area} onChange={setArea} preview={preview?.ready ? preview.blob : undefined} disabled={busy !== null || using} />}
                 {localError && <Alert type="error" title={localError} showIcon />}
                 <div>
                   <Button
                     type="primary"
                     loading={busy === 'generate'}
-                    disabled={!agents?.[provider] || !description || busy === 'connect' || using}
+                    disabled={!agents?.[provider] || !description || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
                     onClick={() => void runLocalAction('generate')}
                   >
-                    {t(busy === 'generate' ? 'agentImageGenerating' : 'agentImageGenerate')}
+                    {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}
                   </Button>
                 </div>
               </Flex>

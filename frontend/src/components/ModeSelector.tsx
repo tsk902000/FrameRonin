@@ -1,6 +1,7 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { Card, Row, Col, Typography, Space, Button, Tooltip } from 'antd'
 import { ArrowsAltOutlined, AppstoreOutlined, BlockOutlined, BugOutlined, EnvironmentOutlined, FileImageOutlined, PictureOutlined, VideoCameraOutlined, ThunderboltOutlined, BorderOuterOutlined, ScissorOutlined, SafetyOutlined, ShareAltOutlined, ControlOutlined, RocketOutlined } from '@ant-design/icons'
+import RpgBattlerStudio from './RpgBattlerStudio'
 import { useLanguage } from '../i18n/context'
 import { useGemImagePreset } from '../lib/gemImagePrompts'
 import {
@@ -244,6 +245,7 @@ export default function ModeSelector({ onSelect }: Props) {
               <Button type="primary" size="small" onClick={() => openPreset(GEM_RPGMAKER_URL_V3, 'moduleNanobananaRpgmakerGemV3')}>
                 {t('moduleNanobananaRpgmakerGemV3')}
               </Button>
+              <RpgBattlerStudio />
             </Space>
           </Card>
         </Col>

@@ -1,11 +1,18 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Flex, InputNumber, Select, theme, Typography } from 'antd'
+import { Alert, Button, Card, Checkbox, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import SpriteSheetTool from './SpriteSheetTool'
 
-type SheetLayout = 'fourDirections' | 'eightDirections' | 'actions' | 'atlas6' | 'atlas10'
+import Hd2dMaxBatch from './Hd2dMaxBatch'
+import Npc2000 from './Npc2000'
+import { npc2000Copy } from '../i18n/npc2000'
+import Hd2dGodotExport from './Hd2dGodotExport'
+import MaxPoseAlignment from './MaxPoseAlignment'
+import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
+
+type SheetLayout = 'npc2000' | 'max1' | 'max2' | 'fourDirections' | 'eightDirections' | 'actions' | 'atlas6' | 'atlas10'
 
 const ACTIONS = [
   { key: 'hd2dIdle', prompt: 'Idle: small, natural breathing motion' },
@@ -59,13 +66,17 @@ interface Hd2dCharacterSheetsProps {
 
 interface AcceptedSheet {
   file: File
+  url: string
+  original?: { url: string; name: string }
   columns: number
   rows: number
+  rowNames: string[]
   version: number
 }
 
 export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const copy = maxCopy[lang]
   const { token } = theme.useToken()
   const { openGenerator } = useAgentImageGenerator()
   const id = useId()
@@ -74,13 +85,35 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
   const [facing, setFacing] = useState(0)
   const [columns, setColumns] = useState(4)
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
+  const [alignment, setAlignment] = useState<{ file: File; url: string }>()
+  useEffect(() => () => { if (alignment) URL.revokeObjectURL(alignment.url) }, [alignment])
   const [references, setReferences] = useState<Partial<Record<ReferenceView, File>>>({})
   const [referenceError, setReferenceError] = useState('')
   const inputs = useRef<Partial<Record<ReferenceView, HTMLInputElement | null>>>({})
+  const selectionIds = useRef({ front: 0, side: 0, back: 0 })
+  const [checking, setChecking] = useState<Partial<Record<ReferenceView, boolean>>>({})
 
-  const atlas = layout === 'atlas6' || layout === 'atlas10'
-  const gridColumns = atlas ? (layout === 'atlas6' ? 6 : 10) : columns
-  const rowOrder = atlas
+  const [maxSource, setMaxSource] = useState<File | null>(null)
+  const [character, setCharacter] = useState('')
+  const [noWeapons, setNoWeapons] = useState(true)
+  const [limitPalette, setLimitPalette] = useState(false)
+  const [sourceError, setSourceError] = useState(false)
+  const sourceInput = useRef<HTMLInputElement>(null)
+  const sourceSelection = useRef(0)
+  useEffect(() => {
+    if (sheet) return () => {
+      URL.revokeObjectURL(sheet.url)
+      if (sheet.original) URL.revokeObjectURL(sheet.original.url)
+    }
+  }, [sheet])
+
+  const max = layout === 'max1' || layout === 'max2'
+  const npc = layout === 'npc2000'
+  const atlas = max || layout === 'atlas6' || layout === 'atlas10'
+  const gridColumns = atlas ? ((layout === 'atlas6' || layout === 'max1') ? 6 : 10) : columns
+  const rowOrder = max
+    ? Array.from({ length: layout === 'max1' ? 13 : 14 }, (_, i) => ({ label: `${copy.row} ${i + 1}`, prompt: `row_${String(i + 1).padStart(2, '0')}` }))
+    : atlas
     ? ATLAS_ROW_ORDER.slice(0, layout === 'atlas6' ? 13 : 14).map(([action, direction]) => ({
       label: `${t(ACTIONS[action].key)} · ${t(DIRECTIONS[direction].key)}`,
       prompt: `${ACTIONS[action].prompt}, facing ${DIRECTIONS[direction].prompt}`,
@@ -89,42 +122,93 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
       .map(({ key, prompt }) => ({ label: t(key), prompt }))
   const rows = rowOrder.length
 
-  function selectReference(view: ReferenceView, file?: File) {
+  async function selectReference(view: ReferenceView, file?: File) {
+    const selection = ++selectionIds.current[view]
+    setChecking(old => ({ ...old, [view]: false }))
     setReferenceError('')
     if (file && (!REFERENCE_TYPES.includes(file.type) || file.size === 0)) {
       setReferenceError(t('agentImageImportInvalid'))
       return
     }
-    const next = { ...references, [view]: file }
-    const bytes = Object.values(next).reduce((total, image) => total + (image?.size ?? 0), 0)
+    if ((max || npc) && file) {
+      setChecking(old => ({ ...old, [view]: true }))
+      const valid = await validMaxReference(file)
+      if (selectionIds.current[view] !== selection) return
+      setChecking(old => ({ ...old, [view]: false }))
+      if (!valid) {
+        setReferenceError(npc ? npc2000Copy[lang].limit : copy.referenceLimit)
+        return
+      }
+    }
+    const bytes = Object.values({ ...references, [view]: file }).reduce((total, image) => total + (image?.size ?? 0), 0)
     if (bytes > REFERENCE_LIMIT_MB * 1024 * 1024) {
       setReferenceError(t('hd2dReferenceTotalLimit'))
       return
     }
-    setReferences(next)
+    setReferences(old => ({ ...old, [view]: file }))
   }
 
-  function generateSheet() {
+  function acceptSheet(file: File, cols: number, rowNames: string[], raw?: File) {
+    setAlignment(undefined)
+    const url = URL.createObjectURL(file)
+    const original = raw && { url: URL.createObjectURL(raw), name: raw.name }
+    setSheet(previous => ({ file, url, original, columns: cols, rows: rowNames.length, rowNames, version: (previous?.version ?? 0) + 1 }))
+  }
+
+  function maxRows(count: number) {
+    return Array.from({ length: count }, (_, i) => `row_${String(i + 1).padStart(2, '0')}`)
+  }
+
+  async function importMaxSource(file: File) {
+    const selection = ++sourceSelection.current
+    let valid = false
+    try { valid = await validMaxSource(file) } catch { /* Invalid or damaged PNG. */ }
+    if (sourceSelection.current !== selection) return
+    setSourceError(!valid)
+    if (!valid) return
+    setMaxSource(file)
+    acceptSheet(file, 6, maxRows(13))
+  }
+
+  function convertSheet() {
+    if (!maxSource) return
+    openGenerator({
+      title: copy.converted,
+      referenceImages: [maxSource],
+      initialPrompt: [
+        'Convert the attached complete 384×832 Max+1 source atlas into a 640×896 Max+2 character atlas. Use exactly 10 columns and 14 rows of 64×64 cells. Preserve the original character, palette and pixel-art style. Build on the actions and facing directions visible in the source sheet, with consistent footing and transparent space around each sprite. Do not add text or grid lines.',
+        character.trim(), noWeapons ? 'No weapons.' : 'Preserve weapons or held props.',
+      ].filter(Boolean).join('\n'),
+      onUseImage: async file => acceptSheet(await normalizeMaxSheet(file, 10, 14, limitPalette), 10, maxRows(14), file),
+    })
+  }
+
+  async function generateSheet() {
     const rowInstructions = rowOrder.map(({ prompt }, index) => `Row ${index + 1}: ${prompt}.`).join('\n')
     const selected = REFERENCE_VIEWS.flatMap(({ view }) => {
       const file = references[view]
       return file ? [{ file, view }] : []
     })
+    if (max && !(await Promise.all(selected.map(({ file }) => validMaxReference(file)))).every(Boolean)) {
+      setReferenceError(npc ? npc2000Copy[lang].limit : copy.referenceLimit)
+      return
+    }
     const views = selected.map(({ view }, i) => `Reference ${i + 1}: ${view} view.`).join(' ')
     const initialPrompt = [
       'Create one transparent PNG sprite sheet of an original HD-2D game character.',
-      selected.length
+      max && character.trim() ? `Character: ${character.trim()}. ${views}` : selected.length
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
       'Use detailed hand-painted pixel art, hard edges, warm lighting, and the same proportions, costume, and palette in every frame.',
+      max && noWeapons ? 'No weapons.' : '',
       `The sheet must have exactly ${gridColumns} columns and ${rows} rows of equal-sized square cells, with a sheet aspect ratio of ${gridColumns}:${rows}.`,
-      `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
-      atlas
+      max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} transparent canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells transparent.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
+      max ? '' : atlas
         ? 'Follow the action and facing direction listed for each row. Keep the pose sequence and position consistent from frame to frame.'
         : layout === 'actions'
           ? `Keep every frame facing ${DIRECTIONS[facing].prompt}. Use the action listed for each row.`
           : `Use the same animation on every row: ${ACTIONS[animation].prompt}. Use the facing direction listed for each row.`,
-      rowInstructions,
+      max ? '' : rowInstructions,
       'Center each sprite in its cell with consistent footing and clear transparent space between frames. No backdrop, cast shadows, labels, dividers, grid lines, margins outside the grid, or checkerboard.',
     ].join('\n')
 
@@ -132,8 +216,20 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
       initialPrompt,
       title: t('hd2dGenerateSheet'),
       referenceImages: selected.map(({ file }) => file),
-      onUseImage: (file) => {
-        setSheet((previous) => ({ file, columns: gridColumns, rows, version: (previous?.version ?? 0) + 1 }))
+      onUseImage: async (file) => {
+        const result = max ? await normalizeMaxSheet(file, gridColumns, rows, limitPalette) : file
+        const slug = (key: string) => key.replace('hd2d', '').toLowerCase()
+        const names = max ? maxRows(rows) : atlas
+          ? ATLAS_ROW_ORDER.slice(0, rows).map(([action, dir]) => `${slug(ACTIONS[action].key)}_${slug(DIRECTIONS[dir].key)}`)
+          : layout === 'actions'
+            ? ACTIONS.map(action => `${slug(action.key)}_${slug(DIRECTIONS[facing].key)}`)
+            : (layout === 'fourDirections' ? CARDINAL_DIRECTIONS : DIRECTIONS).map(dir => `${slug(ACTIONS[animation].key)}_${slug(dir.key)}`)
+        acceptSheet(result, gridColumns, names, max ? file : undefined)
+        if (layout === 'max1') {
+          ++sourceSelection.current
+          setMaxSource(result)
+          setSourceError(false)
+        }
       },
     })
   }
@@ -153,11 +249,11 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
             id={`${id}-layout`}
             value={layout}
             onChange={setLayout}
-            options={LAYOUT_OPTIONS.map(({ value, key }) => ({ value, label: t(key) }))}
+            options={[...LAYOUT_OPTIONS.map(({ value, key }) => ({ value, label: t(key) })), { value: 'npc2000', label: npc2000Copy[lang].name }, { value: 'max1', label: 'Max+1 (384×832)' }, { value: 'max2', label: 'Max+2 (640×896)' }]}
             style={{ minWidth: 170 }}
           />
         </Flex>
-        {!atlas && (layout === 'actions' ? (
+        {!atlas && !npc && (layout === 'actions' ? (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-facing`}>{t('hd2dFacing')}</label>
             <Select
@@ -180,7 +276,7 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
             />
           </Flex>
         ))}
-        {!atlas && (
+        {!atlas && !npc && (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-columns`}>{t('hd2dFramesPerRow')}</label>
             <InputNumber
@@ -197,7 +293,26 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
         )}
       </Flex>
 
-      {atlas && <Alert type="info" title={t('hd2dAtlasDraft')} style={{ marginBottom: 16 }} />}
+      {max && <Flex vertical align="start" gap={8} style={{ marginBottom: 16 }}>
+        <Typography.Text>{copy.info}</Typography.Text>
+        <label htmlFor={`${id}-character`}>{copy.description}</label>
+        <Input.TextArea id={`${id}-character`} value={character} onChange={event => setCharacter(event.target.value)} />
+        <Checkbox checked={noWeapons} onChange={event => setNoWeapons(event.target.checked)}>{copy.noWeapons}</Checkbox>
+        <Checkbox checked={limitPalette} onChange={event => setLimitPalette(event.target.checked)}>{copy.palette}</Checkbox>
+        <Flex gap={8} wrap="wrap">
+          <Button onClick={() => sourceInput.current?.click()}>{copy.import}</Button>
+          <input type="file" accept="image/png" hidden ref={sourceInput} onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            if (file) void importMaxSource(file)
+            event.currentTarget.value = ''
+          }} />
+          <Button disabled={!maxSource} onClick={convertSheet}>{copy.convert}</Button>
+        </Flex>
+        {maxSource && <Typography.Text>{copy.source} · {maxSource.name}</Typography.Text>}
+        {sourceError && <Alert type="error" title={copy.error} />}
+      </Flex>}
+
+      {atlas && !max && <Alert type="info" title={t('hd2dAtlasDraft')} style={{ marginBottom: 16 }} />}
 
       <Flex vertical gap={6} style={{ marginBottom: 16 }}>
         {REFERENCE_VIEWS.map(({ view, key }) => (
@@ -231,11 +346,14 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
           </Flex>
         ))}
         <Typography.Text type="secondary" id={`${id}-reference-notice`}>
-          {t('hd2dReferenceNotice')}
+          {npc ? npc2000Copy[lang].limit : max ? copy.referenceLimit : t('hd2dReferenceNotice')}
         </Typography.Text>
         {referenceError && <Alert type="error" title={referenceError} />}
       </Flex>
 
+      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} />}
+      <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} /></div>
+      <div hidden={npc}>
       <table aria-label={t('hd2dLayoutPreview')} style={{ borderSpacing: 4, width: '100%', maxWidth: 420, marginBottom: 12 }}>
         <caption style={{ textAlign: 'left', marginBottom: 6 }}>
           {t('hd2dLayoutSize', { columns: gridColumns, rows })}
@@ -258,14 +376,24 @@ export default function Hd2dCharacterSheets({ onBack }: Hd2dCharacterSheetsProps
         </tbody>
       </table>
 
-      <Button type="primary" onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
+      <Button type="primary" disabled={Object.values(checking).some(Boolean)} onClick={generateSheet}>{t('hd2dGenerateSheet')}</Button>
 
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
-          <SpriteSheetTool key={sheet.version} initialSheet={sheet} />
+          <Button href={alignment?.url ?? sheet.url} download={alignment?.file.name ?? sheet.file.name}>{copy.download}</Button>
+          {alignment && <Button href={sheet.url} download={sheet.file.name}>{copy.beforeAlignment}</Button>}
+          {sheet.original && <Button href={sheet.original.url} download={sheet.original.name}>{copy.original}</Button>}
+          {sheet.rowNames[0] === 'row_01' && <MaxPoseAlignment key={`align-${sheet.version}`} file={sheet.file} columns={sheet.columns} rows={sheet.rows}
+            onApply={file => {
+              setAlignment({ file, url: URL.createObjectURL(file) })
+              if (sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
+            }} />}
+          <Hd2dGodotExport key={`godot-${alignment?.url ?? sheet.version}`} file={alignment?.file ?? sheet.file} columns={sheet.columns} rows={sheet.rowNames} />
+          <SpriteSheetTool key={`split-${alignment?.url ?? sheet.version}`} initialSheet={{ ...sheet, file: alignment?.file ?? sheet.file }} />
         </section>
       )}
+      </div>
     </Card>
   )
 }

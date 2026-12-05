@@ -145,9 +145,17 @@ If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` 
 
 The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
 
+In the local app, the browser sends the bridge token, prompt and selected images to its own `/api/image-agents` route. The development server proxies it to loopback. The bridge removes its token from the environment before launching the selected CLI. Prompts and references can then reach the provider configured for that CLI or custom MCP tool. The installed FrameRonin skill's hosted commands have a separate destination, `api.geminironin.com` by default. The optional Ronin NFT ownership check sends a public wallet address and contract address to `api.roninchain.com/rpc`.
+
 Use **Open image generator** from any page. At an image input, **Generate image** and **Use in this tool** pass the result into that tool. Existing character, scene, and animal presets open editable prompts in the same generator.
 
 **HD-2D Character Sheets**, **Character Turnaround**, **Free Sequence**, **Quick Reskin**, and **Effects** provide local sprite workflows. Select a layout, generate a draft with your CLI, and review the result before splitting it into frames. If you include reference images, FrameRonin sends those images to the selected CLI for the request. The header also opens browser-local generation history. **Layer Composer** and **Tile Map Editor** accept generated images and export PNGs. See the [hosted feature comparison](docs/hosted-feature-parity.md).
+
+In **HD-2D Character Sheets**, choose **Max+1** or **Max+2** for 64×64 cells. Import a complete 384×832 Max+1 PNG to generate a Max+2 version. Download the atlas or a Godot 4 project and run its preview scene. Expand **Godot animation ranges** to name clips and select their frames. **Full Action 2000** accepts character references and an editable action description.
+
+In **Free Sequence**, import a motion GIF or a sprite sheet to reorder frames, change timing, and export an animated GIF or PNG sequence. In the local generator, **Repaint an area** lets you replace a rectangle in an uploaded image or the current preview.
+
+For a Max sheet with uneven row spacing, **Align pose rows** previews the corrected cell boundaries before applying them. The **Max batch** controls run named characters and versions sequentially, save completed sheets in this browser and support explicit resume or individual retry. The RPG Maker card includes a 9×6 side-view battler layout for MV/MZ.
 
 ### Test the image generation UI
 

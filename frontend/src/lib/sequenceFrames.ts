@@ -1,0 +1,131 @@
+import { rasterDimensions } from './rasterDimensions'
+import JSZip from 'jszip'
+import { decompressFrame, parseGIF } from 'gifuct-js'
+// @ts-expect-error gifenc does not ship declarations
+import { GIFEncoder, quantize, applyPalette } from 'gifenc'
+
+export interface SequenceFrame {
+  canvas: HTMLCanvasElement
+  delay: number
+}
+
+function checkCanvasSize(width: number, height: number) {
+  if (width < 1 || height < 1 || width > 16384 || height > 16384 || width * height > 32_000_000) {
+    throw new Error(width + ' x ' + height + ' (max. 16384 px / 32 MP)')
+  }
+}
+
+function canvas(width: number, height: number) {
+  checkCanvasSize(width, height)
+  const result = document.createElement('canvas')
+  result.width = width
+  result.height = height
+  return result
+}
+
+export async function readMotionGif(file: File): Promise<SequenceFrame[]> {
+  if (file.size > 20 * 1024 * 1024) throw new Error('20 MB')
+  const gif = parseGIF(await file.arrayBuffer())
+  const { width, height, backgroundColorIndex } = gif.lsd
+  const images = gif.frames.filter(frame => 'image' in frame)
+  if (gif.header.signature !== 'GIF' || !images.length || !width || !height) throw new Error('GIF')
+  if (width * height * images.length > 32_000_000 || images.length > 1000) throw new Error('32 MP / 1000 frames')
+  const stage = canvas(width, height)
+  const context = stage.getContext('2d')!
+  const background = gif.gct?.[backgroundColorIndex]
+  function restoreBackground(x: number, y: number, w: number, h: number, transparent: boolean) {
+    context.clearRect(x, y, w, h)
+    if (background && !transparent) {
+      context.fillStyle = 'rgb(' + background.join(',') + ')'
+      context.fillRect(x, y, w, h)
+    }
+  }
+  restoreBackground(0, 0, width, height, Boolean(images[0].gce?.extras.transparentColorGiven))
+  return images.map(image => {
+    const d = image.image.descriptor
+    if (!d.width || !d.height || d.left + d.width > width || d.top + d.height > height) throw new Error('GIF')
+    const frame = decompressFrame(image, gif.gct, true)
+    const before = frame.disposalType === 3 ? context.getImageData(d.left, d.top, d.width, d.height) : null
+    const patch = canvas(d.width, d.height)
+    const patchContext = patch.getContext('2d')!
+    const pixels = patchContext.createImageData(d.width, d.height)
+    pixels.data.set(frame.patch)
+    patchContext.putImageData(pixels, 0, 0)
+    context.drawImage(patch, d.left, d.top)
+    const output = canvas(width, height)
+    output.getContext('2d')!.drawImage(stage, 0, 0)
+    if (before) context.putImageData(before, d.left, d.top)
+    if (frame.disposalType === 2) restoreBackground(d.left, d.top, d.width, d.height, frame.transparentIndex !== undefined)
+    return { canvas: output, delay: frame.delay || 100 }
+  })
+}
+
+export async function readSequenceSheet(file: File, cols: number, rows: number) {
+  if (file.size > 64 * 1024 * 1024) throw new Error('64 MiB')
+  const encoded = rasterDimensions(await file.arrayBuffer(), file.type)
+  checkCanvasSize(encoded.width, encoded.height)
+  const img = await createImageBitmap(file)
+  try {
+    checkCanvasSize(Math.ceil(img.width / cols) * cols, Math.ceil(img.height / rows) * rows)
+    if (img.width < cols || img.height < rows) throw new Error('PNG')
+    return Array.from({length: cols * rows}, (_, i) => {
+      const col = i % cols, row = Math.floor(i / cols)
+      const x = Math.floor(col * img.width / cols), y = Math.floor(row * img.height / rows)
+      const w = Math.floor((col + 1) * img.width / cols) - x, h = Math.floor((row + 1) * img.height / rows) - y
+      const out = canvas(Math.ceil(img.width / cols), Math.ceil(img.height / rows))
+      out.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h)
+      return { canvas: out, delay: 100 }
+    })
+  } finally { img.close() }
+}
+
+export async function sequenceAtlas(frames: SequenceFrame[], columns = Math.ceil(Math.sqrt(frames.length))) {
+  const {width, height} = frames[0].canvas
+  const atlas = canvas(width * columns, height * Math.ceil(frames.length / columns))
+  const ctx = atlas.getContext('2d')!
+  frames.forEach((frame, index) => ctx.drawImage(frame.canvas, index % columns * width, Math.floor(index / columns) * height))
+  return new Promise<Blob>((resolve, reject) => atlas.toBlob(b => b ? resolve(b) : reject(new Error('PNG'))))
+}
+
+export async function posePair(start: File, end: File) {
+  const first = (await readSequenceSheet(start, 1, 1))[0].canvas
+  const last = (await readSequenceSheet(end, 1, 1))[0].canvas
+  const sheet = canvas(first.width + last.width, Math.max(first.height, last.height))
+  const ctx = sheet.getContext('2d')!
+  ctx.drawImage(first, 0, 0)
+  ctx.drawImage(last, first.width, 0)
+  const blob = await new Promise<Blob>((resolve, reject) => sheet.toBlob(b => b ? resolve(b) : reject(new Error('PNG'))))
+  return new File([blob], 'start-and-end-poses.png', { type: 'image/png' })
+}
+
+export function sequenceGif(frames: SequenceFrame[]) {
+  const encoder = GIFEncoder()
+  for (const {canvas: source, delay} of frames) {
+    const {width, height} = source
+    const rgba = source.getContext('2d')!.getImageData(0, 0, width, height).data
+    const palette: number[][] = quantize(rgba, 255)
+    const indices: Uint8Array = applyPalette(rgba, palette)
+    const transparentIndex = 0
+    palette.unshift([0, 0, 0])
+    for (let i = 0; i < indices.length; i++) {
+      indices[i] = rgba[4 * i + 3] < 128 ? transparentIndex : indices[i] + 1
+    }
+    encoder.writeFrame(indices, width, height, {palette, delay, transparent: true, transparentIndex, dispose: 2, repeat: 0})
+  }
+  encoder.finish()
+  return new Blob([encoder.bytes()], { type: 'image/gif' })
+}
+
+export async function sequenceArchive(frames: SequenceFrame[], columns: number) {
+  const zip = new JSZip()
+  zip.file('sequence.png', await sequenceAtlas(frames, columns))
+  const timing = []
+  for (const [index, frame] of frames.entries()) {
+    const name = 'frame_' + String(index + 1).padStart(4, '0') + '.png'
+    const png = await new Promise<Blob>((resolve, reject) => frame.canvas.toBlob(b => b ? resolve(b) : reject(new Error('PNG'))))
+    zip.file(name, png)
+    timing.push({ file: name, durationMs: frame.delay })
+  }
+  zip.file('sequence.json', JSON.stringify({ columns, rows: Math.ceil(frames.length / columns), frames: timing }, null, 2))
+  return zip.generateAsync({ type: 'blob' })
+}

@@ -1,0 +1,5 @@
+export const sequenceCopy = {
+  en: { sheet: 'Import sheet to edit with this layout', columns: 'Export columns', zip: 'Download frames and timing (ZIP)', motion: 'Motion reference GIF', frame: 'Frame', delay: 'Duration (ms)', remove: 'Remove frame', clear: 'Remove GIF', play: 'Play', stop: 'Pause', left: 'Move earlier', right: 'Move later', gif: 'Download animated GIF', png: 'Download sequence PNG', failure: 'Unable to process the sequence' },
+  zh: { sheet: '按当前布局导入图集编辑', columns: '导出列数', zip: '下载逐帧 PNG 和时长（ZIP）', motion: '动作参考 GIF', frame: '帧', delay: '时长（毫秒）', remove: '删除帧', clear: '移除 GIF', play: '播放', stop: '暂停', left: '前移', right: '后移', gif: '下载动态 GIF', png: '下载序列 PNG', failure: '无法处理此序列' },
+  ja: { sheet: 'このレイアウトでシートを読み込む', columns: '出力列数', zip: '各フレームと表示時間を保存（ZIP）', motion: 'モーション参照 GIF', frame: 'フレーム', delay: '表示時間（ミリ秒）', remove: 'フレームを削除', clear: 'GIF を削除', play: '再生', stop: '一時停止', left: '前へ移動', right: '後へ移動', gif: 'アニメーション GIF を保存', png: '連番 PNG シートを保存', failure: 'シーケンスを処理できません' },
+}

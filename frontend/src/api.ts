@@ -31,6 +31,7 @@ export async function generateAgentImage(
   token: string,
   signal?: AbortSignal,
   referenceImage?: File | readonly File[],
+  finishImage?: (png: Blob) => Promise<Blob>,
 ): Promise<Blob> {
   const references = referenceImage instanceof File ? [referenceImage] : referenceImage ?? []
   let response: Response
@@ -51,7 +52,9 @@ export async function generateAgentImage(
   if (response.headers.get('Content-Type') !== 'image/png') {
     throw new Error('The local image agent did not return a PNG.')
   }
-  const png = await response.blob()
+  const raw = await response.blob()
+  const png = finishImage ? await finishImage(raw) : raw
+  signal?.throwIfAborted()
   void recordGeneratedImage(provider, png)
   return png
 }

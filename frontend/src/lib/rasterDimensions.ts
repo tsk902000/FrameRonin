@@ -40,3 +40,18 @@ export function rasterDimensions(buffer: ArrayBuffer, mime: string) {
   }
   throw invalid()
 }
+
+export async function decodeBoundedRaster(file: File, maxBytes: number, maxPixels: number) {
+  if (!file.size || file.size > maxBytes) throw new Error('Invalid image size')
+  const encoded = rasterDimensions(await file.arrayBuffer(), file.type)
+  if (!encoded.width || !encoded.height || encoded.width * encoded.height > maxPixels) throw new Error('Invalid image dimensions')
+  const image = await createImageBitmap(file)
+  // EXIF rotation can swap the displayed dimensions while preserving pixel count.
+  const matches = image.width === encoded.width && image.height === encoded.height
+  const rotated = image.width === encoded.height && image.height === encoded.width
+  if ((!matches && !rotated) || image.width * image.height > maxPixels) {
+    image.close()
+    throw new Error('Invalid decoded dimensions')
+  }
+  return image
+}

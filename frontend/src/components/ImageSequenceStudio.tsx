@@ -3,6 +3,9 @@ import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Flex, Input, InputNumber, Select, theme, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { sequenceCopy } from '../i18n/sequenceFrames'
+import { SequenceFrameEditor } from './SequenceFrameEditor'
+import { posePair, readMotionGif, readSequenceSheet, sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
 import SpriteSheetTool from './SpriteSheetTool'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
@@ -121,7 +124,12 @@ function sequencePrompt(
 }
 
 export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudioProps) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const copy = sequenceCopy[lang]
+  const [motion, setMotion] = useState<{name: string; frames: SequenceFrame[]} | null>(null)
+  const [resultFrames, setResultFrames] = useState<SequenceFrame[]>([])
+  const [working, setWorking] = useState(false)
+  const resultVersion = useRef(0)
   const { token } = theme.useToken()
   const { openGenerator } = useAgentImageGenerator()
   const id = useId()
@@ -174,21 +182,60 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
   const canGenerate = (!requiresReference || Boolean(references.primary))
     && (mode === 'turnaround' || Boolean(activeDescription))
 
-  function generateSheet() {
+  async function acceptSheet(file: File, layout: SheetGrid) {
+    const version = ++resultVersion.current
+    let frames: SequenceFrame[] = []
+    try {
+      if (mode === 'freeSequence') frames = await readSequenceSheet(file, layout.columns, layout.rows)
+    } catch (cause) {
+      if (version !== resultVersion.current) return false
+      throw cause
+    }
+    if (version !== resultVersion.current) return false
+    setResultFrames(frames)
+    setSheet({ file, ...layout, version })
+    setReferenceError('')
+    return true
+  }
+
+  async function generateSheet() {
     if (!canGenerate) return
     const selected = activeSlots.flatMap((slot) => {
       const file = references[slot]
-      return file ? [{ slot, file }] : []
+      return file ? [{ role: REFERENCE_ROLES[slot] as string, file }] : []
     })
+    let motionFile: File | undefined
+    if (mode === 'freeSequence' && motion) {
+      setWorking(true)
+      try {
+        // The agent accepts three reference files. Preserve both endpoint poses at their original size.
+        if (selected.length === 3 && references.start && references.end) {
+          const file = await posePair(references.start, references.end)
+          selected.splice(1, 2, { role: 'the first pose on the left and the last pose on the right', file })
+        }
+        const atlas = await sequenceAtlas(motion.frames)
+        motionFile = new File([atlas], 'motion-reference.png', { type: 'image/png' })
+        if (selected.reduce((sum, ref) => sum + ref.file.size, atlas.size) > REFERENCE_LIMIT_MB * 1024 * 1024) {
+          setReferenceError(t('hd2dReferenceTotalLimit'))
+          return
+        }
+        setReferenceError('')
+      } catch (cause) { setReferenceError(copy.failure + ' (' + String(cause) + ')'); return }
+      finally { setWorking(false) }
+    }
+    const referenceNotes = selected.map(({ role }, index) => `Reference ${index + 1} is ${role}.`)
+    if (motionFile && motion) {
+      const frames = motion.frames
+      const timing = frames.length <= 128
+        ? 'Frame durations in milliseconds: ' + frames.map(frame => frame.delay).join(', ') + '.'
+        : 'Total motion duration in milliseconds: ' + frames.reduce((sum, frame) => sum + frame.delay, 0) + '.'
+      referenceNotes.push(`Reference ${selected.length + 1} is a motion guide with ${frames.length} poses in reading order, ${Math.ceil(Math.sqrt(frames.length))} columns. ${timing} Follow its movement.`)
+    }
     openGenerator({
-      initialPrompt: sequencePrompt(mode, grid, activeDescription, selected.map(({ slot }, index) =>
-        `Reference ${index + 1} is ${REFERENCE_ROLES[slot]}.`,
-      ).join(' ')),
+      initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' ')),
       title: t(title),
-      referenceImages: selected.map(({ file }) => file),
-      onUseImage: (file) => {
-        setSheet((current) => ({ file, ...grid, version: (current?.version ?? 0) + 1 }))
-      },
+      referenceImages: [...selected.map(({ file }) => file), ...(motionFile ? [motionFile] : [])],
+      onUseImage: file => acceptSheet(file, grid),
     })
   }
 
@@ -298,6 +345,24 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
           </Flex>
         )}
 
+        {mode === 'freeSequence' && <Flex vertical gap={8}>
+          <label>{copy.motion} <input type="file" aria-label={copy.motion} accept="image/gif,.gif" disabled={working} onChange={async event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (!file) return
+            setWorking(true)
+            try {
+              const frames = await readMotionGif(file)
+              setMotion({ name: file.name, frames })
+              setReferenceError('')
+            } catch (error) { setReferenceError(copy.failure + ' (' + String(error) + ')') }
+            finally { setWorking(false) }
+          }} /></label>
+          {motion && <>
+            <Flex gap={8} align="center">{motion.name}<Button disabled={working} onClick={() => setMotion(null)}>{copy.clear}</Button></Flex>
+            <SequenceFrameEditor frames={motion.frames} name={motion.name} change={frames => setMotion({ ...motion, frames })} />
+          </>}
+        </Flex>}
         {mode !== 'effects' && (
           <Flex vertical gap={6}>
             {activeSlots.map((slot) => (
@@ -379,14 +444,20 @@ export default function ImageSequenceStudio({ mode, onBack }: ImageSequenceStudi
           </tbody>
         </table>
 
+        {mode === 'freeSequence' && <label>{copy.sheet} <input type="file" aria-label={copy.sheet} accept={REFERENCE_TYPES.join(',')} onChange={event => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) acceptSheet(file, grid).catch(cause => setReferenceError(copy.failure + ' (' + String(cause) + ')'))
+        }} /></label>}
         <div>
-          <Button type="primary" onClick={generateSheet} disabled={!canGenerate}>{t('hd2dGenerateSheet')}</Button>
+          <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working}>{t('hd2dGenerateSheet')}</Button>
         </div>
       </Flex>
 
       {sheet && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor key={sheet.version} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name} change={setResultFrames} />}
           <SpriteSheetTool key={sheet.version} initialSheet={sheet} />
         </section>
       )}
