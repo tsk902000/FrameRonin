@@ -77,6 +77,7 @@ type SavedMapStitchState = {
   pan?: unknown
   zoom?: unknown
   hidePreviewBorders?: unknown
+  replacePixelTiles?: unknown
   hiddenPreviewTiles?: unknown
 }
 
@@ -232,12 +233,14 @@ function FeatheredPreviewImage({
   height,
   feather,
   alt,
+  maskImage,
 }: {
   upload: LoadedImage
   width: number
   height: number
   feather: Feather
   alt: string
+  maskImage?: string
 }) {
   const hasFeather = feather.top !== 0 || feather.right !== 0 || feather.bottom !== 0 || feather.left !== 0
   const previewKey = `${upload.url}:${width}:${height}:${feather.top}:${feather.right}:${feather.bottom}:${feather.left}`
@@ -262,7 +265,7 @@ function FeatheredPreviewImage({
   }, [feather, hasFeather, height, previewKey, upload.image, width])
 
   const src = hasFeather && generatedPreview?.key === previewKey ? generatedPreview.url : upload.url
-  return <img src={src} alt={alt} />
+  return <img src={src} alt={alt} style={{ maskImage }} />
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -351,7 +354,7 @@ function normalizeTilesState(value: unknown): Record<TileKey, Tile> {
     }
     return Number.isFinite(tile.x) && Number.isFinite(tile.y) && tile.w > 0 && tile.h > 0 ? [[key, tile] as const] : []
   })
-  if (entries.length === 0) throw new Error('拼接状态中的地图块数据无效')
+  if (entries.length === 0 && Object.keys(value).length > 0) throw new Error('拼接状态中的地图块数据无效')
   return Object.fromEntries(entries) as Record<TileKey, Tile>
 }
 
@@ -611,6 +614,7 @@ export default function MapStitch({ onBack }: Props) {
   const [tiles, setTiles] = useState<Record<TileKey, Tile>>(() =>
     tilesRecord(expansionTilesFrom(CENTER_TILE, 4, 0.15, 0.15)),
   )
+  const [replacePixelTiles, setReplacePixelTiles] = useState<Partial<Record<TileKey, boolean>>>({})
   const [tileUploads, setTileUploads] = useState<Partial<Record<TileKey, LoadedImage>>>({})
   const [tileFeathers, setTileFeathers] = useState<Partial<Record<TileKey, Feather>>>({})
   const [selectedKey, setSelectedKey] = useState<TileKey | null>(null)
@@ -734,6 +738,38 @@ export default function MapStitch({ onBack }: Props) {
     return ar.left < br.right && ar.right > br.left && ar.top < br.bottom && ar.bottom > br.top
   }
 
+  // Layer-based formats use source-over. Omit pixels hidden by later, unedited
+  // split crops so a half-transparent seam stays half-transparent on composition.
+  const splitCutouts = (tile: Tile, preview = false) => {
+    if (!source || !Object.values(replacePixelTiles).some(Boolean)) return []
+    const left = Math.round(tile.x * source.width)
+    const top = Math.round(tile.y * source.height)
+    const width = Math.round(tile.w * source.width)
+    const height = Math.round(tile.h * source.height)
+    return allTiles.slice(allTiles.indexOf(tile) + 1).flatMap(next => {
+      const key = tileKey(next.x, next.y)
+      if (!replacePixelTiles[key] || !tileUploads[key] || (preview && hiddenPreviewTiles[key]) ||
+          Object.values(featherForKey(key)).some(Boolean)) return []
+      const x = Math.round(next.x * source.width) - left
+      const y = Math.round(next.y * source.height) - top
+      const x0 = Math.max(0, x)
+      const y0 = Math.max(0, y)
+      const w = Math.min(width, x + Math.round(next.w * source.width)) - x0
+      const h = Math.min(height, y + Math.round(next.h * source.height)) - y0
+      return w > 0 && h > 0 ? [{ x: x0, y: y0, w, h }] : []
+    })
+  }
+
+  const previewMask = (tile: Tile) => {
+    const holes = splitCutouts(tile, true)
+    if (!source || !holes.length) return undefined
+    const width = Math.round(tile.w * source.width)
+    const height = Math.round(tile.h * source.height)
+    const cutouts = holes.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`).join('')
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><defs><mask id="m"><rect width="100%" height="100%" fill="white"/>${cutouts}</mask></defs><rect width="100%" height="100%" mask="url(#m)"/></svg>`
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+  }
+
   const createStitchedCanvas = async (): Promise<HTMLCanvasElement | null> => {
     if (!source) return null
     const exportTiles = completedTiles()
@@ -759,6 +795,8 @@ export default function MapStitch({ onBack }: Props) {
       const drawable = key === CENTER_KEY || (feather.top === 0 && feather.right === 0 && feather.bottom === 0 && feather.left === 0)
         ? image.image
         : featheredImageCanvas(image.image, drawWidth, drawHeight, feather)
+      // Original map crops share exact pixels. Repainting their alpha would darken the seams.
+      if (replacePixelTiles[key] && drawable === image.image) ctx.clearRect(left, top, drawWidth, drawHeight)
       ctx.drawImage(drawable, left, top, drawWidth, drawHeight)
     }
 
@@ -787,6 +825,7 @@ export default function MapStitch({ onBack }: Props) {
         ? image.image
         : featheredImageCanvas(image.image, layerCanvas.width, layerCanvas.height, feather)
       layerCtx.drawImage(drawable, 0, 0, layerCanvas.width, layerCanvas.height)
+      for (const r of splitCutouts(tile)) layerCtx.clearRect(r.x, r.y, r.w, r.h)
       layers.push({
         name: key === CENTER_KEY ? 'source' : `tile_${key.replace(',', '_')}`,
         left: Math.round((tile.x - bounds.minX) * bounds.unitW),
@@ -830,6 +869,7 @@ export default function MapStitch({ onBack }: Props) {
         Object.values(prev).forEach((item) => item && URL.revokeObjectURL(item.url))
         return {}
       })
+      setReplacePixelTiles({})
       setTileFeathers({})
       setHiddenPreviewTiles({})
       setHidePreviewBorders(false)
@@ -852,6 +892,7 @@ export default function MapStitch({ onBack }: Props) {
     }
     try {
       const upload = await loadImageFile(file)
+      setReplacePixelTiles(prev => ({ ...prev, [key]: false }))
       setTileUploads((prev) => {
         if (prev[key]) URL.revokeObjectURL(prev[key]!.url)
         return { ...prev, [key]: upload }
@@ -929,6 +970,7 @@ export default function MapStitch({ onBack }: Props) {
       const blob = await removeGeminiWatermarkFromBlob(upload.file)
       const cleanFile = new File([blob], `${getBaseName(upload.file)}_no_watermark.png`, { type: 'image/png' })
       const cleanImage = await loadImageFile(cleanFile)
+      setReplacePixelTiles(prev => ({ ...prev, [key]: false }))
       setTileUploads((prev) => {
         if (prev[key]) URL.revokeObjectURL(prev[key]!.url)
         return { ...prev, [key]: cleanImage }
@@ -1083,6 +1125,7 @@ export default function MapStitch({ onBack }: Props) {
             ? image.image
             : featheredImageCanvas(image.image, width, height, feather)
         tileCtx.drawImage(drawable, 0, 0, width, height)
+        for (const r of splitCutouts(tile)) tileCtx.clearRect(r.x, r.y, r.w, r.h)
         const blob = await canvasToBlob(tileCanvas)
         const name = key === CENTER_KEY ? 'source' : `tile_${key.replace(',', '_')}`
         const filename = `images/${safeFilename(name)}.png`
@@ -1175,6 +1218,7 @@ export default function MapStitch({ onBack }: Props) {
         zoom,
         hidePreviewBorders,
         hiddenPreviewTiles,
+        replacePixelTiles,
       }
 
       zip.file(STATE_MANIFEST_NAME, JSON.stringify(state, null, 2))
@@ -1225,6 +1269,7 @@ export default function MapStitch({ onBack }: Props) {
       Object.values(prev).forEach((item) => item && URL.revokeObjectURL(item.url))
       return nextTileUploads
     })
+    setReplacePixelTiles(booleanRecord(state.replacePixelTiles))
     setTiles(nextTiles)
     setTileFeathers(normalizeFeathersState(state.tileFeathers))
     setSelectedKey(typeof state.selectedKey === 'string' ? state.selectedKey : null)
@@ -1360,6 +1405,7 @@ export default function MapStitch({ onBack }: Props) {
           controller.signal.throwIfAborted()
         }
         const key = currentKey
+        setReplacePixelTiles(prev => ({ ...prev, [key]: false }))
         uploads[key] = loaded
         previous = loaded
         previousKey = key
@@ -1619,7 +1665,7 @@ export default function MapStitch({ onBack }: Props) {
                   height: stage.unitH,
                 }}
               >
-                <img src={source.url} alt="原图" />
+                <img src={source.url} alt="原图" style={{ maskImage: previewMask(CENTER_TILE) }} />
               </div>
 
               {Object.entries(tiles).map(([key, tile]) => {
@@ -1652,7 +1698,7 @@ export default function MapStitch({ onBack }: Props) {
                     }}
                   >
                     {upload && rect ? (
-                      <FeatheredPreviewImage upload={upload} width={rect.width} height={rect.height} feather={feather} alt={`${labelForTile(tile)} preview`} />
+                      <FeatheredPreviewImage maskImage={previewMask(tile)} upload={upload} width={rect.width} height={rect.height} feather={feather} alt={`${labelForTile(tile)} preview`} />
                     ) : upload ? (
                       <img src={upload.url} alt={`${labelForTile(tile)}预览`} />
                     ) : null}

@@ -65,6 +65,7 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'actionPack', title: 'actionPackTitle', description: 'actionPackIntro', Icon: ArrowsAltOutlined },
   { mode: 'skeletalAnimator', title: 'skeletalAnimatorTitle', description: 'skeletalAnimatorIntro', Icon: BlockOutlined },
   { mode: 'terrainEditor', title: 'terrainEditorTitle', description: 'terrainEditorIntro', Icon: EnvironmentOutlined },
+  { mode: 'scenePlayground', title: 'scenePlaygroundTitle', description: 'scenePlaygroundIntro', Icon: EnvironmentOutlined },
   { mode: 'videoTimeline', title: 'videoTimelineTitle', description: 'videoTimelineIntro', Icon: VideoCameraOutlined },
   { mode: 'freeSequence', title: 'sequenceFreeSequenceTitle', description: 'sequenceFreeSequenceIntro', Icon: RocketOutlined },
   { mode: 'reskin', title: 'sequenceReskinTitle', description: 'sequenceReskinIntro', Icon: PictureOutlined },

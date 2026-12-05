@@ -370,7 +370,15 @@ function mergeNearbyColorsImage(img: HTMLImageElement, strength: number): Promis
   })
 }
 
-export default function ImagePixelate() {
+interface ImagePixelateProps {
+  workbench?: 'alignment' | 'engine'
+  onSendToFineProcess?: (blob: Blob, suggestedFilename: string) => void
+}
+
+export default function ImagePixelate({ workbench, onSendToFineProcess }: ImagePixelateProps) {
+  const [limitColors, setLimitColors] = useState(false)
+  const [engineColors, setEngineColors] = useState(16)
+  const [edgeErosion, setEdgeErosion] = useState(0)
   const { t } = useLanguage()
   const [activeTab, setActiveTab] = useState<
     'pixelate' | 'mergeNearby' | 'color16' | 'advanced' | 'perfectPixel'
@@ -404,6 +412,16 @@ export default function ImagePixelate() {
   const [draftSelection, setDraftSelection] = useState<NaturalRect | null>(null)
   const previewImgRef = useRef<HTMLImageElement>(null)
   const selectDragRef = useRef<{ nx0: number; ny0: number } | null>(null)
+  const sourceRevision = useRef(0)
+  const replaceFile = (next: File | null) => {
+    sourceRevision.current++
+    setFile(next)
+    setResultUrl((old) => {
+      if (old) URL.revokeObjectURL(old)
+      return null
+    })
+    setResultBlob(null)
+  }
   const urlsRef = useRef({ originalUrl: null as string | null, resultUrl: null as string | null })
   urlsRef.current = { originalUrl, resultUrl }
 
@@ -418,6 +436,7 @@ export default function ImagePixelate() {
 
   useEffect(
     () => () => {
+      sourceRevision.current++
       if (urlsRef.current.originalUrl) URL.revokeObjectURL(urlsRef.current.originalUrl)
       if (urlsRef.current.resultUrl) URL.revokeObjectURL(urlsRef.current.resultUrl)
     },
@@ -502,6 +521,7 @@ export default function ImagePixelate() {
 
   const runPixelate = async () => {
     if (!file) return
+    const revision = sourceRevision.current
     setLoading(true)
     setResultUrl((old) => {
       if (old) URL.revokeObjectURL(old)
@@ -518,10 +538,12 @@ export default function ImagePixelate() {
       })
       URL.revokeObjectURL(url)
       const blob = await pixelateImage(img, pixelSize)
+      if (revision !== sourceRevision.current) return
       setResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateSuccess'))
     } catch (e) {
+      if (revision !== sourceRevision.current) return
       message.error(t('pixelateFailed') + ': ' + String(e))
     } finally {
       setLoading(false)
@@ -538,6 +560,7 @@ export default function ImagePixelate() {
       message.warning(t('pixelatePreviewSelectTooSmall', { n: PREVIEW_SELECTION_MIN_SIDE }))
       return
     }
+    const revision = sourceRevision.current
     setLoading(true)
     setAdvStatusKey(null)
     setResultUrl((old) => {
@@ -563,6 +586,7 @@ export default function ImagePixelate() {
         },
         (key) => setAdvStatusKey(key),
       )
+      if (revision !== sourceRevision.current) return
       setResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       if (upscaleCapped) {
@@ -574,6 +598,7 @@ export default function ImagePixelate() {
         message.success(t('pixelateAdvancedSuccess'))
       }
     } catch (e) {
+      if (revision !== sourceRevision.current) return
       message.error(t('pixelateAdvancedFailed') + ': ' + String(e))
     } finally {
       setLoading(false)
@@ -591,6 +616,7 @@ export default function ImagePixelate() {
       message.warning(t('pixelatePreviewSelectTooSmall', { n: PREVIEW_SELECTION_MIN_SIDE }))
       return
     }
+    const revision = sourceRevision.current
     setLoading(true)
     setResultUrl((old) => {
       if (old) URL.revokeObjectURL(old)
@@ -611,11 +637,28 @@ export default function ImagePixelate() {
         refineIntensity: ppRefine,
         fixSquare: ppFixSquare,
       })
-      const blob = await perfectPixelImageDataToPngBlob(out)
+      let blob = await perfectPixelImageDataToPngBlob(out)
+      if (workbench === 'engine' && (limitColors || edgeErosion > 0)) {
+        const { createWorkflowNode, runWorkflowOnBlob } = await import('../lib/roninProWorkflow')
+        const steps = []
+        if (limitColors) {
+          const colors = createWorkflowNode('colorQuantize')
+          colors.params = { qColors: engineColors, qDelta: 0 }
+          steps.push(colors)
+        }
+        if (edgeErosion > 0) {
+          const edges = createWorkflowNode('alphaFrontierErode')
+          edges.params.erosion = edgeErosion
+          steps.push(edges)
+        }
+        blob = await runWorkflowOnBlob(blob, steps)
+      }
+      if (revision !== sourceRevision.current) return
       setResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelatePerfectPixelSuccess', { w: out.width, h: out.height }))
     } catch (e) {
+      if (revision !== sourceRevision.current) return
       message.error(t('pixelatePerfectPixelFailed') + ': ' + formatError(e, t))
     } finally {
       setLoading(false)
@@ -628,6 +671,7 @@ export default function ImagePixelate() {
       message.warning(t('pixelateMergeNearbyNeedStrength'))
       return
     }
+    const revision = sourceRevision.current
     setLoading(true)
     setResultUrl((old) => {
       if (old) URL.revokeObjectURL(old)
@@ -644,10 +688,12 @@ export default function ImagePixelate() {
       })
       URL.revokeObjectURL(url)
       const blob = await mergeNearbyColorsImage(img, mergeNearbyStrength)
+      if (revision !== sourceRevision.current) return
       setResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelateMergeNearbySuccess'))
     } catch (e) {
+      if (revision !== sourceRevision.current) return
       message.error(t('pixelateMergeNearbyFailed') + ': ' + String(e))
     } finally {
       setLoading(false)
@@ -656,6 +702,7 @@ export default function ImagePixelate() {
 
   const run16Color = async () => {
     if (!file) return
+    const revision = sourceRevision.current
     setLoading(true)
     setResultUrl((old) => {
       if (old) URL.revokeObjectURL(old)
@@ -672,10 +719,12 @@ export default function ImagePixelate() {
       })
       URL.revokeObjectURL(url)
       const blob = await reduceTo16Colors(img, { method: color16Method, dither: color16Dither })
+      if (revision !== sourceRevision.current) return
       setResultBlob(blob)
       setResultUrl(URL.createObjectURL(blob))
       message.success(t('pixelate16ColorSuccess'))
     } catch (e) {
+      if (revision !== sourceRevision.current) return
       message.error(t('pixelate16ColorFailed') + ': ' + String(e))
     } finally {
       setLoading(false)
@@ -694,14 +743,7 @@ export default function ImagePixelate() {
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <StashDropZone
-        onStashDrop={(f) => {
-          setFile(f)
-          setResultUrl((old) => {
-            if (old) URL.revokeObjectURL(old)
-            return null
-          })
-          setResultBlob(null)
-        }}
+        onStashDrop={replaceFile}
         maxSizeMB={IMAGE_MAX_MB}
         onSizeError={() => message.error(t('imageSizeError'))}
       >
@@ -714,15 +756,10 @@ export default function ImagePixelate() {
               message.error(t('imageSizeError'))
               return false
             }
-            setFile(f)
-            setResultUrl((old) => {
-              if (old) URL.revokeObjectURL(old)
-              return null
-            })
-            setResultBlob(null)
+            replaceFile(f)
             return false
           }}
-          onRemove={() => setFile(null)}
+          onRemove={() => replaceFile(null)}
         >
           <p className="ant-upload-text">{t('imageUploadHint')}</p>
           <p className="ant-upload-hint">{t('imageFormats')}</p>
@@ -1039,6 +1076,7 @@ export default function ImagePixelate() {
                       <InputNumber
                         min={2}
                         max={512}
+                        aria-label={t('pixelatePerfectPixelGridCols')}
                         value={ppGridCols}
                         onChange={(v) => setPpGridCols(v ?? 32)}
                         style={{ width: 88, marginLeft: 8 }}
@@ -1049,6 +1087,7 @@ export default function ImagePixelate() {
                       <InputNumber
                         min={2}
                         max={512}
+                        aria-label={t('pixelatePerfectPixelGridRows')}
                         value={ppGridRows}
                         onChange={(v) => setPpGridRows(v ?? 32)}
                         style={{ width: 88, marginLeft: 8 }}
@@ -1120,8 +1159,20 @@ export default function ImagePixelate() {
               </Space>
             ),
           },
-        ]}
+        ].filter((item) => !workbench || item.key === 'perfectPixel')}
       />
+      {workbench === 'engine' && (
+        <Space wrap>
+          <Checkbox checked={limitColors} onChange={(e) => setLimitColors(e.target.checked)}>
+            {t('roninProWorkflowNode_colorQuantize')}
+          </Checkbox>
+          <InputNumber aria-label={t('roninProWorkflowQuantizeColors')} min={2} max={256} precision={0}
+            disabled={!limitColors} value={engineColors} onChange={(n) => setEngineColors(n ?? 16)} />
+          <label>{t('roninProWorkflowNode_alphaFrontierErode')}{' '}
+            <InputNumber min={0} max={100} precision={0} value={edgeErosion} onChange={(n) => setEdgeErosion(n ?? 0)} />
+          </label>
+        </Space>
+      )}
       <Space wrap>
         {activeTab === 'pixelate' && (
           <Button type="primary" loading={loading} onClick={runPixelate} disabled={!file}>
@@ -1151,6 +1202,11 @@ export default function ImagePixelate() {
         {activeTab === 'advanced' && advStatusKey && loading && (
           <Text type="secondary">{t(advStatusKey)}</Text>
         )}
+        {resultBlob && onSendToFineProcess && (
+          <Button onClick={() => onSendToFineProcess(resultBlob, (file?.name.replace(/\.[^.]+$/, '') || 'pixel') + '.png')}>
+            {t('imgSendToFineProcess')}
+          </Button>
+        )}
         {resultUrl && (
           <Button icon={<DownloadOutlined />} onClick={download}>
             {t('imgDownload')}
@@ -1169,7 +1225,7 @@ export default function ImagePixelate() {
               display: 'inline-block',
             }}
           >
-            <StashableImage src={resultUrl} alt="" style={{ maxWidth: '100%', maxHeight: 400, display: 'block', imageRendering: 'pixelated' }} />
+            <StashableImage src={resultUrl} alt={t('imgPreview')} style={{ maxWidth: '100%', maxHeight: 400, display: 'block', imageRendering: 'pixelated' }} />
           </div>
         </>
       )}

@@ -171,11 +171,15 @@ In **Effects**, download an original shockwave, comet or frost animation, edit i
 
 **Terrain Editor** starts from a seed, an imported heightmap or a CLI-generated heightmap. Sculpt the surface and save the editable project, a grayscale heightmap or a GLB mesh. **Video Timeline** combines videos and stills with per-clip trims, captions and effects and an optional audio track. Export runs in real time at 640×360. Keep the tab active until the download finishes.
 
+**Scene Playground** lets you place a player and other characters on an imported or generated map. Give the characters dialogue, walk with the arrow keys or WASD, and press E to talk. The scene file includes the artwork and character positions.
+
 Open **Free Image Canvas** from the home screen or press **Z**. Import or generate images, choose content and style references, and select a card to create edited versions. Save the canvas to reopen the images and their branches. In **RoninPro → Custom workflow**, the skill's text-to-image, uploaded-reference and connected-reference templates can run with a local CLI.
 
 Select **One prompt per line** on a blueprint image node to run up to 32 prompts with a shared reference or text alone. Check the request count, then click Run. Completed rows stay available while you retry individual failures.
 
 **Layer Composer** opens layered RGB raster PSD files and can export an edited PSD or a flattened PNG. **Map Stitch** can expand into multiple positions using successive overlap references. **Tile Map Editor** supports 16- and 47-tile terrain rules and 16-tile wall rules. Download its Godot ZIP for a runnable project with an editable map and a reusable TileSet.
+
+In **RoninPro**, **Large Map Split** previews overlapping crops and exports a ZIP that opens in Map Stitch. **Square to Isometric** converts a square-tile atlas into a transparent diamond-tile atlas. **Pixel Alignment** adjusts the pixel grid, while **Pixel Engine** adds palette and edge controls and can send the processed image to Fine Processing.
 
 For 3D assets, open **HD-2D Model Optimizer** and select one glTF or GLB plus any companion files, or select their folder. Preview the original and optimized model, then download the packed GLB. You can reduce triangles, resize textures, apply nearest-neighbor sampling and bake base-color tints. For a new material texture, choose the material and open the local image generator. Models and companion files are processed in the browser. A generation request sends its prompt and selected texture reference to your chosen CLI.
 

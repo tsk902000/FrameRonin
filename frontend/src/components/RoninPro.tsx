@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button, Card, Col, Row, Typography } from 'antd'
 import {
   AppstoreOutlined,
@@ -22,6 +22,9 @@ import RoninProDuplicateFrames from './RoninProDuplicateFrames'
 import RoninProNftClaim from './RoninProNftClaim'
 import RoninProRseprite from './RoninProRseprite'
 import RoninProScatterSlice from './RoninProScatterSlice'
+import RoninProIsometric from './RoninProIsometric'
+import ImagePixelate from './ImagePixelate'
+import LargeMapSplit from './LargeMapSplit'
 import RoninProSheetPro from './RoninProSheetPro'
 import RoninProUnifySize from './RoninProUnifySize'
 
@@ -29,6 +32,30 @@ const ACCENT = '#b55233'
 const ICON_BOX = 44
 
 const RONIN_FEATURE_ENTRIES = [
+  {
+    id: 'pixelAlignment' as const,
+    Icon: AppstoreOutlined,
+    titleKey: 'pixelAlignmentTitle',
+    descKey: 'pixelAlignmentDesc',
+  },
+  {
+    id: 'pixelEngine' as const,
+    Icon: ExperimentOutlined,
+    titleKey: 'pixelEngineTitle',
+    descKey: 'pixelEngineDesc',
+  },
+  {
+    id: 'isometric' as const,
+    Icon: AppstoreOutlined,
+    titleKey: 'isoTitle',
+    descKey: 'isoDesc',
+  },
+  {
+    id: 'largeMapSplit' as const,
+    Icon: ScissorOutlined,
+    titleKey: 'largeMapSplitTitle',
+    descKey: 'largeMapSplitDesc',
+  },
   {
     id: 'sheetPro' as const,
     Icon: AppstoreOutlined,
@@ -99,27 +126,17 @@ const RONIN_FEATURE_ENTRIES = [
 
 interface RoninProProps {
   onBack?: () => void
-  deepLinkFeature?: string | null
-  onDeepLinkConsumed?: () => void
+  initialFeature?: string | null
   onSendToFineProcess?: (blob: Blob, suggestedFilename: string) => void
 }
 
 export default function RoninPro({
   onBack,
-  deepLinkFeature = null,
-  onDeepLinkConsumed,
+  initialFeature = null,
   onSendToFineProcess,
 }: RoninProProps) {
   const { t } = useLanguage()
-  const [activeFeature, setActiveFeature] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!deepLinkFeature) return
-    setActiveFeature(deepLinkFeature)
-    onDeepLinkConsumed?.()
-  }, [deepLinkFeature, onDeepLinkConsumed])
-
-  const displayedFeature = deepLinkFeature === 'sheetPro' ? 'sheetPro' : activeFeature
+  const [displayedFeature, setActiveFeature] = useState(initialFeature)
   const shellMaxWidth =
     displayedFeature === 'customWorkflow' || displayedFeature === 'rseprite' || displayedFeature === 'sheetPro' || displayedFeature === 'scatterSlice'
       ? 'min(calc(100vw - 40px), 1920px)'
@@ -254,6 +271,12 @@ export default function RoninPro({
             ))}
           </Row>
         </div>
+      ) : displayedFeature === 'pixelAlignment' || displayedFeature === 'pixelEngine' ? (
+        <ImagePixelate key={displayedFeature} workbench={displayedFeature === 'pixelAlignment' ? 'alignment' : 'engine'} onSendToFineProcess={onSendToFineProcess} />
+      ) : displayedFeature === 'isometric' ? (
+        <RoninProIsometric />
+      ) : displayedFeature === 'largeMapSplit' ? (
+        <LargeMapSplit />
       ) : displayedFeature === 'customSlice' ? (
         <RoninProCustomSlice />
       ) : displayedFeature === 'scatterSlice' ? (

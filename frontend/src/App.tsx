@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { ArrowLeftOutlined, HistoryOutlined, PictureOutlined } from '@ant-design/icons'
 import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, Spin, Steps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
@@ -46,6 +46,7 @@ const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
 const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
 const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
+const ScenePlayground = lazy(() => import('./components/ScenePlayground'))
 const ModelOptimizer = lazy(() => import('./components/ModelOptimizer'))
 import ParamsStep from './components/ParamsStep'
 import UploadStep from './components/UploadStep'
@@ -122,7 +123,6 @@ function App() {
   const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
   const [roninProDeepLink, setRoninProDeepLink] = useState<string | null>(null)
-  const consumeRoninProDeepLink = useCallback(() => setRoninProDeepLink(null), [])
   const [imageSubMode, setImageSubMode] = useState<ImageSubMode | 'select'>('select')
   /** 常规处理 → 精细处理 图稿传递 */
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
@@ -568,8 +568,7 @@ function App() {
             <Card>
               <RoninPro
                 onBack={() => { setRoninProDeepLink(null); setMode(null) }}
-                deepLinkFeature={roninProDeepLink}
-                onDeepLinkConsumed={consumeRoninProDeepLink}
+                initialFeature={roninProDeepLink}
                 onSendToFineProcess={(blob, suggestedFilename) => {
                   const name = /\.(png|jpe?g|webp)$/i.test(suggestedFilename)
                     ? suggestedFilename
@@ -588,6 +587,8 @@ function App() {
             <AiPixelAnimalsHub onBack={() => setMode(null)} />
           ) : mode === 'gemPixelPotpourri' ? (
             <GemPixelPotpourriHub onBack={() => setMode(null)} />
+          ) : mode === 'scenePlayground' ? (
+            <Suspense fallback={<Spin />}><ScenePlayground onBack={() => setMode(null)} /></Suspense>
           ) : mode === 'spriteEquipment' ? (
             <Suspense fallback={<Spin />}>
               <SpriteEquipment onBack={() => setMode(null)} onContinue={(next, reference) => {
