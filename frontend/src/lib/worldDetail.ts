@@ -1,7 +1,8 @@
 // High-resolution heights for 2048 and 4096 heightmap exports. The world pipeline (rivers, pads, roads, collision,
 // mesh) stays on its grid of at most 257 samples; this pass samples a 513 or 1025 grid and adds the fractal noise
 // octaves that the coarse grid cannot hold, kept off water, roads and town pads, so the exported R16 carries real
-// generated detail instead of a bilinear upsample.
+// generated detail instead of a bilinear upsample. Around plants and hotspot markers the detail fades out, so a
+// heightmap terrain built from the R16 meets them at the heights the scene gives them.
 import { clamp01, smoothstep, valueNoise } from './worldNoise'
 import type { DetailGrid, WorldField } from './worldTypes'
 
@@ -20,6 +21,30 @@ export interface DetailInput {
   seed: string
   /** Cells (coarse grid) where no detail is added: water, roads and town pads. */
   keepFlat: (index: number) => boolean
+  /** Points (metres, centred on the map) whose ground keeps the generator heights: vegetation and hotspot markers. */
+  anchors: readonly { x: number; z: number }[]
+}
+
+/** Detail samples within this many detail cells of an anchor add nothing (covers every sample an R16 lookup there blends). */
+const ANCHOR_CLEAR = 2
+/** The detail then returns over this many more detail cells. */
+const ANCHOR_FADE = 2
+
+/** 1 away from anchors, 0 next to them; one value per detail sample. */
+function anchorMask(side: number, span: number, anchors: DetailInput['anchors']): Float32Array {
+  const mask = new Float32Array(side * side).fill(1)
+  const reach = ANCHOR_CLEAR + ANCHOR_FADE
+  for (const { x, z } of anchors) {
+    const ax = (x / span + 0.5) * (side - 1), az = (z / span + 0.5) * (side - 1)
+    const x0 = Math.max(0, Math.ceil(ax - reach)), x1 = Math.min(side - 1, Math.floor(ax + reach))
+    for (let gz = Math.max(0, Math.ceil(az - reach)); gz <= Math.min(side - 1, Math.floor(az + reach)); gz++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        const i = gz * side + gx
+        mask[i] = Math.min(mask[i], smoothstep(ANCHOR_CLEAR, reach, Math.hypot(gx - ax, gz - az)))
+      }
+    }
+  }
+  return mask
 }
 
 /** 1 away from flat cells, 0 on them, fading over one coarse cell; bilinear lookup at grid coordinates. */
@@ -46,7 +71,7 @@ function bilinear(grid: Float32Array, side: number, gx: number, gz: number): num
 
 /**
  * The world heights on a side × side grid: bilinear terrain plus the missing noise octaves (two for 513, three for
- * 1025), faded out near the sea line and on flat cells. Deterministic for a seed.
+ * 1025), faded out near the sea line, on flat cells and around anchors. Deterministic for a seed.
  */
 export function buildDetail(input: DetailInput, side: number): DetailGrid {
   const { field, seed } = input
@@ -54,6 +79,7 @@ export function buildDetail(input: DetailInput, side: number): DetailGrid {
   const octaves = Math.max(1, Math.round(Math.log2((side - 1) / 256)) + 1)
   const noise = valueNoise(seed + ':detail')
   const mask = flatMask(coarse, input.keepFlat)
+  const anchored = anchorMask(side, field.span, input.anchors)
   const heights = new Float32Array(side * side)
   for (let z = 0; z < side; z++) for (let x = 0; x < side; x++) {
     const gx = x * scale, gz = z * scale, u = x / (side - 1), v = z / (side - 1)
@@ -65,7 +91,7 @@ export function buildDetail(input: DetailInput, side: number): DetailGrid {
       amplitude *= 0.5
     }
     const shore = smoothstep(field.sea, field.sea + 0.04, base)
-    heights[z * side + x] = clamp01(base + detail * mask(gx, gz) * shore)
+    heights[z * side + x] = clamp01(base + detail * mask(gx, gz) * anchored[z * side + x] * shore)
   }
   return { side, heights }
 }

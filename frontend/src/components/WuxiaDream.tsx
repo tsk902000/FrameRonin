@@ -24,7 +24,7 @@ interface Props {
 export default function WuxiaDream({ onBack, onOpenTool, onRefineTerrain, refined }: Props) {
   const { lang } = useLanguage()
   const c = wuxiaCopy[lang]
-  const { project, update, replace, draft } = useWuxiaProject(lang)
+  const { project, update, replace, draft, draftSaved } = useWuxiaProject(lang)
   const library = useNpcRecords()
   const [step, setStep] = useState(0)
   const applied = useRef<Refinement | null>(null)
@@ -46,7 +46,7 @@ export default function WuxiaDream({ onBack, onOpenTool, onRefineTerrain, refine
       <p>{c.intro}</p>
     </header>
     <WuxiaGuide copy={c} direction={project.direction} onDirection={direction => update(p => withDirection(p, direction))} onStep={openStep} />
-    <WuxiaWorkbench project={project} update={update} replace={replace} lang={lang} copy={c} step={step} onStep={setStep} library={library} draft={draft} onOpenTool={onOpenTool}
+    <WuxiaWorkbench project={project} update={update} replace={replace} lang={lang} copy={c} step={step} onStep={setStep} library={library} draft={draft} draftSaved={draftSaved} onOpenTool={onOpenTool}
       onRefineTerrain={onRefineTerrain} />
   </main>
 }

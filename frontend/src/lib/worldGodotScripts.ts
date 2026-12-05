@@ -230,6 +230,12 @@ export function worldReadme(sizes: WorldReadmeInfo): string {
     'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
     'heightmap.r16       ' + sizes.heightmap + 'x' + sizes.heightmap + ' little-endian unsigned 16-bit heights (0 = lowest, 65535 = relief)'
       + (sizes.detail ? ', from a ' + sizes.detail + 'x' + sizes.detail + ' detail grid generated with extra noise octaves.' : '.'),
+    ...(sizes.detail ? [
+      '                    terrain.glb and the HeightMapShape3D collision stay on the ' + sizes.side + 'x' + sizes.side + ' generator grid. The detail',
+      '                    is left out under water, roads, town pads, vegetation and hotspot markers, so a heightmap terrain',
+      '                    built from heightmap.r16 meets the plants and markers of world.tscn; elsewhere it differs from',
+      '                    terrain.glb by up to about 3% of the relief.',
+    ] : []),
     'heightmap16.png     The same heights as a 16-bit greyscale PNG.',
     'control.png         Splat weights per sample: R grass, G rock, B snow, A sand (control.png.import keeps it lossless).',
     'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the four slots of materials/ by control.png;',

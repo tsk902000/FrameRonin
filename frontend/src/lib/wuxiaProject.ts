@@ -1,11 +1,11 @@
 // Wuxia Dream project: one seed shared by the world, the town and the roster.
 // The saved JSON ("frameronin-wuxia-dream") round-trips all three steps and is validated field by field when it is
-// loaded. Version 2 adds an optional terrain refined in the Terrain Editor; projects without one are still written
-// as version 1, and version 1 files load unchanged.
+// loaded. Version 2 adds an optional terrain refined in the Terrain Editor (written compactly on one line, with exact
+// 32-bit heights); projects without one are still written as version 1, and version 1 files load unchanged.
 import { readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, type BuildingLayout, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
 import { defaultGameplay, newNpcEntry, NPC_ID_PATTERN, type NpcGameplay, type NpcRole } from './npcLibrary'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
-import { readTerrainOverride, terrainOverrideJson, type Refinement } from './worldRefine'
+import { atSavedPrecision, readTerrainOverride, terrainOverrideJson, type Refinement } from './worldRefine'
 import { defaultWorld, readWorldOptions, type TerrainOverride, type WorldOptions } from './worldTypes'
 
 export const WUXIA_SLOTS = ['hero', 'companion', 'rival', 'merchant'] as const
@@ -106,10 +106,13 @@ export function withSeed(project: WuxiaProject, seed: string): WuxiaProject {
     town: { ...project.town, recipe: { ...project.town.recipe, seed: seedNumber(clean) }, overrides: {} } }
 }
 
-/** Generates the world on a terrain refined in the Terrain Editor (Wuxia worlds keep scale 1 and the native heightmap). */
+/**
+ * Generates the world on a terrain refined in the Terrain Editor (Wuxia worlds keep scale 1 and the native heightmap).
+ * The terrain is kept at the precision of the saved form, so saving or reloading the draft regenerates this world.
+ */
 export function withRefinedTerrain(project: WuxiaProject, refinement: Refinement): WuxiaProject {
   const world = readWorldOptions({ ...refinement.options, seed: project.seed, exportScale: 1, heightmapSize: 0 })
-  return { ...project, version: 2, world, terrain: refinement.terrain }
+  return { ...project, version: 2, world, terrain: atSavedPrecision(refinement.terrain) }
 }
 
 /** Goes back to the generated landform. */
@@ -118,6 +121,16 @@ export function withoutTerrain(project: WuxiaProject): WuxiaProject {
   const rest: WuxiaProject = { ...project, version: 1 }
   delete rest.terrain
   return rest
+}
+
+/**
+ * Uses the options of a World Generator recipe (at scale 1 and the native heightmap). A refined terrain is kept only
+ * when the recipe has its seed and grid size: a recipe of another size describes another landform, and keeping the
+ * terrain would leave the world and the terrain on different grids.
+ */
+export function withWorldRecipe(project: WuxiaProject, options: WorldOptions): WuxiaProject {
+  const base = project.terrain && project.terrain.side !== options.side ? withoutTerrain(project) : project
+  return withSeed({ ...base, world: { ...options, exportScale: 1, heightmapSize: 0 } }, options.seed)
 }
 
 const ACTOR_DEFAULTS: Readonly<Record<WuxiaLang, Record<WuxiaSlot, { name: string; lines: string[] }>>> = {
@@ -164,9 +177,16 @@ export function defaultWuxiaProject(lang: WuxiaLang, seed = '青石镇'): WuxiaP
   return withDirection(project, 'wanderer')
 }
 
+/**
+ * The project file (and this browser's draft). The settings are indented; a refined terrain (base64 heights, paint
+ * layers and plants) is written on one line after them, so it adds no indentation to the draft in localStorage.
+ */
 export function wuxiaProjectJson(project: WuxiaProject): string {
   const { terrain, ...rest } = project
-  return JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...rest, version: terrain ? 2 : 1, ...(terrain ? { terrain: terrainOverrideJson(terrain) } : {}) }, null, 2)
+  const settings = JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...rest, version: terrain ? 2 : 1 }, null, 2)
+  if (!terrain) return settings
+  // An indented object ends with "\n}": the terrain becomes its last member.
+  return `${settings.slice(0, -2)},\n  "terrain": ${JSON.stringify(terrainOverrideJson(terrain))}\n}`
 }
 
 function fail(field: string): never {
@@ -250,9 +270,11 @@ function readBody(text: string): ProjectBody {
   if (world.seed !== seed || world.exportScale !== 1) fail('world')
   const roster = Array.isArray(doc.roster) && doc.roster.length === WUXIA_SLOTS.length ? doc.roster : fail('roster')
   const terrain = readTerrain(doc)
-  if (terrain && terrain.side !== world.side) fail('terrain')
   return { version: terrain ? 2 : 1, seed, direction, world, town: readTown(doc.town), roster, ...(terrain ? { terrain } : {}) }
 }
+
+/** A refined terrain whose grid differs from the world options (the world is always generated on the terrain's grid). */
+const offGrid = (body: Pick<WuxiaProject, 'world' | 'terrain'>): boolean => Boolean(body.terrain && body.terrain.side !== body.world.side)
 
 /** The refined terrain of a version 2 document, if any. */
 function readTerrain(doc: Record<string, unknown>): TerrainOverride | undefined {
@@ -263,6 +285,7 @@ function readTerrain(doc: Record<string, unknown>): TerrainOverride | undefined 
 /** Reads a saved project from untrusted text: size, format, version and every field are checked, and the town must use the shared seed. */
 export function readWuxiaProject(text: string): WuxiaProject {
   const body = readBody(text)
+  if (offGrid(body)) fail('terrain')
   if (body.town.recipe.seed !== seedNumber(body.seed)) fail('town.recipe.seed')
   return { ...body, roster: WUXIA_SLOTS.map((slot, i) => readActor(body.roster[i], slot)) }
 }
@@ -272,14 +295,17 @@ export interface WuxiaDraft { project: WuxiaProject; repaired: boolean }
 /**
  * Reads this browser's draft. The world and town are checked as strictly as a file, but a draft may hold unfinished
  * roster edits (a cleared name or item): those are refilled with the slot's defaults instead of losing the whole draft,
- * and a town seed that drifted from the shared seed is realigned. `repaired` says whether anything was changed.
+ * a town seed that drifted from the shared seed is realigned, and world options on another grid than the refined
+ * terrain take the terrain's grid (the one the world was generated on). `repaired` says whether anything was changed.
  */
 export function readWuxiaDraft(text: string, lang: WuxiaLang): WuxiaDraft {
-  const body = readBody(text)
+  const read = readBody(text)
+  const regrid = offGrid(read)
+  const body = regrid && read.terrain ? { ...read, world: { ...read.world, side: read.terrain.side } } : read
   const actors = WUXIA_SLOTS.map((slot, i) => draftActor(body.roster[i], slot, lang))
   const project: WuxiaProject = { ...body, roster: actors.map(a => a.actor) }
   const drifted = project.town.recipe.seed !== seedNumber(project.seed)
-  return { project: drifted ? withSeed(project, project.seed) : project, repaired: drifted || actors.some(a => a.repaired) }
+  return { project: drifted ? withSeed(project, project.seed) : project, repaired: drifted || regrid || actors.some(a => a.repaired) }
 }
 
 /** Uses an imported building layout as the town on the shared seed; its per-building edits only fit when it was made with that seed. */

@@ -28,6 +28,8 @@ interface Props {
   onStep: (step: number) => void
   library: NpcLibraryState
   draft: DraftState
+  /** False when this browser refused the last draft write. */
+  draftSaved: boolean
   onOpenTool: (tool: WuxiaTool) => void
   onRefineTerrain?: (session: RefineSession, options: WorldOptions) => void
 }
@@ -118,6 +120,7 @@ export default function WuxiaWorkbench(props: Props) {
       <label className="wuxia-switch" title={c.curvedEavesHint}><Switch size="small" aria-label={c.curvedEaves} checked={curvedEaves} onChange={setCurvedEaves} />{c.curvedEaves}</label>
     </div>
     <DraftNotice draft={props.draft} copy={c} />
+    {!props.draftSaved && project.terrain && <Alert type="warning" showIcon role="alert" title={c.draftNotSaved} />}
     {notice && <Alert type={notice.type} showIcon role={notice.type === 'success' ? 'status' : 'alert'} title={notice.text} closable={{ onClose: () => setNotice(null) }} />}
     {missing.length > 0 && <Alert type="warning" showIcon title={c.libraryMissing(missing.map(a => a.npcId).join(', '))} />}
     <Steps current={step} onChange={onStep} items={[{ title: c.stepWorld }, { title: c.stepTown }, { title: c.stepRoster }]} />

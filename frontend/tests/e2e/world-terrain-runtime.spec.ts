@@ -13,6 +13,9 @@ import { terrainGodotProject } from '../../src/lib/terrainGodot'
 import { applyPaint, forStroke, type TerrainPaint } from '../../src/lib/terrainPaint'
 import { paintPlants, type PlantInstance } from '../../src/lib/terrainPlants'
 import { splatShader } from '../../src/lib/terrainSplat'
+import { SceneText, worldScene } from '../../src/lib/worldGodotScene'
+import { addNavigation, MAX_NAVIGATION_COLUMNS, MAX_NAVIGATION_LAYERS } from '../../src/lib/worldNavigation'
+import { scaleWorld } from '../../src/lib/worldSample'
 
 const GODOT = process.env.FRAMERONIN_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
@@ -154,6 +157,39 @@ test('a terrain export ships the shared environment, water, painted vegetation, 
     nav: { from: walk(20, 30), to: walk(40, 34) }, deform: { ...walk(30, 30), radius: 6, amount: 2 },
     paint: { ...walk(20, 44), slot: 5, name: 'Soil' }, hole: { ...walk(36, 22), radius: 3 },
   }, 'Terrain runtime')
+})
+
+/** The baked grid of a scene's NavigationMesh: columns, height voxels and whether the agent sizes sit on the voxel grid. */
+function navigationGrid(scene: string) {
+  const value = (key: string) => Number(scene.match(new RegExp(`^${key} = ([\\d.]+)$`, 'm'))![1])
+  const [, , , sx, sy, sz] = scene.match(/^filter_baking_aabb = AABB\(([^)]*)\)$/m)![1].split(', ').map(Number)
+  const cell = value('cell_size'), layer = value('cell_height')
+  const whole = (n: number) => Math.abs(n - Math.round(n)) < 1e-6
+  return {
+    cell, layer, columns: Math.round(sx / cell) * Math.round(sz / cell), layers: sy / layer, span: sx,
+    onGrid: whole(value('agent_height') / layer) && whole(value('agent_max_climb') / layer) && whole(value('agent_radius') / cell),
+  }
+}
+
+test('navigation stays within the Godot and Recast bake limits up to export scale 16', () => {
+  const sizes: [number, number][] = []
+  for (const exportScale of [1, 4, 16]) {
+    const world = scaleWorld(generateWorld({ seed: 'Wide plains', side: 65, span: 1024, exportScale }), exportScale)
+    const grid = navigationGrid(worldScene(world, { water: false, roads: false }))
+    expect(grid.span).toBeCloseTo(world.terrain.span + 2, 3)
+    expect(grid.columns, `scale ${exportScale}`).toBeLessThanOrEqual(MAX_NAVIGATION_COLUMNS ** 2)
+    expect(grid.layers, `scale ${exportScale}`).toBeLessThan(MAX_NAVIGATION_LAYERS)
+    expect(grid.onGrid).toBe(true)
+    sizes.push([grid.cell, grid.layer])
+  }
+  expect(sizes[0], 'export scale 1 keeps the fine grid').toEqual([1, 0.25])
+  // A refined terrain may rise 1024 m; at scale 16 that needs taller voxels.
+  const scene = new SceneText()
+  addNavigation(scene, { dir: 'world', parent: '.', span: 16384, relief: 16384, waterLevel: 400 })
+  const tall = navigationGrid(scene.toString())
+  expect(tall.columns).toBeLessThanOrEqual(MAX_NAVIGATION_COLUMNS ** 2)
+  expect(tall.layers).toBeLessThan(MAX_NAVIGATION_LAYERS)
+  expect(tall.onGrid).toBe(true)
 })
 
 test('a world export bakes navigation, collides with trunks and rocks, and accepts run-time terrain edits', async () => {

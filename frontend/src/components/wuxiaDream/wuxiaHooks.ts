@@ -29,8 +29,12 @@ function setAside(text: string): boolean {
   try { localStorage.setItem(UNREADABLE_KEY, text); return true } catch { return false }
 }
 
-function writeDraft(project: WuxiaProject): void {
-  try { localStorage.setItem(DRAFT_KEY, wuxiaProjectJson(project)) } catch { /* Private windows and full storage only lose the convenience draft. */ }
+/** False when storage refuses the draft (blocked or full); the page warns when that would lose a refined terrain. */
+function writeDraft(project: WuxiaProject): boolean {
+  try {
+    localStorage.setItem(DRAFT_KEY, wuxiaProjectJson(project))
+    return true
+  } catch { return false }
 }
 
 export type ProjectUpdate = (update: (project: WuxiaProject) => WuxiaProject) => void
@@ -40,6 +44,8 @@ export interface WuxiaProjectState {
   update: ProjectUpdate
   replace: (project: WuxiaProject) => void
   draft: DraftState
+  /** False after storage refused the last draft write (for example when localStorage is full). */
+  draftSaved: boolean
 }
 
 /**
@@ -49,6 +55,7 @@ export interface WuxiaProjectState {
 export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
   const [loaded] = useState(() => loadDraft(lang))
   const [project, setProject] = useState(loaded.project)
+  const [draftSaved, setDraftSaved] = useState(true)
   const unsaved = useRef<WuxiaProject | null>(null)
   const writable = useRef(loaded.draft.status !== 'unreadable')
   useEffect(() => {
@@ -57,7 +64,7 @@ export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
   useEffect(() => {
     unsaved.current = project
     const timer = setTimeout(() => {
-      if (writable.current) writeDraft(project)
+      if (writable.current) setDraftSaved(writeDraft(project))
       unsaved.current = null
     }, DRAFT_DELAY_MS)
     return () => clearTimeout(timer)
@@ -68,7 +75,7 @@ export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
     unsaved.current = null
   }, [])
   const update = useCallback<ProjectUpdate>(change => setProject(previous => change(previous)), [])
-  return { project, update, replace: setProject, draft: loaded.draft }
+  return { project, update, replace: setProject, draft: loaded.draft, draftSaved }
 }
 
 export interface NpcLibraryState { records: NpcRecord[]; error: string; loaded: boolean }

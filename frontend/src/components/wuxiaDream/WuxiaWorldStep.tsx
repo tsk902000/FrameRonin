@@ -2,7 +2,7 @@ import { Alert, Button, Flex, Typography } from 'antd'
 import { readWorldRecipe, worldRecipeJson } from '../../lib/godotWorld'
 import { startRefinement, type RefineSession } from '../../lib/worldRefine'
 import type { WorldOptions } from '../../lib/worldTypes'
-import { MAX_SEED_LENGTH, withoutTerrain, withSeed, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
+import { withoutTerrain, withWorldRecipe, type WuxiaLang, type WuxiaProject } from '../../lib/wuxiaProject'
 import { padForTown, type PlacedTown } from '../../lib/wuxiaTown'
 import { download } from '../buildingGenerator/files'
 import { worldCopy } from '../worldGeneratorCopy'
@@ -40,7 +40,7 @@ function withOption<K extends keyof WorldOptions>(world: WorldOptions, key: K, v
 export default function WuxiaWorldStep({ project, update, lang, copy: c, placed, onOpenWorld, onRefineTerrain, onError }: Props) {
   function importRecipe(text: string) {
     const options = readWorldRecipe(text)
-    update(p => withSeed({ ...p, world: { ...options, exportScale: 1, heightmapSize: 0 } }, options.seed.slice(0, MAX_SEED_LENGTH)))
+    update(p => withWorldRecipe(p, options))
   }
   function fitPad() {
     if (!placed) return

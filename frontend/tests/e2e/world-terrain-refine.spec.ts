@@ -7,14 +7,17 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { expect, test, type Page } from '@playwright/test'
-import { generateWorld, worldProject } from '../../src/lib/godotWorld'
+import { generateWorld, readWorldRecipe, worldProject, worldRecipeJson } from '../../src/lib/godotWorld'
 import { applyBrush, readProject, type Terrain } from '../../src/lib/terrain'
 import { applyPaint, forStroke } from '../../src/lib/terrainPaint'
-import { PAINT_TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
+import { plantsJson } from '../../src/lib/terrainPlants'
+import { bytesToBase64, PAINT_TERRAIN_FORMAT, terrainProjectJson } from '../../src/lib/terrainProject'
 import { heightmap16, resampleHeights } from '../../src/lib/worldRasters'
 import { finishRefinement, startRefinement } from '../../src/lib/worldRefine'
 import { WATER_SEA } from '../../src/lib/worldTypes'
-import { defaultWuxiaProject, readWuxiaProject, withRefinedTerrain, withSeed, wuxiaProjectJson } from '../../src/lib/wuxiaProject'
+import {
+  defaultWuxiaProject, readWuxiaDraft, readWuxiaProject, withRefinedTerrain, withSeed, withWorldRecipe, wuxiaProjectJson,
+} from '../../src/lib/wuxiaProject'
 
 const GODOT = process.env.FRAMERONIN_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
@@ -119,15 +122,73 @@ test('Wuxia projects save a refined terrain as version 2 and a new seed drops it
   const world = generateWorld(base.world)
   const session = startRefinement(world)
   const project = withRefinedTerrain(base, finishRefinement(session, raised(session.terrain, 30, 30), base.world))
-  const json = JSON.parse(wuxiaProjectJson(project))
+  const text = wuxiaProjectJson(project)
+  const json = JSON.parse(text)
   expect(json.version).toBe(2)
   expect(json.terrain.side).toBe(base.world.side)
-  const back = readWuxiaProject(JSON.stringify(json))
-  expect(back.terrain!.heights.length).toBe(base.world.side ** 2)
-  back.terrain!.heights.forEach((h, k) => { if (k % 97 === 0) expect(h).toBeCloseTo(project.terrain!.heights[k], 4) })
-  expect(back.terrain!.paint!.plants.length).toBe(project.terrain!.paint!.plants.length)
+  // The terrain is one compact line after the indented settings; plants are packed like the other layers.
+  expect(text.split('\n').at(-2)).toMatch(/^ {2}"terrain": \{"side":129,/)
+  expect(typeof json.terrain.plants).toBe('string')
+  expect(json.terrain.paint.plants).toBeUndefined()
+  const back = readWuxiaProject(text)
+  expect(Array.from(back.terrain!.heights), 'heights are saved exactly').toEqual(Array.from(project.terrain!.heights))
+  expect(back.terrain!.paint!.plants, 'plants are kept at their saved precision').toEqual(project.terrain!.paint!.plants)
   expect(withSeed(project, project.seed).terrain, 'the same seed keeps it').toBeDefined()
   expect(withSeed(project, 'Another town').terrain).toBeUndefined()
+
+  // Drafts written before: 16-bit heights and the plants inside the paint block.
+  const legacyHeights = new Uint8Array(project.terrain!.heights.length * 2)
+  project.terrain!.heights.forEach((h, k) => new DataView(legacyHeights.buffer).setUint16(k * 2, Math.round(h * 65535), true))
+  const legacy = { ...json, terrain: { ...json.terrain, heights: bytesToBase64(legacyHeights), plants: undefined,
+    paint: { ...json.terrain.paint, plants: plantsJson(project.terrain!.paint!.plants) } } }
+  const old = readWuxiaDraft(JSON.stringify(legacy), 'en')
+  expect(old.repaired).toBe(false)
+  old.project.terrain!.heights.forEach((h, k) => { if (k % 97 === 0) expect(h).toBeCloseTo(project.terrain!.heights[k], 4) })
+  expect(old.project.terrain!.paint!.plants.length).toBe(project.terrain!.paint!.plants.length)
+  for (const bad of ['AAAA', 'x'.repeat(12)]) expect(() => readWuxiaProject(JSON.stringify({ ...json, terrain: { ...json.terrain, plants: bad } }))).toThrow(/terrain/)
+})
+
+test('a refined Wuxia project regenerates the world it shows after saving and reloading, at 257 samples', () => {
+  test.setTimeout(120_000)
+  const base = defaultWuxiaProject('en', 'Round trip town')
+  const options = { ...base.world, side: 257 as const }
+  const session = startRefinement(generateWorld(options))
+  const project = withRefinedTerrain(base, finishRefinement(session, raised(session.terrain, 120, 120), options))
+  const shown = generateWorld(project.world, project.terrain)
+  const text = wuxiaProjectJson(project)
+  for (const loaded of [readWuxiaProject(text), readWuxiaDraft(text, 'en').project]) {
+    const again = generateWorld(loaded.world, loaded.terrain)
+    expect(Array.from(again.terrain.heights)).toEqual(Array.from(shown.terrain.heights))
+    expect(again.rivers.map(r => r.cells)).toEqual(shown.rivers.map(r => r.cells))
+    expect(again.roads.map(r => r.cells)).toEqual(shown.roads.map(r => r.cells))
+    expect(again.vegetation).toEqual(shown.vegetation)
+  }
+})
+
+test('a world recipe of another grid size drops the refined Wuxia terrain, and a draft on two grids is repaired', () => {
+  const base = defaultWuxiaProject('en', 'Recipe town')
+  const small = { ...base.world, side: 65 as const }
+  const session = startRefinement(generateWorld(small))
+  const refined = withRefinedTerrain(base, finishRefinement(session, raised(session.terrain, 30, 30), small))
+  expect([refined.world.side, refined.terrain!.side]).toEqual([65, 65])
+  // A recipe saved earlier with the same seed at 129 samples.
+  const recipe = readWorldRecipe(worldRecipeJson({ ...base.world, side: 129, climate: 'cold' }))
+  const imported = withWorldRecipe(refined, recipe)
+  expect(imported.terrain).toBeUndefined()
+  expect(imported.version).toBe(1)
+  expect(readWuxiaProject(wuxiaProjectJson(imported)).world).toMatchObject({ side: 129, climate: 'cold' })
+  const sameGrid = withWorldRecipe(refined, { ...recipe, side: 65 })
+  expect(sameGrid.terrain, 'a recipe on the terrain grid keeps it').toBeDefined()
+  expect(readWuxiaProject(wuxiaProjectJson(sameGrid)).world).toMatchObject({ side: 65, climate: 'cold' })
+
+  // A draft left by the earlier import: the world on 129 samples, the terrain on 65.
+  const broken = JSON.parse(wuxiaProjectJson(refined))
+  broken.world.side = 129
+  expect(() => readWuxiaProject(JSON.stringify(broken))).toThrow(/terrain/)
+  const draft = readWuxiaDraft(JSON.stringify(broken), 'en')
+  expect(draft.repaired).toBe(true)
+  expect([draft.project.world.side, draft.project.terrain!.side]).toEqual([65, 65])
+  expect(() => readWuxiaProject(wuxiaProjectJson(draft.project))).not.toThrow()
 })
 
 test('a refined Wuxia world exports navigation for its NPCs: the rival paths to the hero with a NavigationAgent3D', async ({ page }) => {
@@ -137,7 +198,7 @@ test('a refined Wuxia world exports navigation for its NPCs: the rival paths to 
   const world = generateWorld(base.world)
   const session = startRefinement(world)
   const project = withRefinedTerrain(base, finishRefinement(session, session.terrain, base.world))
-  // The saved form keeps 16-bit heights; generate from it, as the browser export below does.
+  // Generate from the saved form, as the browser export below does (it regenerates the same world).
   const loaded = readWuxiaProject(wuxiaProjectJson(project))
   const refinedWorld = generateWorld(loaded.world, loaded.terrain)
   // The placeholder actors are Blob sprites, which JSZip only reads in a browser: export the same project there.
@@ -195,7 +256,35 @@ test('2048 and 4096 heightmaps come from a finer generated grid, not an upsample
   let differs = 0
   for (let k = 0; k < r16.length; k += 2 * 4099) if (r16[k] !== plain[k] || r16[k + 1] !== plain[k + 1]) differs++
   expect(differs).toBeGreaterThan(50)
-  expect(await zip.file('world/README.txt')!.async('string')).toContain('from a 513x513 detail grid')
+  const readme = await zip.file('world/README.txt')!.async('string')
+  expect(readme).toContain('from a 513x513 detail grid')
+  expect(readme).toContain('terrain.glb and the HeightMapShape3D collision stay on the 129x129 generator grid')
+})
+
+test('the detail heightmap leaves the ground under plants and hotspot markers on the generator surface', async () => {
+  for (const [side, size] of [[129, 2048], [257, 4096]] as const) {
+    const world = generateWorld({ seed: 'Detail forest', side, span: 1024, density: 80, heightmapSize: size, exportScale: 2 })
+    const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
+    const detailed = new DataView((await zip.file('world/heightmap.r16')!.async('uint8array')).buffer)
+    const plain = new DataView(heightmap16(world.terrain.heights, side, size).r16.buffer)
+    const span = world.terrain.span, relief = world.terrain.relief
+    /** Metres of a heightmap terrain built from an R16 at map position (x, z), bilinear between samples. */
+    const ground = (view: DataView, x: number, z: number) => {
+      const gx = (x / span + 0.5) * (size - 1), gz = (z / span + 0.5) * (size - 1)
+      const ix = Math.min(size - 2, Math.floor(gx)), iz = Math.min(size - 2, Math.floor(gz)), fx = gx - ix, fz = gz - iz
+      const h = (i: number, j: number) => view.getUint16((j * size + i) * 2, true) / 65535
+      return ((h(ix, iz) * (1 - fx) + h(ix + 1, iz) * fx) * (1 - fz) + (h(ix, iz + 1) * (1 - fx) + h(ix + 1, iz + 1) * fx) * fz) * relief
+    }
+    const anchors = [...world.vegetation, ...world.hotspots.filter(h => h.type !== 'lake')]
+    expect(anchors.length).toBeGreaterThan(500)
+    let worst = 0
+    for (const a of anchors) worst = Math.max(worst, Math.abs(ground(detailed, a.x, a.z) - ground(plain, a.x, a.z)))
+    // One 16-bit step of the relief at most: the detail adds nothing there (it added metres before).
+    expect(worst, `${side} → ${size}`).toBeLessThan(relief / 65535 * 1.5)
+    let added = 0
+    for (let k = 0; k < size * size; k += 4099) added = Math.max(added, Math.abs(detailed.getUint16(k * 2, true) - plain.getUint16(k * 2, true)) / 65535 * relief)
+    expect(added, 'the detail is still there elsewhere').toBeGreaterThan(1)
+  }
 })
 
 // ---------- browser: texture array, routes and round trips ----------
@@ -343,12 +432,28 @@ test('Wuxia Dream sends its terrain to the Terrain Editor and keeps the refined 
   await expect(page.getByRole('heading', { level: 1, name: 'Wuxia Dream' })).toBeVisible()
   await expect(page.getByText(/The world uses the terrain refined in the Terrain Editor/)).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible({ timeout: 30_000 })
-  const project = JSON.parse((await download(page, 'Save project JSON')).toString())
+  const saved = (await download(page, 'Save project JSON')).toString()
+  const project = JSON.parse(saved)
   expect(project.version).toBe(2)
   expect(project.terrain.side).toBe(project.world.side)
-  expect(project.terrain.paint.plants.length).toBeGreaterThan(0)
+  expect(readWuxiaProject(saved).terrain!.paint!.plants.length).toBeGreaterThan(0)
+  // The draft this browser keeps for trips to other tools holds the refined terrain too, and no storage warning shows.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.project') ?? '')).toContain('"terrain": {"side":129')
+  const storageWarning = page.getByText(/project draft could not be saved/)
+  await expect(storageWarning).toHaveCount(0)
+  // Full storage: a draft with the refined terrain is refused, and the page says the terrain would be lost.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'frameronin.wuxiaDream.project' && value.includes('"terrain"')) throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    }
+  })
+  await page.getByLabel('Climate').selectOption('cold')
+  await expect(storageWarning).toBeVisible()
   await page.getByRole('button', { name: 'Discard refined terrain' }).click()
   await expect(page.getByText(/The world uses the terrain refined in the Terrain Editor/)).toHaveCount(0)
+  await expect(storageWarning).toHaveCount(0)
   expect(JSON.parse((await download(page, 'Save project JSON')).toString()).version).toBe(1)
 })
 

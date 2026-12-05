@@ -31,7 +31,8 @@ export const reliefFor = (span: number): number => span * 0.18
  *   7. carveRoads      mutates: routes roads one by one and flattens their corridors and bridge ramps.
  *   8. hotspot heights are sampled again, because stage 7 may have moved the ground under them.
  *   9. scatterVegetation reads the final terrain (a refined terrain keeps its painted plants instead).
- *  10. buildDetail samples a 513 or 1025 grid for 2048 and 4096 heightmap exports.
+ *  10. buildDetail samples a 513 or 1025 grid for 2048 and 4096 heightmap exports (it keeps the generator heights
+ *      under water, roads, pads, vegetation and hotspots).
  *
  * With a refined `terrain`, stage 1 is replaced by its heights (the landform settings are ignored, the grid size
  * follows the terrain) and its paint layers are kept on the generated world.
@@ -60,9 +61,11 @@ export function generateWorld(overrides: Partial<WorldOptions> = {}, terrain?: T
   const vegetation = terrain?.paint ? placePlants(vegetationInput, terrain.paint.plants) : scatterVegetation(vegetationInput)
   const detail = detailSide(options.heightmapSize)
   const keepFlat = (i: number) => drainage.water[i] > 0 || network.roadMask[i] > 0 || padMask[i] > 0
+  // Plants and hotspot markers stand on these heights in world.tscn; the detail grid leaves the ground under them alone.
+  const anchors = [...vegetation, ...hotspots]
   return hydrateWorld({
     version: 2, options, step, seaLevel: field.sea * relief, landform,
-    ...(detail ? { detail: buildDetail({ field, seed, keepFlat }, detail) } : {}),
+    ...(detail ? { detail: buildDetail({ field, seed, keepFlat, anchors }, detail) } : {}),
     terrain: { seed, side, span, relief, heights, surface: SURFACE_FOR_CLIMATE[options.climate], ...(terrain?.paint ? { paint: terrain.paint } : {}) },
     biomes: climate.biomes, temperature: climate.temperature, moisture: climate.moisture,
     water: drainage.water, roadMask: network.roadMask,
