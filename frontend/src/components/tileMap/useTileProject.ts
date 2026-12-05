@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type Dispatch } from 'react'
 import { App } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { retile, ruleLayout, textureAtlas, type AutoRule } from '../../lib/autotiles'
-import type { BuiltBorderSet } from '../../lib/tileBorders'
-import { TILE_MAP_MAX_SOURCES } from '../../lib/tileDefinitions'
+import type { BorderRelation, BuiltBorderSet } from '../../lib/tileBorders'
+import { maxTileCount, TILE_MAP_MAX_SOURCES } from '../../lib/tileDefinitions'
 import { isoSizeFromSquare, isoTileError, projectAtlasFile, type TileMapShape } from '../../lib/tileIsometric'
 import { convertRuleCells, createLayer, type TileLayer, type TileVariations } from '../../lib/tileLayers'
 import {
@@ -67,16 +67,27 @@ function resizedDoc(current: TileDoc, next: TileMapGrid, tileChanged: boolean, t
   }
 }
 
-/** Add a placed relation and its variations; a map with nothing painted starts filled with the border terrain. */
-function withBorderSet(current: TileDoc, relation: TerrainRelation, local: Readonly<Record<number, number[]>>, first: number): TileDoc {
+/** A generated terrain set inside an appended sheet: its relation settings and where its first tile sits. */
+export interface SheetSet {
+  relation: BorderRelation
+  /** Index of the set's first tile within the sheet. */
+  local: number
+  /** Variations in sheet tile indices. */
+  variations?: Readonly<Record<number, number[]>>
+}
+
+/** Add placed relations and their variations; a map with nothing painted starts filled with the first border terrain. */
+function withTerrainSets(current: TileDoc, relations: readonly TerrainRelation[], sets: readonly SheetSet[], first: number): TileDoc {
   const variations: Record<number, readonly number[]> = { ...current.variations }
-  for (const [base, list] of Object.entries(local)) variations[Number(base) + first] = list.map(tile => tile + first)
+  for (const set of sets) {
+    for (const [base, list] of Object.entries(set.variations ?? {})) variations[Number(base) + first] = list.map(tile => tile + first)
+  }
   const empty = !current.relations.length && current.layers.every(layer => layer.cells.every(cell => cell < 0))
   const target = current.layers.find(layer => !layer.raw)
   const layers = empty && target
-    ? current.layers.map(layer => layer === target ? { ...layer, cells: Array<number>(layer.cells.length).fill(relation.fill) } : layer)
+    ? current.layers.map(layer => layer === target ? { ...layer, cells: Array<number>(layer.cells.length).fill(relations[0].fill) } : layer)
     : current.layers
-  return { ...current, autoRule: undefined, relations: [...current.relations, relation], variations: variations as TileVariations, layers }
+  return { ...current, autoRule: undefined, relations: [...current.relations, ...relations], variations: variations as TileVariations, layers }
 }
 
 /** Project-level edits: atlas import and swap, open/new, isometric conversion, grid size, rules and border sets. */
@@ -291,23 +302,36 @@ export function useTileProject(options: TileProjectOptions) {
     }
   }
 
+  /**
+   * Write generated terrain sets into the tile set next to existing tiles (one new source sheet) and add their
+   * relations, all in one undo step. Resolves the placed relations, or undefined when nothing was added.
+   */
+  async function addTerrainSheet(file: File, sets: readonly SheetSet[], count: number, columns: number): Promise<TerrainRelation[] | undefined> {
+    const ids = sets.map(() => newRelationId())
+    const place = (first: number) => sets.map((set, index) => placeRelation(set.relation, first + set.local, ids[index]))
+    const ruled = !!doc.autoRule
+    const result = await tileSets.appendSheet(file, count, columns, (current, appended) => withTerrainSets(current, place(appended.first), sets, appended.first))
+    if (typeof result === 'string') {
+      const size = { tileWidth: doc.grid.tileWidth, tileHeight: doc.grid.tileHeight }
+      void message.warning(result === 'sourceLimit' ? modelText('sourceLimit', { max: TILE_MAP_MAX_SOURCES })
+        : result === 'tileLimit' ? modelText('tileLimit', { max: maxTileCount(doc.tileSet?.model.columns ?? columns, size) }) : text('needBothTiles'))
+      return undefined
+    }
+    if (ruled) void message.info(text('ruleReplaced'))
+    const relations = place(result.first)
+    options.onAtlasChanged(relations[0].full)
+    return relations
+  }
+
   /** Write a generated border set into the tile set next to existing tiles and add its terrain relation (one undo step). */
   async function addBorderSet(set: BuiltBorderSet): Promise<boolean> {
     const variants = Object.values(set.variations).reduce((sum, list) => sum + list.length, 0)
     const count = relationSpan(set.relation.kind) + variants
-    const ruled = !!doc.autoRule
-    const id = newRelationId()
-    const result = await tileSets.appendSheet(set.file, count, ruleLayout(set.rule).columns,
-      (current, appended) => withBorderSet(current, placeRelation(set.relation, appended.first, id), set.variations, appended.first))
-    if (typeof result === 'string') {
-      void message.warning(result === 'sourceLimit' ? modelText('sourceLimit', { max: TILE_MAP_MAX_SOURCES }) : text('needBothTiles'))
-      return false
-    }
-    const added = placeRelation(set.relation, result.first, id)
-    if (ruled) void message.info(text('ruleReplaced'))
+    const [added] = await addTerrainSheet(set.file, [{ relation: set.relation, local: 0, variations: set.variations }], count,
+      ruleLayout(set.rule).columns) ?? []
+    if (!added) return false
     void message.success(text('bordersAdded', { base: added.base, border: added.border, kind: added.kind === 'blob' ? 'Blob 47' : 'Wang 16',
-      first: result.first + 1, last: result.first + relationSpan(added.kind) }))
-    options.onAtlasChanged(added.full)
+      first: added.offset + 1, last: added.offset + relationSpan(added.kind) }))
     return true
   }
 
@@ -322,7 +346,7 @@ export function useTileProject(options: TileProjectOptions) {
   }
 
   return {
-    loading, importAtlas, openProject, newProject, convertToIso, resizeGrid, applyRule, buildTexture, addBorderSet, removeRelation,
+    loading, importAtlas, openProject, newProject, convertToIso, resizeGrid, applyRule, buildTexture, addBorderSet, addTerrainSheet, removeRelation,
     manualMode: () => dispatch({ type: 'edit', update: current => ({ ...current, autoRule: undefined }) }),
   }
 }
