@@ -69,7 +69,7 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 ## Requirements
 
 - Python 3.11+
-- Node.js 18+
+- Node.js 20.19+ on the 20.x line or Node.js 22.12+
 - Redis
 - FFmpeg (in PATH)
 - (Optional) Docker + Docker Compose
@@ -144,6 +144,18 @@ Start the frontend with `npm run dev:frontend` from the repository root. Open **
 If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` and set the same port in the frontend terminal before starting Vite. Use `$env:FRAMERONIN_API_PORT = "8099"` in PowerShell or `export FRAMERONIN_API_PORT=8099` on macOS or Linux.
 
 The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
+
+### Test the image generation UI
+
+Run these commands from the `frontend` directory.
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser tests start a local Vite server and use a test image response. They need no backend, CLI sign-in, token, or image credits.
 
 ## GitHub Pages Preview
 
