@@ -58,6 +58,7 @@ const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
 const WorldGenerator = lazy(() => import('./components/WorldGenerator'))
 const BuildingGenerator = lazy(() => import('./components/BuildingGenerator'))
 const NpcPluginStudio = lazy(() => import('./components/NpcPluginStudio'))
+const WuxiaDream = lazy(() => import('./components/WuxiaDream'))
 const VideoTimeline = lazy(() => import('./components/VideoTimeline'))
 const SpriteEquipment = lazy(() => import('./components/SpriteEquipment'))
 const ScenePlayground = lazy(() => import('./components/ScenePlayground'))
@@ -649,6 +650,8 @@ function App() {
             <Suspense fallback={<Spin />}><BuildingGenerator onBack={goHome} /></Suspense>
           ) : mode === 'npcPlugin' || mode === 'npcPluginIntro' ? (
             <Suspense fallback={<Spin />}><NpcPluginStudio intro={mode === 'npcPluginIntro'} onBack={goHome} /></Suspense>
+          ) : mode === 'wuxiaDream' ? (
+            <Suspense fallback={<Spin />}><WuxiaDream onBack={goHome} onOpenTool={setMode} /></Suspense>
           ) : mode === 'skelForm' ? (
             <Suspense fallback={<Spin />}><SkelFormWorkbench onBack={goHome} /></Suspense>
           ) : mode === 'skeletalAnimator' ? (

@@ -12,6 +12,8 @@ interface Props {
   options: WorldOptions
   copy: typeof worldCopy.en
   onChange: <K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) => void
+  /** Options whose controls are left out (for example when another tool fixes them). */
+  hidden?: readonly (keyof WorldOptions)[]
 }
 
 const block: CSSProperties = { display: 'block' }
@@ -25,13 +27,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Every world option, grouped into world, landform, water and roads, towns, environment and export. */
-export default function WorldSettings({ options, copy: c, onChange }: Props) {
-  const range = (key: NumberKey, title: string, min: number, max: number, step: number) =>
+export default function WorldSettings({ options, copy: c, onChange, hidden = [] }: Props) {
+  const range = (key: NumberKey, title: string, min: number, max: number, step: number) => hidden.includes(key) ? null :
     <label style={block}>{title} <output>{options[key]}</output>
       <input type="range" min={min} max={max} step={step} value={options[key]} aria-label={title} style={slider}
         onChange={event => onChange(key, Number(event.target.value))} />
     </label>
-  const choice = <K extends ChoiceKey>(key: K, title: string, values: readonly WorldOptions[K][], name: (value: WorldOptions[K]) => string) =>
+  const choice = <K extends ChoiceKey>(key: K, title: string, values: readonly WorldOptions[K][], name: (value: WorldOptions[K]) => string) => hidden.includes(key) ? null :
     <label style={block}>{title} <select aria-label={title} value={String(options[key])}
       onChange={event => onChange(key, values.find(v => String(v) === event.target.value) ?? options[key])}>
       {values.map(value => <option key={String(value)} value={String(value)}>{name(value)}</option>)}
@@ -39,10 +41,10 @@ export default function WorldSettings({ options, copy: c, onChange }: Props) {
   const padLimit = Math.max(4, Math.floor(Math.min(80, options.span * 0.2)))
   return <Flex vertical gap={18}>
     <Section title={c.world}>
-      <Flex gap={8} align="end" wrap>
+      {!hidden.includes('seed') && <Flex gap={8} align="end" wrap>
         <label>{c.seed} <input value={options.seed} maxLength={128} onChange={e => onChange('seed', e.target.value)} /></label>
         <Button size="small" onClick={() => onChange('seed', randomSeed())}>{c.surprise}</Button>
-      </Flex>
+      </Flex>}
       {choice('shape', c.shape, WORLD_SHAPES, v => c.shapes[v])}
       {choice('climate', c.climate, WORLD_CLIMATES, v => c.climates[v])}
       {choice('side', c.samples, WORLD_SIDES, v => `${v} × ${v}`)}

@@ -8,7 +8,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   1: { mode: 'freeImage' }, 2: { action: 'stash' }, 3: { mode: 'apiImage' }, 4: { mode: 'freeSequence' },
   5: { mode: 'turnaround' }, 7: { mode: 'starterCharacter' }, 8: { action: 'presets' },
   9: { mode: 'resourceLibrary' }, 10: { mode: 'characterLibrary' },
-  11: { hosted: '/wuxia-dream/index.html' }, 12: { mode: 'buildingGenerator' }, 13: { action: 'scenePreset' },
+  11: { mode: 'wuxiaDream' }, 12: { mode: 'buildingGenerator' }, 13: { action: 'scenePreset' },
   14: { mode: 'hd2d', feature: 'actions' }, 15: { mode: 'nanobananaFullChar' }, 16: { mode: 'reskin' },
   17: { mode: 'worldGenerator' }, 18: { mode: 'npcPlugin' }, 19: { mode: 'modelChat' }, 20: { mode: 'wanVideo' },
   21: { mode: 'mapStitch' }, 22: { action: 'pixelLab' },
