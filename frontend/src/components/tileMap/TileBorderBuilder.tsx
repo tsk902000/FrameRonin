@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { App, Button, Checkbox, Flex, Input, InputNumber, Segmented, Select, Typography } from 'antd'
+import { useAgentImageGenerator } from '../../agentImage/context'
+import { decodeBoundedRaster } from '../../lib/rasterDimensions'
+import {
+  buildBorderAtlas, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderEdgeStyle, type BorderKind, type BuiltBorderSet,
+} from '../../lib/tileBorders'
+import { projectAtlasFile, type TileMapShape } from '../../lib/tileIsometric'
+import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from '../../lib/tileMapLimits'
+import type { TileMapGrid } from '../../lib/tileMapProject'
+import { useTileText, type TileTextKey } from './tileMapText'
+
+const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 12px 12px'
+const DEFAULT_EDGE = 25
+const NAME_LIMIT = 40
+
+interface TerrainSource {
+  bitmap: ImageBitmap
+  url: string
+}
+
+type Slot = 'base' | 'border'
+
+interface TileBorderBuilderProps {
+  grid: TileMapGrid
+  shape: TileMapShape
+  atlas?: { bitmap: ImageBitmap; columns: number }
+  selectedTile: number
+  disabled: boolean
+  onBuilt: (set: BuiltBorderSet) => Promise<boolean>
+}
+
+function useTerrainSource() {
+  const [source, setSource] = useState<TerrainSource>()
+  useEffect(() => () => {
+    if (!source) return
+    source.bitmap.close()
+    URL.revokeObjectURL(source.url)
+  }, [source])
+  return [source, setSource] as const
+}
+
+async function tileSource(atlas: { bitmap: ImageBitmap; columns: number }, index: number, grid: TileMapGrid): Promise<TerrainSource> {
+  const bitmap = await createImageBitmap(atlas.bitmap, (index % atlas.columns) * grid.tileWidth,
+    Math.floor(index / atlas.columns) * grid.tileHeight, grid.tileWidth, grid.tileHeight)
+  const canvas = new OffscreenCanvas(grid.tileWidth, grid.tileHeight)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+  return { bitmap, url: URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' })) }
+}
+
+function terrainPrompt(name: string) {
+  return `Create one seamless, top-down pixel-art ${name} ground texture that tiles on all four sides. `
+    + 'Fill the whole square edge to edge with no border, grid, objects, shadows or text.'
+}
+
+export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, disabled, onBuilt }: TileBorderBuilderProps) {
+  const text = useTileText()
+  const { message } = App.useApp()
+  const { openGenerator } = useAgentImageGenerator()
+  const [kind, setKind] = useState<BorderKind>('blob')
+  const [base, setBase] = useTerrainSource()
+  const [border, setBorder] = useTerrainSource()
+  const [names, setNames] = useState({ base: text('baseDefault'), border: text('borderDefault') })
+  const [edge, setEdge] = useState(DEFAULT_EDGE)
+  const [style, setStyle] = useState<BorderEdgeStyle>('rounded')
+  const [outline, setOutline] = useState(true)
+  const [variants, setVariants] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const baseInput = useRef<HTMLInputElement>(null)
+  const borderInput = useRef<HTMLInputElement>(null)
+  const iso = shape === 'isometric'
+
+  async function loadFile(slot: Slot, file: File) {
+    try {
+      const bitmap = await decodeBoundedRaster(file, TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS)
+      const source = { bitmap, url: URL.createObjectURL(file) }
+      if (slot === 'base') setBase(source)
+      else setBorder(source)
+      return true
+    } catch {
+      void message.error(text('needBothTiles'))
+      return false
+    }
+  }
+
+  async function takeSelected(slot: Slot) {
+    if (!atlas) return
+    try {
+      const source = await tileSource(atlas, selectedTile, grid)
+      if (slot === 'base') setBase(source)
+      else setBorder(source)
+    } catch {
+      void message.error(text('needBothTiles'))
+    }
+  }
+
+  async function build() {
+    if (!base || !border) {
+      void message.warning(text('needBothTiles'))
+      return
+    }
+    if (iso && grid.tileWidth !== grid.tileHeight * 2) {
+      void message.warning(text('isoBorderSize'))
+      return
+    }
+    setBusy(true)
+    try {
+      const size = iso ? { tileWidth: grid.tileHeight, tileHeight: grid.tileHeight } : grid
+      const terrainNames = { base: names.base.trim() || text('baseDefault'), border: names.border.trim() || text('borderDefault') }
+      const set = await buildBorderAtlas(base.bitmap, border.bitmap,
+        { kind, tileWidth: size.tileWidth, tileHeight: size.tileHeight, edge, style, outline, variants }, terrainNames)
+      await onBuilt(iso ? { ...set, file: await projectAtlasFile(set.file, grid.tileHeight) } : set)
+    } catch {
+      void message.error(text('needBothTiles'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const slot = (key: Slot, label: TileTextKey, source: TerrainSource | undefined, input: RefObject<HTMLInputElement | null>) => (
+    <Flex vertical gap={4} style={{ flex: '1 1 140px' }} data-terrain-slot={key}>
+      <Typography.Text>{text(label)}</Typography.Text>
+      <div style={{ width: 48, height: 48, background: CHECKERBOARD, border: '1px solid rgba(0,0,0,.2)' }}>
+        {source && <img src={source.url} alt={text(label)} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />}
+      </div>
+      <input ref={input} type="file" hidden aria-label={`${text('uploadImage')}: ${text(label)}`} accept="image/png,image/jpeg,image/webp"
+        onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void loadFile(key, file); event.currentTarget.value = '' }} />
+      <Flex wrap="wrap" gap={4}>
+        <Button size="small" disabled={disabled || busy} onClick={() => input.current?.click()}>{text('uploadImage')}</Button>
+        <Button size="small" disabled={disabled || busy || !atlas || iso} onClick={() => void takeSelected(key)}>{text('useSelected')}</Button>
+        <Button size="small" disabled={disabled || busy} onClick={() => openGenerator({
+          title: text(label), initialPrompt: terrainPrompt(names[key]), onUseImage: file => loadFile(key, file),
+        })}>{text('generate')}</Button>
+      </Flex>
+      <Input size="small" aria-label={text(key === 'base' ? 'baseName' : 'borderName')} value={names[key]} maxLength={NAME_LIMIT}
+        onChange={event => { const value = event.target.value; setNames(current => ({ ...current, [key]: value })) }} />
+    </Flex>
+  )
+
+  return (
+    <details>
+      <summary>{text('borders')}</summary>
+      <Flex vertical gap={8} style={{ paddingTop: 8 }}>
+        <Segmented<BorderKind> value={kind} onChange={setKind} disabled={busy}
+          options={[{ value: 'blob', label: 'Blob 47' }, { value: 'wang', label: text('wang16') }]} />
+        <Flex wrap="wrap" gap={12}>{slot('base', 'baseTile', base, baseInput)}{slot('border', 'borderTile', border, borderInput)}</Flex>
+        <Flex wrap="wrap" gap={10} align="center">
+          {kind === 'blob' && <label>{text('edgeWidth')}{' '}
+            <InputNumber size="small" aria-label={text('edgeWidth')} min={BORDER_EDGE_MIN} max={BORDER_EDGE_MAX} precision={0} value={edge}
+              onChange={value => { if (value !== null) setEdge(value) }} />
+          </label>}
+          <label>{text('edgeStyle')}{' '}
+            <Select<BorderEdgeStyle> size="small" aria-label={text('edgeStyle')} value={style} onChange={setStyle} style={{ width: 130 }}
+              options={(['straight', 'rounded', 'jagged'] as const).map(value => ({ value, label: text(value) }))} />
+          </label>
+          <Checkbox checked={outline} onChange={event => setOutline(event.target.checked)}>{text('outline')}</Checkbox>
+          <Checkbox checked={variants} onChange={event => setVariants(event.target.checked)}>{text('variantsRow')}</Checkbox>
+        </Flex>
+        <Button type="primary" loading={busy} disabled={disabled} onClick={() => void build()}>
+          {text(kind === 'blob' ? 'buildBlob' : 'buildWang')}
+        </Button>
+        <Typography.Text type="secondary">{text('bordersHint')}</Typography.Text>
+      </Flex>
+    </details>
+  )
+}
