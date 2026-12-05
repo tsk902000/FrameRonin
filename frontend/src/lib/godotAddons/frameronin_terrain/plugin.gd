@@ -160,16 +160,26 @@ func save_terrain(terrain: TerrainNode) -> Error:
 	return error
 
 
-## Terrains with unsaved edits in the edited scene.
+## Terrains with unsaved edits in every open scene, including scene tabs that are not shown.
 func dirty_terrains() -> Array[TerrainNode]:
-	var found: Array[TerrainNode] = []
+	var candidates: Array = []
+	candidates.append_array(TerrainNode.editor_terrains())
 	var root := EditorInterface.get_edited_scene_root()
-	if root == null:
-		return found
-	for node in [root] + root.find_children("*", "Node3D", true, false):
-		if node is TerrainNode and (node as TerrainNode).is_dirty():
+	if root != null: # also the shown scene, in case the registry was reset by a script reload
+		candidates.append_array([root] + root.find_children("*", "Node3D", true, false))
+	var found: Array[TerrainNode] = []
+	for node: Variant in candidates:
+		if node is TerrainNode and (node as TerrainNode).is_dirty() and not found.has(node):
 			found.append(node)
 	return found
+
+
+## Path of the scene file a terrain is edited in (the root of its owner chain).
+static func scene_of(terrain: Node) -> String:
+	var root := terrain
+	while root.owner != null:
+		root = root.owner
+	return root.scene_file_path
 
 
 func _save_external_data() -> void:
@@ -177,11 +187,12 @@ func _save_external_data() -> void:
 		save_terrain(terrain)
 
 
+## Called on quit (for_scene empty: any open scene) and when a scene tab closes (for_scene: that scene's file).
 func _get_unsaved_status(for_scene: String) -> String:
-	var root := EditorInterface.get_edited_scene_root()
-	if not for_scene.is_empty() and root != null and root.scene_file_path != for_scene:
-		return ""
-	return Toolbar.text("unsaved") if not dirty_terrains().is_empty() else ""
+	for terrain in dirty_terrains():
+		if for_scene.is_empty() or scene_of(terrain) == for_scene:
+			return Toolbar.text("unsaved")
+	return ""
 
 
 # ---------- brush cursor ----------

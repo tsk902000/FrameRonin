@@ -134,7 +134,27 @@ func _terrain(config: Dictionary) -> void:
 	_history(terrain).redo()
 	_expect(is_equal_approx(terrain.heights[index], after), "redo did not reapply the stroke")
 	await _terrain_paint_and_save(config, plugin, terrain, camera, centre, index, after)
+	await _terrain_save_from_other_tab(plugin, terrain, camera, centre, index)
 	camera.get_parent().queue_free()
+
+
+## Edits left in a scene tab that is no longer shown are still reported (quit, closing that tab) and Save All writes them.
+func _terrain_save_from_other_tab(plugin: Variant, terrain: Variant, camera: Camera3D, centre: Vector2, index: int) -> void:
+	var height: float = terrain.heights[index]
+	plugin.toolbar.set_tool("lower")
+	_stroke(plugin, camera, centre, centre)
+	var lowered: float = terrain.heights[index]
+	_expect(lowered < height and terrain.is_dirty(), "lower brush: %.3f -> %.3f" % [height, lowered])
+	var other := await _open("res://other.tscn")
+	_expect(other != null and other.scene_file_path == "res://other.tscn" and not terrain.is_inside_tree(), "other.tscn did not replace main.tscn in the editor")
+	_expect(plugin._get_unsaved_status("") != "", "terrain edits in a hidden scene tab are not reported on quit")
+	_expect(plugin._get_unsaved_status("res://main.tscn") != "", "closing main.tscn does not report its terrain edits")
+	_expect(plugin._get_unsaved_status("res://other.tscn") == "", "closing other.tscn reports the terrain edits of main.tscn")
+	EditorInterface.save_all_scenes()
+	await _frames(2)
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(terrain.data_path))
+	_expect(absf(float(saved["heights"][index]) - lowered) < 1e-5, "Save All from other.tscn saved height %s, expected %s" % [saved["heights"][index], lowered])
+	_expect(not terrain.is_dirty() and plugin._get_unsaved_status("") == "", "terrain still dirty after Save All from another tab")
 
 
 func _terrain_paint_and_save(config: Dictionary, plugin: Variant, terrain: Variant, camera: Camera3D, centre: Vector2, index: int, height: float) -> void:
@@ -177,10 +197,15 @@ func _npc(config: Dictionary) -> void:
 	_expect(scan.scene_for(first, "auto", flat) == first["scene_2d"], "Auto did not pick the 2D scene in a 2D level")
 	flat.free()
 	_expect(scan.thumbnail(first) != null, "no thumbnail for %s" % first["id"])
+	var icon: Variant = first.get("thumbnail")
+	_expect(icon != null, "the dock has no thumbnail for %s" % first["id"])
+	dock.refresh()
+	_expect(dock.shown[0].get("thumbnail") == icon, "a rescan decoded the unchanged sprite of %s again" % first["id"])
 	var data: Dictionary = dock.drag_data_for(0)
 	_expect(data.get("type") == "files" and Array(data.get("files", [])) == [first["scene_3d"]], "drag data is %s" % data)
 	await _npc_place(dock, root, first)
 	await _npc_drop(dock, root)
+	await _npc_no_false_drops(dock, root)
 
 
 func _npc_place(dock: Variant, root: Node, entry: Dictionary) -> void:
@@ -207,6 +232,41 @@ func _npc_drop(dock: Variant, root: Node) -> void:
 	await _frames(2)
 	_expect(dock.last_placed == instance, "the dock did not notice the dropped NPC")
 	_expect(FileAccess.get_file_as_string("res://main.tscn").contains('[node name="%s" parent="."' % instance.name), "the scene was not saved after the drop")
+
+
+## A cancelled drag, and scenes opened or shown while a drag is armed, must not count as drops (no autosave).
+func _npc_no_false_drops(dock: Variant, root: Node) -> void:
+	var placed: Node = dock.last_placed
+	var data: Dictionary = dock.drag_data_for(0)
+	var path: String = data["files"][0]
+	dock.force_drag(data, null)
+	dock.get_viewport().gui_cancel_drag()
+	var late := (load(path) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	root.add_child(late, true)
+	late.owner = root
+	await _frames(2)
+	_expect(dock.last_placed == placed, "a node added after a cancelled drag counted as a drop")
+	root.remove_child(late)
+	late.free()
+	# A drag whose end the dock never sees: opening a scene that holds the NPC, then showing main.tscn again.
+	_write_scene_with(path, "res://npc_other.tscn")
+	dock.drag_data_for(0)
+	await _open("res://npc_other.tscn")
+	_expect(dock.last_placed == placed, "opening a scene that holds the dragged NPC counted as a drop")
+	await _open("res://main.tscn")
+	_expect(dock.last_placed == placed, "showing main.tscn again counted its NPCs as a drop")
+
+
+## Writes a 3D scene holding one instance of the scene `npc`.
+func _write_scene_with(npc: String, file: String) -> void:
+	var scene_root := Node3D.new()
+	scene_root.name = "Other"
+	var instance := (load(npc) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	scene_root.add_child(instance)
+	instance.owner = scene_root
+	var packed := PackedScene.new()
+	_expect(packed.pack(scene_root) == OK and ResourceSaver.save(packed, file) == OK, "could not write " + file)
+	scene_root.free()
 
 
 # ---------- building node: Inspector edits, recipe paste, undo, save ----------

@@ -9,6 +9,7 @@ const NpcList := preload("npc_list.gd")
 const SETTINGS := "frameronin_npc_library"
 const DIMENSIONS: PackedStringArray = ["auto", "2d", "3d"]
 const DROP_WINDOW_MS := 60000
+const DROP_GRACE_MS := 1000
 const FALLBACK_DISTANCE := 5.0
 const COPY := {
 	"en": {"folder": "Folder", "browse": "Browse…", "refresh": "Refresh", "search": "Search name, id or tag", "any_role": "All roles",
@@ -50,6 +51,7 @@ var _status: Label
 var _dialog: EditorFileDialog
 var _pending_drop := {}
 var _refresh_queued := false
+var _thumbnails := {} # sprite path -> {"stamp": modified time and preview frame, "texture": Texture2D or null}
 
 
 static func text(key: String) -> String:
@@ -170,9 +172,33 @@ func root_folder() -> String:
 func refresh() -> void:
 	_refresh_queued = false
 	_store("root", root_folder())
-	entries = NpcScan.scan(root_folder())
+	entries = _with_thumbnails(NpcScan.scan(root_folder()))
 	_fill_list()
 	_set_status(text("found") % [entries.size(), root_folder()])
+
+
+## Copies of the entries with their "thumbnail". A sprite is decoded once and reused by later rescans while the
+## file and the preview frame are unchanged.
+func _with_thumbnails(scanned: Array[Dictionary]) -> Array[Dictionary]:
+	var cache := {}
+	var result: Array[Dictionary] = []
+	for entry in scanned:
+		var item := entry.duplicate()
+		item["thumbnail"] = _cached_thumbnail(entry, cache)
+		result.append(item)
+	_thumbnails = cache
+	return result
+
+
+func _cached_thumbnail(entry: Dictionary, cache: Dictionary) -> Texture2D:
+	var path: String = entry["sprite"]
+	if path.is_empty():
+		return null
+	var stamp := "%d|%s" % [FileAccess.get_modified_time(path), entry["frame"]]
+	var cached: Dictionary = _thumbnails.get(path, {})
+	var texture: Texture2D = cached["texture"] if cached.get("stamp") == stamp else NpcScan.thumbnail(entry)
+	cache[path] = {"stamp": stamp, "texture": texture}
+	return texture
 
 
 ## Rescans once on the next idle frame (for bursts of file-system changes).
@@ -191,7 +217,8 @@ func _fill_list() -> void:
 	shown = matching
 	_list.clear()
 	for entry in shown:
-		var index := _list.add_item(str(entry["name"]), NpcScan.thumbnail(entry))
+		var icon: Texture2D = entry.get("thumbnail")
+		var index := _list.add_item(str(entry["name"]), icon)
 		var issues: PackedStringArray = entry["issues"]
 		var role_label := text(entry["role"]) if str(entry["role"]) != "" else "-"
 		_list.set_item_tooltip(index, "%s · %s · %s%s" % [entry["id"], role_label, " / ".join(_scene_labels(entry)),
@@ -237,8 +264,25 @@ func drag_data_for(index: int) -> Variant:
 	if path.is_empty():
 		_set_status(text("no_match") % [entry["name"], dimension().to_upper() if dimension() != "auto" else "2D/3D"])
 		return null
-	_pending_drop = {"path": path, "name": entry["name"], "time": Time.get_ticks_msec()}
+	var root := EditorInterface.get_edited_scene_root()
+	_pending_drop = {"path": path, "name": entry["name"], "root": root.get_instance_id() if root != null else 0,
+		"until": Time.get_ticks_msec() + DROP_WINDOW_MS}
 	return {"type": "files", "files": PackedStringArray([path]), "from": self}
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and not _pending_drop.is_empty():
+		_end_drag(get_viewport() != null and get_viewport().gui_is_drag_successful())
+
+
+## A cancelled drag places nothing. After a drop, the node the editor adds for it still counts for a moment.
+func _end_drag(successful: bool) -> void:
+	if not successful:
+		_pending_drop = {}
+		return
+	var pending := _pending_drop.duplicate()
+	pending["until"] = mini(int(pending["until"]), Time.get_ticks_msec() + DROP_GRACE_MS)
+	_pending_drop = pending
 
 
 func _add_selected() -> void:
@@ -327,9 +371,14 @@ func view_centre_2d() -> Vector2:
 
 ## Called for every node added to the tree: a drop of the last dragged NPC into the edited scene counts as placed.
 func note_node_added(node: Node) -> void:
-	if _pending_drop.is_empty() or node.scene_file_path != _pending_drop["path"]:
+	if _pending_drop.is_empty():
 		return
-	if Time.get_ticks_msec() - int(_pending_drop["time"]) > DROP_WINDOW_MS:
+	if node == EditorInterface.get_edited_scene_root():
+		_pending_drop = {} # a scene is being opened or its tab shown: the nodes that follow were not dropped
+		return
+	if node.scene_file_path != _pending_drop["path"]:
+		return
+	if Time.get_ticks_msec() > int(_pending_drop["until"]):
 		_pending_drop = {}
 		return
 	_check_drop.call_deferred(node, str(_pending_drop["name"]))
@@ -339,7 +388,7 @@ func _check_drop(node: Node, label: String) -> void:
 	var root := EditorInterface.get_edited_scene_root()
 	if _pending_drop.is_empty() or not is_instance_valid(node) or root == null or node.owner != root:
 		return
-	if node.scene_file_path != _pending_drop["path"] or node == last_placed:
+	if root.get_instance_id() != int(_pending_drop["root"]) or node.scene_file_path != _pending_drop["path"] or node == last_placed:
 		return
 	_pending_drop = {}
 	_after_placed(node, label)

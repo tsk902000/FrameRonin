@@ -384,6 +384,8 @@ test('terrain add-on in the Godot editor: viewport brush input, undo and saving 
   const { blob } = await terrainGodotProject(generateTerrain('addon-editor', 33), 0, undefined, await readAddon('terrain'))
   const dir = test.info().outputPath('terrain-editor')
   await extractZip(await JSZip.loadAsync(await blob.arrayBuffer()), dir)
+  // A second scene to switch to: terrain edits left in the hidden main.tscn tab must still be saved.
+  await writeFile(join(dir, 'other.tscn'), '[gd_scene format=3]\n\n[node name="Other" type="Node3D"]\n')
   await runEditorSelftest(dir, { task: 'terrain', slot: 4 }, 'terrain editor')
 })
 

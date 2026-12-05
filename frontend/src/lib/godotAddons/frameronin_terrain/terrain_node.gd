@@ -58,9 +58,30 @@ var _control_textures: Array[ImageTexture] = []
 var _controls_dirty := false
 var _mesh_pending := false
 
+## Every terrain the editor has made ready, by instance id. Scenes in other tabs leave the tree, so the plugin finds
+## their terrains here to save and report unsaved edits.
+static var _editor_terrains := {}
+
+
+## Terrains alive in the editor, in any open scene tab (shown or not).
+static func editor_terrains() -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	for ref: WeakRef in _editor_terrains.values():
+		var terrain := ref.get_ref() as Node3D
+		if terrain != null:
+			found.append(terrain)
+	return found
+
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_editor_terrains[get_instance_id()] = weakref(self)
 	reload()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_editor_terrains.erase(get_instance_id())
 
 
 func _get_configuration_warnings() -> PackedStringArray:
