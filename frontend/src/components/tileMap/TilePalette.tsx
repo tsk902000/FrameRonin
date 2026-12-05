@@ -42,10 +42,12 @@ interface TilePaletteProps {
   variationBases: ReadonlySet<number>
   /** Tiles inside a shift-click rectangle selection. */
   range?: ReadonlySet<number>
+  /** Proxy (alias) tiles, marked in the corner opposite the variation dot. */
+  proxies?: ReadonlySet<number>
   onPick: (index: number, extend: boolean) => void
 }
 
-export default function TilePalette({ atlas, selectedTile, pressed, picking, variationBases, range, onPick }: TilePaletteProps) {
+export default function TilePalette({ atlas, selectedTile, pressed, picking, variationBases, range, proxies, onPick }: TilePaletteProps) {
   const { t } = useLanguage()
   const { token } = theme.useToken()
   const count = atlas.columns * atlas.rows
@@ -78,6 +80,9 @@ export default function TilePalette({ atlas, selectedTile, pressed, picking, var
               <TileThumb atlas={atlas} index={index} />
               {variationBases.has(index) && <span aria-hidden style={{
                 position: 'absolute', right: 2, top: 2, width: 7, height: 7, borderRadius: '50%', background: token.colorWarning,
+              }} />}
+              {proxies?.has(index) && <span aria-hidden data-proxy-marker style={{
+                position: 'absolute', left: 2, bottom: 2, width: 7, height: 7, borderRadius: 2, background: token.colorInfo,
               }} />}
             </button>
           )

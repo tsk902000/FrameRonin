@@ -1,0 +1,152 @@
+import { expect, test } from '@playwright/test'
+import {
+  addSource, appendTiles, clearProxy, copyTileSource, identityTileSet, maxTileCount, normalizedLayer, pasteTileSource, removeSource,
+  replaceSource, setProxy, sourceLayer, updateTileLayer, usedTileCount, type TileSetModel,
+} from '../../src/lib/tileDefinitions'
+import { buildFaceCells } from '../../src/lib/tileFaces'
+import { dedupeCells, parseSyncRegions, placeCells, sliceTilePixels } from '../../src/lib/tileImageImport'
+import { parseStoredSources, parseTileSetModel, storedTileSet } from '../../src/lib/tileSetFile'
+import {
+  applyShiftRecipe, invertShiftRecipe, isCyclicStep, parseShiftRecipe, shiftImage, tile15Recipe, type RgbaImage,
+} from '../../src/lib/tileShift'
+
+const SIZE = { tileWidth: 16, tileHeight: 16 }
+const META = { id: 'src-a', name: 'a.png', width: 32, height: 32 }
+
+function base(): TileSetModel {
+  return identityTileSet(META, SIZE)
+}
+
+test('identity tile sets, appending, layer edits and copy/paste stay immutable and within limits', () => {
+  const model = base()
+  expect(model.columns).toBe(2)
+  expect(model.tiles.map(tile => tile.layers[0].cell)).toEqual([0, 1, 2, 3])
+  const appended = appendTiles(model, [{ layers: [sourceLayer('src-a', 1)] }], SIZE)
+  if (typeof appended === 'string') throw new Error(appended)
+  expect(appended.first).toBe(4)
+  expect(appended.model.tiles).toHaveLength(6)
+  expect(appended.model.tiles[5].layers).toEqual([])
+  expect(usedTileCount(appended.model)).toBe(5)
+  expect(model.tiles).toHaveLength(4)
+  expect(appendTiles(model, Array.from({ length: maxTileCount(2, SIZE) }, () => ({ layers: [] })), SIZE)).toBe('tileLimit')
+
+  const turned = updateTileLayer(model, 0, 0, { rotation: 90, flipX: true, cutoff: { up: 99, right: -3, down: 2.4, left: 0 } }, SIZE)
+  expect(turned.tiles[0].layers[0]).toMatchObject({ rotation: 90, flipX: true, cutoff: { up: 15, right: 0, down: 2, left: 0 } })
+  expect(model.tiles[0].layers[0].rotation).toBe(0)
+  expect(normalizedLayer({ ...sourceLayer('src-a', 0), rotation: 270 }, { tileWidth: 32, tileHeight: 16 }).rotation).toBe(0)
+  expect(normalizedLayer({ ...sourceLayer('src-a', 0), rotation: 180 }, { tileWidth: 32, tileHeight: 16 }).rotation).toBe(180)
+
+  const clip = copyTileSource(turned, 0)!
+  const pasted = pasteTileSource(turned, 3, { layers: [...clip.layers, sourceLayer('missing', 0)] }, SIZE)
+  expect(pasted.tiles[3]).toEqual(turned.tiles[0])
+})
+
+test('proxies never chain and sources cannot be removed while used', () => {
+  const model = base()
+  expect(setProxy(model, 1, 1)).toBe('proxySelf')
+  const once = setProxy(model, 3, 0)
+  if (typeof once === 'string') throw new Error(once)
+  expect(once.proxies).toEqual({ 3: 0 })
+  expect(setProxy(once, 2, 3)).toBe('proxyChain')
+  expect(setProxy(once, 0, 1)).toBe('proxyChain')
+  expect(clearProxy(once, 3).proxies).toEqual({})
+
+  expect(removeSource(model, 'src-a')).toBe('sourceInUse')
+  const extra = addSource(model, { id: 'src-b', name: 'b.png', width: 16, height: 16 })
+  if (typeof extra === 'string') throw new Error(extra)
+  expect(removeSource(extra, 'src-b')).toMatchObject({ sources: [META] })
+  const shrunk = replaceSource(model, { ...META, width: 16, height: 16 }, SIZE)
+  expect(shrunk.tiles.map(tile => tile.layers.length)).toEqual([1, 0, 0, 0])
+})
+
+test('stored tile sets round-trip and malformed definitions are rejected', () => {
+  const proxied = setProxy(updateTileLayer(base(), 1, 0, { rotation: 270, flipY: true, cutoff: { up: 1, right: 2, down: 3, left: 4 } }, SIZE), 2, 1)
+  if (typeof proxied === 'string') throw new Error(proxied)
+  const stored = JSON.parse(JSON.stringify(storedTileSet(proxied, new Map([['src-a', 'AAAA']]))))
+  expect(parseStoredSources(stored, 100)).toEqual([{ id: 'src-a', name: 'a.png', png: 'AAAA' }])
+  expect(parseTileSetModel(stored, [META], SIZE)).toEqual(proxied)
+
+  const bad = (patch: (value: typeof stored) => void) => {
+    const copy = JSON.parse(JSON.stringify(stored))
+    patch(copy)
+    return () => parseTileSetModel(copy, [META], SIZE)
+  }
+  expect(bad(value => { value.tiles[0].layers[0].cell = 4 })).toThrow()
+  expect(bad(value => { value.tiles[0].layers[0].rotation = 45 })).toThrow()
+  expect(bad(value => { value.tiles[0].layers[0].source = 'other' })).toThrow()
+  expect(bad(value => { value.tiles[0].layers[0].cutoff.up = 16 })).toThrow()
+  expect(bad(value => { value.proxies = { 2: 1, 1: 0 } })).toThrow()
+  expect(bad(value => { value.tiles.pop() })).toThrow()
+  expect(() => parseTileSetModel(stored, [META], { tileWidth: 32, tileHeight: 16 })).toThrow()
+  expect(() => parseStoredSources({ sources: [{ id: '../x', png: 'AAAA' }] }, 100)).toThrow()
+  expect(() => parseStoredSources({ sources: [{ id: 'a', png: 'AAAA' }, { id: 'a', png: 'AAAA' }] }, 100)).toThrow()
+  expect(() => parseStoredSources({ sources: [{ id: 'a', png: 'AAAAAAAA' }] }, 4)).toThrow()
+})
+
+function image(width: number, height: number, paint: (x: number, y: number) => number[]): RgbaImage {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set(paint(x, y), (y * width + x) * 4)
+  return { width, height, data }
+}
+
+test('image cells deduplicate against existing tiles, blank cells stay empty and placement clips to the map', () => {
+  const tile = { tileWidth: 2, tileHeight: 2 }
+  const atlas = image(4, 2, x => x < 2 ? [255, 0, 0, 255] : [0, 255, 0, 255])
+  const incoming = image(8, 2, x => x < 2 ? [0, 255, 0, 255] : x < 4 ? [0, 0, 255, 255] : x < 6 ? [0, 0, 0, 0] : [0, 0, 255, 255])
+  const existing = sliceTilePixels(atlas, tile)
+  const sliced = sliceTilePixels(incoming, tile)
+  expect(sliced[2]).toBeNull()
+  expect(dedupeCells(existing, sliced, 2)).toEqual({ cells: [1, 2, -1, 2], added: [1] })
+
+  const layer = [5, 5, 5, 5, 5, 5]
+  expect(placeCells(layer, { columns: 3, rows: 2 }, { x: 1, y: 1, columns: 4, rows: 1 }, [1, -1, 2, 3])).toEqual([5, 5, 5, 5, 1, 5])
+  expect(placeCells(layer, { columns: 3, rows: 2 }, { x: 1, y: 1, columns: 4, rows: 1 }, [1, -1, 2, 3], true)).toEqual([5, 5, 5, 5, 1, -1])
+  const map = { columns: 3, rows: 2 }
+  const region = { id: 'sync-1', name: 'r', layer: 'l1', source: 's1', x: 1, y: 1, columns: 2, rows: 1 }
+  expect(parseSyncRegions([region], new Set(['l1']), new Set(['s1']), map)).toEqual([region])
+  expect(() => parseSyncRegions([{ ...region, layer: 'gone' }], new Set(['l1']), new Set(['s1']), map)).toThrow()
+  expect(() => parseSyncRegions([{ ...region, x: 3 }], new Set(['l1']), new Set(['s1']), map)).toThrow()
+})
+
+test('faces hang below southern edges with end pieces and the chosen height, stopping at raised cells', () => {
+  const source = [
+    -1, -1, -1, -1, -1,
+    -1, 0, 0, 0, -1,
+    -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1,
+    -1, 7, -1, -1, -1,
+  ]
+  const piece = [10, 11, 12, 20, 21, 22, 30, 31, 32]
+  const faces = buildFaceCells(source, { columns: 5, rows: 5, piece, height: 3, solid: cell => cell >= 0 })
+  expect(faces.slice(0, 10)).toEqual(Array(10).fill(-1))
+  expect(faces.slice(10, 15)).toEqual([-1, 10, 11, 12, -1])
+  expect(faces.slice(15, 20)).toEqual([-1, 20, 21, 22, -1])
+  expect(faces.slice(20, 25)).toEqual([-1, -1, 31, 32, -1])
+  const single = buildFaceCells([0, -1], { columns: 1, rows: 2, piece, height: 1, solid: cell => cell >= 0 })
+  expect(single).toEqual([-1, 31])
+})
+
+test('Tile15 recipes shift cyclically or cut and splice a band, and the inverse restores every pixel', () => {
+  const sheet = image(8, 4, (x, y) => [x * 30, y * 60, 7, 255])
+  const left = shiftImage(sheet, { axis: 'x', amount: 2, band: 4 })
+  expect(Array.from(left.data.subarray(0, 4))).toEqual([60, 0, 7, 255])
+  const banded = shiftImage(sheet, { axis: 'x', amount: 2, band: 1 })
+  expect(Array.from(banded.data.subarray(0, 4))).toEqual([60, 0, 7, 255])
+  expect(Array.from(banded.data.subarray(32, 36))).toEqual([0, 60, 7, 255])
+  expect(isCyclicStep({ axis: 'x', amount: 2, band: 4 }, sheet)).toBe(true)
+  expect(isCyclicStep({ axis: 'x', amount: 2, band: 1 }, sheet)).toBe(false)
+  const up = shiftImage(sheet, { axis: 'y', amount: 1, band: 8 })
+  expect(Array.from(up.data.subarray(0, 4))).toEqual([0, 60, 7, 255])
+
+  const recipe = tile15Recipe(8, 4, 4, 2)
+  expect(recipe.steps).toEqual([{ axis: 'x', amount: 2, band: 4 }, { axis: 'y', amount: 1, band: 8 }])
+  const converted = applyShiftRecipe(sheet, recipe)
+  const restored = applyShiftRecipe(converted, parseShiftRecipe(JSON.parse(JSON.stringify(invertShiftRecipe(recipe)))))
+  expect(Array.from(restored.data)).toEqual(Array.from(sheet.data))
+  const custom = { ...recipe, mode: 'custom' as const, steps: [{ axis: 'x' as const, amount: 3, band: 2 }, { axis: 'y' as const, amount: -1, band: 5 }] }
+  expect(Array.from(applyShiftRecipe(applyShiftRecipe(sheet, custom), invertShiftRecipe(custom)).data)).toEqual(Array.from(sheet.data))
+  expect(() => applyShiftRecipe(image(4, 4, () => [0, 0, 0, 0]), recipe)).toThrow()
+  expect(() => parseShiftRecipe({ ...recipe, steps: [{ axis: 'z', amount: 1, band: 1 }] })).toThrow()
+  expect(() => parseShiftRecipe({ ...recipe, steps: [{ axis: 'x', amount: 9, band: 1 }] })).toThrow()
+  expect(() => parseShiftRecipe({ ...recipe, format: 'other' })).toThrow()
+})

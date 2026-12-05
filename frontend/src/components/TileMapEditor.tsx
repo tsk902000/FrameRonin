@@ -10,7 +10,7 @@ import {
   addVariation, convertRuleCells, createLayer, removeVariation, TILE_MAP_MAX_LAYERS, type TileLayer, type TileVariations,
 } from '../lib/tileLayers'
 import {
-  TILE_MAP_MAX_ATLAS_BYTES, getAtlasGrid, loadTileMapProject, packSpacedAtlas,
+  TILE_MAP_MAX_ATLAS_BYTES, closeTileSources, getAtlasGrid, loadTileMapProject, packSpacedAtlas,
   readTileAtlas, resizeTileMapCells, saveTileMapProject, validTileMapGrid, type AtlasSpacing, type TileMapDocument, type TileMapGrid,
 } from '../lib/tileMapProject'
 import { readTilePreferences, writeTilePreferences, type TilePreferences } from '../lib/tileAutosave'
@@ -33,7 +33,11 @@ import TileToolbar, { type BrushAction } from './tileMap/TileToolbar'
 import TileVariationsPanel from './tileMap/TileVariationsPanel'
 import { initialTileHistory, moveLayer, tileHistoryReducer, withLayer } from './tileMap/tileHistory'
 import { useRuleNames, useTileText } from './tileMap/tileMapText'
+import TileModelTools from './tileMap/TileModelTools'
+import { useTileModelText } from './tileMap/tileModelText'
 import { useTileAutosave } from './tileMap/useTileAutosave'
+import { ATLAS_SOURCE_ID, useTileModelOps } from './tileMap/useTileModelOps'
+import { useTileSet } from './tileMap/useTileSet'
 import { useTileStrokes } from './tileMap/useTileStrokes'
 
 const DEFAULT_GRID: TileMapGrid = { tileWidth: 16, tileHeight: 16, columns: 16, rows: 12 }
@@ -75,6 +79,7 @@ function download(blob: Blob, name: string) {
 export default function TileMapEditor({ onBack, initialMode, initialRule = 'terrain16' }: TileMapEditorProps) {
   const { t, lang } = useLanguage()
   const text = useTileText()
+  const modelText = useTileModelText()
   const ruleNames = useRuleNames()
   const { message } = App.useApp()
   const { openGenerator } = useAgentImageGenerator()
@@ -106,13 +111,27 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const preview = useRef<HTMLCanvasElement>(null)
   const layout = atlas ? getAtlasGrid(atlas.bitmap, grid) : null
   const iso = shape === 'isometric'
-  const doc = useMemo<TileMapDocument>(() => ({ shape, grid, autoRule, relation, layers, activeLayer: activeLayer.id, variations, props }),
-    [shape, grid, autoRule, relation, layers, activeLayer.id, variations, props])
-  const activeProp = autoRule ? undefined : props.find(prop => prop.id === activePropId)
+  // Decoration (raw) layers take palette tiles directly, even on an autotiled map.
+  const rawPaint = !autoRule || !!activeLayer.raw
+  const tileSets = useTileSet({
+    atlas, size: { tileWidth: grid.tileWidth, tileHeight: grid.tileHeight },
+    onBaked: (file, bitmap) => setAtlas({ file, bitmap, url: URL.createObjectURL(file) }),
+    onBakeFailed: () => void message.error(modelText('bakeFailed')),
+  })
+  const ops = useTileModelOps({
+    tileSets, grid, layers, activeLayer, dispatch, onActivateLayer: setActiveId,
+    solid: (layer, cell) => cell >= 0 && (!!layer.raw || !autoRule || cell !== relation?.fill),
+    onSelectTile: tile => { setSelectedTile(tile); setRangeEnd(undefined) },
+  })
+  const syncRegions = useMemo(() => ops.syncRegions.filter(region => layers.some(layer => layer.id === region.layer)), [ops.syncRegions, layers])
+  const doc = useMemo<TileMapDocument>(() => ({
+    shape, grid, autoRule, relation, layers, activeLayer: activeLayer.id, variations, props, tileSet: tileSets.document, syncRegions,
+  }), [shape, grid, autoRule, relation, layers, activeLayer.id, variations, props, tileSets.document, syncRegions])
+  const activeProp = rawPaint ? props.find(prop => prop.id === activePropId) : undefined
   const autosave = useTileAutosave(doc, atlas?.file)
   const strokes = useTileStrokes({
-    grid, ready: !!layout && !loading, action, tool, autoRule, relation, selectedTile, brushSize: prefs.brushSize,
-    activeProp, activeLayer, dispatch,
+    grid, ready: !!layout && !loading, action, tool, autoRule: activeLayer.raw ? undefined : autoRule,
+    relation: activeLayer.raw ? undefined : relation, selectedTile, brushSize: prefs.brushSize, activeProp, activeLayer, dispatch,
   })
   const { cursor, setCursor, anchor, setAnchor } = strokes
   const range = layout && rangeEnd !== undefined ? paletteRange(selectedTile, rangeEnd, layout.columns) : undefined
@@ -156,6 +175,14 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setPicking(false)
   }
 
+  /** Definitions refer to source cells at the current tile size; the baked atlas stays as a plain atlas. */
+  function flattenTileSet(notify = true) {
+    if (notify && tileSets.state) void message.info(modelText('flattened'))
+    tileSets.reset()
+    ops.setSyncRegions([])
+    ops.setProxyFor(undefined)
+  }
+
   function updatePrefs(patch: Partial<TilePreferences>) {
     const next = { ...prefs, ...patch }
     setPrefs(next)
@@ -174,12 +201,13 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     const tileChanged = next.tileWidth !== grid.tileWidth || next.tileHeight !== grid.tileHeight
     resetLayers(layers.map(layer => {
       const resized = resizeTileMapCells(layer.cells, grid, next, tileCount, atlasColumns)
-      return { ...layer, cells: autoRule ? retile(resized, next.columns, autoRule, relation?.fill) : resized }
+      return { ...layer, cells: autoRule && !layer.raw ? retile(resized, next.columns, autoRule, relation?.fill) : resized }
     }), activeLayer.id)
     setGrid(next)
     if (tileChanged) {
       resetTileSelection()
       setVariations({})
+      flattenTileSet()
     }
     setAnchor(undefined)
     setCursor(({ x, y }) => ({ x: Math.min(x, next.columns - 1), y: Math.min(y, next.rows - 1) }))
@@ -204,11 +232,13 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     const from = { rule: autoRule, fill: relation?.fill }
     const empty = layers.every(layer => layer.cells.every(cell => cell < 0))
     const nextLayers = layers.map((layer, index) => {
-      if (!options.rule) return { ...layer, cells: resizeTileMapCells(layer.cells, grid, next, tileCount, atlasColumns) }
+      if (!options.rule || layer.raw) return { ...layer, cells: resizeTileMapCells(layer.cells, grid, next, tileCount, atlasColumns) }
       if (options.relation && empty && index === 0) return { ...layer, cells: Array<number>(layer.cells.length).fill(options.relation.fill) }
       return { ...layer, cells: convertRuleCells(layer.cells, grid.columns, from, { rule: options.rule, fill: options.relation?.fill }) }
     })
     setAtlas({ file: png, bitmap, url: URL.createObjectURL(png) })
+    tileSets.reset()
+    ops.setSyncRegions([])
     setAutoRule(options.rule)
     if (options.rule) setChoice(options.rule)
     setRelation(options.relation)
@@ -257,10 +287,14 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       const project = await loadTileMapProject(file)
       if (request !== requestId.current) {
         project.bitmap.close()
+        closeTileSources(project.sources)
         return false
       }
       const { doc: loaded } = project
       setAtlas({ file: project.atlas, bitmap: project.bitmap, url: URL.createObjectURL(project.atlas) })
+      if (loaded.tileSet) tileSets.adopt(loaded.tileSet.model, project.sources, { tileWidth: loaded.grid.tileWidth, tileHeight: loaded.grid.tileHeight })
+      else tileSets.reset()
+      ops.setSyncRegions([...(loaded.syncRegions ?? [])])
       setShape(loaded.shape)
       setAutoRule(loaded.autoRule)
       if (loaded.autoRule) setChoice(loaded.autoRule)
@@ -294,6 +328,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setShape(nextShape)
     setGrid(nextGrid)
     setAtlas(undefined)
+    flattenTileSet(false)
     setAutoRule(undefined)
     setRelation(undefined)
     setVariations({})
@@ -319,6 +354,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
         const file = await projectAtlasFile(atlas.file, grid.tileWidth)
         const bitmap = await readTileAtlas(file)
         setAtlas({ file, bitmap, url: URL.createObjectURL(file) })
+        flattenTileSet()
       } catch {
         void message.error(text('cannotDeriveIso'))
         return
@@ -367,7 +403,9 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       return
     }
     const from = { rule: autoRule, fill: relation?.fill }
-    resetLayers(layers.map(layer => ({ ...layer, cells: convertRuleCells(layer.cells, grid.columns, from, { rule: choice }) })), activeLayer.id)
+    resetLayers(layers.map(layer => layer.raw ? layer
+      : { ...layer, cells: convertRuleCells(layer.cells, grid.columns, from, { rule: choice }) }), activeLayer.id)
+    if (next.tileWidth !== grid.tileWidth || next.tileHeight !== grid.tileHeight) flattenTileSet()
     setGrid(next)
     setAutoRule(choice)
     setRelation(undefined)
@@ -397,6 +435,10 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   }
 
   function pickTile(index: number, extend: boolean) {
+    if (ops.proxyFor !== undefined) {
+      ops.pickProxyTarget(index)
+      return
+    }
     if (picking) {
       setVariations(current => addVariation(current, selectedTile, index))
       return
@@ -408,7 +450,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     setSelectedTile(index)
     setRangeEnd(undefined)
     setActivePropId(undefined)
-    if (!autoRule) setAction('paint')
+    if (rawPaint) setAction('paint')
   }
 
   function propNotice(error: PropRangeError) {
@@ -451,9 +493,13 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
     url: atlas.url, width: atlas.bitmap.width, height: atlas.bitmap.height, columns: layout.columns, rows: layout.rows,
     tileWidth: grid.tileWidth, tileHeight: grid.tileHeight,
   } : undefined
+  // Every exporter receives the atlas baked from the tile definitions; exports wait while a bake is running.
   const exportInput: TileExportInput | undefined = atlas && layout
     ? { atlas: atlas.file, layout, grid, shape, layers, variations, rule: autoRule, relation } : undefined
   const busy = loading || !atlas
+  const atlasSource = atlas ? { id: ATLAS_SOURCE_ID, name: atlas.file.name, width: atlas.bitmap.width, height: atlas.bitmap.height } : undefined
+  const facePiece = range?.columns === 3 && range.rows === 3 ? range.tiles : undefined
+  const importBlocked = iso ? modelText('isoImport') : rawPaint ? undefined : modelText('importManual')
 
   return (
     <Card>
@@ -475,7 +521,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
       <TileProjectBar iso={iso} loading={loading} canSave={!busy} onNew={newProject} onConvertIso={() => void convertToIso()}
         onOpen={file => void openProject(file)} onSave={() => void saveProject()} />
       <div style={{ marginBottom: 16 }}>
-        <TileExportButtons input={exportInput} disabled={loading} onDownload={download} onPng={exportPng} />
+        <TileExportButtons input={exportInput} disabled={loading || tileSets.baking} onDownload={download} onPng={exportPng} />
       </div>
       <Flex wrap="wrap" gap={20} align="start">
         <Flex vertical gap={12} role="region" aria-label={text('propsPanel')} style={{ flex: '1 1 280px', minWidth: 0, maxWidth: 380 }}>
@@ -504,25 +550,29 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
           {paletteAtlas && <>
             <Typography.Text strong>{t('tileMapPalette')}</Typography.Text>
             {autoRule && <Typography.Text type="secondary">{text('autotilePalette')}</Typography.Text>}
-            <TilePalette atlas={paletteAtlas} selectedTile={selectedTile} pressed={!autoRule && action === 'paint' && !activeProp} picking={picking}
-              variationBases={new Set(Object.keys(variations).map(Number))} onPick={pickTile}
-              range={range ? new Set(range.tiles) : undefined} />
+            <TilePalette atlas={paletteAtlas} selectedTile={selectedTile} pressed={rawPaint && action === 'paint' && !activeProp}
+              picking={picking || ops.proxyFor !== undefined} variationBases={new Set(Object.keys(variations).map(Number))} onPick={pickTile}
+              range={range ? new Set(range.tiles) : undefined} proxies={new Set(Object.keys(tileSets.state?.model.proxies ?? {}).map(Number))} />
             <TileVariationsPanel atlas={paletteAtlas} base={selectedTile} variations={variations} picking={picking} disabled={loading}
               onPicking={setPicking} onRemove={tile => setVariations(current => removeVariation(current, selectedTile, tile))} />
-            <TilePropsPanel atlas={paletteAtlas} props={props} activeId={activeProp?.id} manual={!autoRule} disabled={loading}
+            <TilePropsPanel atlas={paletteAtlas} props={props} activeId={activeProp?.id} manual={rawPaint} disabled={loading}
               canGroup={!!range && rangeEnd !== selectedTile && !propError} notice={propError ? propNotice(propError) : undefined}
               onGroup={groupProp}
               onSelect={target => { setActivePropId(target); setAction('paint'); setTool('brush') }}
               onDelete={target => setProps(current => current.filter(prop => prop.id !== target))} />
           </>}
-          <TileLayersPanel layers={layers} activeId={activeLayer.id} disabled={loading} onSelect={setActiveId} onAdd={addLayer}
+          <TileModelTools tileSets={tileSets} ops={ops} grid={grid} layers={layers} activeLayer={activeLayer} selectedTile={selectedTile}
+            palette={paletteAtlas} atlasSource={atlasSource} facePiece={facePiece} cursor={cursor} importBlocked={importBlocked}
+            disabled={loading} onDownload={download}
+            onUseAtlas={(file, tileWidth, tileHeight) => void importAtlas(file, { tileSize: { tileWidth, tileHeight } })} />
+          <TileLayersPanel layers={layers} activeId={activeLayer.id} disabled={loading} onSelect={setActiveId} onAdd={addLayer} onAddDecor={ops.addDecorLayer}
             onRename={(target, name) => dispatch({ type: 'apply', update: current => withLayer(current, target, { name }) })}
             onToggle={target => dispatch({ type: 'apply', update: current => withLayer(current, target, { visible: !current.find(layer => layer.id === target)?.visible }) })}
             onDelete={deleteLayer} onMove={(target, delta) => dispatch({ type: 'apply', update: current => moveLayer(current, target, delta) })} />
         </Flex>
         <Flex vertical gap={8} role="region" aria-label={text('mapPanel')} style={{ flex: '3 1 340px', minWidth: 0 }}>
           <TileToolbar disabled={busy} action={action} tool={tool} brushSize={prefs.brushSize} showGrid={prefs.showGrid}
-            canBorder={!!relation} canUndo={history.past.length > 0} canRedo={history.future.length > 0}
+            canBorder={!!relation && !activeLayer.raw} canUndo={history.past.length > 0} canRedo={history.future.length > 0}
             onAction={value => { setAction(value); setPicking(false) }} onTool={value => { setTool(value); setAnchor(undefined) }}
             onBrushSize={brushSize => updatePrefs({ brushSize })} onShowGrid={showGrid => updatePrefs({ showGrid })}
             onUndo={() => dispatch({ type: 'undo' })} onRedo={() => dispatch({ type: 'redo' })} onFillBorder={strokes.fillBorder} />

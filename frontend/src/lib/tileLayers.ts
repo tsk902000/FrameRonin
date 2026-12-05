@@ -11,6 +11,8 @@ export interface TileLayer {
   name: string
   visible: boolean
   cells: number[]
+  /** Decoration layer: holds raw tiles and is never autotiled, even when the map has a rule. */
+  raw?: boolean
 }
 
 /** Base tile index → alternative tile indices picked per cell when the map is drawn or exported. */
@@ -39,6 +41,11 @@ export function newLayerId(): string {
 
 export function createLayer(name: string, size: number, fillValue = EMPTY_CELL): TileLayer {
   return { id: newLayerId(), name: name.slice(0, TILE_LAYER_NAME_LENGTH), visible: true, cells: Array<number>(size).fill(fillValue) }
+}
+
+/** A decoration layer: raw tiles that the map's autotile rule never touches. */
+export function createRawLayer(name: string, cells: readonly number[]): TileLayer {
+  return { id: newLayerId(), name: name.slice(0, TILE_LAYER_NAME_LENGTH), visible: true, cells: [...cells], raw: true }
 }
 
 function sameCells(a: readonly number[], b: readonly number[]) {
