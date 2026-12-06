@@ -117,7 +117,7 @@ test('an unedited refinement regenerates the same world; edits move the ground, 
   expect(changed.water.some(w => w === WATER_SEA)).toBe(true)
 })
 
-test('Wuxia projects save a refined terrain as version 2 and a new seed drops it', () => {
+test('Wuxia projects save a refined terrain with its pinned sites as version 4 and a new seed drops it', () => {
   const base = defaultWuxiaProject('en', 'Refined town')
   expect(JSON.parse(wuxiaProjectJson(base)).version).toBe(1)
   const world = generateWorld(base.world)
@@ -125,7 +125,10 @@ test('Wuxia projects save a refined terrain as version 2 and a new seed drops it
   const project = withRefinedTerrain(base, finishRefinement(session, raised(session.terrain, 30, 30), base.world))
   const text = wuxiaProjectJson(project)
   const json = JSON.parse(text)
-  expect(json.version).toBe(2)
+  expect(json.version).toBe(4)
+  expect(json.terrain.sites.map((s: { id: string }) => s.id)).toEqual(world.sites.map(s => s.id))
+  // Without pins (a refinement saved before sites were pinned) the same terrain is still version 2.
+  expect(JSON.parse(wuxiaProjectJson({ ...project, terrain: { ...project.terrain!, sites: undefined } })).version).toBe(2)
   expect(json.terrain.side).toBe(base.world.side)
   // The terrain is one compact line after the indented settings; plants are packed like the other layers.
   expect(text.split('\n').at(-2)).toMatch(/^ {2}"terrain": \{"side":129,/)
@@ -438,7 +441,9 @@ test('Wuxia Dream sends its terrain to the Terrain Editor and keeps the refined 
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible({ timeout: 30_000 })
   const saved = (await download(page, 'Save project JSON')).toString()
   const project = JSON.parse(saved)
-  expect(project.version).toBe(2)
+  // The refinement pins the town sites (version 4), so the town stays on the site it had.
+  expect(project.version).toBe(4)
+  expect(project.terrain.sites.length).toBeGreaterThan(0)
   expect(project.terrain.side).toBe(project.world.side)
   expect(readWuxiaProject(saved).terrain!.paint!.plants.length).toBeGreaterThan(0)
   // The draft this browser keeps for trips to other tools holds the refined terrain too, and no storage warning shows.

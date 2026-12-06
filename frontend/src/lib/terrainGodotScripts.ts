@@ -16,6 +16,7 @@ export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
 ## the collision between trimesh and height map. In a region-tiled world the region loader rebuilds both.
 ## The layers are stored on the project grid (data_path's side). When TerrainData reads a finer height grid
 ## (height_path: the detail grid of a region-tiled world), they are resampled onto it, nearest sample, at load.
+## save_edits() writes the painted material slots and holes with the heights; restore_saved loads them back.
 
 var slot_names := PackedStringArray()
 var materials := PackedByteArray()
@@ -36,6 +37,8 @@ func _ready() -> void:
 \t# A FrameRoninTerrain (Terrain add-on) as parent or at mesh_path may build its collision after this _ready.
 \tvar terrain := get_node_or_null(mesh_path)
 \tvar addon := get_parent().has_method("end_stroke") or (terrain != null and terrain.has_method("end_stroke"))
+\tif not _restored.is_empty() and materials.size() == side * side:
+\t\t_update_controls.call_deferred(Rect2i(0, 0, side, side))
 \tif not collision_path.is_empty() and get_node_or_null(collision_path) == null and addon:
 \t\t_bind_collision.call_deferred()
 \t\treturn
@@ -75,6 +78,7 @@ func load_data() -> bool:
 \tmaterials = _layer(paint, "material", layer_side)
 \twetness = _layer(paint, "wetness", layer_side)
 \tholes = _layer(paint, "holes", layer_side)
+\t_restore_layers(layer_side)
 \thole_count = holes.count(1)
 \t# Region boxes are in project-grid samples; scale them onto the height grid.
 \tvar to_grid := float(side - 1) / float(maxi(1, layer_side - 1))
@@ -95,6 +99,46 @@ func _layer(paint: Dictionary, key: String, layer_side: int) -> PackedByteArray:
 \t\treturn bytes
 \tvar image := Image.create_from_data(layer_side, layer_side, false, Image.FORMAT_L8, bytes)
 \timage.resize(side, side, Image.INTERPOLATE_NEAREST)
+\treturn image.get_data()
+
+## Takes the material and hole layers of a copy restore_saved loaded (same grid; slot indices and holes in range).
+func _restore_layers(layer_side: int) -> void:
+\tvar paint: Variant = _restored.get("paint")
+\tif typeof(paint) != TYPE_DICTIONARY or layer_side != side:
+\t\treturn
+\tvar saved_materials := _layer(paint, "material", layer_side)
+\tvar saved_holes := _layer(paint, "holes", layer_side)
+\tif saved_materials.size() == side * side and _highest(saved_materials) < maxi(1, slot_names.size()):
+\t\tmaterials = saved_materials
+\tif saved_holes.size() == side * side and _highest(saved_holes) <= 1:
+\t\tholes = saved_holes
+\t\t_indices_dirty = true
+
+static func _highest(bytes: PackedByteArray) -> int:
+\tvar top := 0
+\tfor b in bytes:
+\t\ttop = maxi(top, b)
+\treturn top
+
+## data_path's document with the edited heights, material slots and holes (on the project grid).
+func _saved_doc() -> Dictionary:
+\tvar doc := super._saved_doc()
+\tvar paint: Variant = doc.get("paint")
+\tif typeof(paint) != TYPE_DICTIONARY or materials.size() != side * side:
+\t\treturn doc
+\tvar project_side := int(doc.get("side", side))
+\tvar layers: Dictionary = (paint as Dictionary).duplicate()
+\tlayers["material"] = Marshalls.raw_to_base64(_on_project_grid(materials, project_side))
+\tif holes.size() == side * side:
+\t\tlayers["holes"] = Marshalls.raw_to_base64(_on_project_grid(holes, project_side))
+\tdoc["paint"] = layers
+\treturn doc
+
+func _on_project_grid(layer: PackedByteArray, project_side: int) -> PackedByteArray:
+\tif project_side == side:
+\t\treturn layer
+\tvar image := Image.create_from_data(side, side, false, Image.FORMAT_L8, layer)
+\timage.resize(project_side, project_side, Image.INTERPOLATE_NEAREST)
 \treturn image.get_data()
 
 func _grid(world_position: Vector3) -> Vector2:
@@ -354,7 +398,8 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     'terrain/tint.png, wetness.png Colour tint (RGB + amount) and wetness maps, written only when painted.',
     '                             Data maps ship .import files (lossless, no mipmaps, no alpha-border fix) so Godot keeps the weights exact.',
     'terrain/terrain_layers.gd    TerrainData: get_height, get_normal, is_hole, get_material, get_wetness, get_region;',
-    '                             run-time edits: set_height, deform, flatten, paint_material and set_hole (mesh and collision follow).',
+    '                             run-time edits: set_height, deform, flatten, paint_material and set_hole (mesh, collision and plants follow);',
+    '                             save_edits() writes them as a terrain project to user:// (restore_saved loads it back at start).',
     'terrain/environment.tscn     Cloud sky, fog, a day/night sun and rain or snow; environment.gd set_weather() and set_cloud_cover().',
     'terrain/navigation.gd        NavigationRegion3D baked at start from the ground, trunks and rocks; it bakes again after terrain edits.',
     'terrain/vegetation.gd        ' + info.plants + ' painted plant(s) as MultiMesh with detail levels (trees are culled beyond the last);',

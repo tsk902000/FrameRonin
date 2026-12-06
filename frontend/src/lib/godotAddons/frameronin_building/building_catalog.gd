@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Class catalogue of the FrameRonin Building add-on: the 156 original building classes (108 wuxia, 48 in the other
+## Class catalogue of the FrameRonin Building add-on: the 171 original building classes (108 wuxia, 63 in the other
 ## styles), their standard parameters, parameter validation (the same ranges as the web Building Generator) and recipe
 ## JSON in and out.
 
@@ -11,6 +11,7 @@ const WuxiaExtra := preload("building_wuxia_extra.gd")
 const StylesExtra := preload("building_styles_extra.gd")
 const WuxiaThird := preload("building_wuxia_third.gd")
 const StylesThird := preload("building_styles_third.gd")
+const StylesFourth := preload("building_styles_fourth.gd")
 
 const FORMAT := "frameronin-building"
 const LAYOUT_FORMAT := "frameronin-building-layout"
@@ -44,6 +45,7 @@ static func classes() -> Array:
 		_add_classes(Styles.CLASSES, "styles")
 		_add_classes(StylesExtra.CLASSES, "styles_extra")
 		_add_classes(StylesThird.CLASSES, "styles_third")
+		_add_classes(StylesFourth.CLASSES, "styles_fourth")
 	return _classes
 
 
@@ -65,6 +67,7 @@ static func _build(cls: Dictionary, ctx: Dictionary) -> Array:
 		"wuxia_third": return WuxiaThird.build(cls["build"], ctx, options)
 		"styles_extra": return StylesExtra.build(cls["build"], ctx, options)
 		"styles_third": return StylesThird.build(cls["build"], ctx, options)
+		"styles_fourth": return StylesFourth.build(cls["build"], ctx, options)
 	return Styles.build(cls["build"], ctx, options)
 
 

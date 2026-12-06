@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import {
   applyOverrides, applyPreset, BUILDING_CLASSES, BUILDING_PRESETS, buildTown, buildingStyles, CATALOGUE_WAVE, classWave, defaultBuildingRecipe, facing,
   generateTown, getClass, layoutDocument, LEGACY_CATALOGUE_WAVE, PARAMS, placedInTown, readBuildingLayout, readBuildingRecipe, recipeForClass,
-  rectPointDistance, renderTownScene, searchPresets, withCurrentCatalogue, type BuildingRecipe, type Part, type Town, type TownItem,
+  rectPointDistance, renderTownScene, searchPresets, withCurrentCatalogue,
+  type BuildingRecipe, type Part, type Town, type TownItem,
 } from '../../src/lib/buildingGenerator'
 import { ARRAY_MESH_FORMAT } from '../../src/lib/buildingArrayMesh'
 import { partsFor } from '../../src/lib/buildingEaves'
@@ -276,16 +277,16 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
   const canvas = page.getByLabel('Building preview')
   const search = page.getByLabel('Search presets (name, roof, floors, balcony…)')
   await search.fill('pagoda')
-  await page.getByRole('button', { name: 'Add to favourites: Octagonal pagoda · Grand' }).click()
-  await expect(page.getByRole('button', { name: 'Remove from favourites: Octagonal pagoda · Grand' })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand' }).click()
+  await page.getByRole('button', { name: 'Add to favourites: Octagonal pagoda · Grand', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove from favourites: Octagonal pagoda · Grand', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand', exact: true }).click()
   expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({ style: 'wuxia', classId: 'wx-pagoda', floors: 9 })
   await page.getByLabel('Search parameters').fill('upturn')
   await expect(page.getByLabel('Eave upturn')).toBeVisible()
   await expect(page.getByLabel('Width (m)')).toHaveCount(0)
   await page.getByLabel('Search parameters').fill('')
   await search.fill('客栈')
-  await page.getByRole('button', { name: 'Use preset: Inn with balcony · Standard' }).click()
+  await page.getByRole('button', { name: 'Use preset: Inn with balcony · Standard', exact: true }).click()
   await choose(page, 'Town layout', 'Main street')
   await choose(page, 'Town centre', 'Well')
   await choose(page, 'Enclosure', 'City wall with gates')
@@ -317,7 +318,22 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
   await openGenerator(page)
   await page.getByRole('checkbox', { name: 'Favourites only' }).check()
   await expect(page.getByRole('button', { name: /^Use preset: / })).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use preset: Octagonal pagoda · Grand', exact: true })).toBeVisible()
+})
+
+test('the preset library filters by look, counts every original preset and applies a seasonal preset of a new class', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await openGenerator(page)
+  const library = page.getByRole('region', { name: 'Preset library' })
+  await choose(page, 'Preset style', 'All styles')
+  await expect(library.getByText(`${BUILDING_PRESETS.length} presets`, { exact: true })).toBeVisible()
+  await choose(page, 'Preset look', 'Winter')
+  await expect(library.getByText(`${BUILDING_CLASSES.length * 5} presets`, { exact: true })).toBeVisible()
+  await page.getByLabel('Search presets (name, roof, floors, balcony…)').fill('railway station')
+  await expect(library.getByRole('button', { name: /^Use preset: Railway station · .+ · Winter$/ })).toHaveCount(5)
+  await library.getByRole('button', { name: 'Use preset: Railway station · Standard · Winter', exact: true }).click()
+  expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({ style: 'city', classId: 'ci-station', chimney: true })
 })
 
 test('selects, drags, rotates and raises a building with undo and redo, then round-trips the layout JSON', async ({ page }, testInfo) => {
@@ -606,10 +622,10 @@ test('the original catalogue covers courtyard, Taoist, defence and water-works w
   expect(parts('wx-taoist-temple')).toEqual(expect.arrayContaining(['BaguaDisc', 'Altar', 'FlagLPole', 'Clerestory']))
   expect(parts('wx-drum-tower')).toEqual(expect.arrayContaining(['Passage', 'GreatDrum', 'TopWalls0']))
   expect(parts('wx-noria').filter(n => n.startsWith('Bucket'))).toHaveLength(10)
-  expect(BUILDING_PRESETS.length).toBe(BUILDING_CLASSES.length * 5)
+  expect(BUILDING_PRESETS.filter(p => p.look === 'classic').length).toBe(BUILDING_CLASSES.length * 5)
   expect(new Set(BUILDING_PRESETS.map(p => p.id)).size).toBe(BUILDING_PRESETS.length)
-  expect(searchPresets(BUILDING_PRESETS, { query: 'weathered 道观' }).map(p => p.id)).toEqual(['wx-taoist-temple:3'])
-  expect(searchPresets(BUILDING_PRESETS, { query: 'festive', style: 'wasteland' }).length).toBe(count('wasteland'))
+  expect(searchPresets(BUILDING_PRESETS, { query: 'weathered 道观', look: 'classic' }).map(p => p.id)).toEqual(['wx-taoist-temple:3'])
+  expect(searchPresets(BUILDING_PRESETS, { query: 'festive', style: 'wasteland', look: 'classic' }).length).toBe(count('wasteland'))
   const placed = new Set<string>()
   for (const seed of [1, 2, 3, 4, 5, 6]) for (const b of buildTown(town({ seed, count: 30, layout: 'grid' })).buildings) placed.add(b.classId)
   const firstWave = ['wx-residence', 'wx-courtyard', 'wx-shop', 'wx-inn', 'wx-teahouse', 'wx-temple', 'wx-watermill', 'wx-smithy', 'wx-granary']
@@ -617,11 +633,11 @@ test('the original catalogue covers courtyard, Taoist, defence and water-works w
 })
 
 test('the third wave brings 108 wuxia classes and 48 classes in the other styles, each with its own geometry', () => {
-  const count = (style: string) => BUILDING_CLASSES.filter(c => c.style === style).length
+  // Counted up to the third catalogue wave; the fourth wave adds forest, city, desert and mixed classes (next tests).
+  const upToThird = BUILDING_CLASSES.filter(c => classWave(c) <= 3)
+  const count = (style: string) => upToThird.filter(c => c.style === style).length
   expect(count('wuxia')).toBe(108)
-  expect(BUILDING_CLASSES.length - count('wuxia')).toBe(48)
-  // The 48 include wasteland (13), which is counted on its own: forest, city, desert and mixed hold 35 classes, still
-  // short of the hosted multi-style figure of 45 (mixed alone is 11), so multi-style parity remains partial.
+  expect(upToThird.length - count('wuxia')).toBe(48)
   const others = Object.fromEntries(['forest', 'city', 'desert', 'wasteland', 'mixed'].map(style => [style, count(style)]))
   expect(others).toEqual({ forest: 8, city: 8, desert: 8, wasteland: 13, mixed: 11 })
   const covered = new Set<string>(BUILDING_CLASSES.filter(c => c.style === 'wuxia').map(c => c.category))
@@ -646,7 +662,7 @@ test('the third wave brings 108 wuxia classes and 48 classes in the other styles
   const third = new Set(BUILDING_CLASSES.slice(50, 108).map(c => c.id))
   expect([...placed].filter(id => third.has(id)).length).toBeGreaterThanOrEqual(5)
   for (const id of ['wx-pagoda-dense', 'wx-dharani-pillar', 'wx-pailou-grand', 'wx-rockery']) expect(placedInTown(getClass(id)!), id).toBe(true)
-  expect(searchPresets(BUILDING_PRESETS, { query: '土楼' }).map(p => p.id)).toEqual(['wx-tulou:0', 'wx-tulou:1', 'wx-tulou:2', 'wx-tulou:3', 'wx-tulou:4'])
+  expect(searchPresets(BUILDING_PRESETS, { query: '土楼', look: 'classic' }).map(p => p.id)).toEqual(['wx-tulou:0', 'wx-tulou:1', 'wx-tulou:2', 'wx-tulou:3', 'wx-tulou:4'])
 })
 
 test('a mixed town saved before the third wave rebuilds unchanged, and a re-rolled town mixes the whole catalogue', () => {

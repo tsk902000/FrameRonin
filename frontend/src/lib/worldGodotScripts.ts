@@ -232,10 +232,11 @@ function splatLines(sizes: WorldReadmeInfo): string[] {
 
 const EDITABLE_README = [
   'Editable terrain: addons/frameronin_terrain is enabled in project.godot. Open world/world.tscn, select Terrain (a',
-  '                    FrameRoninTerrain node built from terrain.project.json) and sculpt or paint it in the 3D viewport;',
-  '                    saving the scene writes terrain.project.json and the control maps. Water, roads, sites, vegetation',
-  '                    and the navigation mesh stay where they are (navigation bakes again when the game starts);',
-  '                    terrain.glb and the heightmaps are snapshots from export time.',
+  '                    FrameRoninTerrain node built from terrain.project.json) and sculpt it, paint materials, tint, wetness',
+  '                    and holes, paint plants and draw regions in the 3D viewport; saving the scene writes terrain.project.json',
+  '                    and the splat maps. Plants, sites, hotspots and the road and river paths follow the sculpted ground;',
+  '                    the water and road meshes, terrain.glb and the heightmaps are snapshots from export time, and',
+  '                    navigation bakes again when the game starts.',
 ]
 
 export function worldReadme(sizes: WorldReadmeInfo): string {
@@ -251,7 +252,8 @@ export function worldReadme(sizes: WorldReadmeInfo): string {
     '                    and the terrain material darkens under the drifting clouds.',
     'terrain_data.gd     $World/TerrainData.get_height(pos), get_normal(pos) and get_biome(pos) in global coordinates;',
     '                    set_height(pos, y), deform(pos, radius, metres) and flatten(pos, radius, y) edit the ground at run time',
-    '                    (the mesh and the HeightMapShape3D follow, and terrain_changed(rect) is emitted).',
+    '                    (the mesh, the HeightMapShape3D and the plants follow, and terrain_changed(rect) is emitted);',
+    '                    save_edits() writes the edited terrain to user:// and restore_saved loads it back at start.',
     'terrain_layers.gd   $World/TerrainData with the paint layers: is_hole, get_material, get_wetness, get_region, and at run time',
     '                    paint_material(pos, radius, slot) and set_hole(pos, radius, cut) (the mesh and collision follow).',
     'navigation.gd       NavigationRegion3D baked at start from the ground, buildings, trunks and rocks above the sea; it re-bakes after edits.',

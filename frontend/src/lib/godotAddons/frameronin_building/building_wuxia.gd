@@ -143,6 +143,18 @@ static func _polygon_corners(sides: int, rx: float, rz: float, offset: float) ->
 	return out
 
 
+## Curved stand-in for a pagoda tier's primitive eave ring and flying corners (tierEave in wuxiaBuildings.ts): the
+## corners outline the tier top at height y; the corners turn up when `upturn` is set and the eaves curve.
+static func tier_eave(name: String, corners: Array, y: float, flare: float, p: Dictionary, scale: float, upturn := true) -> Dictionary:
+	return Roofs.upturned_eave(name, corners, true, {"y": y, "flare": flare, "curve": p["eaveCurve"], "scale": scale, "color": p["tile"],
+		"upturn": upturn and p["eaveCurve"] > 0.0})
+
+
+## Top outline of a pagoda tier of this width: a 4-segment cylinder is an axis-aligned square, others a polygon.
+static func tier_outline(sides: int, size: float, spin: float) -> Array:
+	return Kit.rectangle(size, size) if sides == 4 else _polygon_corners(sides, size / 2.0, size / 2.0, spin)
+
+
 static func _pagoda(p: Dictionary, sides: int) -> Array:
 	var tiers := int(_clamp(p["floors"], 3, 9))
 	var base := maxf(0.6, p["plinth"])
@@ -158,8 +170,11 @@ static func _pagoda(p: Dictionary, sides: int) -> Array:
 			Kit.DARK if i == 0 else "#f0deb0", {} if i == 0 else {"role": "glow"}))
 		var flare: float = 0.9 + p["eaveCurve"] * 0.5
 		var ring := size + 2.0 * flare
-		parts.append(Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + th + 0.18, 0.0, ring, 0.36, ring, p["tile"], {"segments": sides, "top": size / ring, "ry": spin}))
-		parts.append_array(Kit.flying_corners("Eave%d" % i, _polygon_corners(sides, ring / 2.0, ring / 2.0, spin), y + th, p["eaveCurve"], p["tile"], Kit.ornament_scale(size) * 0.8))
+		var scale := Kit.ornament_scale(size) * 0.8
+		var eave := [Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + th + 0.18, 0.0, ring, 0.36, ring, p["tile"], {"segments": sides, "top": size / ring, "ry": spin})]
+		eave.append_array(Kit.flying_corners("Eave%d" % i, _polygon_corners(sides, ring / 2.0, ring / 2.0, spin), y + th, p["eaveCurve"], p["tile"], scale))
+		parts.append_array(Kit.straight(eave))
+		parts.append(tier_eave("Eave%dCurve" % i, tier_outline(sides, size, spin), y + th + 0.36, flare, p, scale))
 		size *= 0.86
 		y += th + 0.36
 	var top := Roofs.build_roof(p, "cuanjian", size, size, y, "Top", sides)

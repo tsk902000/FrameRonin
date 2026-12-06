@@ -6,7 +6,7 @@ import { findHotspots } from './worldHotspots'
 import { buildLandform } from './worldLandform'
 import { carveRoads } from './worldRoads'
 import { hydrateWorld, sampleHeight } from './worldSample'
-import { chooseSites, flattenPads } from './worldSites'
+import { chooseSites, flattenPads, pinnedSites } from './worldSites'
 import { placePlants, scatterVegetation } from './worldVegetation'
 import { carveDrainage } from './worldWater'
 import {
@@ -49,7 +49,8 @@ export function generateWorld(overrides: Partial<WorldOptions> = {}, terrain?: T
   const field: WorldField = { side, span, relief, step, sea: options.water / 100, heights }
   const drainage = carveDrainage(field, options.rivers)
   const climate = buildClimate(field, options, drainage.water, volcanoes)
-  const sites = chooseSites(field, options, drainage.water, climate.biomes)
+  // A refined terrain keeps the town sites of the world it was refined from (see pinnedSites).
+  const sites = terrain?.sites?.length ? pinnedSites(field, options, drainage.water, climate.biomes, terrain.sites) : chooseSites(field, options, drainage.water, climate.biomes)
   const padMask = flattenPads(field, sites, drainage)
   const spots = findHotspots({ field, options, water: drainage.water, biomes: climate.biomes, padMask, lakes: drainage.lakes, sites, volcanoes })
   const network = carveRoads({ field, options, water: drainage.water, surface: drainage.surface, padMask, sites, hotspots: spots })

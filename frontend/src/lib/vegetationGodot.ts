@@ -21,6 +21,16 @@ export interface VegetationExportOptions {
    * proxy) instead of the visible levels (cheaper). Default false.
    */
   shadowProxies?: boolean
+  /**
+   * True: the Vegetation node gets vegetation.gd even without plants, so plants painted later (the Terrain add-on's
+   * plant brush) have detail levels and collision. Default false.
+   */
+  scriptAlways?: boolean
+  /**
+   * True: the vegetation is exactly the plant list of the exported terrain.project.json. The Vegetation node is
+   * stamped (metadata/frameronin_plant_list) so the Terrain add-on may rebuild it from that list when the scene loads.
+   */
+  fromPlantList?: boolean
 }
 
 export interface VegetationNodeOptions extends VegetationExportOptions {
@@ -179,8 +189,9 @@ function levelProps(group: Group, resources: VegetationResources, asset: PlantAs
   if (asset?.type === 'sprite') return ['cast_shadow = 0', `visibility_range_end = ${num(far)}`, `visibility_range_end_margin = ${RANGE_MARGIN}.0`]
   const lodRanges = 'metadata/lod_ranges = PackedFloat32Array(' + ranges.map(num).join(', ') + ')'
   if (asset) {
+    // asset_size lets the Terrain add-on's plant brush scale new instances like the exported ones.
     return [`metadata/asset = ${text(`res://${o.dir}/${VEGETATION_ASSET_DIR}/${assetFileName(asset)}`)}`,
-      'metadata/fallback_mesh = ' + resources.mesh(group.part), lodRanges, ...shadows]
+      'metadata/fallback_mesh = ' + resources.mesh(group.part), lodRanges, ...shadows, 'metadata/asset_size = ' + num(asset.size)]
   }
   const lods = PARTS[group.part].lods.map((_, k) => resources.mesh(group.part, k + 1))
   // With a shadow proxy, level 0 (this node's own mesh) leaves its shadow to the proxy as well.
@@ -200,8 +211,9 @@ function multimesh(scene: SceneText, key: string, group: Group, mesh: string | n
  * sprite asset is a billboard quad. Trunk and rock instances carry metadata/colliders for vegetation.gd's collision.
  */
 export function addVegetationNodes(scene: SceneText, vegetation: readonly VegetationInstance[], options: VegetationNodeOptions): void {
-  const script = vegetation.length ? scene.ext('Script', `res://${options.dir}/vegetation.gd`) : ''
-  scene.node('Vegetation', { type: 'Node3D' }, '.', script ? ['script = ' + script] : [])
+  const script = vegetation.length || options.scriptAlways ? scene.ext('Script', `res://${options.dir}/vegetation.gd`) : ''
+  scene.node('Vegetation', { type: 'Node3D' }, '.', [...(script ? ['script = ' + script] : []),
+    ...(options.fromPlantList ? ['metadata/frameronin_plant_list = true'] : [])])
   if (!vegetation.length) return
   const assets = options.assets ?? {}
   const groups = groupVegetation(vegetation, options.span, assets)

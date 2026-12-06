@@ -24,6 +24,10 @@ interface WorldCopy {
   recipeError: string; generateError: string; publisher: string; hotspotList: string; score: string
   /** Shown while the world is generated on a terrain refined in the Terrain Editor. */
   refined: string; discardRefined: string
+  /** A refined width outside the span range was kept through the export scale. */
+  refinedScaled: (span: string, scale: string, exported: string) => string
+  /** Pinned town sites that had to be chosen again on the refined terrain. */
+  pinMoved: (sites: string) => string
   /** The FrameRonin Terrain add-on option of the Godot export. */
   includeAddon: string; addonHint: string
   /** Shown while the add-on is included: the editable terrain is one mesh, so the export is never region-tiled. */
@@ -54,8 +58,10 @@ const en: WorldCopy = {
   summary: s => `${s.sites} of ${s.wanted} town sites · ${s.rivers} rivers · ${s.lakes} lakes · ${s.roadKm} km of roads · ${s.hotspots} hotspots · ${s.plants} plants`,
   padHint: 'Each town pad is flat ground for a whole settlement. Its footprint, entrances and road bearings are exported with the site marker.',
   export: 'Export Godot 4 world', saveTerrain: 'Save Terrain Editor project', editTerrain: 'Edit this terrain',
-  refined: 'This world uses the terrain refined in the Terrain Editor: rivers, towns, hotspots and roads follow it, its paint and plants are kept, and the landform settings are not used.',
+  refined: 'This world uses the terrain refined in the Terrain Editor: the town sites stay where they were, rivers, hotspots and roads follow the new ground, its paint and plants are kept, and the landform settings are not used.',
   discardRefined: 'Discard refined terrain',
+  refinedScaled: (span, scale, exported) => `The refined width is outside 64–1,024 m, so it is kept through the export scale: the world is generated ${span} m wide at export scale ×${scale}, and the Godot export is ${exported} m wide.`,
+  pinMoved: sites => `${sites}: the pad is no longer buildable where it was pinned (water, cliff or map edge), so the site was chosen again.`,
   includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
   addonHint: 'The world terrain becomes a FrameRoninTerrain node: open world/world.tscn, select Terrain and sculpt or paint it in the Godot editor. Water, roads, sites, vegetation and navigation stay in the scene.',
   addonOneTerrain: 'With the Godot editor add-on the terrain is one editable mesh, so Terrain regions is off for this export (the world is not split into regions).',
@@ -91,8 +97,10 @@ const zh: WorldCopy = {
   summary: s => `城镇 ${s.sites}/${s.wanted} · 河流 ${s.rivers} 条 · 湖泊 ${s.lakes} 个 · 道路 ${s.roadKm} 公里 · 热点 ${s.hotspots} 个 · 植被 ${s.plants} 株`,
   padHint: '每个城镇平台都是可容纳整座聚落的平地；其范围、入口与道路朝向会随地点标记一起导出。',
   export: '导出 Godot 4 世界', saveTerrain: '保存地形编辑器工程', editTerrain: '编辑此地形',
-  refined: '此世界使用在地形编辑器中精修的地形：河流、城镇、热点和道路随之重新生成，绘制的材质与植物会保留，地貌参数不再使用。',
+  refined: '此世界使用在地形编辑器中精修的地形：城镇选址保持原位，河流、热点和道路随新地面重新生成，绘制的材质与植物会保留，地貌参数不再使用。',
   discardRefined: '放弃精修地形',
+  refinedScaled: (span, scale, exported) => `精修后的宽度超出 64–1024 米，因此通过导出缩放保留：世界按 ${span} 米宽生成，导出缩放为 ×${scale}，Godot 导出宽 ${exported} 米。`,
+  pinMoved: sites => `${sites}：原选址已无法建造（水面、陡坡或地图边缘），已重新选择。`,
   includeAddon: '附带 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
   addonHint: '世界地形会变成 FrameRoninTerrain 节点：打开 world/world.tscn，选中 Terrain，即可在 Godot 编辑器里雕刻坡面、绘制地表。水体、道路、站点、植被与导航仍保留在场景中。',
   addonOneTerrain: '附带 Godot 编辑器插件时，地形是一个可编辑的整体网格，因此本次导出关闭“地形分区”（世界不会切分为分区）。',
@@ -128,8 +136,10 @@ const ja: WorldCopy = {
   summary: s => `町 ${s.sites}/${s.wanted} · 川 ${s.rivers} · 湖 ${s.lakes} · 道 ${s.roadKm} km · スポット ${s.hotspots} · 植生 ${s.plants}`,
   padHint: '町の造成地は集落全体を置ける平地です。範囲、入口、道の向きが地点マーカーと一緒に書き出されます。',
   export: 'Godot 4 ワールドを書き出す', saveTerrain: '地形編集用に保存', editTerrain: 'この地形を編集',
-  refined: 'このワールドは地形エディターで仕上げた地形を使っています。川・町・ホットスポット・道はそれに合わせて作り直され、塗ったマテリアルと植物は残り、地形の設定は使われません。',
+  refined: 'このワールドは地形エディターで仕上げた地形を使っています。町の候補地は元の場所のまま、川・ホットスポット・道は新しい地面に合わせて作り直され、塗ったマテリアルと植物は残り、地形の設定は使われません。',
   discardRefined: '仕上げた地形を破棄',
+  refinedScaled: (span, scale, exported) => `仕上げた幅が 64〜1,024 m の範囲外なので、書き出し倍率で保ちます。ワールドは幅 ${span} m、書き出し倍率 ×${scale} で生成し、Godot 書き出しの幅は ${exported} m です。`,
+  pinMoved: sites => `${sites}：固定していた場所に町の平地を作れなくなったため（水面・崖・マップ端）、候補地を選び直しました。`,
   includeAddon: 'Godot エディター用アドオンを同梱（Godot で彫刻・ペイント）',
   addonHint: 'ワールドの地形が FrameRoninTerrain ノードになります。world/world.tscn を開いて Terrain を選ぶと、Godot エディターで斜面の彫刻や地表のペイントができます。水、道路、サイト、植生、ナビゲーションはシーンに残ります。',
   addonOneTerrain: 'Godot エディター用アドオンを同梱すると地形は編集できる 1 つのメッシュになるため、この書き出しでは「地形リージョン」はオフになります（ワールドはリージョンに分かれません）。',

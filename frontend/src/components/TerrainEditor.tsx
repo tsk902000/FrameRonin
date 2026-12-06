@@ -17,7 +17,7 @@ import { blendLayer, erode, type Surface, applyBrush, generateTerrain, importHei
 import { addRegion, applyPaint, autoMaterials, forStroke, regionRect, removeRegion, renameRegion, type GridPoint, type TerrainPaint, type TerrainRegion } from '../lib/terrainPaint'
 import { paintPlants } from '../lib/terrainPlants'
 import { hasAssets } from '../lib/plantAssets'
-import { finishRefinement, type Refinement, type RefineSession } from '../lib/worldRefine'
+import { finishRefinement, RefineSpanError, type Refinement, type RefineSession } from '../lib/worldRefine'
 import type { WorldOptions } from '../lib/worldTypes'
 
 interface Stroke { id: number; last: GridPoint; field: Terrain }
@@ -151,8 +151,9 @@ export default function TerrainEditor({onBack, initialTerrain, onSwitchView, app
     {onSwitchView && <div style={{ marginBottom: 12 }}><TerrainPluginSwitch view="terrain" onSwitch={onSwitchView}/></div>}
     {applyTo && <Card size="small" style={{ marginBottom: 12 }}><Flex gap={12} wrap align="center">
       <Button type="primary" disabled={busy} onClick={()=>{
-        try { applyTo.onApply(finishRefinement(applyTo.session, terrain, applyTo.options)) }
-        catch { setError(l('Could not apply this terrain to the world.','无法把此地形应用到世界。','この地形をワールドに適用できませんでした。')) }
+        // Wuxia Dream exports at scale 1, so it cannot keep a width outside the World Generator's span range.
+        try { applyTo.onApply(finishRefinement(applyTo.session, terrain, applyTo.options, {fixedScale: applyTo.target === 'wuxiaDream'})) }
+        catch (e) { setError(e instanceof RefineSpanError ? c.spanOutOfRange(e.min, e.max) : l('Could not apply this terrain to the world.','无法把此地形应用到世界。','この地形をワールドに適用できませんでした。')) }
       }}>{applyTo.target === 'wuxiaDream' ? c.applyToWuxia : c.applyToWorld}</Button>
       <Typography.Text type="secondary">{c.applyHint}</Typography.Text>
     </Flex></Card>}

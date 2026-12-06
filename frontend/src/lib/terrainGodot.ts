@@ -169,8 +169,9 @@ export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: Terra
 
 const EDITABLE_NOTE = [
   'Editable terrain: terrain.tscn is a FrameRoninTerrain node (addons/frameronin_terrain, enabled in project.godot). It builds the',
-  'mesh and collision from terrain.project.json; select it in the editor to sculpt and paint. terrain.glb, the heightmaps and the',
-  'painted vegetation positions are snapshots from export time. TerrainData run-time edits change the generated mesh and collision.',
+  'mesh, collision, painted plants and region boxes from terrain.project.json; select it in the editor to sculpt, paint materials,',
+  'tint, wetness and holes, paint plants and draw regions. terrain.glb and the heightmaps are snapshots from export time.',
+  'TerrainData run-time edits change the generated mesh and collision; save_edits() writes them to user://.',
   '',
 ].join('\n')
 
@@ -190,12 +191,14 @@ export function terrainMainScene(t: Terrain): string {
 export interface PaintedSplatSummary { slots: number; textures: number; droppedTextures: number; textureArray: boolean }
 
 /**
- * Splat files for a painted terrain in `dir`: material slots and control maps, tint and wetness when painted, cloud
- * shadows, and the slot textures (packed into one Texture2DArray when there are more than separate samplers allow).
+ * Splat files for a painted terrain in `dir`: material slots and control maps, tint and wetness when painted (always
+ * with `allLayers`, so the Terrain add-on can paint them in the Godot editor), cloud shadows, and the slot textures
+ * (packed into one Texture2DArray when there are more than separate samplers allow).
  */
-export async function writePaintedSplat(zip: JSZip, dir: string, t: Terrain & { paint: TerrainPaint }, clouds: { cover: number; scale: number }): Promise<PaintedSplatSummary> {
+export async function writePaintedSplat(zip: JSZip, dir: string, t: Terrain & { paint: TerrainPaint }, clouds: { cover: number; scale: number },
+  allLayers = false): Promise<PaintedSplatSummary> {
   const { paint, side } = t
-  const tint = tintUsed(paint), wetness = wetnessUsed(paint)
+  const tint = allLayers || tintUsed(paint), wetness = allLayers || wetnessUsed(paint)
   const wanted = paint.slots.map(s => ({ name: s.name, color: s.color, tile: s.tile, ...(s.texture ? { texture: textureBytes(s.texture) } : {}) }))
   const { slots, slotArray } = await prepareSlotTextures(wanted, tint, wetness)
   writeSplat(zip, {
@@ -224,15 +227,17 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const assets = writeVegetationAssets(zip, 'terrain', t.plantAssets)
   zip.file('terrain/heightmap.r16', heightmap.r16)
   zip.file('terrain/heightmap16.png', heightmap.png)
-  const splat = await writePaintedSplat(zip, 'terrain', t, cloudSettings(settings))
+  // An editable terrain always gets the tint and wetness maps and vegetation.gd: the add-on paints them in Godot.
+  const editable = Boolean(options.editable)
+  const splat = await writePaintedSplat(zip, 'terrain', t, cloudSettings(settings), editable)
   zip.file('terrain/terrain_data.gd', TERRAIN_DATA_GD)
   zip.file('terrain/terrain_layers.gd', terrainLayersScript('terrain'))
   zip.file('terrain/' + NAVIGATION_SCRIPT, NAVIGATION_GD)
-  if (paint.plants.length) zip.file('terrain/vegetation.gd', VEGETATION_GD)
+  if (paint.plants.length || editable) zip.file('terrain/vegetation.gd', VEGETATION_GD)
   const water = waterHeight(t, env) > 0
   if (water) zip.file('terrain/water.gdshader', WATER_SHADER)
   writeEnvironmentFiles(zip, settings)
-  const vegetation = { farShadows: options.farShadows, shadowProxies: options.shadowProxies }
+  const vegetation = { farShadows: options.farShadows, shadowProxies: options.shadowProxies, scriptAlways: editable, fromPlantList: editable }
   zip.file('terrain/terrain.tscn', options.editable ? editableTerrainScene(t, paint, env, vegetation) : terrainScene(t, paint, env, vegetation))
   const summary: TerrainExportSummary = {
     ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length, assets,

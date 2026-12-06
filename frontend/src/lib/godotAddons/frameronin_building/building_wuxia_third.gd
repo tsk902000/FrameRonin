@@ -339,7 +339,9 @@ static func _dense_pagoda(p: Dictionary) -> Array:
 	]
 	for i in n:
 		var ring := size + 1.2
-		parts.append(Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + 0.15, 0.0, ring * SQRT2, 0.3, ring * SQRT2, p["tile"], {"segments": 4, "top": size / ring, "ry": q}))
+		parts.append_array(Kit.straight([Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + 0.15, 0.0, ring * SQRT2, 0.3, ring * SQRT2, p["tile"], {"segments": 4, "top": size / ring, "ry": q})]))
+		# The ring is a square turned 45 degrees (corners on the axes, `size` from the centre); its sides lie 0.6 x sqrt(2) inside the rim.
+		parts.append(Wuxia.tier_eave("Eave%dCurve" % i, Wuxia._polygon_corners(4, size, size, 0.0), y + 0.3, 0.6 * SQRT2, p, Kit.ornament_scale(size) * 0.6, false))
 		size *= 0.95
 		parts.append(Kit.shaped("cylinder", "Band%d" % i, 0.0, y + 0.525, 0.0, size * 0.92 * SQRT2, 0.45, size * 0.92 * SQRT2, p["wall"], {"segments": 4, "ry": q}))
 		y += 0.75
@@ -366,9 +368,13 @@ static func _wood_pagoda(p: Dictionary) -> Array:
 		var corners := Wuxia._polygon_corners(8, deck / 2.0 - 0.15, deck / 2.0 - 0.15, spin)
 		for k in corners.size():
 			parts.append(Kit.column("Column%d_%d" % [i, k], corners[k][0], corners[k][1], y + 0.15, th - 0.15, 0.18, p["trim"]))
-		var ring: float = size + 2.0 * (0.9 + p["eaveCurve"] * 0.5)
-		parts.append(Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + th + 0.18, 0.0, ring, 0.36, ring, p["tile"], {"segments": 8, "top": size / ring, "ry": spin}))
-		parts.append_array(Kit.flying_corners("Eave%d" % i, Wuxia._polygon_corners(8, ring / 2.0, ring / 2.0, spin), y + th, p["eaveCurve"], p["tile"], Kit.ornament_scale(size) * 0.8))
+		var flare: float = 0.9 + p["eaveCurve"] * 0.5
+		var ring := size + 2.0 * flare
+		var scale := Kit.ornament_scale(size) * 0.8
+		var eave := [Kit.shaped("cylinder", "Eave%d" % i, 0.0, y + th + 0.18, 0.0, ring, 0.36, ring, p["tile"], {"segments": 8, "top": size / ring, "ry": spin})]
+		eave.append_array(Kit.flying_corners("Eave%d" % i, Wuxia._polygon_corners(8, ring / 2.0, ring / 2.0, spin), y + th, p["eaveCurve"], p["tile"], scale))
+		parts.append_array(Kit.straight(eave))
+		parts.append(Wuxia.tier_eave("Eave%dCurve" % i, Wuxia._polygon_corners(8, size / 2.0, size / 2.0, spin), y + th + 0.36, flare, p, scale))
 		size *= 0.9
 		y += th + 0.36
 	parts.append_array(Kit.rotate_y(Roofs.build_roof(p, "cuanjian", size, size, y, "Top", 8)["parts"], spin))

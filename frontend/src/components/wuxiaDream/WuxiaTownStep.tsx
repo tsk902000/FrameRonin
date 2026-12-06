@@ -26,6 +26,8 @@ interface Props {
   placed: PlacedTown | null
   /** The editor previews the eaves the export writes. */
   curvedEaves: boolean
+  /** False while this browser refuses the project draft; the town editor then keeps no undo history in storage. */
+  draftSaved: boolean
   onOpenBuilding: () => void
   onError: (message: string) => void
   onWarning: (message: string) => void
@@ -77,7 +79,7 @@ export default function WuxiaTownStep(props: Props) {
         options={classes.map(cls => ({ value: cls.id, label: cls.names[lang] }))} />
     </label>
     <ParameterPanel lang={lang} recipe={recipe} hidden={HIDDEN} onChange={(key, value) => setRecipe({ ...recipe, [key]: value })} />
-    <WuxiaTownEditor project={project} update={update} lang={lang} copy={c} curvedEaves={props.curvedEaves} />
+    <WuxiaTownEditor project={project} update={update} lang={lang} copy={c} curvedEaves={props.curvedEaves} draftSaved={props.draftSaved} />
     <Typography.Text strong>{c.deeperEdits}</Typography.Text>
     <Flex gap={8} wrap>
       <Button onClick={() => download('building-layout.json', JSON.stringify(layoutDocument({ recipe, overrides: project.town.overrides }), null, 2), 'application/json')}>{c.saveLayout}</Button>

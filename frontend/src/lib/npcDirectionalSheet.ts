@@ -1,6 +1,7 @@
 // Packs per-direction animations (Action Pack jobs, Perfect Eight Directions views) into one NPC sprite sheet with
 // directional clip sets. Each source becomes one row of equal square cells; frames are scaled down to the cell
-// and long clips are sampled evenly so the sheet stays inside the library limits.
+// and long clips are sampled evenly so the sheet stays inside the library limits. Mirrored sources (the sides Action
+// Pack fills by flipping the opposite side) are stored as flipped frames in rows of their own.
 import {
   NPC_LIMITS, type NpcClip, type NpcDirection, type NpcDirections, type NpcDirectionSet, type NpcStandardClip,
 } from './npcLibrary'
@@ -23,7 +24,14 @@ export interface DirectionalSource {
   frameMs: number
   /** Number of frames load() returns. */
   frameCount: number
+  /** Sources that share one load function are decoded once per sheet. */
   load: () => Promise<readonly HTMLCanvasElement[]>
+  /**
+   * A copy of the opposite side: load() returns that side's frames and they are stored flipped horizontally, so the
+   * direction set names a clip of real frames. Copies that would break a library limit are left out, and those sides
+   * then play the opposite side mirrored, as entries registered before mirrored copies were stored do.
+   */
+  mirrored?: boolean
 }
 
 export interface DirectionalSheetOptions {
@@ -40,6 +48,10 @@ export interface DirectionalSheet {
   pivot: { x: number; y: number }
   clips: Record<string, NpcClip>
   directions: NpcDirections
+  /** Clips stored as flipped copies of the opposite side. */
+  flippedClips: string[]
+  /** Mirrored copies left out to stay inside the library limits; those sides play mirrored. */
+  droppedMirrors: number
 }
 
 export const DIRECTIONAL_CELL_SIZES = [64, 96, 128, 192, 256] as const
@@ -86,13 +98,25 @@ function clipOf(source: DirectionalSource, row: number, kept: number, cell: numb
   return { fps, loop: source.loop, frames }
 }
 
-/** Draws one frame scaled into its cell, bottom-centred so the feet keep their line. */
-function drawCell(ctx: CanvasRenderingContext2D, frame: HTMLCanvasElement, x: number, y: number, cell: number): void {
+/**
+ * Draws one frame scaled into its cell, bottom-centred so the feet keep their line. A flipped frame lands where the
+ * frame flipped beforehand would (as Action Pack's ZIP export mirrors whole frames).
+ */
+function drawCell(ctx: CanvasRenderingContext2D, frame: HTMLCanvasElement, x: number, y: number, cell: number, flip: boolean): void {
   const scale = Math.min(1, cell / Math.max(frame.width, frame.height, 1))
   const w = Math.max(1, Math.round(frame.width * scale)), h = Math.max(1, Math.round(frame.height * scale))
+  const left = x + Math.floor((cell - w) / 2), top = y + cell - h
   ctx.imageSmoothingEnabled = scale < 1
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(frame, x + Math.floor((cell - w) / 2), y + cell - h, w, h)
+  if (!flip) {
+    ctx.drawImage(frame, left, top, w, h)
+    return
+  }
+  ctx.save()
+  ctx.translate(left + w, top)
+  ctx.scale(-1, 1)
+  ctx.drawImage(frame, 0, 0, w, h)
+  ctx.restore()
 }
 
 /** Lowest opaque row of any cell, as the shared foot pivot (bottom centre of the cell when nothing is opaque). */
@@ -118,7 +142,7 @@ function encode(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /** Duplicate action/direction pairs keep their first source only. */
-function uniqueSources(sources: readonly DirectionalSource[]): DirectionalSource[] {
+function uniqueSources<T extends Pick<DirectionalSource, 'action' | 'direction'>>(sources: readonly T[]): T[] {
   const seen = new Set<string>()
   return sources.filter(source => {
     const key = directionalClipName(source.action, source.direction)
@@ -128,26 +152,69 @@ function uniqueSources(sources: readonly DirectionalSource[]): DirectionalSource
   })
 }
 
+type PlannedSource = Pick<DirectionalSource, 'action' | 'direction' | 'frameCount' | 'mirrored'>
+
+/** The sources a sheet keeps and its layout (see planDirectionalSheet). */
+export interface DirectionalPlan<T extends PlannedSource> {
+  sources: T[]
+  layout: { columns: number; width: number; height: number }
+  /** Mirrored copies left out because the sheet with them would break a library limit. */
+  droppedMirrors: number
+}
+
+/**
+ * Keeps one source per action and direction. When the mirrored copies would push the sheet past a library limit
+ * (clips, side or pixels) but the sheet fits without them, they are left out and those sides play mirrored.
+ */
+export function planDirectionalSheet<T extends PlannedSource>(input: readonly T[], options: DirectionalSheetOptions): DirectionalPlan<T> {
+  const sources = uniqueSources(input)
+  const real = sources.filter(source => !source.mirrored)
+  try {
+    return { sources, layout: directionalLayout(sources, options), droppedMirrors: 0 }
+  } catch (error) {
+    if (real.length === sources.length) throw error
+    return { sources: real, layout: directionalLayout(real, options), droppedMirrors: sources.length - real.length }
+  }
+}
+
+type FrameLoad = DirectionalSource['load']
+
+/** Decodes each distinct load function once and releases its frames after the last source that uses them. */
+function sharedLoads(sources: readonly DirectionalSource[]): (source: DirectionalSource) => ReturnType<FrameLoad> {
+  const uses = new Map<FrameLoad, number>()
+  for (const source of sources) uses.set(source.load, (uses.get(source.load) ?? 0) + 1)
+  const cache = new Map<FrameLoad, ReturnType<FrameLoad>>()
+  return source => {
+    const frames = cache.get(source.load) ?? source.load()
+    const left = (uses.get(source.load) ?? 1) - 1
+    uses.set(source.load, left)
+    if (left > 0) cache.set(source.load, frames)
+    else cache.delete(source.load)
+    return frames
+  }
+}
+
 /** Loads every source one at a time and packs the kept frames into one sheet with directional clip sets. */
 export async function packDirectionalSheet(input: readonly DirectionalSource[], options: DirectionalSheetOptions): Promise<DirectionalSheet> {
-  const sources = uniqueSources(input)
-  const { width, height } = directionalLayout(sources, options)
+  const { sources, layout: { width, height }, droppedMirrors } = planDirectionalSheet(input, options)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('Canvas unavailable')
   const clips: Record<string, NpcClip> = {}
+  const load = sharedLoads(sources)
   try {
     for (const [row, source] of sources.entries()) {
-      const frames = await source.load()
+      const frames = await load(source)
       if (frames.length !== source.frameCount) throw new Error(`${directionalClipName(source.action, source.direction)}: expected ${source.frameCount} frames, got ${frames.length}`)
       const kept = sampleFrames(frames.length, options.maxFrames)
-      kept.forEach((index, column) => drawCell(ctx, frames[index], column * options.cell, row * options.cell, options.cell))
+      kept.forEach((index, column) => drawCell(ctx, frames[index], column * options.cell, row * options.cell, options.cell, !!source.mirrored))
       clips[directionalClipName(source.action, source.direction)] = clipOf(source, row, kept.length, options.cell)
     }
     const pivot = footPivot(ctx, width, height, options.cell)
-    return { sprite: await encode(canvas), width, height, pivot, clips, directions: directionSets(sources) }
+    const flippedClips = sources.filter(source => source.mirrored).map(source => directionalClipName(source.action, source.direction))
+    return { sprite: await encode(canvas), width, height, pivot, clips, directions: directionSets(sources), flippedClips, droppedMirrors }
   } finally {
     canvas.width = canvas.height = 1
   }

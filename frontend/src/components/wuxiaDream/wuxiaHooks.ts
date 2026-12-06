@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { previewClipName } from '../../lib/npcLibrary'
 import type { NpcRecord } from '../../lib/npcLibraryArchive'
 import { listNpcRecords, npcLibraryChanges } from '../../lib/npcLibraryStore'
-import { defaultWuxiaProject, readWuxiaDraft, wuxiaProjectJson, type WuxiaActor, type WuxiaLang, type WuxiaProject, type WuxiaSlot } from '../../lib/wuxiaProject'
+import { hasAssets, type PlantAssets } from '../../lib/plantAssets'
+import { loadDraftAssets, saveDraftAssets } from '../../lib/wuxiaDraftAssets'
+import {
+  defaultWuxiaProject, MAX_WUXIA_PROJECT_BYTES, readWuxiaDraft, replacePlantAssets, wuxiaProjectBytes, wuxiaProjectJson,
+  type WuxiaActor, type WuxiaLang, type WuxiaProject, type WuxiaSlot,
+} from '../../lib/wuxiaProject'
+import { TOWN_HISTORY_KEY } from '../../lib/wuxiaTownHistory'
 import { placeholderRecord } from '../../lib/wuxiaRoster'
 
 const DRAFT_KEY = 'frameronin.wuxiaDream.project'
@@ -29,15 +35,28 @@ function setAside(text: string): boolean {
   try { localStorage.setItem(UNREADABLE_KEY, text); return true } catch { return false }
 }
 
-/** False when storage refuses the draft (blocked or full); the page warns when that would lose a refined terrain. */
+/**
+ * False when storage refuses the draft (blocked or full); the page warns when that would lose a refined terrain. The
+ * plant assets are left out: they are kept in IndexedDB (useDraftAssets). The draft comes first: when storage is full,
+ * the town editor's undo history is dropped to make room and the draft is written again.
+ */
 function writeDraft(project: WuxiaProject): boolean {
+  const text = wuxiaProjectJson(project, false)
   try {
-    localStorage.setItem(DRAFT_KEY, wuxiaProjectJson(project))
+    localStorage.setItem(DRAFT_KEY, text)
+    return true
+  } catch { /* Full or blocked: try again below without the undo history. */ }
+  try {
+    localStorage.removeItem(TOWN_HISTORY_KEY)
+    localStorage.setItem(DRAFT_KEY, text)
     return true
   } catch { return false }
 }
 
 export type ProjectUpdate = (update: (project: WuxiaProject) => WuxiaProject) => void
+
+/** 'notRestored': the draft's plant assets could not be read back; 'notKept': storage refused the current ones. */
+export type DraftAssetsStatus = 'ok' | 'notRestored' | 'notKept'
 
 export interface WuxiaProjectState {
   project: WuxiaProject
@@ -46,6 +65,57 @@ export interface WuxiaProjectState {
   draft: DraftState
   /** False after storage refused the last draft write (for example when localStorage is full). */
   draftSaved: boolean
+  assetsStatus: DraftAssetsStatus
+}
+
+/** A value no project's assets are (compared by identity): the next save writes the current assets, or removes the record. */
+const STORED_ELSEWHERE: PlantAssets = Object.freeze({})
+
+const restorable = (draft: DraftState) => draft.status === 'restored' || draft.status === 'repaired'
+
+/**
+ * The draft's plant assets in IndexedDB, stored whenever they change. A restored draft gets its stored assets back once
+ * read, unless the assets were decided first (a loaded project, an applied refinement, a dock change): the stored
+ * record is then replaced by the decision, even when that is "no assets". A page without a restorable draft, a record
+ * that cannot be read and one too large for the project are removed, so they never attach to a later draft.
+ */
+function useDraftAssets(project: WuxiaProject, update: ProjectUpdate, draft: DraftState): { status: DraftAssetsStatus; decide: () => void } {
+  const [status, setStatus] = useState<DraftAssetsStatus>('ok')
+  const [ready, setReady] = useState(() => !restorable(draft))
+  const saved = useRef<PlantAssets | undefined>(restorable(draft) ? project.assets : STORED_ELSEWHERE)
+  const decided = useRef(false)
+  const initial = useRef(project.assets)
+  const latest = useRef(project)
+  useEffect(() => {
+    latest.current = project
+    if (project.assets !== initial.current) decided.current = true
+  })
+  useEffect(() => {
+    if (!restorable(draft)) return
+    let active = true
+    loadDraftAssets().then(assets => {
+      if (!active) return
+      if (decided.current) { saved.current = STORED_ELSEWHERE; return }
+      if (!assets) return
+      if (wuxiaProjectBytes(latest.current, assets) > MAX_WUXIA_PROJECT_BYTES) throw new Error('Draft assets do not fit the project')
+      saved.current = assets
+      update(p => (p.assets ? p : replacePlantAssets(p, assets)))
+    }).catch(() => {
+      if (!active) return
+      setStatus('notRestored')
+      saved.current = STORED_ELSEWHERE
+    }).finally(() => { if (active) setReady(true) })
+    return () => { active = false }
+  }, [draft, update])
+  useEffect(() => {
+    if (!ready || project.assets === saved.current) return
+    const assets = project.assets
+    saved.current = assets
+    // Only refused assets warn: a refused removal loses nothing of the current project.
+    saveDraftAssets(assets).then(() => setStatus(s => (s === 'notKept' ? 'ok' : s))).catch(() => { if (hasAssets(assets)) setStatus('notKept') })
+  }, [ready, project.assets])
+  const decide = useCallback(() => { decided.current = true }, [])
+  return { status, decide }
 }
 
 /**
@@ -58,6 +128,10 @@ export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
   const [draftSaved, setDraftSaved] = useState(true)
   const unsaved = useRef<WuxiaProject | null>(null)
   const writable = useRef(loaded.draft.status !== 'unreadable')
+  const update = useCallback<ProjectUpdate>(change => setProject(previous => change(previous)), [])
+  const { status: assetsStatus, decide } = useDraftAssets(project, update, loaded.draft)
+  /** A whole new project (a loaded file, an applied refinement) also decides its plant assets. */
+  const replace = useCallback((next: WuxiaProject) => { decide(); setProject(next) }, [decide])
   useEffect(() => {
     if (loaded.draft.status === 'unreadable') writable.current = setAside(loaded.draft.text)
   }, [loaded])
@@ -74,8 +148,7 @@ export function useWuxiaProject(lang: WuxiaLang): WuxiaProjectState {
     if (unsaved.current && writable.current) writeDraft(unsaved.current)
     unsaved.current = null
   }, [])
-  const update = useCallback<ProjectUpdate>(change => setProject(previous => change(previous)), [])
-  return { project, update, replace: setProject, draft: loaded.draft, draftSaved }
+  return { project, update, replace, draft: loaded.draft, draftSaved, assetsStatus }
 }
 
 export interface NpcLibraryState { records: NpcRecord[]; error: string; loaded: boolean }

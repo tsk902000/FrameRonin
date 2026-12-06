@@ -1,13 +1,15 @@
 // Wuxia Dream project: one seed shared by the world, the town and the roster.
 // The saved JSON ("frameronin-wuxia-dream") round-trips all three steps and is validated field by field when it is
 // loaded. Version 2 adds an optional terrain refined in the Terrain Editor (written compactly on one line, with exact
-// 32-bit heights); version 3 is the same with more than 16 material slots in that terrain. Projects without a terrain
-// are still written as version 1, and version 1 and 2 files load unchanged.
+// 32-bit heights); version 3 is the same with more than 16 material slots in that terrain. Version 4 adds the town
+// sites pinned in a refined terrain and the plant assets of the Asset Dock (one compact line). The writer uses the
+// lowest version that holds the project, and version 1, 2 and 3 files load unchanged.
 import {
   readBuildingRecipe, readOverrides, recipeForClass, defaultBuildingRecipe, withCurrentCatalogue, type BuildingLayout, type BuildingOverrides, type BuildingRecipe,
 } from './buildingGenerator'
 import { defaultGameplay, newNpcEntry, NPC_ID_PATTERN, type NpcGameplay, type NpcRole } from './npcLibrary'
 import { formatNpcIssue, validateNpcEntry } from './npcLibraryValidate'
+import { assetsJson, hasAssets, readAssetsJson, type PlantAssets } from './plantAssets'
 import { atSavedPrecision, readTerrainOverride, terrainOverrideJson, type Refinement } from './worldRefine'
 import { defaultWorld, readWorldOptions, type TerrainOverride, type WorldOptions } from './worldTypes'
 import { LEGACY_MAX_SLOTS, MAX_SLOTS } from './terrainPaint'
@@ -53,13 +55,27 @@ export interface WuxiaProject {
   world: WorldOptions
   town: WuxiaTownPlan
   roster: WuxiaActor[]
-  /** Terrain refined in the Terrain Editor; the world is generated on it (version 2). */
+  /** Terrain refined in the Terrain Editor; the world is generated on it (version 2; pinned sites need version 4). */
   terrain?: TerrainOverride
+  /** Plant assets of the Asset Dock (GLB meshes or sprite PNGs per plant kind), bundled into the export (version 4). */
+  assets?: PlantAssets
 }
 
 export const WUXIA_PROJECT_FORMAT = 'frameronin-wuxia-dream'
-/** Version 1 projects are small; a refined terrain with paint layers and plants needs more room. */
+/** Version 1 projects are small; a refined terrain with paint layers and plants, and plant assets, need more room. */
 export const MAX_WUXIA_PROJECT_BYTES = 8 * 1024 * 1024
+/** Newest saved version. */
+export const WUXIA_PROJECT_VERSION = 4
+
+/** A project file would pass MAX_WUXIA_PROJECT_BYTES; `bytes` is its size. */
+export class WuxiaSizeError extends Error {
+  readonly bytes: number
+  constructor(bytes: number) {
+    super('Wuxia project file is too large')
+    this.name = 'WuxiaSizeError'
+    this.bytes = bytes
+  }
+}
 export const MAX_ACTOR_LINES = 8
 export const MAX_SEED_LENGTH = 64
 
@@ -117,7 +133,57 @@ export function withSeed(project: WuxiaProject, seed: string): WuxiaProject {
  */
 export function withRefinedTerrain(project: WuxiaProject, refinement: Refinement): WuxiaProject {
   const world = readWorldOptions({ ...refinement.options, seed: project.seed, exportScale: 1, heightmapSize: 0, regionTiles: 'off' })
-  return { ...project, version: 2, world, terrain: atSavedPrecision(refinement.terrain) }
+  // The editor showed the project's assets and hands back what it kept.
+  return replacePlantAssets({ ...project, version: 2, world, terrain: atSavedPrecision(refinement.terrain) }, refinement.assets)
+}
+
+/** Why a refinement was not taken whole: the editor's assets, or the terrain itself, would pass 8 MB (`bytes` is the size). */
+export interface RefinementRefusal { part: 'assets' | 'terrain'; bytes: number }
+
+/**
+ * A refined terrain applied within the 8 MB file: with the editor's assets when they fit; otherwise with the project's
+ * own assets (refusal 'assets'); `project` is null when even that does not fit (refusal 'terrain', the old project stays).
+ */
+export function refinedProject(project: WuxiaProject, refinement: Refinement): { project: WuxiaProject | null; refusal?: RefinementRefusal } {
+  const next = withRefinedTerrain(project, refinement)
+  const bytes = wuxiaProjectBytes(next)
+  if (bytes <= MAX_WUXIA_PROJECT_BYTES) return { project: next }
+  const kept = withRefinedTerrain(project, { ...refinement, assets: project.assets })
+  const keptBytes = wuxiaProjectBytes(kept)
+  if (keptBytes <= MAX_WUXIA_PROJECT_BYTES) return { project: kept, refusal: { part: 'assets', bytes } }
+  return { project: null, refusal: { part: 'terrain', bytes: keptBytes } }
+}
+
+/** The project with `assets` (none removes the member). No size check: see wuxiaProjectBytes and withPlantAssets. */
+export function replacePlantAssets(project: WuxiaProject, assets: PlantAssets | undefined): WuxiaProject {
+  if (hasAssets(assets)) return { ...project, assets }
+  const rest: WuxiaProject = { ...project }
+  delete rest.assets
+  return rest
+}
+
+/** The member wuxiaProjectJson adds for the assets (its length is all that differs from the file without them). */
+const ASSETS_MEMBER = ',\n  "assets": '
+
+/**
+ * Size of the project file with `assets` in place of the project's own, worked out once: the file without assets plus
+ * the assets member (the version number keeps its one digit).
+ */
+export function wuxiaProjectBytes(project: WuxiaProject, assets: PlantAssets | undefined = project.assets): number {
+  const base = wuxiaProjectJson(project, false).length
+  return hasAssets(assets) ? base + ASSETS_MEMBER.length + JSON.stringify(assetsJson(assets)).length : base
+}
+
+/** True when the project's file stays within MAX_WUXIA_PROJECT_BYTES. */
+export function fitsWuxiaProject(project: WuxiaProject): boolean {
+  return wuxiaProjectBytes(project) <= MAX_WUXIA_PROJECT_BYTES
+}
+
+/** The project with the Asset Dock's plant assets (none removes them); throws WuxiaSizeError when the file would pass 8 MB. */
+export function withPlantAssets(project: WuxiaProject, assets: PlantAssets): WuxiaProject {
+  const bytes = wuxiaProjectBytes(project, assets)
+  if (hasAssets(assets) && bytes > MAX_WUXIA_PROJECT_BYTES) throw new WuxiaSizeError(bytes)
+  return replacePlantAssets(project, assets)
 }
 
 /** Goes back to the generated landform. */
@@ -184,19 +250,27 @@ export function defaultWuxiaProject(lang: WuxiaLang, seed = '青石镇'): WuxiaP
 
 /**
  * The project file (and this browser's draft). The settings are indented; a refined terrain (base64 heights, paint
- * layers and plants) is written on one line after them, so it adds no indentation to the draft in localStorage.
+ * layers, plants and pinned sites) and the plant assets are each written on one line after them, so they add no
+ * indentation. `withAssets: false` leaves the assets out (the browser draft keeps them in IndexedDB instead).
  */
-export function wuxiaProjectJson(project: WuxiaProject): string {
-  const { terrain, ...rest } = project
-  const settings = JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...rest, version: savedVersion(terrain) }, null, 2)
-  if (!terrain) return settings
-  // An indented object ends with "\n}": the terrain becomes its last member.
-  return `${settings.slice(0, -2)},\n  "terrain": ${JSON.stringify(terrainOverrideJson(terrain))}\n}`
+export function wuxiaProjectJson(project: WuxiaProject, withAssets = true): string {
+  const { terrain, assets: kept, ...rest } = project
+  const assets = withAssets && hasAssets(kept) ? kept : undefined
+  const settings = JSON.stringify({ format: WUXIA_PROJECT_FORMAT, ...rest, version: savedVersion(terrain, assets) }, null, 2)
+  const members = [
+    ...(terrain ? [`"terrain": ${JSON.stringify(terrainOverrideJson(terrain))}`] : []),
+    ...(assets ? [`"assets": ${JSON.stringify(assetsJson(assets))}`] : []),
+  ]
+  // An indented object ends with "\n}": the compact members come last.
+  return members.length ? `${settings.slice(0, -2)},\n${members.map(m => '  ' + m).join(',\n')}\n}` : settings
 }
 
-/** Saved version: 1 without a terrain, 2 with one, 3 when that terrain has more than 16 material slots. */
-const savedVersion = (terrain: TerrainOverride | undefined): number =>
-  !terrain ? 1 : (terrain.paint?.slots.length ?? 0) > LEGACY_MAX_SLOTS ? 3 : 2
+/**
+ * Saved version: 1 without a terrain, 2 with one, 3 when that terrain has more than 16 material slots, 4 with pinned
+ * sites or plant assets.
+ */
+const savedVersion = (terrain: TerrainOverride | undefined, assets: PlantAssets | undefined): number =>
+  terrain?.sites?.length || assets ? WUXIA_PROJECT_VERSION : !terrain ? 1 : (terrain.paint?.slots.length ?? 0) > LEGACY_MAX_SLOTS ? 3 : 2
 
 function fail(field: string): never {
   throw new Error('Invalid Wuxia project: ' + field)
@@ -272,23 +346,40 @@ function readBody(text: string): ProjectBody {
   try { parsed = JSON.parse(text) } catch { throw new Error('Wuxia project file is not JSON') }
   const doc = objectAt(parsed, 'document')
   if (doc.format !== WUXIA_PROJECT_FORMAT) throw new Error('Not a Wuxia Dream project')
-  if (doc.version !== 1 && doc.version !== 2 && doc.version !== 3) throw new Error('Unsupported Wuxia project version')
+  if (doc.version !== 1 && doc.version !== 2 && doc.version !== 3 && doc.version !== WUXIA_PROJECT_VERSION) throw new Error('Unsupported Wuxia project version')
   const seed = typeof doc.seed === 'string' && doc.seed.length <= MAX_SEED_LENGTH ? doc.seed : fail('seed')
   const direction = (WUXIA_DIRECTIONS as readonly unknown[]).includes(doc.direction) ? doc.direction as WuxiaDirection : fail('direction')
   const world = readWorldOptions(doc.world)
   if (world.seed !== seed || world.exportScale !== 1) fail('world')
   const roster = Array.isArray(doc.roster) && doc.roster.length === WUXIA_SLOTS.length ? doc.roster : fail('roster')
   const terrain = readTerrain(doc)
-  return { version: terrain ? 2 : 1, seed, direction, world, town: readTown(doc.town), roster, ...(terrain ? { terrain } : {}) }
+  const assets = readAssets(doc)
+  return {
+    version: terrain ? 2 : 1, seed, direction, world, town: readTown(doc.town), roster, ...(terrain ? { terrain } : {}), ...(assets ? { assets } : {}),
+  }
 }
 
 /** A refined terrain whose grid differs from the world options (the world is always generated on the terrain's grid). */
 const offGrid = (body: Pick<WuxiaProject, 'world' | 'terrain'>): boolean => Boolean(body.terrain && body.terrain.side !== body.world.side)
 
-/** The refined terrain of a version 2 or 3 document, if any (only version 3 may hold more than 16 slots). */
+/**
+ * The refined terrain of a version 2, 3 or 4 document, if any (version 3 and 4 may hold more than 16 slots, only
+ * version 4 pinned sites).
+ */
 function readTerrain(doc: Record<string, unknown>): TerrainOverride | undefined {
-  if ((doc.version !== 2 && doc.version !== 3) || doc.terrain === undefined) return undefined
-  try { return readTerrainOverride(doc.terrain, doc.version === 3 ? MAX_SLOTS : LEGACY_MAX_SLOTS) } catch { return fail('terrain') }
+  if (doc.version === 1 || doc.terrain === undefined) return undefined
+  const pins = doc.version === WUXIA_PROJECT_VERSION
+  try { return readTerrainOverride(doc.terrain, doc.version === 2 ? LEGACY_MAX_SLOTS : MAX_SLOTS, pins) } catch { return fail('terrain') }
+}
+
+/** The plant assets of a version 4 document, if any; every file is checked as the Asset Dock checks an import. */
+function readAssets(doc: Record<string, unknown>): PlantAssets | undefined {
+  if (doc.assets === undefined) return undefined
+  if (doc.version !== WUXIA_PROJECT_VERSION) fail('assets')
+  try {
+    const assets = readAssetsJson(doc.assets)
+    return hasAssets(assets) ? assets : undefined
+  } catch { return fail('assets') }
 }
 
 /** Reads a saved project from untrusted text: size, format, version and every field are checked, and the town must use the shared seed. */

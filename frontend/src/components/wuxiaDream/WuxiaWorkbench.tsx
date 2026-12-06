@@ -33,6 +33,14 @@ interface Props {
   draftSaved: boolean
   onOpenTool: (tool: WuxiaTool) => void
   onRefineTerrain?: (session: RefineSession, options: WorldOptions) => void
+  /** Why plant assets were not restored, not kept in this browser, or not taken from the Terrain Editor. */
+  assetWarning?: string
+}
+
+/** Names of the pinned town sites that had to be chosen again on the refined terrain. */
+function movedPins(c: WuxiaCopy, placed: PlacedTown | null): string {
+  const sites = placed?.world.sites ?? []
+  return sites.flatMap((site, i) => site.pin === 'moved' ? [c.siteOption(i + 1, site.name)] : []).join(', ')
 }
 
 interface Notice { type: 'success' | 'error' | 'warning'; text: string }
@@ -106,7 +114,7 @@ export default function WuxiaWorkbench(props: Props) {
   const panels: ReactNode[] = [
     <WuxiaWorldStep key="world" project={project} update={update} lang={lang} copy={c} placed={placed} onOpenWorld={() => props.onOpenTool('worldGenerator')}
       onRefineTerrain={props.onRefineTerrain} onError={showError} />,
-    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} curvedEaves={curvedEaves} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
+    <WuxiaTownStep key="town" project={project} update={update} lang={lang} copy={c} world={world} placed={placed} curvedEaves={curvedEaves} draftSaved={props.draftSaved} onOpenBuilding={() => props.onOpenTool('buildingGenerator')} onError={showError}
       onWarning={text => setNotice({ type: 'warning', text })} />,
     <WuxiaRosterStep key="roster" project={project} update={update} copy={c} records={library.records} libraryError={library.error} onOpenNpc={() => props.onOpenTool('npcPlugin')} />,
   ]
@@ -125,6 +133,8 @@ export default function WuxiaWorkbench(props: Props) {
     </div>
     <DraftNotice draft={props.draft} copy={c} />
     {!props.draftSaved && project.terrain && <Alert type="warning" showIcon role="alert" title={c.draftNotSaved} />}
+    {props.assetWarning && <Alert type="warning" showIcon role="alert" title={props.assetWarning} />}
+    {movedPins(c, placed) && <Alert type="warning" showIcon title={c.pinMoved(movedPins(c, placed))} />}
     {notice && <Alert type={notice.type} showIcon role={notice.type === 'success' ? 'status' : 'alert'} title={notice.text} closable={{ onClose: () => setNotice(null) }} />}
     {missing.length > 0 && <Alert type="warning" showIcon title={c.libraryMissing(missing.map(a => a.npcId).join(', '))} />}
     <Steps current={step} onChange={onStep} items={[{ title: c.stepWorld }, { title: c.stepTown }, { title: c.stepRoster }]} />

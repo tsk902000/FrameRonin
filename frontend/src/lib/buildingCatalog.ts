@@ -6,11 +6,14 @@ import { STYLE_CLASSES, STYLE_DEFAULTS } from './styleBuildings'
 import { STYLE_EXTRA_CLASSES } from './styleBuildingsExtra'
 import { WUXIA_THIRD_CLASSES } from './wuxiaBuildingsThird'
 import { STYLE_THIRD_CLASSES } from './styleBuildingsThird'
+import { STYLE_FOURTH_CLASSES } from './styleBuildingsFourth'
 import { shade } from './buildingBodies'
+import { LOOK_KEYWORDS, LOOK_LABELS, PRESET_THEMES, themedParams, type PresetLook } from './buildingPresetThemes'
 
 /** Original classes of every style, first wave first, so each style's first class and first dwelling stay the same. */
 export const BUILDING_CLASSES: readonly BuildingClass[] = [
   ...WUXIA_CLASSES, ...WUXIA_EXTRA_CLASSES, ...WUXIA_THIRD_CLASSES, ...STYLE_CLASSES, ...STYLE_EXTRA_CLASSES, ...STYLE_THIRD_CLASSES,
+  ...STYLE_FOURTH_CLASSES,
 ]
 const byId = new Map(BUILDING_CLASSES.map(c => [c.id, c]))
 
@@ -21,6 +24,7 @@ export function getClass(id: string): BuildingClass | undefined {
 /** Catalogue waves, oldest first. A recipe records its wave, so classes added later never re-roll a saved town. */
 const WAVES: readonly (readonly BuildingClass[])[] = [
   [...WUXIA_CLASSES, ...STYLE_CLASSES], [...WUXIA_EXTRA_CLASSES, ...STYLE_EXTRA_CLASSES], [...WUXIA_THIRD_CLASSES, ...STYLE_THIRD_CLASSES],
+  STYLE_FOURTH_CLASSES,
 ]
 /** Wave of the current catalogue: new towns mix plots from every class. */
 export const CATALOGUE_WAVE = WAVES.length
@@ -91,6 +95,8 @@ const ALT_PALETTES: Record<BuildingStyle, [Palette, Palette]> = {
 
 export type BuildingPreset = {
   id: string; style: BuildingStyle; classId: string; category: BuildingCategory; variant: number
+  /** Seasonal or time-of-day look laid over the variant; 'classic' for the five core variants. */
+  look: PresetLook
   names: Trilingual; params: BuildParams; search: string
 }
 
@@ -121,34 +127,50 @@ function variantParams(cls: BuildingClass, variant: number): BuildParams {
   }
 }
 
-function searchText(cls: BuildingClass, p: BuildParams, variant: number): string {
-  const label = (t: Trilingual) => `${t.zh} ${t.en} ${t.ja}`
+const label = (t: Trilingual) => `${t.zh} ${t.en} ${t.ja}`
+
+function searchText(cls: BuildingClass, p: BuildParams, variant: number, look: PresetLook): string {
   const flags = [
     p.balcony && 'balcony 阳台 バルコニー', p.lanterns && 'lantern 灯笼 提灯', p.doubleEave && 'double eave 重檐',
     p.sign && 'sign signboard 招牌 匾额 看板', p.columns && 'columns 柱', p.chimney && 'chimney 烟囱 煙突',
   ].filter(Boolean).join(' ')
   return [label(cls.names), label(VARIANT_LABELS[variant]), label(CATEGORY_LABELS[cls.category]), label(STYLE_LABELS[cls.style]),
-    label(ROOF_LABELS[p.roof]), `${p.floors}f ${p.floors} floors ${p.floors}层 ${p.floors}階`, flags, cls.tags ?? '', cls.id].join(' ').toLowerCase()
+    label(ROOF_LABELS[p.roof]), `${p.floors}f ${p.floors} floors ${p.floors}层 ${p.floors}階`, flags, cls.tags ?? '', cls.id,
+    label(LOOK_LABELS[look]), LOOK_KEYWORDS[look]].join(' ').toLowerCase()
 }
 
-/** Original preset catalogue: every class in five variants (standard, grand, humble, weathered, festive). */
-export const BUILDING_PRESETS: readonly BuildingPreset[] = BUILDING_CLASSES.flatMap(cls => VARIANT_LABELS.map((_, variant) => {
-  const params = variantParams(cls, variant)
-  const v = VARIANT_LABELS[variant]
+function preset(cls: BuildingClass, variant: number, look: PresetLook, params: BuildParams): BuildingPreset {
+  const v = VARIANT_LABELS[variant], t = LOOK_LABELS[look], classic = look === 'classic'
   return {
-    id: `${cls.id}:${variant}`, style: cls.style, classId: cls.id, category: cls.category, variant, params,
-    names: { zh: `${cls.names.zh}·${v.zh}`, en: `${cls.names.en} · ${v.en}`, ja: `${cls.names.ja}・${v.ja}` },
-    search: searchText(cls, params, variant),
+    id: classic ? `${cls.id}:${variant}` : `${cls.id}:${variant}:${look}`, style: cls.style, classId: cls.id, category: cls.category, variant, look, params,
+    names: classic ? { zh: `${cls.names.zh}·${v.zh}`, en: `${cls.names.en} · ${v.en}`, ja: `${cls.names.ja}・${v.ja}` }
+      : { zh: `${cls.names.zh}·${v.zh}·${t.zh}`, en: `${cls.names.en} · ${v.en} · ${t.en}`, ja: `${cls.names.ja}・${v.ja}・${t.ja}` },
+    search: searchText(cls, params, variant, look),
   }
-}))
+}
 
-export type PresetFilter = { query?: string; style?: BuildingStyle | 'all'; category?: BuildingCategory | 'all'; favourites?: ReadonlySet<string> | null }
+const CORE_PRESETS: readonly BuildingPreset[] = BUILDING_CLASSES.flatMap(cls => VARIANT_LABELS.map((_, variant) => preset(cls, variant, 'classic', variantParams(cls, variant))))
 
-/** Filters presets by style, category, favourites and every whitespace-separated query term. */
+/**
+ * Original preset catalogue: every class in five variants (standard, grand, humble, weathered, festive), first in
+ * their classic look (ids `<class>:<variant>`), then each again in the spring, autumn, winter and dusk looks
+ * (ids `<class>:<variant>:<look>`), so 25 presets per class.
+ */
+export const BUILDING_PRESETS: readonly BuildingPreset[] = [
+  ...CORE_PRESETS,
+  ...PRESET_THEMES.flatMap(theme => CORE_PRESETS.map(core => preset(getClass(core.classId)!, core.variant, theme, themedParams(core.params, theme)))),
+]
+
+export type PresetFilter = {
+  query?: string; style?: BuildingStyle | 'all'; category?: BuildingCategory | 'all'; look?: PresetLook | 'all'; favourites?: ReadonlySet<string> | null
+}
+
+/** Filters presets by style, category, look, favourites and every whitespace-separated query term. */
 export function searchPresets(presets: readonly BuildingPreset[], filter: PresetFilter): BuildingPreset[] {
   const terms = (filter.query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   return presets.filter(p => (!filter.style || filter.style === 'all' || p.style === filter.style) &&
     (!filter.category || filter.category === 'all' || p.category === filter.category) &&
+    (!filter.look || filter.look === 'all' || p.look === filter.look) &&
     (!filter.favourites || filter.favourites.has(p.id)) &&
     terms.every(term => p.search.includes(term)))
 }

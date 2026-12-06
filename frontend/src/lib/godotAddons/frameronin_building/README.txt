@@ -2,7 +2,7 @@ FrameRonin Building add-on (Godot 4.2 or later)
 
 What it does
 - FrameRoninBuilding (building_node.gd) is a StaticBody3D whose Inspector parameters are the recipe of the
-  FrameRonin Building Generator: class (156 original classes in six styles), width, depth, floors, floor height,
+  FrameRonin Building Generator: class (171 original classes in six styles), width, depth, floors, floor height,
   plinth, roof kind and pitch, overhang, eave curve, double eaves, curved eaves, windows, door, balcony, columns,
   signboard, chimney, lanterns, colours, an optional wall texture, night lighting and a footing for slopes.
 - Changing a parameter rebuilds the building's meshes, collision shapes and lamps right away, in the editor and in
