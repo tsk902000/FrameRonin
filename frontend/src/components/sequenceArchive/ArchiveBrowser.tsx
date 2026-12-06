@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Empty, Flex, Input, Segmented, Typography } from 'antd'
 import type { SequenceResultArchive } from '../../lib/sequenceResultArchive'
 import { fillArchive, type ArchiveCopy } from './archiveCopy'
+import CopyPromptButton from '../sequencePrompt/CopyPromptButton'
 
 const PAGE_SIZE = 6
 
@@ -63,6 +64,7 @@ function ArchiveDetails({ entry, copy, locale, busy, onOpen, onDelete, onBack }:
       <Typography.Text>{fillArchive(copy.layout, { columns: entry.columns, rows: entry.rows, frames: entry.frames.length })}</Typography.Text>
       <Typography.Text type="secondary">{savedDate(entry, copy, locale)}</Typography.Text>
       <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{entry.description || copy.noPrompt}</Typography.Paragraph>
+      {entry.description && <div><CopyPromptButton size="small" text={entry.description} /></div>}
       {entry.character && <Typography.Text>{copy.character}: {entry.character}</Typography.Text>}
       <SavedReferences entry={entry} copy={copy} />
       <Flex gap={8} wrap="wrap">

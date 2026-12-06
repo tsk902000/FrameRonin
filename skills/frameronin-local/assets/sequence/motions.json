@@ -114,6 +114,105 @@
         "zh": "压低身体保持参考朝向，左右脚交替，原地轻步潜行三个周期。",
         "ja": "姿勢を低くして元の向きを保ち、静かな左右の歩みをその場で三周期繰り返す。"
       }
+    },
+    {
+      "id": "subtleIdle", "token": "##轻微待机", "aliases": [], "category": "idle", "duration": "one-second", "frames": 24, "direction": true,
+      "name": { "en": "Subtle idle", "zh": "轻微待机", "ja": "控えめな待機" },
+      "prompt": {
+        "en": "A very small idle loop: only light breathing and a slight weight shift between the feet. No jumps, attacks or big gestures.",
+        "zh": "幅度很小的待机循环：只有轻微呼吸和双脚间的小幅换重心，不跳跃、不攻击、无大动作。",
+        "ja": "ごく小さな待機ループ。軽い呼吸と左右の足へのわずかな重心移動だけ。跳躍・攻撃・大きな身振りはなし。"
+      }
+    },
+    {
+      "id": "wingSway", "token": "##翼膜轻摆", "aliases": [], "category": "idle", "duration": "one-second", "frames": 24, "direction": false,
+      "name": { "en": "Subtle wing sway", "zh": "翼膜轻摆", "ja": "翼の小さな揺れ" },
+      "prompt": {
+        "en": "For a winged character: the body holds a calm idle while the wings sway and flex a little, clearly smaller than any body motion, then settle back into the starting shape.",
+        "zh": "适合有翼角色：身体保持平静待机，翅膀只做明显小于身体动作的轻摆与舒展，最后回到起始形态。",
+        "ja": "翼のあるキャラクター向け。体は穏やかに待機し、翼は体の動きより明らかに小さく揺れて伸び、最初の形へ戻る。"
+      }
+    },
+    {
+      "id": "flagRipple", "token": "##旗帜微动", "aliases": [], "category": "idle", "duration": "one-second", "frames": 24, "direction": false,
+      "name": { "en": "Subtle flag ripple", "zh": "旗帜微动", "ja": "旗の小さな揺れ" },
+      "prompt": {
+        "en": "Keep the building, tower and flagpoles completely still; only the existing flag cloth ripples gently in a light breeze. Add no new flags or decorations.",
+        "zh": "建筑、塔身和旗杆完全静止，只有已有的旗布在微风中轻轻起伏，不新增旗帜或装饰。",
+        "ja": "建物・塔・旗竿は完全に静止させ、既存の旗布だけがそよ風で静かに揺れる。旗や飾りを追加しない。"
+      }
+    },
+    {
+      "id": "waterBall", "token": "##水球", "aliases": [], "category": "idle", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Water ball bounce", "zh": "水球", "ja": "水風船の弾み" },
+      "prompt": {
+        "en": "Soft-body bounce: the torso bobs gently up and down while soft, water-filled parts lag a moment behind and settle with a small delayed rebound, like a water balloon.",
+        "zh": "软体回弹：躯干轻轻上下起伏，柔软、充满水感的部分稍慢半拍跟随，并以小幅延迟回弹逐渐稳定，像水球一样。",
+        "ja": "ソフトボディの弾み。胴が静かに上下し、水の入ったような柔らかい部分が少し遅れて追従し、水風船のように小さく遅れて弾んで落ち着く。"
+      }
+    },
+    {
+      "id": "bodyWave", "token": "##躯干波动", "aliases": [], "category": "move", "duration": "two-seconds", "frames": 54, "direction": false,
+      "name": { "en": "Body wave", "zh": "躯干波动", "ja": "胴のうねり" },
+      "prompt": {
+        "en": "Send a smooth wave along a long body from the tail end to the head, one segment after another, so the body ripples without travelling. Keep the head height steady and end on the starting curve for a seamless loop.",
+        "zh": "让长条形身体从尾端向头部依次传递一道平滑波动，身体原地起伏而不前进；头部高度保持稳定，末帧回到起始曲线以便无缝循环。",
+        "ja": "長い体を尾から頭へ一節ずつ滑らかな波が伝わるように動かし、前進せずにその場でうねらせる。頭の高さを保ち、最後は最初の曲線に戻して途切れなくループさせる。"
+      }
+    },
+    {
+      "id": "tripleSlash", "token": "##三连劈砍", "aliases": [], "category": "attack", "duration": "two-seconds", "frames": 54, "direction": true,
+      "name": { "en": "Triple slash", "zh": "三连劈砍", "ja": "三連斬り" },
+      "prompt": {
+        "en": "Three chained weapon cuts: a light opener, a fast linking cut that flows out of the first, and a heavy finisher with a clear pause after contact. Recover to guard at the end. Add no elemental effects.",
+        "zh": "连续三次挥砍：轻快起手，第二刀顺势快速衔接，第三刀为沉重收尾并在命中后稍作停顿，最后回到戒备。不添加属性特效。",
+        "ja": "三連の斬撃。軽い初撃、そこから流れるように速くつなぐ二撃目、命中後に一瞬止まる重い三撃目。最後に構えへ戻る。属性エフェクトは付けない。"
+      }
+    },
+    {
+      "id": "heavyStrike", "token": "##重击收势", "aliases": [], "category": "attack", "duration": "one-half-seconds", "frames": 36, "direction": true,
+      "name": { "en": "Heavy strike", "zh": "重击收势", "ja": "重い一撃" },
+      "prompt": {
+        "en": "One heavy blow in four beats: a slow wind-up, an explosive release, a small overshoot past the target, then the weight drains out and the body returns to the opening pose.",
+        "zh": "一记重击分四拍：缓慢蓄力、爆发出手、略微越过目标的过冲，最后卸去力量并回到起始姿态。",
+        "ja": "重い一撃を四拍で描く。ゆっくり溜め、爆発的に放ち、狙いを少し越えて流れ、力を抜いて最初の姿勢へ戻る。"
+      }
+    },
+    {
+      "id": "lungeBite", "token": "##原地扑咬", "aliases": [], "category": "attack", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Lunge and bite", "zh": "原地扑咬", "ja": "その場で噛みつき" },
+      "prompt": {
+        "en": "For a creature with jaws: the back half stays planted and carries the weight while the front half lunges forward, the jaws snap shut, and the head pulls back to the start.",
+        "zh": "适合有口器的生物：后半身原地承重，前半身向前扑出并合口咬下，随后头部收回原位。",
+        "ja": "口のある生き物向け。後ろ半身はその場で体重を支え、前半身が飛び出して噛みつき、頭を元の位置へ引き戻す。"
+      }
+    },
+    {
+      "id": "landingRebound", "token": "##落地反弹", "aliases": [], "category": "attack", "duration": "one-half-seconds", "frames": 36, "direction": false,
+      "name": { "en": "Landing rebound", "zh": "落地反弹", "ja": "着地の反動" },
+      "prompt": {
+        "en": "Drop onto the ground, compress the body on impact, spring up slightly past the resting height and let the bounce die down in smaller after-shakes. Draw no dust or debris.",
+        "zh": "落地瞬间身体压缩，随后回弹略高于静止高度，再以逐渐变小的余震衰减至静止。不画尘土和碎屑。",
+        "ja": "着地の衝撃で体が縮み、静止の高さより少し上まで跳ね返り、小さくなる余韻の揺れで落ち着く。土ぼこりや破片は描かない。"
+      }
+    },
+    {
+      "id": "clawSweep", "token": "##张爪横扫", "aliases": [], "category": "attack", "duration": "one-half-seconds", "frames": 36, "direction": true,
+      "name": { "en": "Open-claw sweep", "zh": "张爪横扫", "ja": "爪の横薙ぎ" },
+      "prompt": {
+        "en": "Spread the claws with the palm facing the target and rake them sideways in one wide arc; the fingers stay open the whole time and never curl into a fist. Pull back to the ready pose.",
+        "zh": "张开利爪、掌面朝向目标，沿一道宽弧横向扫过；手指全程张开，不握成拳，最后收回戒备姿态。",
+        "ja": "爪を開いて手のひらを標的へ向け、大きな弧で横に薙ぐ。指は最後まで開いたまま拳にしない。最後は構えに戻る。"
+      }
+    },
+    {
+      "id": "throw", "token": "##投掷攻击", "aliases": [], "category": "attack", "duration": "two-seconds", "frames": 54, "direction": true,
+      "name": { "en": "Throw attack", "zh": "投掷攻击", "ja": "投てき攻撃" },
+      "prompt": {
+        "en": "For a character holding something throwable: wind up behind the body, step and release, show the object leaving the hand and flying out of the cell, then follow through and recover.",
+        "zh": "适合手持可投掷物的角色：先向身后蓄力，迈步出手，表现物体脱手并飞出画格，随后顺势收势。",
+        "ja": "投げられる物を持つキャラクター向け。体の後ろで溜め、踏み込んで放ち、物が手を離れてコマの外へ飛ぶ様子を描き、振り抜いて戻る。"
+      }
     }
   ]
 }
