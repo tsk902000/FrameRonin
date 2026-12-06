@@ -26,13 +26,13 @@ function frameFilename(index: number) {
   return `frame_${String(index).padStart(3, '0')}.png`
 }
 
-/** 找出完全透明的行索引 */
+/** 找出透明（忽略 alpha <= 15 极弱抗锯齿杂点）的行索引 */
 function findTransparentRows(data: Uint8ClampedArray, width: number, height: number): number[] {
   const rows: number[] = []
   for (let y = 0; y < height; y++) {
     let allTransparent = true
     for (let x = 0; x < width; x++) {
-      if (data[(y * width + x) * 4 + 3] !== 0) {
+      if (data[(y * width + x) * 4 + 3]! > 15) {
         allTransparent = false
         break
       }
@@ -42,7 +42,7 @@ function findTransparentRows(data: Uint8ClampedArray, width: number, height: num
   return rows
 }
 
-/** 找出完全透明的列索引（在 y0..y1 范围内） */
+/** 找出透明（忽略 alpha <= 15 杂点）的列索引（在 y0..y1 范围内） */
 function findTransparentCols(
   data: Uint8ClampedArray,
   width: number,
@@ -53,7 +53,7 @@ function findTransparentCols(
   for (let x = 0; x < width; x++) {
     let allTransparent = true
     for (let y = y0; y < y1; y++) {
-      if (data[(y * width + x) * 4 + 3] !== 0) {
+      if (data[(y * width + x) * 4 + 3]! > 15) {
         allTransparent = false
         break
       }
@@ -92,15 +92,19 @@ function gapsFromRuns(runs: [number, number][], total: number): [number, number]
   return regions.filter(([a, b]) => a <= b)
 }
 
-/** 基于透明行列检测，返回建议的 cols × rows（用于均匀切分） */
+/** 基于透明行列检测，返回建议的 cols × rows（过滤 1px 内部细缝与微小噪点） */
 function detectAutoSplit(imageData: ImageData): { cols: number; rows: number } {
   const { data, width, height } = imageData
   const transparentRows = findTransparentRows(data, width, height)
   const rowRuns = getRuns(transparentRows)
-  const rowRegions = gapsFromRuns(rowRuns, height)
+  const wideRowRuns = rowRuns.filter(([a, b]) => b - a + 1 >= 2)
+  const rowRegions = gapsFromRuns(wideRowRuns.length > 0 ? wideRowRuns : rowRuns, height)
+    .filter(([a, b]) => b - a + 1 >= 4)
   const transparentCols = findTransparentCols(data, width, 0, height)
   const colRuns = getRuns(transparentCols)
-  const colRegions = gapsFromRuns(colRuns, width)
+  const wideColRuns = colRuns.filter(([a, b]) => b - a + 1 >= 2)
+  const colRegions = gapsFromRuns(wideColRuns.length > 0 ? wideColRuns : colRuns, width)
+    .filter(([a, b]) => b - a + 1 >= 4)
   const rows = Math.max(1, rowRegions.length)
   const cols = Math.max(1, colRegions.length)
   return { cols, rows }

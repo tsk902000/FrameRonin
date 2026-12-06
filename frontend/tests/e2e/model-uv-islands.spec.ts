@@ -85,7 +85,6 @@ for (const blocked of [false, true])
     async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
       await page.goto('/')
-      await page.locator('.migration-notice-secondary').click()
       await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
       const { bytes, uv } = await fixture(blocked)
       const file = page.locator('input[type=file]:not([webkitdirectory])').first()
@@ -149,7 +148,6 @@ test('dense overlapping triangles report a partial scan', async ({ page }) => {
   doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(prim)))
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   await page
     .locator('input[type=file]:not([webkitdirectory])')
@@ -178,7 +176,6 @@ test('straightening exports connected horizontal and vertical edges and reports 
     uv.setElement(i, p)
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   const file = page.locator('input[type=file]:not([webkitdirectory])').first()
   await file.setInputFiles({
@@ -249,7 +246,6 @@ for (const thin of [false, true])
       prim.getMaterial()!.getBaseColorTexture()!.setImage(Buffer.from(image, 'base64'))
       await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
       await page.goto('/')
-      await page.locator('.migration-notice-secondary').click()
       await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
       const file = page.locator('input[type=file]:not([webkitdirectory])').first()
       await file.setInputFiles({

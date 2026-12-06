@@ -41,8 +41,6 @@ const shift = (rects: Rect[], dx: number) => rects.map(rect => ({ ...rect, x: re
 async function openWithSheet(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   await page.getByLabel('Columns', { exact: true }).fill('3')
   await page.getByLabel('Rows', { exact: true }).fill('1')

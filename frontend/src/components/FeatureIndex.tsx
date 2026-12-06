@@ -78,7 +78,6 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
     save(order)
   }
   function launch(destination: Destination) {
-    if ('hosted' in destination) { window.open('https://frameronin.com' + destination.hosted, '_blank', 'noopener,noreferrer'); return }
     if ('mode' in destination) { setOpen(false); onSelect(destination.mode, destination.feature); return }
     if (destination.action === 'pixelLab') { setSearch(''); setGroup('lab'); setOpen(true); return }
     setOpen(false)
@@ -119,8 +118,8 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       {saveError && <p role="alert">{saveError}</p>}
       <ul className="feature-index-list">{shown.map(row => {
         const dst = destinations[row.id], pinned = pins.indexOf(row.id)
-        const status = dst && 'hosted' in dst ? l('Hosted site','官网','公式サイト') : dst ? '' :
-          [6, 39].includes(row.id) ? l('In development','开发中','開発中') : l('Hosted only','仅官网提供','公式サイトのみ')
+        const status = dst ? '' :
+          [6, 39].includes(row.id) ? l('In development','开发中','開発中') : l('Not in the local app','本地版未提供','ローカル版にはありません')
         return <li key={row.id}><div><small>{String(row.id).padStart(2, '0')} · {row.symbol}</small>
           <button disabled={!dst} onClick={() => dst && launch(dst)}>{row[lang]}</button>{status && <small>{status}</small>}</div>
           {dst && <Flex gap={2}><button aria-label={l('Pin ','固定','固定 ') + row[lang]} aria-pressed={pinned >= 0}
@@ -140,8 +139,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       else if (id === 'customActions') launch({ mode: 'customActions' })
       else if (id === 'zombieB1') preset(GEM_MONSTER_ZOMBIE_B1, 'moduleGemMonsterZombieB1')
       else if (id === 'zombieB2') preset(GEM_MONSTER_ZOMBIE_B2, 'moduleGemMonsterZombieB2')
-      else if (id === 'v23') preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')
-      else launch({hosted:id === 'about' ? '/pro' : '/api-image'})
+      else preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')
     }} />
     <AgentImageHistory open={history} onClose={() => setHistory(false)} onOpenDirections={onOpenDirections} />
     <Modal open={menu !== null} onCancel={() => setMenu(null)} footer={null}

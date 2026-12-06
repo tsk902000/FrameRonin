@@ -151,7 +151,6 @@ async function libraryZip(): Promise<Buffer> {
 
 async function openNpcLibrary(page: Page): Promise<void> {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()
   await page.getByLabel('Import library ZIP').setInputFiles({ name: 'library.zip', mimeType: 'application/zip', buffer: await libraryZip() })
@@ -166,7 +165,6 @@ async function exportNpcs(page: Page, withAddon: boolean): Promise<JSZip> {
 
 async function exportBuildings(page: Page): Promise<JSZip> {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Building generator', exact: true }).click()
   await page.getByRole('switch', { name: 'Editable buildings (Godot add-on)' }).click()
@@ -279,7 +277,6 @@ test('writes editable buildings as FrameRoninBuilding nodes with their recipe pa
 
 test('Terrain Editor exports an editable terrain with the add-on, or the add-on alone', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Terrain Editor', { exact: true }).click()
   await page.getByText('Include Godot editor add-on (sculpt and paint in Godot)').click()
   await expect(page.getByText('The terrain becomes a FrameRoninTerrain node', { exact: false })).toBeVisible()

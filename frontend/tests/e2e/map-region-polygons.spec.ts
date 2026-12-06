@@ -6,7 +6,6 @@ import JSZip from 'jszip'
 test('edit region polygons, move the region and round-trip engine coordinates', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Map layer editor', { exact: true }).first().click()
   const image = await page.evaluate(() => {
     const c = document.createElement('canvas')

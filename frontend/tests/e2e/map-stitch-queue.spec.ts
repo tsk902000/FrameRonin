@@ -21,7 +21,6 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
     else await route.fulfill({ contentType: 'image/png', body: png })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.getByLabel('Map view').selectOption('sideScroll')
   await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: png })
@@ -63,7 +62,6 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
 test('stitch and region projects reopen together with their views and original artwork', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.getByLabel('Map view').selectOption('angled45')
   await page.getByRole('button', { name: 'Generate map image' }).click()

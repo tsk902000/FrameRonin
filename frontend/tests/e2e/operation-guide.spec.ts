@@ -12,7 +12,6 @@ for (const locale of locales) {
     await page.addInitScript(lang => localStorage.setItem('frameronin_lang',lang),locale.lang)
     await page.route('**/api/local-matte', route=>route.fulfill({json:{ready:false}}))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByRole('button',{name:locale.title,exact:true}).click()
     const modal = page.getByRole('dialog',{name:locale.title})
     const search = modal.getByRole('searchbox')
@@ -74,8 +73,6 @@ for (const [languageIndex,locale] of locales.entries()) {
     ]
     for (const [family,title,selector] of destinationsToCheck) {
       await page.goto('/')
-      const notice = page.locator('.migration-notice-secondary')
-      await notice.click()
       await page.getByRole('button',{name:locale.title,exact:true}).click()
       const modal = page.getByRole('dialog',{name:locale.title})
       await modal.getByRole('combobox').selectOption(family)

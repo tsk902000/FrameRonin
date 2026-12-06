@@ -66,7 +66,6 @@ test('version 3 relations, proxies and weights are validated and a version 2 rel
 async function openEditor(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
 

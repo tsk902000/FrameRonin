@@ -10,7 +10,6 @@ test.beforeEach(async ({ page }) => {
   })
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 })
 
 async function png(page: Page, width: number, height: number) {

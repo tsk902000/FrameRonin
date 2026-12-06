@@ -23,8 +23,6 @@ test.beforeEach(async ({ page }) => {
 
 async function home(page: Page): Promise<void> {
   await page.goto('/')
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
 }
 
 /** A PNG of equal square cells; every cell holds a figure standing on the cell floor that shifts by frame. */

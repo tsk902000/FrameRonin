@@ -4,7 +4,6 @@ test('offers a local ladder strip matching the side-view B1 sheet beside the two
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   await page.route('https://frameronin.com/base/**', route => route.abort())
-  await page.locator('.migration-notice-secondary').click()
   const cases = [
     ['Zombie B1', /sixteen-frame shamble cycle.*three-frame claw swipe/s],
     ['Zombie B1 · Climb', /side-view Zombie B1.*one row of eight tall cells, each 32 × 64.*from behind, climbing in place/s],

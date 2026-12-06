@@ -1,9 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function dismissNotice(page: Page) {
-  await page.getByRole('button', { name: '继续使用' }).click()
-}
-
 const editorHeading = (page: Page) => page.getByRole('heading', { name: 'Tile Map Editor', level: 4 })
 
 const pixel = (page: Page, x: number, y: number) => page.getByLabel('Tile map canvas').evaluate((element, [px, py]) =>
@@ -54,7 +50,6 @@ test('opens the tile editor from the /tile deep link and keeps the route in brow
   await expect(editorHeading(page)).toBeVisible()
   await page.getByRole('button', { name: 'Back to home' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await dismissNotice(page)
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await expect(page).toHaveURL(/\/tile$/)
   await expect(editorHeading(page)).toBeVisible()

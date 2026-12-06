@@ -29,15 +29,19 @@ export async function processMaxSheet(raw: File, options: CleanupOptions, signal
   return cleanup(normalized, 6, 13, options, signal)
 }
 
-/** Original prompt for the optional One Image Max+1 basic sheet. */
+/** Original prompt for the optional One Image Max+1 basic sheet (Reference 1 is the Max+1 mannequin pose guide). */
 export function maxPlusOnePrompt(settings: GenerationSettings, hasReference: boolean): string {
   const character = settings.description.trim() || (hasReference ? 'match the character in the appearance reference' : 'an original adventurer in simple travel clothes')
   return [
     'Create one HD-2D pixel-art One Image Max+1 character atlas with exactly 6 columns and 13 rows (384×832) of 64×64 square cells.',
     `Character: ${character}.`,
-    hasReference ? 'Reference 1 shows the character’s appearance. Keep the face, hair, costume, colours and proportions identical in every frame.' : '',
-    maxMotionPrompt(384, 832),
-    settings.weaponMode ? 'No weapons or held props; keep the hands empty.' : 'Preserve any weapon or held prop from the description.',
+    'Reference 1 (max-plus-1-guide.png) is the exact 6×13 (384×832) mannequin pose guide. Repaint EVERY occupied mannequin cell in-place as the target character, matching each cell’s exact row, column, facing direction, limb motion, uniform character height, and foot baseline. Keep every empty cell completely empty and do NOT draw the yellow mannequin.',
+    hasReference ? 'Reference 2 shows the character’s appearance. Keep the face, hair, costume, colours and proportions identical in every frame.' : '',
+    maxMotionPrompt(384, 832, settings.weaponMode),
+    settings.weaponMode
+      ? 'No weapons or held props; keep the hands empty while matching every stance in the pose guide.'
+      : 'Preserve any weapon or held prop from the description.',
+    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art: deliberate pixel clusters, crisp 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels.',
     'Time runs left to right within each animation. Keep the same costume, scale and footing in every cell.',
     `Fill every empty area and unused cell with a flat, uniform ${settings.backgroundName} (${settings.background}) background. No labels, grid lines, shadows or scenery.`,
   ].filter(Boolean).join('\n')

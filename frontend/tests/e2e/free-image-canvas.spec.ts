@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 test('accepts a desktop-agent WebP result as a canvas card', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await page.getByLabel('Image description').fill('Use my desktop result')
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
@@ -21,7 +20,6 @@ test('accepts a desktop-agent WebP result as a canvas card', async ({ page }) =>
 test('branches a local canvas, restores lineage and rejects a corrupt project atomically', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
   const data = await page.evaluate(() => {
@@ -75,7 +73,6 @@ test('branches a local canvas, restores lineage and rejects a corrupt project at
   const saved = await readFile(await (await saving).path())
   expect(JSON.parse(saved.toString()).cards[0].data).toBe('data:image/png;base64,' + data)
   await page.goto('/') // refresh keeps the open tool, so start again from home
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Image Canvas', exact: true }).click()
   const picker = page.locator('input[accept=".json"]')
   await picker.setInputFiles({ name: 'canvas.json', mimeType: 'application/json', buffer: saved })
@@ -93,7 +90,6 @@ test('branches a local canvas, restores lineage and rejects a corrupt project at
 test('runs cleanup and palette nodes and preserves the source', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   const data = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

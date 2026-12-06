@@ -255,7 +255,6 @@ test('an editable world export is one terrain even when its settings would tile 
 async function openWorldGenerator(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   await page.getByText('World Generator DLC', { exact: true }).click()

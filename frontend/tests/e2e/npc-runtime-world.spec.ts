@@ -246,7 +246,6 @@ test('Godot: 2D NPCs path around obstacles with NavigationAgent2D in the demo le
 // ---------- studio UI ----------
 async function openStudio(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'NPC library studio' })).toBeVisible()

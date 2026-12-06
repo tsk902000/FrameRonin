@@ -31,8 +31,6 @@ async function pixels(page: Page, data: Buffer, points: [number, number][]): Pro
 
 async function openReskin(page: Page) {
   await page.goto('/')
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
 }
 

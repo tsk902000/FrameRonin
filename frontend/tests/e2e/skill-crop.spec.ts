@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 test('Simple crop preserves original pixels between transparent padding and trimmed edges', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Simple crop', exact: true }).click()
   const png = await page.evaluate(() => {

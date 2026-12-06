@@ -64,7 +64,6 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ json: { codex: true, antigravity: true, claude: true } }),
   )
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 })
 
 test('sends the Turnaround reference to the selected agent and keeps the original in the centre cell', async ({ page }) => {

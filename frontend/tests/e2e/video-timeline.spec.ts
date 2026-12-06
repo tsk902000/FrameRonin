@@ -99,7 +99,6 @@ test('encodes two trimmed shots and independently delayed music and voiceover in
 test('edits clip order, trims, effect and captions and preserves the timeline on import failure', async ({page}) => {
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Video Timeline',{exact:true}).click()
   const png = await page.evaluate(()=>{
     const c=document.createElement('canvas');c.width=c.height=8

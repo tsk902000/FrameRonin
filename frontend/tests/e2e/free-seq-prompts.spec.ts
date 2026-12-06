@@ -19,7 +19,6 @@ async function solidPng(page: Page, width: number, height: number, color: string
 
 async function openFreeSequence(page: Page, name = 'Free Sequence') {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name, exact: true }).click()
 }
 

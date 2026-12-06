@@ -76,7 +76,6 @@ async function stateZip(page: Page): Promise<Buffer> {
 test('downloads the active layer as a stitched PNG, every layer as a ZIP and a grouped, masked, RLE PSD', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[accept*="application/zip"]').setInputFiles({ name: 'state.zip', mimeType: 'application/zip', buffer: await stateZip(page) })
   await expect(page.getByText('拼接状态已加载')).toBeVisible()

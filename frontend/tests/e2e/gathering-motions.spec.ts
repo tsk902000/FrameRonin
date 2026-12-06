@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test('opens a two-action template with the correct layout and an editable prompt', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   await page.getByLabel('Target character').fill('Explorer wearing a green scarf')
   await page.getByRole('button', { name: 'Eight attacks', exact: true }).click()
@@ -27,7 +26,6 @@ test('opens a two-action template with the correct layout and an editable prompt
 test('applies editable motion templates with their direction, swing and element', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   await page.getByText('Motion prompt library (23)').click()
   const preset = page.getByLabel('Motion template', { exact: true })

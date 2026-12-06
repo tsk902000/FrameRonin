@@ -44,6 +44,14 @@ class ImageAgentQuotaError(ImageAgentError):
     """The selected image tool reported a quota or capacity limit."""
 
 
+# Quota limits, and provider capacity outages such as Antigravity relaying Google's
+# "HTTP 503 UNAVAILABLE: No capacity available for model ..." while the CLI still exits 0.
+_QUOTA_OR_CAPACITY = (
+    r"resource[_ ]?exhausted|quota (?:exceeded|exhausted)|exhausted your capacity|image generation quota"
+    r"|no capacity available|\b503\W{0,3}(?:service )?unavailable|unavailable \(code 503\)"
+)
+
+
 def _reported_quota(output: BinaryIO) -> bool:
     # Inspect bounded tool output, never expose the transcript or echoed user input.
     output.seek(0, os.SEEK_END)
@@ -63,7 +71,7 @@ def _reported_quota(output: BinaryIO) -> bool:
         report = event.get("error") or event.get("result")
         if not report and kind in ("assistant", "message", "tool_result", "result", "error"):
             report = message or event.get("content") or event.get("text")
-        if report and re.search(r"resource[_ ]?exhausted|quota (?:exceeded|exhausted)|exhausted your capacity|image generation quota", str(report), re.I):
+        if report and re.search(_QUOTA_OR_CAPACITY, str(report), re.I):
             return True
     return False
 
@@ -365,7 +373,10 @@ def generate_image(
             if process.returncode == 0 and provider != "claude" and not destination.exists() and not destination.is_symlink():
                 _copy_artifact(_artifact_directory(provider, output), destination)
             if (process.returncode != 0 or not destination.is_file()) and _reported_quota(output):
-                raise ImageAgentQuotaError(f"{name} reported an image generation quota or capacity limit. Retry after the provider resets it.")
+                raise ImageAgentQuotaError(
+                    f"{name} reported an image generation quota or capacity limit. "
+                    "Try again in a few minutes, or after the provider resets your quota."
+                )
             if process.returncode != 0:
                 raise ImageAgentError(f"{name} could not run. Verify CLI sign-in and image generation access.")
     except subprocess.TimeoutExpired as error:

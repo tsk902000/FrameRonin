@@ -30,7 +30,6 @@ function tinyGif(): Buffer {
 async function openComposer(page: Page, init = true) {
   if (init) await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('g')
   await expect(page.getByRole('region', { name: 'GIF Composer' })).toBeVisible()
 }

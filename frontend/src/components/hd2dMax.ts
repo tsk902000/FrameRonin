@@ -9,6 +9,7 @@ export const maxCopy = {
     original: 'Download original generated image',
     referenceLimit: 'Each Max reference must be a valid PNG, JPEG or WebP up to 4 MiB and 16 million pixels.',
     description: 'Character description', noWeapons: 'No weapons', palette: 'Limit exported atlas to 64 colors',
+    poseGuide: 'Attach mannequin pose guide (recommended for accurate cell poses & animations)',
     import: 'Import completed Max+1 PNG', convert: 'Convert Max+1 to Max+2',
     error: 'Choose a complete 384×832 PNG up to 4 MiB.', download: 'Download atlas PNG',
     info: 'Each cell is 64×64 pixels. Inspect the occupied cells and animation ranges before export.',
@@ -21,6 +22,7 @@ export const maxCopy = {
     original: '下载生成原图',
     referenceLimit: '每张 Max 参考图必须为有效的 PNG、JPEG 或 WebP，不超过 4 MiB 和 1600 万像素。',
     description: '角色描述', noWeapons: '无武器', palette: '将导出图集限制为 64 色',
+    poseGuide: '附带标准人偶动作参考图（强烈推荐，保证每格动作、朝向与空位准确）',
     import: '导入已完成的 Max+1 PNG', convert: '将 Max+1 转生为 Max+2',
     error: '请选择完整的 384×832 PNG，大小不超过 4 MiB。', download: '下载 PNG 图集',
     info: '每格为 64×64 像素。请在导出前检查实际使用的格子和动画范围。',
@@ -33,6 +35,7 @@ export const maxCopy = {
     original: '生成した元画像を保存',
     referenceLimit: '各 Max 参照画像には、4 MiB 以下かつ1600万画素以下の PNG、JPEG、WebP を指定してください。',
     description: 'キャラクターの説明', noWeapons: '武器なし', palette: '書き出すアトラスを64色に減色',
+    poseGuide: '標準マネキンポーズガイドを添付（推奨・各セルの動作と向きを安定化）',
     import: '完成した Max+1 PNG を読み込む', convert: 'Max+1 を Max+2 に変換',
     error: '4 MiB 以下の完全な 384×832 PNG を選択してください。', download: 'アトラス PNG を保存',
     info: '各セルは 64×64 ピクセルです。書き出す前に使用セルとアニメーション範囲を確認してください。',
@@ -61,6 +64,185 @@ export async function validMaxSource(file: File, version: 1 | 2 = 1) {
   try { return bitmap.width === width && bitmap.height === height } finally { bitmap.close() }
 }
 
+function findL7SeamStarts(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  count: number,
+  horizontal: boolean,
+): number[] {
+  const length = horizontal ? height : width
+  const cross = horizontal ? width : height
+  const starts = Array.from({ length: count + 1 }, (_, i) => Math.round((i * length) / count))
+  starts[0] = 0
+  starts[count] = length
+
+  // Detect whether the sheet has an opaque flat border colour.
+  const opaqueBg = data[3]! >= 240
+  const bgR = data[0]!, bgG = data[1]!, bgB = data[2]!
+  const lineCost = (pos: number): number => {
+    let cost = 0
+    for (let c = 0; c < cross; c++) {
+      const idx = (horizontal ? pos * width + c : c * width + pos) * 4
+      const a = data[idx + 3]!
+      if (a <= 15) continue
+      if (opaqueBg) {
+        const diff = Math.abs(data[idx]! - bgR) + Math.abs(data[idx + 1]! - bgG) + Math.abs(data[idx + 2]! - bgB)
+        if (diff <= 36) continue
+      }
+      cost += a
+    }
+    return cost
+  }
+
+  const band = Math.max(2, Math.min(24, Math.floor((length / count) * 0.18)))
+  for (let i = 1; i < count; i++) {
+    const nominal = starts[i]!
+    const lo = Math.max(starts[i - 1]! + 2, nominal - band)
+    const hi = Math.min(starts[i + 1]! - 2, nominal + band)
+    let best = nominal
+    let bestCost = Infinity
+    for (let pos = lo; pos <= hi; pos++) {
+      const cost = lineCost(pos)
+      if (cost < bestCost || (cost === bestCost && Math.abs(pos - nominal) < Math.abs(best - nominal))) {
+        bestCost = cost
+        best = pos
+      }
+    }
+    starts[i] = best
+  }
+  return starts
+}
+
+function cellContentBounds(
+  data: Uint8ClampedArray,
+  sheetW: number,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  opaqueBg: boolean,
+  bgR: number,
+  bgG: number,
+  bgB: number,
+): { x: number; y: number; w: number; h: number } | null {
+  let minX = sw, minY = sh, maxX = -1, maxY = -1
+  for (let dy = 0; dy < sh; dy++) {
+    const rowOff = (sy + dy) * sheetW + sx
+    for (let dx = 0; dx < sw; dx++) {
+      const idx = (rowOff + dx) * 4
+      const a = data[idx + 3]!
+      if (a <= 15) continue
+      if (opaqueBg) {
+        const diff = Math.abs(data[idx]! - bgR) + Math.abs(data[idx + 1]! - bgG) + Math.abs(data[idx + 2]! - bgB)
+        if (diff <= 36) continue
+      }
+      if (dx < minX) minX = dx
+      if (dx > maxX) maxX = dx
+      if (dy < minY) minY = dy
+      if (dy > maxY) maxY = dy
+    }
+  }
+  return maxX >= minX ? { x: sx + minX, y: sy + minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null
+}
+
+/**
+ * Normalizes any non-Max HD-2D sprite sheet when the AI returns a mismatched aspect ratio
+ * (e.g., 1:1 image for a 4×8 sheet): snaps cell boundaries using L7 seams and applies ONE uniform
+ * scale factor across the whole sheet. If the sheet already has exact square cells (±2%), returns
+ * the original file untouched to preserve exact pixel dimensions and crispness.
+ */
+export async function normalizeGridSheetIfMismatched(file: File, columns: number, rows: number): Promise<File> {
+  if (columns < 1 || rows < 1) return file
+  const image = await decodeBoundedRaster(file, 20 * 1024 * 1024, 32 * 1024 * 1024)
+  try {
+    if (image.width < columns || image.height < rows) return file
+    const cellAspect = (image.width / columns) / (image.height / rows)
+    if (Math.abs(cellAspect - 1) <= 0.02) return file
+
+    // Pick a clean square cell size (bounded 64..128) close to the smaller dimension per cell.
+    const nominalCell = Math.min(image.width / columns, image.height / rows)
+    const cell = Math.max(64, Math.min(128, Math.round(nominalCell / 16) * 16 || 64))
+    const canvas = document.createElement('canvas')
+    canvas.width = columns * cell
+    canvas.height = rows * cell
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.imageSmoothingEnabled = false
+
+    const srcCanvas = document.createElement('canvas')
+    srcCanvas.width = image.width
+    srcCanvas.height = image.height
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
+    srcCtx.drawImage(image, 0, 0)
+    const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
+    const opaqueBg = srcData[3]! >= 240
+    const bgR = srcData[0]!, bgG = srcData[1]!, bgB = srcData[2]!
+    if (opaqueBg) {
+      ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    const colStarts = findL7SeamStarts(srcData, image.width, image.height, columns, false)
+    const rowStarts = findL7SeamStarts(srcData, image.width, image.height, rows, true)
+
+    type CellBox = { row: number; col: number; x: number; y: number; w: number; h: number }
+    const boxes: CellBox[] = []
+    for (let row = 0; row < rows; row++) {
+      const sy = rowStarts[row]!
+      const sh = Math.max(1, rowStarts[row + 1]! - sy)
+      for (let col = 0; col < columns; col++) {
+        const sx = colStarts[col]!
+        const sw = Math.max(1, colStarts[col + 1]! - sx)
+        const box = cellContentBounds(srcData, image.width, sx, sy, sw, sh, opaqueBg, bgR, bgG, bgB)
+        if (box) boxes.push({ row, col, ...box })
+      }
+    }
+    if (!boxes.length) return file
+
+    const heights = boxes.map(b => b.h).sort((a, b) => a - b)
+    const refHeight = heights[Math.min(heights.length - 1, Math.floor(heights.length * 0.85))]!
+    const targetH = Math.round(cell * 0.84)
+    const uniformScale = targetH / Math.max(1, refHeight)
+    const maxInner = cell - 2
+    const padBottom = Math.max(2, Math.round(cell * 0.03))
+
+    const cellTmp = document.createElement('canvas')
+    const cellTmpCtx = cellTmp.getContext('2d', { willReadFrequently: true })!
+    for (const box of boxes) {
+      const scale = Math.min(uniformScale, maxInner / box.w, maxInner / box.h)
+      const dw = Math.max(1, Math.round(box.w * scale))
+      const dh = Math.max(1, Math.round(box.h * scale))
+      const dx = box.col * cell + Math.floor((cell - dw) / 2)
+      const dy = box.row * cell + (cell - padBottom - dh)
+      if (scale < 0.72) {
+        cellTmp.width = dw
+        cellTmp.height = dh
+        cellTmpCtx.clearRect(0, 0, dw, dh)
+        cellTmpCtx.imageSmoothingEnabled = true
+        cellTmpCtx.imageSmoothingQuality = 'high'
+        cellTmpCtx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, 0, 0, dw, dh)
+        const imgData = cellTmpCtx.getImageData(0, 0, dw, dh)
+        const px = imgData.data
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3]! < 128) {
+            px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
+          } else {
+            px[i + 3] = 255
+          }
+        }
+        cellTmpCtx.putImageData(imgData, 0, 0)
+        ctx.drawImage(cellTmp, dx, dy)
+      } else {
+        ctx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, dx, dy, dw, dh)
+      }
+    }
+
+    const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
+    return new File([png], file.name || `hd2d-${columns}x${rows}.png`, { type: 'image/png' })
+  } finally { image.close() }
+}
+
 export async function normalizeMaxSheet(file: File, columns: number, rows: number, limitPalette: boolean) {
   if (!((columns === 6 && rows === 13) || (columns === 10 && rows === 14))) throw new Error('Invalid Max layout')
   const image = await decodeBoundedRaster(file, 20 * 1024 * 1024, 32 * 1024 * 1024)
@@ -72,16 +254,96 @@ export async function normalizeMaxSheet(file: File, columns: number, rows: numbe
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Canvas unavailable')
     ctx.imageSmoothingEnabled = false
-    // Round boundaries once per cell so that neighboring sprites never bleed across cells.
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < columns; col++) {
-        const x = Math.round(col * image.width / columns)
-        const y = Math.round(row * image.height / rows)
-        const w = Math.round((col + 1) * image.width / columns) - x
-        const h = Math.round((row + 1) * image.height / rows) - y
-        ctx.drawImage(image, x, y, w, h, col * 64, row * 64, 64, 64)
+
+    const cellAspect = (image.width / columns) / (image.height / rows)
+    const exactSquareGrid = Math.abs(cellAspect - 1) <= 0.02
+
+    if (exactSquareGrid) {
+      // Exact square-cell grid: preserve exact pixel-to-cell mapping without distortion or bleed.
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          const x = Math.round(col * image.width / columns)
+          const y = Math.round(row * image.height / rows)
+          const w = Math.round((col + 1) * image.width / columns) - x
+          const h = Math.round((row + 1) * image.height / rows) - y
+          ctx.drawImage(image, x, y, w, h, col * 64, row * 64, 64, 64)
+        }
+      }
+    } else {
+      // Non-matching aspect ratio (e.g. AI generated a 1:1 sheet for a 6×13 or 10×14 grid):
+      // Snap cell boundaries to lowest-content seams (L7), compute ONE uniform scale across the
+      // whole sheet so character height never pulses between idle and wide attack frames, and
+      // horizontally center + bottom-align each sprite inside its 64×64 cell.
+      const srcCanvas = document.createElement('canvas')
+      srcCanvas.width = image.width
+      srcCanvas.height = image.height
+      const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
+      srcCtx.drawImage(image, 0, 0)
+      const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
+      const opaqueBg = srcData[3]! >= 240
+      const bgR = srcData[0]!, bgG = srcData[1]!, bgB = srcData[2]!
+      if (opaqueBg) {
+        ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      const colStarts = findL7SeamStarts(srcData, image.width, image.height, columns, false)
+      const rowStarts = findL7SeamStarts(srcData, image.width, image.height, rows, true)
+
+      type CellBox = { row: number; col: number; x: number; y: number; w: number; h: number }
+      const boxes: CellBox[] = []
+      for (let row = 0; row < rows; row++) {
+        const sy = rowStarts[row]!
+        const sh = Math.max(1, rowStarts[row + 1]! - sy)
+        for (let col = 0; col < columns; col++) {
+          const sx = colStarts[col]!
+          const sw = Math.max(1, colStarts[col + 1]! - sx)
+          const box = cellContentBounds(srcData, image.width, sx, sy, sw, sh, opaqueBg, bgR, bgG, bgB)
+          if (box) boxes.push({ row, col, ...box })
+        }
+      }
+
+      // Uniform reference scale from 85th-percentile sprite height (keeps character height consistent across clips).
+      const heights = boxes.map(b => b.h).sort((a, b) => a - b)
+      const refHeight = heights.length ? heights[Math.min(heights.length - 1, Math.floor(heights.length * 0.85))]! : 56
+      const uniformScale = Math.min(54 / Math.max(1, refHeight), 60 / Math.max(1, refHeight))
+      const maxInner = 62
+
+      const cellTmp = document.createElement('canvas')
+      const cellTmpCtx = cellTmp.getContext('2d', { willReadFrequently: true })!
+
+      for (const box of boxes) {
+        // Keep uniform scale unless an unusually wide/tall frame would clip outside the 62×62 safe area.
+        const scale = Math.min(uniformScale, maxInner / box.w, maxInner / box.h)
+        const dw = Math.max(1, Math.round(box.w * scale))
+        const dh = Math.max(1, Math.round(box.h * scale))
+        const dx = box.col * 64 + Math.floor((64 - dw) / 2)
+        const dy = box.row * 64 + (64 - 2 - dh)
+
+        if (scale < 0.72) {
+          // Area-weighted downsample with binary alpha hardening preserves 1px dark outlines when shrinking.
+          cellTmp.width = dw
+          cellTmp.height = dh
+          cellTmpCtx.clearRect(0, 0, dw, dh)
+          cellTmpCtx.imageSmoothingEnabled = true
+          cellTmpCtx.imageSmoothingQuality = 'high'
+          cellTmpCtx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, 0, 0, dw, dh)
+          const imgData = cellTmpCtx.getImageData(0, 0, dw, dh)
+          const px = imgData.data
+          for (let i = 0; i < px.length; i += 4) {
+            if (px[i + 3]! < 128) {
+              px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
+            } else {
+              px[i + 3] = 255
+            }
+          }
+          cellTmpCtx.putImageData(imgData, 0, 0)
+          ctx.drawImage(cellTmp, dx, dy)
+        } else {
+          ctx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, dx, dy, dw, dh)
+        }
       }
     }
+
     let png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
     if (limitPalette) {
       const node = createWorkflowNode('colorQuantize')

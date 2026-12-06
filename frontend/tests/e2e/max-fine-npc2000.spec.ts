@@ -18,8 +18,6 @@ async function maxSheet(page: Page) {
 
 async function home(page: Page) {
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
 }
 
 async function layout(page: Page, name: string) {
@@ -185,7 +183,7 @@ test('Max batch: fine processing adds a new finished entry and keeps the origina
   await page.getByText('Max batch generation', { exact: true }).click()
   const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
   const sheet = await maxSheet(page)
-  await page.route('**/api/image-agents/generate', route => route.fulfill({ contentType: 'image/png', body: sheet }))
+  await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({ contentType: 'image/png', body: sheet }))
   await panel.getByLabel('Named characters').fill('Scout | green cloak')
   await panel.getByLabel('Local connection token').fill('fixture-token')
   await panel.getByRole('button', { name: 'Run batch' }).click()

@@ -83,7 +83,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Character Turnaround', exact: true }).click()
 })
 
@@ -200,8 +199,11 @@ test('finished style generates from text alone and draws a new random character 
   await page.getByText('New random character each draw').click()
   const finished = await png(page, sheet(3, 3, [0, 1, 2, 3, 4, 5, 6, 7, 8]))
   const prompts: string[] = []
-  await page.route('**/api/image-agents/generate', async route => {
-    prompts.push(route.request().postDataJSON().prompt)
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const raw = route.request().postDataBuffer()!.toString('utf8')
+    expect(raw).toContain('direction-guide-3x3.png')
+    const promptMatch = raw.match(/name="prompt"\r\n\r\n([\s\S]*?)\r\n--/)
+    prompts.push(promptMatch?.[1] ?? raw)
     await route.fulfill({ contentType: 'image/png', body: finished })
   })
   const description = page.getByLabel('Character description (optional)')

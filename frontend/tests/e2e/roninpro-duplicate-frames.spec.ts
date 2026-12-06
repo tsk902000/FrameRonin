@@ -49,7 +49,6 @@ async function exportSheet(page: Page, mode: string) {
 test('duplicate frames skip blanks, confirm outline merges and export deduped or pixel-unified sheets', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Find duplicate frames after split/ }).click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'walk.png', mimeType: 'image/png', buffer: Buffer.from(await sheet(page), 'base64') })

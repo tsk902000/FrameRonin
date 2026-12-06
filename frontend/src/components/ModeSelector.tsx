@@ -26,30 +26,30 @@ import {
 
 const { Text } = Typography
 
-/** 首页功能卡 body：统一图标与标题横向居中；说明文 stretch 后 textAlign 居中以正常换行 */
+/** 首页功能卡 body：左对齐清爽布局，避免所有内容挤在中间 */
 const HOME_CARD_BODY_LARGE = {
-  padding: '16px 24px',
+  padding: '16px 18px',
   display: 'flex',
   flexDirection: 'column' as const,
-  alignItems: 'center',
-  justifyContent: 'center',
-  textAlign: 'center' as const,
+  alignItems: 'flex-start',
+  justifyContent: 'flex-start',
+  textAlign: 'left' as const,
 }
 const HOME_CARD_BODY_LARGE_GROW = {
   ...HOME_CARD_BODY_LARGE,
   flex: 1,
 }
 const HOME_CARD_BODY_SMALL = {
-  padding: '12px 16px',
+  padding: '12px 14px',
   display: 'flex',
   flexDirection: 'column' as const,
-  alignItems: 'center',
-  justifyContent: 'center',
-  textAlign: 'center' as const,
+  alignItems: 'flex-start',
+  justifyContent: 'flex-start',
+  textAlign: 'left' as const,
 }
 const HOME_DESC_TEXT: CSSProperties = {
   alignSelf: 'stretch',
-  textAlign: 'center',
+  textAlign: 'left',
 }
 const RPGMAKER_V1_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('RPGMAKERv1案例.png')}`
 const RPGMAKER_V1_1_SAMPLE_URL = `${import.meta.env.BASE_URL}gempic/${encodeURIComponent('RPGMAKERv1.1案例.png')}`
@@ -163,7 +163,7 @@ export default function ModeSelector({ onSelect }: Props) {
             hoverable
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
               borderWidth: 2,
@@ -176,7 +176,7 @@ export default function ModeSelector({ onSelect }: Props) {
             <div style={{ lineHeight: 1.4 }}>
               <Text strong style={{ fontSize: 15 }}>{t('moduleControlTest')}</Text>
             </div>
-            <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }} wrap>
+            <Space size="small" style={{ marginTop: 12, justifyContent: 'flex-start', width: '100%', alignSelf: 'stretch' }} wrap>
               <Button type="primary" size="small" onClick={() => onSelect('controlTest')}>
                 {t('moduleControlTestTopdown')}
               </Button>
@@ -192,7 +192,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('mapStitch')}
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -214,7 +214,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('video')}
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -238,7 +238,7 @@ export default function ModeSelector({ onSelect }: Props) {
             hoverable
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -255,7 +255,7 @@ export default function ModeSelector({ onSelect }: Props) {
             <Text style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#b55233', fontWeight: 600 }}>
               ! {t('moduleNanobananaRpgmakerWarn')}
             </Text>
-            <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }} wrap>
+            <Space size="small" style={{ marginTop: 12, justifyContent: 'flex-start', width: '100%', alignSelf: 'stretch' }} wrap>
               <Tooltip
                 placement="bottom"
                 overlayStyle={{ maxWidth: 240 }}
@@ -305,13 +305,13 @@ export default function ModeSelector({ onSelect }: Props) {
           <Card
             hoverable
             styles={{ body: HOME_CARD_BODY_SMALL }}
-            style={{ textAlign: 'center', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
+            style={{ textAlign: 'left', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
           >
             <ThunderboltOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
             <div style={{ lineHeight: 1.4 }}>
               <Text strong style={{ fontSize: 13 }}>{t('moduleGemV2')}</Text>
             </div>
-            <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }}>
+            <Space size="small" style={{ marginTop: 12, justifyContent: 'flex-start', width: '100%', alignSelf: 'stretch' }}>
               <Tooltip
                 placement="bottom"
                 overlayStyle={{ maxWidth: 240 }}
@@ -373,7 +373,7 @@ export default function ModeSelector({ onSelect }: Props) {
           <Card
             hoverable
             styles={{ body: HOME_CARD_BODY_SMALL }}
-            style={{ textAlign: 'center', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
+            style={{ textAlign: 'left', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
           >
             <ThunderboltOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
             <div style={{ lineHeight: 1.4 }}>
@@ -382,7 +382,7 @@ export default function ModeSelector({ onSelect }: Props) {
             <Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 11, lineHeight: 1.35, ...HOME_DESC_TEXT }}>
               {t('moduleGemV3Desc')}
             </Text>
-            <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }} wrap>
+            <Space size="small" style={{ marginTop: 12, justifyContent: 'flex-start', width: '100%', alignSelf: 'stretch' }} wrap>
               <Tooltip
                 placement="bottom"
                 overlayStyle={{ maxWidth: 280 }}
@@ -454,7 +454,7 @@ export default function ModeSelector({ onSelect }: Props) {
               onClick={() => openPreset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')}
               onKeyDown={(event) => handlePresetKey(event, GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')}
               styles={{ body: HOME_CARD_BODY_SMALL }}
-              style={{ textAlign: 'center', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, minWidth: 0 }}
+              style={{ textAlign: 'left', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, minWidth: 0 }}
             >
               <ThunderboltOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
               <div style={{ lineHeight: 1.4 }}>
@@ -471,7 +471,7 @@ export default function ModeSelector({ onSelect }: Props) {
             hoverable
             onClick={() => onSelect('matte')}
             styles={{ body: HOME_CARD_BODY_SMALL }}
-            style={{ textAlign: 'center', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
+            style={{ textAlign: 'left', cursor: 'pointer', borderColor: '#9a8b78', flex: 1, minHeight: 140, width: '100%' }}
           >
             <ScissorOutlined style={{ fontSize: 32, color: '#b55233', marginBottom: 8, display: 'block' }} />
             <div style={{ lineHeight: 1.4 }}>
@@ -489,7 +489,7 @@ export default function ModeSelector({ onSelect }: Props) {
               hoverable
               styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
               style={{
-                textAlign: 'center',
+                textAlign: 'left',
                 borderColor: '#9a8b78',
                 background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
                 borderWidth: 2,
@@ -502,7 +502,7 @@ export default function ModeSelector({ onSelect }: Props) {
               <div style={{ lineHeight: 1.4 }}>
                 <Text strong style={{ fontSize: 15 }}>{t('moduleNanobananaScene')}</Text>
               </div>
-              <Space size="small" style={{ marginTop: 12, justifyContent: 'center', width: '100%', alignSelf: 'stretch' }} wrap>
+              <Space size="small" style={{ marginTop: 12, justifyContent: 'flex-start', width: '100%', alignSelf: 'stretch' }} wrap>
                 <Button type="primary" size="small" onClick={() => openPreset(GEM_SCENE_URL, 'nanobananaSceneLink1')}>
                   {t('nanobananaSceneLink1')}
                 </Button>
@@ -529,7 +529,7 @@ export default function ModeSelector({ onSelect }: Props) {
               onKeyDown={(event) => handlePresetKey(event, GEM_ILLUST_URL, 'moduleIllust')}
               styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
               style={{
-                textAlign: 'center',
+                textAlign: 'left',
                 cursor: 'pointer',
                 borderColor: '#9a8b78',
                 background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -554,7 +554,7 @@ export default function ModeSelector({ onSelect }: Props) {
               onClick={() => onSelect('nanobananaFullChar')}
               styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
               style={{
-                textAlign: 'center',
+                textAlign: 'left',
                 cursor: 'pointer',
                 borderColor: '#9a8b78',
                 background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -576,7 +576,7 @@ export default function ModeSelector({ onSelect }: Props) {
               onClick={() => onSelect('spriteadjust')}
               styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
               style={{
-                textAlign: 'center',
+                textAlign: 'left',
                 cursor: 'pointer',
                 borderColor: '#9a8b78',
                 background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -603,7 +603,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('gif')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -626,7 +626,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('spritesheet')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -649,7 +649,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('image')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -672,7 +672,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('pixelate')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -695,7 +695,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('geminiwatermark')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -715,7 +715,7 @@ export default function ModeSelector({ onSelect }: Props) {
           onClick={() => onSelect('expandshrink')}
           styles={{ body: HOME_CARD_BODY_SMALL }}
           style={{
-            textAlign: 'center',
+            textAlign: 'left',
             cursor: 'pointer',
             borderColor: '#9a8b78',
             flex: 1,
@@ -740,7 +740,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('roninPro')}
             styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -764,7 +764,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('infiniteMap')}
             styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -790,7 +790,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('aiPixelAnimals')}
             styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -814,7 +814,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('gemPixelPotpourri')}
             styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -846,7 +846,7 @@ export default function ModeSelector({ onSelect }: Props) {
             }}
             styles={{ body: HOME_CARD_BODY_LARGE_GROW }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -899,7 +899,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('seedanceWatermark')}
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',
@@ -922,7 +922,7 @@ export default function ModeSelector({ onSelect }: Props) {
             onClick={() => onSelect('assetsAndSource')}
             styles={{ body: HOME_CARD_BODY_LARGE }}
             style={{
-              textAlign: 'center',
+              textAlign: 'left',
               cursor: 'pointer',
               borderColor: '#9a8b78',
               background: 'linear-gradient(135deg, #ede6dc 0%, #e8dfd4 100%)',

@@ -6,7 +6,6 @@ test('builds a numbered bead chart and counts from the uploaded pixel image', as
   test.setTimeout(60000)
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Pixel image transform & optimize', { exact: true }).first().click()
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas')

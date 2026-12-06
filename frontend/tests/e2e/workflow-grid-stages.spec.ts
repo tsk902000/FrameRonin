@@ -112,7 +112,6 @@ test('plans eight generation calls for six outputs and reuses paid stages on ret
 test('draws an editable contour over the input and shows imported group bounds', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   await page.locator('#ronin-workflow-json-input').setInputFiles({
@@ -282,7 +281,6 @@ test('pairs same-length prompt branches, broadcasts one input, and rejects misma
 test('appends overlapping IDs and copies only internal connections of selected nodes', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   const graph = {
@@ -325,7 +323,6 @@ test('opening a selection downstream of generation never calls an agent', async 
   await page.route('**/api/image-agents/generate**', async route => { calls++; await route.abort() })
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   await page.locator('#ronin-workflow-json-input').setInputFiles({
@@ -344,7 +341,6 @@ test('opening a selection downstream of generation never calls an agent', async 
 test('rejects a partial hosted copy and reopens a complete hosted input chain after copying', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   const input = page.locator('#ronin-workflow-json-input')

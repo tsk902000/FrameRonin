@@ -387,7 +387,6 @@ test('API catalogue link, deep links and the home card open the local tools', as
   await page.goto('/?tool=api-image&preset=custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
 })

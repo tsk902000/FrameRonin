@@ -21,7 +21,7 @@ interface WorldCopy {
   mapLabel: string; preview3dLabel: string; webgl: string
   summary: (s: WorldSummary) => string
   padHint: string; export: string; saveTerrain: string; editTerrain: string; saveRecipe: string; loadRecipe: string
-  recipeError: string; generateError: string; publisher: string; hotspotList: string; score: string
+  recipeError: string; generateError: string; hotspotList: string; score: string
   /** Shown while the world is generated on a terrain refined in the Terrain Editor. */
   refined: string; discardRefined: string
   /** A refined width outside the span range was kept through the export scale. */
@@ -67,7 +67,7 @@ const en: WorldCopy = {
   addonOneTerrain: 'With the Godot editor add-on the terrain is one editable mesh, so Terrain regions is off for this export (the world is not split into regions).',
   saveRecipe: 'Save world recipe', loadRecipe: 'Load world recipe', recipeError: 'This file is not a valid world recipe.',
   generateError: 'These settings cannot produce a world. Showing the last valid world.',
-  publisher: 'Publisher’s terrain plugin and DLC', hotspotList: 'Hotspot list', score: 'score',
+  hotspotList: 'Hotspot list', score: 'score',
   shapes: { island: 'Island', mainland: 'Mainland', archipelago: 'Archipelago', peninsula: 'Peninsula' },
   climates: { temperate: 'Temperate', arid: 'Arid', cold: 'Cold', volcanic: 'Volcanic' },
   weathers: { clear: 'Clear', rain: 'Rain', snow: 'Snow' },
@@ -106,7 +106,7 @@ const zh: WorldCopy = {
   addonOneTerrain: '附带 Godot 编辑器插件时，地形是一个可编辑的整体网格，因此本次导出关闭“地形分区”（世界不会切分为分区）。',
   saveRecipe: '保存世界参数', loadRecipe: '载入世界参数', recipeError: '此文件不是有效的世界参数。',
   generateError: '当前参数无法生成世界，正在显示上一个有效结果。',
-  publisher: '原版地形插件与 DLC', hotspotList: '热点列表', score: '评分',
+  hotspotList: '热点列表', score: '评分',
   shapes: { island: '岛屿', mainland: '大陆', archipelago: '群岛', peninsula: '半岛' },
   climates: { temperate: '温带', arid: '干旱', cold: '寒冷', volcanic: '火山' },
   weathers: { clear: '晴', rain: '雨', snow: '雪' },
@@ -145,7 +145,7 @@ const ja: WorldCopy = {
   addonOneTerrain: 'Godot エディター用アドオンを同梱すると地形は編集できる 1 つのメッシュになるため、この書き出しでは「地形リージョン」はオフになります（ワールドはリージョンに分かれません）。',
   saveRecipe: 'ワールド設定を保存', loadRecipe: 'ワールド設定を読み込む', recipeError: '有効なワールド設定ファイルではありません。',
   generateError: 'この設定ではワールドを作れません。最後に有効だったワールドを表示しています。',
-  publisher: '公式地形プラグインと DLC', hotspotList: 'スポット一覧', score: '評価',
+  hotspotList: 'スポット一覧', score: '評価',
   shapes: { island: '島', mainland: '大陸', archipelago: '群島', peninsula: '半島' },
   climates: { temperate: '温帯', arid: '乾燥', cold: '寒冷', volcanic: '火山' },
   weathers: { clear: '晴れ', rain: '雨', snow: '雪' },

@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test('customizes, reorders, restores and resets the home modules', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   const edit = page.getByRole('button', { name: 'Customize home', exact: true })
   await edit.click()
   const dialog = page.getByRole('dialog', { name: 'Customize home' })
@@ -21,8 +20,6 @@ test('customizes, reorders, restores and resets the home modules', async ({ page
   const order = ['Map Stitch', 'Free Sequence', 'Freeform image']
   await expect(modules.locator('[data-module-title]')).toHaveText(order)
   await page.reload()
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await expect(modules.locator('[data-module-title]')).toHaveText(order)
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   const index = page.getByRole('dialog', { name: 'Feature index' })

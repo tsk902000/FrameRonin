@@ -9,7 +9,6 @@ const atlas = Buffer.from(
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
 })
 

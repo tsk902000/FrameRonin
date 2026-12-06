@@ -141,7 +141,9 @@ function sequencePrompt(
     : `Create a game sprite sheet showing an ${art} motion sequence.`
   return [
     subject,
-    pixel ? '' : 'Keep the rendering style of the reference images (line work, shading, colour depth and resolution); do not convert it to pixel art.',
+    pixel
+      ? 'Pixel art craft: authentic crisp pixel-art game sprites with deliberate pixel clusters, clean dark outlines, limited cohesive palette, hard pixel edges, zero anti-aliasing, zero blur, and zero mixels.'
+      : 'Keep the rendering style of the reference images (line work, shading, colour depth and resolution); do not convert it to pixel art.',
     `${mode === 'effects' ? 'Effect description' : 'Motion'}: ${description}`,
     referenceNotes,
     mode === 'freeSequence' ? 'Keep the same subject, scale and palette throughout the sequence.' : '',

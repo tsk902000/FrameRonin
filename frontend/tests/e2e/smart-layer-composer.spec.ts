@@ -52,7 +52,6 @@ async function downloadZip(page: Page, button: string): Promise<{ zip: JSZip; do
 async function openComposer(page: Page, init = true) {
   if (init) await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Smart Layer Composer/ }).click()
   await expect(page.getByRole('heading', { name: 'Smart Layer Composer' })).toBeVisible()
@@ -252,7 +251,6 @@ test('selects actions from character JSON, exports a weapon library and merges w
 test('home tile 27 opens the smart composer with the PSD composer as a second tab, and publisher weapons load on demand', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   const body = await png(page, 1, 3, 3, ['#123456'])
   const requests: string[] = []
   await page.route('https://frameronin.com/weapon-presets/**', route => {

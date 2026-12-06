@@ -337,7 +337,6 @@ test('terrain projects at the size limits of versions 4 and 5 (near-limit slot t
 
 async function openWorldGenerator(page: Page): Promise<void> {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   await page.getByText('World Generator DLC', { exact: true }).click()
@@ -469,7 +468,6 @@ test('the Terrain add-on sculpts, paints and saves the world terrain in the Godo
 test('Wuxia Dream exports the editable world with the add-on, the town on its site, and it runs in Godot', async ({ page }) => {
   test.setTimeout(10 * 60_000)
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Wuxia Dream', exact: true }).click()
   await page.getByLabel('Shared seed').fill('Godot Valley')

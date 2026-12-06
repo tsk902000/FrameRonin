@@ -48,15 +48,20 @@ export function randomBatchRows(text: string, count: number, prefix: string, des
   return [...lines, ...added].join('\n')
 }
 
-export function batchPrompt(batch: MaxBatch, job: BatchJob) {
+export function batchPrompt(batch: MaxBatch, job: BatchJob, hasGuide = false) {
   const grid = job.version === 1 ? '6 columns and 13 rows (384×832)' : '10 columns and 14 rows (640×896)'
   const views = (['front', 'side', 'back'] as const).filter(view => (job.references ?? batch.references)[view])
+  const noWeapons = job.noWeapons ?? batch.noWeapons
   return [
     `Create one ${batch.background ? '' : 'transparent '}HD-2D pixel-art Max+${job.version} character atlas with exactly ${grid}, using 64×64 square cells.`,
     `Character: ${job.name}. ${job.description}`,
-    job.version === 1 ? maxMotionPrompt(384, 832) : maxMotionPrompt(640, 896),
+    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art: deliberate pixel clusters, crisp 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels.',
+    hasGuide ? `The last reference image (max-plus-${job.version}-guide.png) is a ${grid} mannequin pose guide in this exact cell layout. Repaint EVERY occupied mannequin cell in-place as the target character, matching each cell’s exact row, column, facing direction, limb motion, uniform character height, and foot baseline. Keep every empty cell completely empty and do NOT draw the yellow mannequin.` : '',
+    job.version === 1 ? maxMotionPrompt(384, 832, noWeapons) : maxMotionPrompt(640, 896, noWeapons),
     job.source ? 'Convert the attached complete Max+1 atlas to Max+2. Preserve the source character and pixel-art style.' : views.map((view, i) => `Reference ${i + 1}: ${view} view.`).join(' '),
-    (job.noWeapons ?? batch.noWeapons) ? 'No weapons.' : 'Preserve requested weapons or held props.',
+    noWeapons
+      ? 'No physical steel weapons: keep each row’s exact action stance and timing, adapting weapon rows into bare-handed or character-appropriate magic/casting gestures.'
+      : 'Preserve requested weapons or held props matching each row’s action.',
     `Group frames by action and direction in rows. Animate left to right. Keep consistent costume, scale and footing, with clear space around each sprite. Leave unused cells ${batch.background ?? 'transparent'}. No labels, grid or scenery.`,
     batch.background ? `Use a flat uniform ${batch.background} background in all empty areas.` : '',
   ].filter(Boolean).join('\n')

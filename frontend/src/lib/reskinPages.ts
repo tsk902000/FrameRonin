@@ -160,10 +160,24 @@ export async function renderPage(file: File, page: ReskinPage, plan: RenderPlan)
   try {
     if (plan.bigPixel) return { canvas: snapBigPixels(bitmap, page), generated: size }
     const canvas = canvasOf(page.outWidth, page.outHeight)
-    const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingEnabled = plan.smooth
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const largeDownscale = !plan.smooth && (size.width >= page.outWidth * 2 || size.height >= page.outHeight * 2)
+    ctx.imageSmoothingEnabled = plan.smooth || largeDownscale
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    if (largeDownscale) {
+      // Preserve crisp 1px pixel outlines and eliminate murky semi-transparent edge fringes after high-res downscaling.
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const d = img.data
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3]! < 128) {
+          d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0
+        } else {
+          d[i + 3] = 255
+        }
+      }
+      ctx.putImageData(img, 0, 0)
+    }
     return { canvas, generated: size }
   } finally { bitmap.close() }
 }

@@ -34,7 +34,6 @@ async function openWithAgent(page: Page, { failures = 3, tile = png }: { failure
     else await route.fulfill({ contentType: 'image/png', body: tile })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   return () => count
 }

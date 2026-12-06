@@ -32,7 +32,6 @@ async function pixels(page: Page, png: Buffer) {
 test('split overlapping tiles retain the original pixels through loading and saving a Map Stitch project', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Large Map Split', { exact: true }).click()
   const base64 = await page.evaluate(async () => {
@@ -103,7 +102,6 @@ test('split overlapping tiles retain the original pixels through loading and sav
 test('single-pixel map opens as a one-tile project and rejects an oversized header', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Large Map Split', { exact: true }).click()
   const data = await page.evaluate(() => {

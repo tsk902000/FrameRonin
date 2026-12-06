@@ -235,7 +235,6 @@ test('HD2D hub groups small and large entries, and Gem Pixel Potpourri links to 
 
 test('custom home editor searches, removes, previews and reorders with the keyboard', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Customize home', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Customize home' })
   const search = dialog.getByRole('searchbox', { name: 'Search modules' })
@@ -266,7 +265,6 @@ test('custom home editor searches, removes, previews and reorders with the keybo
 
 test('hosted job recovery offers Perfect Eight Directions jobs', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   await page.getByText('Recover a hosted job', { exact: true }).click()
   await page.getByLabel('Job type').selectOption('directions')

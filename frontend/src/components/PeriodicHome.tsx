@@ -70,7 +70,7 @@ export default function PeriodicHome({ onLaunch, onExit }: PeriodicHomeProps) {
   function stateOf(row: Row): string | undefined {
     const destination = destinations[row.id]
     if (!destination) return IN_DEVELOPMENT.has(row.id) ? copy.inDevelopment : copy.hosted
-    return 'hosted' in destination ? copy.hosted : undefined
+    return undefined
   }
   function open(row: Row) {
     const destination = destinations[row.id]

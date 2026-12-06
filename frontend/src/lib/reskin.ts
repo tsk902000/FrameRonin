@@ -83,13 +83,13 @@ async function splitAlpha(file: File, size: { width: number; height: number }, g
   const { data } = ctx.getImageData(0, 0, size.width, size.height)
   const rowsUsed = new Uint8Array(size.height)
   for (let y = 0; y < size.height; y++) for (let x = 0; x < size.width; x++) {
-    if (data[(y * size.width + x) * 4 + 3]) { rowsUsed[y] = 1; break }
+    if (data[(y * size.width + x) * 4 + 3] > 15) { rowsUsed[y] = 1; break }
   }
   const boxes = []
   for (const row of occupiedRuns(rowsUsed, gap)) {
     const columnsUsed = new Uint8Array(size.width)
     for (let y = row.start; y < row.end; y++) for (let x = 0; x < size.width; x++) {
-      if (data[(y * size.width + x) * 4 + 3]) columnsUsed[x] = 1
+      if (data[(y * size.width + x) * 4 + 3] > 15) columnsUsed[x] = 1
     }
     for (const column of occupiedRuns(columnsUsed, gap)) {
       const w = column.end - column.start, h = row.end - row.start

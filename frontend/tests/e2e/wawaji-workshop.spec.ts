@@ -5,7 +5,6 @@ import JSZip from 'jszip'
 test('the workshop preserves frame motion, exports nine stretch layers and NPC frame rectangles', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Wawaji Workshop',exact:true}).click()
   await page.getByRole('button',{name:'Try sample'}).click()
   await page.getByRole('button',{name:'Generate preview'}).click()
@@ -61,7 +60,6 @@ test('batch hue preserves animated GIF timing, disposal, palette indices and loo
   const encoded='R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBEwABACwAAAAABAAEAIEA/wAAAAAAAAAAAAAICQABCBxIsCCAgAA7'
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Wawaji Workshop',exact:true}).click()
   await page.getByRole('button',{name:'Effect hue'}).click()
   await page.getByLabel('Reference color',{exact:true}).fill('#ff0000')

@@ -12,7 +12,6 @@ test('searches the 177 publisher silhouettes and sends the selected PNG to the l
     return route.fulfill({ contentType: 'image/png', body: png, headers: { 'access-control-allow-origin': '*' } })
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Sprite Equipment', exact: true }).click()
   expect(requests).toEqual([])
   await page.getByText('Publisher weapon silhouettes (177)').click()
@@ -41,7 +40,6 @@ test('searches the 177 publisher silhouettes and sends the selected PNG to the l
 test('replaces a single character using the sample dimensions and the separate portrait', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   await page.getByRole('button', { name: 'Replace a single character' }).click()
   const image = async (w: number, h: number, color: string) => Buffer.from(await page.evaluate(([width,height,fill]) => {

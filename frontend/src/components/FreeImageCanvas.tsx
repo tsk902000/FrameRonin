@@ -53,19 +53,26 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
   const importInput = useRef<HTMLInputElement>(null)
   const projectInput = useRef<HTMLInputElement>(null)
   return <Card>
-    <Button type="text" onClick={onBack}>{t('backToHome')}</Button>
-    <section aria-label={tr('freeImageTitle')}>
-      <Typography.Title level={3}>{tr('freeImageTitle')}</Typography.Title>
-      <Flex vertical gap={12}>
+    <Flex align="center" justify="space-between" wrap="wrap" gap={8} style={{ marginBottom: 12 }}>
+      <Flex align="center" gap={8}>
+        <Button type="text" onClick={onBack}>{t('backToHome')}</Button>
+        <Typography.Title level={4} style={{ margin: 0 }}>{tr('freeImageTitle')}</Typography.Title>
+      </Flex>
+      {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' || store.cacheNotice === 'unrestored' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
+        {ct(CACHE_NOTICE_KEYS[store.cacheNotice])}</Typography.Text>}
+    </Flex>
+    <section aria-label={tr('freeImageTitle')} className="fr-studio-grid">
+      <div className="fr-studio-sidebar">
         <GenerationForm project={project} setProject={setProject} busy={busy} connected={requests.connected}
           onGenerate={requests.generate} onQueue={requests.queue} onImport={() => importInput.current?.click()}
           onSave={() => downloadText(serializeProject(project), 'free-image-canvas.json')}
           onLoad={() => projectInput.current?.click()} onNew={store.newCanvas} />
         <RechargeImage project={project} />
         <ReferenceTray project={project} setProject={setProject} busy={busy} onError={setError} />
-        {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' || store.cacheNotice === 'unrestored' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
-          {ct(CACHE_NOTICE_KEYS[store.cacheNotice])}</Typography.Text>}
         <FolderArchives busy={busy} empty={!project.cards.length} serialize={() => serializeProject(project)} onLoad={store.confirmLoad} />
+        <HistoryPanel history={project.history} onShowCard={actions.focusCard} onDeleteFailed={() => setProject(withoutFailedHistory)} />
+      </div>
+      <div className="fr-studio-main">
         <CanvasDropZone busy={busy} stashItems={items} folderItems={localFolderItems} onError={setError}
           onStash={item => void run(() => store.addStashed(item))}
           onFiles={files => void run(() => store.addFiles(files, null))}
@@ -81,10 +88,9 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
           if (file) store.loadFile(file)
         }} />
         {error && !dialogs.isOpen && <div role="alert">{tr('failed')} · {error}</div>}
-        <HistoryPanel history={project.history} onShowCard={actions.focusCard} onDeleteFailed={() => setProject(withoutFailedHistory)} />
         <CardGrid project={project} setProject={setProject} busy={busy} focusedId={actions.focusedId}
           onFocusNewest={actions.focusNewest} onAction={actions.onAction} onHandoff={onHandoff} />
-      </Flex>
+      </div>
     </section>
     {dialogs.element}
   </Card>

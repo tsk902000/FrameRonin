@@ -152,12 +152,23 @@ export function isPixelCharacterStyle(style: string): boolean {
 export function composeCharacterPrompt(state: CharacterComposerState): string {
   const style = optionWording(characterStyles, state.style)
   const who = state.description.trim()
+  const pixel = isPixelCharacterStyle(state.style)
+  const craft = pixel
+    ? 'Crisp deliberate pixel clusters, clean dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels.'
+    : 'Clean line art, even studio lighting, crisp silhouette, accurate proportions.'
   if (state.output === 'single') {
-    return `Draw one game character: ${who}. Style: ${style}. Show a single front-facing full-body figure in a natural, neutral standing pose, centred on a plain white background. No text.`
+    return [
+      `Draw one game character: ${who}. Style: ${style}.`,
+      'Show a single front-facing full-body figure in a natural, neutral standing pose, centred on a plain white background with clean margins on all sides.',
+      craft,
+      'No perspective distortion, no ground shadow, no text, no labels, no watermark.',
+    ].join('\n')
   }
   return [
-    `Draw a turnaround sheet of one game character: ${who}. Style: ${style}.`,
-    'Show the same character three times side by side: front view, right side view and back view, all full body at the same height and scale.',
-    'Keep the outfit, colours, proportions and accessories identical in all three views. Plain white background, even spacing, no text labels.',
+    `character turnaround sheet, full-body character design: ${who}. Style: ${style}.`,
+    'Three-view orthographic layout arranged left to right: front view, right side view and back view, all full body at the same height, scale and foot baseline.',
+    'Keep the outfit, colours, proportions and accessories identical in all three views. Clean plain white background, even studio lighting, crisp silhouette, even spacing.',
+    craft,
+    'No perspective distortion, no foreshortening, no extra views, no duplicate limbs, no text, no labels, no watermark.',
   ].join('\n')
 }

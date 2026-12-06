@@ -106,6 +106,8 @@ export default function DirectionOptionsPanel(props: DirectionOptionsPanelProps)
         onChange={event => set('pureSide', event.target.checked)}>{copy.pureSide}</Checkbox>}
       {!complexMode && <Checkbox checked={value.cameraPitch === 60} disabled={disabled}
         onChange={event => set('cameraPitch', event.target.checked ? 60 : 30)}>{copy.topDown60}</Checkbox>}
+      {!complexMode && <Checkbox checked={value.poseGuide !== false} disabled={disabled}
+        onChange={event => set('poseGuide', event.target.checked)}>{copy.poseGuide}</Checkbox>}
     </Flex>
     <CellSizeField value={value} onChange={onChange} copy={copy} disabled={disabled} />
     {!complexMode && <WeaponFields {...props} />}

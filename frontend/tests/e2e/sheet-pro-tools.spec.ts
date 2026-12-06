@@ -27,7 +27,6 @@ async function save(page: Page, name: string) {
 test('Sheet Pro detects the grid, cleans frames, adjusts the combined sheet and scales GIF export', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Sheet Pro/ }).click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'walk.png', mimeType: 'image/png', buffer: Buffer.from(await sheet(page), 'base64') })

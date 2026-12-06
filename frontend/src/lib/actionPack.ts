@@ -56,17 +56,27 @@ function png(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed'))))
 }
 
-// Remove only opaque near-white background reachable from the perimeter.
+// Remove an opaque flat border backdrop reachable from the perimeter (supports near-white and colored flat backdrops).
 function cleanCell(canvas: HTMLCanvasElement, width: number, height: number) {
   const ctx = canvas.getContext('2d')!
   const pixels = ctx.getImageData(0, 0, width, height)
   const data = pixels.data
   if (!data.some((value, index) => index % 4 === 3 && value < 255)) {
+    // Sample the four corners to identify the backdrop color (falls back to pure white if corners disagree).
+    const corners = [0, width - 1, (height - 1) * width, (height - 1) * width + width - 1]
+    const samples = corners.map(idx => [data[idx * 4]!, data[idx * 4 + 1]!, data[idx * 4 + 2]!] as const)
+    let bg: readonly [number, number, number] = [255, 255, 255]
+    for (const candidate of samples) {
+      const matches = samples.filter(s => Math.abs(s[0] - candidate[0]) + Math.abs(s[1] - candidate[1]) + Math.abs(s[2] - candidate[2]) <= 24).length
+      if (matches >= 3) { bg = candidate; break }
+    }
+    const nearBg = (p: number) =>
+      Math.abs(data[p]! - bg[0]) + Math.abs(data[p + 1]! - bg[1]) + Math.abs(data[p + 2]! - bg[2]) <= 36
     const queue = new Uint32Array(width * height)
     let read = 0, write = 0
     function visit(i: number) {
       const p = 4 * i
-      if (data[p + 3] && Math.min(data[p], data[p + 1], data[p + 2]) >= 250) {
+      if (data[p + 3] && nearBg(p)) {
         data.fill(0, p, p + 4)
         queue[write++] = i
       }

@@ -6,6 +6,7 @@ import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { batchCopy } from '../i18n/hd2dBatch'
 import { batchCheckpoint, batchFilename, batchPrompt, randomBatchRows, type BatchJob, type MaxBatch, type MaxReferences } from '../lib/hd2dMaxBatch'
+import { maxPoseGuide } from '../lib/maxPoseGuide'
 import { loadDesign } from '../lib/randomCharacter'
 import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 import MaxBatchResults from './maxViewer/MaxBatchResults'
@@ -27,13 +28,14 @@ interface Props {
   references: MaxReferences
   checking: boolean
   noWeapons: boolean
+  poseGuide?: boolean
   background?: string
   palette: boolean
   /** Hands a finished sheet to Quick Reskin. */
   onReskin?: (handoff: LocalResultHandoff) => void
 }
 
-export default function Hd2dMaxBatch({ references, checking, noWeapons, palette, background, onReskin }: Props) {
+export default function Hd2dMaxBatch({ references, checking, noWeapons, poseGuide = true, palette, background, onReskin }: Props) {
   const { lang, t } = useLanguage()
   const c = batchCopy[lang]
   const { provider, setProvider, connection, setConnection } = useAgentImageSession()
@@ -150,9 +152,12 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, palette,
             throw e
           }
           try {
-            const refs = job.source ? [job.source] : (['front', 'side', 'back'] as const).flatMap(view => (job.references ?? batch.references)[view] ?? [])
+            const baseRefs = job.source ? [job.source] : (['front', 'side', 'back'] as const).flatMap(view => (job.references ?? batch.references)[view] ?? [])
+            const jobNoWeapons = job.noWeapons ?? batch.noWeapons
+            const guide = poseGuide && baseRefs.length < 3 ? await maxPoseGuide(job.version, !jobNoWeapons).catch(() => undefined) : undefined
+            const refs = guide ? [...baseRefs, guide] : baseRefs
             const normalize = (raw: File) => normalizeMaxSheet(raw, job.version === 1 ? 6 : 10, job.version === 1 ? 13 : 14, job.palette ?? batch.palette)
-            const png = job.raw ? await normalize(job.raw) : await generateAgentImage(batch.provider, batchPrompt(batch, job), connection.token.trim(), undefined, refs, async raw => {
+            const png = job.raw ? await normalize(job.raw) : await generateAgentImage(batch.provider, batchPrompt(batch, job, !!guide), connection.token.trim(), undefined, refs, async raw => {
               job.raw = new File([raw], batchFilename(job, i).replace(/\.png$/, '-raw.png'), { type: 'image/png' })
               return normalize(job.raw)
             })

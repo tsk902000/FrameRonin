@@ -174,7 +174,6 @@ test.beforeEach(async ({ page }) => {
 
 async function home(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 async function download(page: Page, name: string): Promise<Buffer> {

@@ -5,7 +5,6 @@ for (const tool of ['Pixel Alignment']) {
   test(tool + ' exports the selected grid through RoninPro', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByText('RoninPro', { exact: true }).first().click()
     await page.getByRole('button', { name: new RegExp(tool) }).click()
     const png = await page.evaluate(() => {

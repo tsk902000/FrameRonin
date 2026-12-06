@@ -5,7 +5,6 @@ import { atlasMapping, retile } from '../../src/lib/autotiles'
 test('switching a smaller rule atlas back to manual keeps the painted tile loadable', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -48,7 +47,6 @@ test('47-mask rule gates diagonal connections at inside corners', () => {
 test('builds a wall atlas, retiles neighbors after erase and restores rule on load', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByLabel('Autotiles').selectOption('wall16')
   const texture = await page.evaluate(() => {

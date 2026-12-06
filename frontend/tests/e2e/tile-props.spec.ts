@@ -95,7 +95,6 @@ const pixel = (page: Page, x: number, y: number) => page.getByLabel('Tile map ca
 test('groups a palette rectangle as a prop and stamps it as one undoable placement', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -139,7 +138,6 @@ test('groups a palette rectangle as a prop and stamps it as one undoable placeme
 test('refuses props wider than the loader allows and reloads a project with a prop at the size limit', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -192,7 +190,6 @@ test('a stamped prop with a grass background grows a grass ring on dirt in one u
   test.setTimeout(120_000)
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByLabel('Map columns').fill('5')
   await page.getByLabel('Map rows').fill('5')

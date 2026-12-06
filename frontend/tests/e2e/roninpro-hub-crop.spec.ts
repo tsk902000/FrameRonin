@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 async function home(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 async function decode(page: Page, png: Buffer) {

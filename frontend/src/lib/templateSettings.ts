@@ -125,7 +125,7 @@ function layoutClause(template: ApiTemplate, plan: ReferencePlan): string {
 function styleClause(style: RenderStyle): string {
   if (style === 'cartoon') return 'Render it as a clean cartoon illustration with smooth outlines and flat colour. Do not use pixel art.'
   if (style === 'realistic') return 'Render it in a realistic painted style with natural lighting and detailed materials. Do not use pixel art.'
-  return 'Render it as crisp pixel art at the template’s pixel density.'
+  return 'Render it as crisp pixel art at the template’s pixel density: deliberate pixel clusters, clean dark selective outlines (sel-out), limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, and zero mixels.'
 }
 
 function compositionClause(settings: TemplateSettings): string {
@@ -152,7 +152,7 @@ function characterLines(template: ApiTemplate, settings: TemplateSettings, plan:
     `Character: ${(description || template.subject).replace(/[.。;；\s]+$/u, '')}.`,
     variantNote ?? '',
     template.layout ? `Layout: ${template.layout}` : '',
-    'Keep proportions, palette and anchor points identical in every frame.',
+    'Keep proportions, silhouette, pixel scale, palette and foot anchor points identical in every frame, with clear empty margin inside each cell so sprites never cross cell boundaries.',
     `Fill the whole background with flat pure ${background.value} (${background.hex}) so it can be keyed out; no gradient, texture or cast shadow on the backdrop.`,
     styleClause(settings.style),
     hands,

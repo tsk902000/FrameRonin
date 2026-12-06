@@ -64,7 +64,6 @@ async function libraryZip(): Promise<Buffer> {
 
 async function openStudio(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'NPC library studio' })).toBeVisible()
@@ -258,7 +257,6 @@ test('creates an NPC with the local agent, keys and slices the sheet, edits role
   expect([sword.width, sword.height, sword.pixels[0][3]]).toEqual([39, 5, 255])
 
   await page.goto('/') // refresh keeps the open tool, so start again from home
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()
   await page.getByRole('button', { name: 'Open Tea Merchant Lin' }).click()
@@ -394,7 +392,6 @@ test('draws ten NPCs from the own library with five-star highlight and a spoken 
 // ---------- Full Action 2000 hand-off ----------
 test('registers a Full Action 2000 result with its timed clips into the NPC library', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Full Action 2000 (local)', { exact: true }).last().click()
@@ -442,7 +439,6 @@ test('registers a Full Action 2000 result with its timed clips into the NPC libr
 // ---------- HD-2D Character Sheets hand-off (Godot export panel without a preview) ----------
 test('registers a standard HD-2D Character Sheets result with its rows mapped to gameplay actions', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   const select = async (label: string, option: string) => {
     await page.getByLabel(label, { exact: true }).click()

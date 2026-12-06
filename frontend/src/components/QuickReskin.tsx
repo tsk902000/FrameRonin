@@ -216,7 +216,7 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
     }[lang]}</Typography.Paragraph>}
     <HostedJobRecovery kind="reskin" canOpen={() => sources.length > 0 && !busy} onOpenImage={recoverHosted} />
     <ReskinHistoryPanel revision={runs.historyRevision} disabled={busy} onOpen={openHistory} copy={extra} lang={lang} />
-    <Flex vertical gap={12} style={{maxWidth: 700}}>
+    <Flex vertical gap={12} style={{ width: '100%' }}>
       <label>{t('sequenceAppearance')}<Input.TextArea value={appearance} maxLength={1200} placeholder={extra.examples[settings.subject]} onChange={e => setAppearance(e.target.value)} /></label>
       <ReskinModeSettings settings={settings} change={setSettings} disabled={busy} copy={extra} />
       <Flex gap={12} align="center" wrap>

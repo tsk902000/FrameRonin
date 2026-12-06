@@ -61,7 +61,6 @@ test('decomposes a tile into black, white, object, surface and mask layers and k
     if (kind === 'black' && blackFails) return route.fulfill({ status: 502, json: { detail: 'agent offline' } })
     await route.fulfill({ contentType: 'image/png', body: Buffer.from(png[kind], 'base64') })
   })
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: Buffer.from(png.seed, 'base64') })
   const panel = page.getByRole('complementary', { name: 'Layers' })

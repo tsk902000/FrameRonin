@@ -35,7 +35,6 @@ test('templates loop with first/last, escape per filter and call the GUID source
 async function openEditor(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
 

@@ -35,7 +35,6 @@ async function choose(page: Page, button: string, name: string, bytes: Buffer) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 })
 
@@ -165,8 +164,6 @@ test('archive browser filters latest and older results and says when no referenc
     await saveSequenceResult({ ...base, name: 'Old', original: new File([blob], 'b.png', { type: 'image/png' }), createdAt: Date.now() - 30 * 86_400_000 })
   })
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const list = page.getByRole('list', { name: 'Archived results' })
   await expect(list.getByRole('listitem')).toHaveCount(2)

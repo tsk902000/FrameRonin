@@ -1,8 +1,12 @@
 import JSZip from 'jszip'
 import {
-  alphaBounds, canvasBlob, context2d, cropCanvas, cutoutBackdrop, newCanvas, scaleCanvas, splitGrid,
+  alphaBounds, canvasBlob, context2d, cropCanvas, cutoutBackdrop, newCanvas, splitGrid,
   type PixelRect,
 } from './spriteCanvas'
+import { scaleSpriteCrisp } from './pixelScale'
+import { MOTIONS } from './customActions/motions'
+import { drawMannequin, poseSkeleton, sampleKeys, type Facing } from './customActions/poses'
+import { canvasPng, crispAlpha } from './reskinPresets/render'
 
 /** Viewer-relative facing names, matching lib/actionPack.ts and the skill's turnaround export. */
 export type DirectionName = 'backLeft' | 'back' | 'backRight' | 'left' | 'right' | 'frontLeft' | 'front' | 'frontRight'
@@ -34,12 +38,14 @@ export interface DirectionOptions {
   /** Simple mode: every view carries a weapon (described here and/or shown in a weapon reference image). */
   attachWeapon: boolean
   weaponPrompt: string
+  /** Attach a 3×3 / 2-column gold mannequin facing guide so every direction lands in its exact cell. */
+  poseGuide?: boolean
 }
 
 export const DEFAULT_DIRECTION_OPTIONS: DirectionOptions = {
   count: 8, backgroundColor: '#ffffff', nonPixel: false, keepBackground: false, pureSide: true,
   cameraPitch: 30, finishedStyle: false, characterPrompt: '', randomEachDraw: false,
-  cellSize: 'auto', attachWeapon: false, weaponPrompt: '',
+  cellSize: 'auto', attachWeapon: false, weaponPrompt: '', poseGuide: true,
 }
 
 /** The fixed cell side, or undefined for automatic cells. */
@@ -95,7 +101,7 @@ function styleLines(options: DirectionOptions): string[] {
     : 'The left and right views may turn slightly toward the viewer.'
   const render = options.nonPixel
     ? 'Keep the rendering style of the source artwork exactly; do not convert it to pixel art.'
-    : 'Crisp pixel art with hard edges, no anti-aliasing, no blur, and the same pixel density in every view.'
+    : 'Crisp HD-2D pixel art with deliberate pixel clusters, clean dark selective outlines, limited cohesive palette, hard edges, no anti-aliasing, no blur, no mixels, and the exact same pixel density in every view.'
   const backdrop = `Fill the whole background with flat ${options.backgroundColor}, with no gradient, floor, shadow, texture or scenery.`
   return [pitch, side, render, backdrop]
 }
@@ -112,6 +118,53 @@ export interface DirectionPromptInput {
   passCount?: number
   /** 1-based number of the attached reference image that shows only the weapon. */
   weaponReference?: number
+  /** 1-based number of the attached mannequin direction-layout pose guide. */
+  guideReference?: number
+}
+
+const GUIDE_CELL = 64
+
+function drawDirectionMannequin(ctx: CanvasRenderingContext2D, slot: GridSlot, left: number, top: number) {
+  const pose = sampleKeys(MOTIONS.idle, 0, 1, false)
+  let facing: Facing = 'down'
+  let mirror = false
+  let leanShift = 0
+  if (slot === 'back') facing = 'up'
+  else if (slot === 'left') facing = 'left'
+  else if (slot === 'right') { facing = 'left'; mirror = true }
+  else if (slot === 'frontLeft') { facing = 'left'; leanShift = -0.06 }
+  else if (slot === 'frontRight') { facing = 'left'; mirror = true; leanShift = -0.06 }
+  else if (slot === 'backLeft') { facing = 'up'; leanShift = -0.1 }
+  else if (slot === 'backRight') { facing = 'up'; mirror = true; leanShift = -0.1 }
+  const adjusted = leanShift ? { ...pose, x: pose.x + leanShift } : pose
+  const skeleton = poseSkeleton(adjusted, facing)
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
+  ctx.clip()
+  if (mirror) {
+    ctx.translate(left + GUIDE_CELL, top)
+    ctx.scale(-1, 1)
+    drawMannequin(ctx, skeleton, facing, 0, 0, GUIDE_CELL)
+  } else {
+    drawMannequin(ctx, skeleton, facing, left, top, GUIDE_CELL)
+  }
+  ctx.restore()
+}
+
+/** Renders a clean transparent mannequin direction guide matching `pass` cell-for-cell. */
+export function renderDirectionPoseGuide(pass: DirectionPass): Promise<File> {
+  const canvas = newCanvas(pass.columns * GUIDE_CELL, pass.rows * GUIDE_CELL)
+  const ctx = context2d(canvas)
+  pass.slots.forEach((slot, index) => {
+    if (!slot) return
+    const left = (index % pass.columns) * GUIDE_CELL
+    const top = Math.floor(index / pass.columns) * GUIDE_CELL
+    drawDirectionMannequin(ctx, slot, left, top)
+  })
+  crispAlpha(canvas)
+  return canvasPng(canvas, `direction-guide-${pass.columns}x${pass.rows}.png`)
 }
 
 /** The attached-weapon request (simple mode), or nothing when no weapon is attached. */
@@ -126,7 +179,7 @@ export function weaponLines(options: DirectionOptions, weaponReference?: number)
   ]
 }
 
-export function directionPrompt({ options, pass, hasReference, passIndex = 0, passCount = 1, weaponReference }: DirectionPromptInput): string {
+export function directionPrompt({ options, pass, hasReference, passIndex = 0, passCount = 1, weaponReference, guideReference }: DirectionPromptInput): string {
   const subject = options.finishedStyle
     ? [HOUSE_STYLE, `Character: ${options.characterPrompt.trim() || BASE_CHARACTER}`,
       hasReference ? 'The attached image only supplies the character appearance; follow the house style for proportions and pose.' : '']
@@ -138,6 +191,9 @@ export function directionPrompt({ options, pass, hasReference, passIndex = 0, pa
   return [
     `Create a ${pass.columns} by ${pass.rows} character direction sheet${passCount > 1 ? ` (part ${passIndex + 1} of ${passCount})` : ''}.`,
     ...subject,
+    guideReference
+      ? `Reference ${guideReference} is a ${pass.columns}×${pass.rows} mannequin direction pose guide showing the exact grid placement, facing angle, scale, and foot baseline for each filled cell (empty cells are blank). Repaint every occupied cell as the target character facing that exact angle; do NOT draw the yellow mannequin.`
+      : '',
     `Use exactly ${pass.columns} columns and ${pass.rows} rows of equal cells. One full-body character per filled cell, centered, never crossing a cell edge.`,
     ...cells,
     'Every view shows the same neutral standing pose at the same height, with the feet on one shared baseline.',
@@ -189,7 +245,7 @@ function normalisePieces(pieces: readonly GridPiece[], pixel: boolean, keepCanva
     let factor = reference / own
     if (Math.abs(factor - 1) < 0.04) return { slot: piece.slot, canvas: cropped }
     if (pixel && factor > 1) factor = Math.max(1, Math.round(factor))
-    return { slot: piece.slot, canvas: scaleCanvas(cropped, cropped.width * factor, cropped.height * factor, !pixel) }
+    return { slot: piece.slot, canvas: scaleSpriteCrisp(cropped, cropped.width * factor, cropped.height * factor, pixel) }
   })
 }
 
@@ -206,7 +262,7 @@ export function fitPieces<T extends { canvas: HTMLCanvasElement }>(placed: reado
   const factor = inner / largest
   return placed.map(entry => ({
     ...entry,
-    canvas: scaleCanvas(entry.canvas, Math.max(1, Math.round(entry.canvas.width * factor)), Math.max(1, Math.round(entry.canvas.height * factor)), !pixel),
+    canvas: scaleSpriteCrisp(entry.canvas, Math.max(1, Math.round(entry.canvas.width * factor)), Math.max(1, Math.round(entry.canvas.height * factor)), pixel),
   }))
 }
 

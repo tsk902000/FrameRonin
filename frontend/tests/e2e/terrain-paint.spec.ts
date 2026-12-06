@@ -386,7 +386,6 @@ test('edge blending makes an imported texture repeat without a seam', () => {
 async function openEditor(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Terrain Editor', { exact: true }).click()
   await expect(page.getByLabel('Terrain relief')).toBeVisible()
 }
@@ -588,7 +587,6 @@ test('material slots take file, noise and local-agent textures and the Godot exp
 test('the World Generator warns before a 4096 heightmap export', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.

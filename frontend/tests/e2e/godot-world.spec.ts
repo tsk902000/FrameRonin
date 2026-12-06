@@ -219,7 +219,6 @@ test('world recipes round-trip and invalid parameters are rejected', () => {
 async function openWorld(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.

@@ -8,7 +8,6 @@ const TEMPLATE_IDS = ['api-text-to-image', 'api-image-upload', 'api-image-connec
 async function openWorkflow(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Custom workflow/ }).click()
 }

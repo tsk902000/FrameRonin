@@ -52,7 +52,6 @@ export default function OperationGuide({open,close,launch}: {open:boolean; close
   const specialLabels: Record<Exclude<GuideLink,number>,Translation> = {
     alignment:['Pixel alignment','像素对齐','ピクセル整列'], zombieB1:['Zombie B1','僵尸 B1','ゾンビ B1'],
     zombieB2:['Zombie B2','僵尸 B2','ゾンビ B2'], v23:['V2.3OT','V2.3OT','V2.3OT'],
-    cavalry:['Publisher’s One Image series','官网一图系列','公式の一枚絵シリーズ'], about:['About FrameRonin','关于本站','FrameRonin について'],
     skill:['Agent skill','代理技能','エージェントスキル'], customActions:['One Image Custom','一图自定义','一枚絵カスタム'],
   }
   const nameOf = (link:GuideLink) => typeof link === 'number' ? inventory.find(row=>row.id===link)![lang] : specialLabels[link][index]
@@ -89,7 +88,5 @@ export default function OperationGuide({open,close,launch}: {open:boolean; close
       </details>)}
       {!sections.length && !troubleshooting.length && <p role="status">{['No matching guide. Try a tool name or a shorter phrase.','没有匹配的说明。请尝试工具名称或更短的关键词。','該当するガイドがありません。ツール名や短い語句で検索してください。'][index]}</p>}
     </div>
-    <Space wrap><a href="https://frameronin.com/pro" target="_blank" rel="noopener noreferrer">{['About FrameRonin','关于本站','FrameRonin について'][index]}</a>
-      <a href="https://frameronin.com/training" target="_blank" rel="noopener noreferrer">{['Publisher training','官网一对一培训','公式の個別トレーニング'][index]}</a></Space>
   </Modal>
 }

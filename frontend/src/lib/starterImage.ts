@@ -4,6 +4,7 @@ import {
   type PixelRect,
 } from './spriteCanvas'
 import { automaticGrid, reduceCells } from './workflowPixelGrid'
+import { getPerfectPixel, PERFECT_PIXEL_MAX_SIDE } from './perfectPixel/perfectPixel'
 
 export type FitMode = 'fixed-height' | 'trimmed' | 'classic'
 
@@ -19,18 +20,91 @@ function visible(canvas: HTMLCanvasElement): PixelRect {
   return bounds
 }
 
+/**
+ * Attempts FFT + Sobel native pixel-grid snapping (majority-vote per art pixel) on high-resolution AI
+ * pseudo-pixel-art outputs. Eliminates anti-aliased edge halos and preserves crisp 1px outlines.
+ * Falls back safely to null if the image has no detectable pixel lattice (e.g. smooth art or tiny fixtures).
+ */
+function trySnapNativePixelGrid(source: HTMLCanvasElement): HTMLCanvasElement | null {
+  if (Math.max(source.width, source.height) > PERFECT_PIXEL_MAX_SIDE) return null
+  if (Math.min(source.width, source.height) < 192) return null
+  const srcBounds = alphaBounds(source)
+  if (!srcBounds || srcBounds.width < 48 || srcBounds.height < 48) return null
+  try {
+    const img = context2d(source).getImageData(0, 0, source.width, source.height)
+    const snapped = getPerfectPixel(img, { sampleMethod: 'majority', fixSquare: false })
+    if (snapped.width < 20 || snapped.height < 20) return null
+    if (snapped.width > source.width * 0.65 || snapped.height > source.height * 0.65) return null
+    const out = imageCanvas(snapped)
+    const outBounds = alphaBounds(out)
+    if (!outBounds || outBounds.width < 12 || outBounds.height < 12) return null
+    const srcRatio = srcBounds.width / srcBounds.height
+    const outRatio = outBounds.width / outBounds.height
+    if (Math.abs(srcRatio - outRatio) / Math.max(srcRatio, outRatio) > 0.18) return null
+    return cropCanvas(out, outBounds)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Downscales high-resolution AI pixel artwork cleanly: snaps high-res pseudo-pixel-art to its native
+ * pixel lattice first (removing halo fringes and preserving 1px outlines), uses area-weighted sampling with
+ * binary alpha when still shrinking significantly, and exact nearest-neighbor otherwise.
+ */
+function scaleSpriteCrisp(source: HTMLCanvasElement, targetW: number, targetH: number): HTMLCanvasElement {
+  const tw = Math.max(1, Math.round(targetW))
+  const th = Math.max(1, Math.round(targetH))
+  if (source.width === tw && source.height === th) return source
+
+  // Snap high-res AI pixel art (>= 2x target) to its native pixel grid first for razor-sharp, zero-halo edges.
+  let work = source
+  if (source.width >= tw * 2 && source.height >= th * 2) {
+    const snapped = trySnapNativePixelGrid(source)
+    if (snapped) work = snapped
+  }
+
+  if (work.width === tw && work.height === th) return work
+  if (work.width <= tw * 1.5 && work.height <= th * 1.5) {
+    return scaleCanvas(work, tw, th, false)
+  }
+  // Still significantly larger than target: area-weighted downsample, then harden alpha to avoid murky fringes.
+  const out = scaleCanvas(work, tw, th, true)
+  const ctx = context2d(out)
+  const img = ctx.getImageData(0, 0, tw, th)
+  const d = img.data
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3]! < 128) {
+      d[i] = 0
+      d[i + 1] = 0
+      d[i + 2] = 0
+      d[i + 3] = 0
+    } else {
+      d[i + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return out
+}
+
 /** Square canvas of the target height, trimmed sprite of that height, or the untouched source size. */
 export function fitCharacter(canvas: HTMLCanvasElement, height: number, mode: FitMode): HTMLCanvasElement {
-  visible(canvas)
+  const bounds = visible(canvas)
   if (mode === 'classic') return canvas
   if (mode === 'trimmed') return trimToHeight(canvas, height)
-  const scale = height / Math.max(canvas.width, canvas.height)
-  const width = Math.max(1, Math.round(canvas.width * scale))
-  const tall = Math.max(1, Math.round(canvas.height * scale))
+  // Crop to the visible character first so large AI margins never shrink the sprite into a tiny speck,
+  // then fit cleanly inside the target square with balanced padding and bottom-center foot alignment.
+  const cropped = cropCanvas(canvas, bounds)
+  const margin = Math.max(2, Math.round(height * 0.04))
+  const inner = Math.max(1, height - margin * 2)
+  const scale = Math.min(inner / cropped.width, inner / cropped.height)
+  const width = Math.max(1, Math.round(cropped.width * scale))
+  const tall = Math.max(1, Math.round(cropped.height * scale))
+  const resized = scaleSpriteCrisp(cropped, width, tall)
   const out = newCanvas(height, height)
   const context = context2d(out)
   context.imageSmoothingEnabled = false
-  context.drawImage(canvas, Math.floor((height - width) / 2), Math.floor((height - tall) / 2), width, tall)
+  context.drawImage(resized, Math.floor((height - width) / 2), height - margin - tall)
   if (!alphaBounds(out)) throw new Error('The character vanished at this resolution.')
   return out
 }
@@ -40,7 +114,7 @@ export function trimToHeight(canvas: HTMLCanvasElement, height: number): HTMLCan
   const bounds = visible(canvas)
   const width = Math.max(1, Math.round(bounds.width * height / bounds.height))
   if (width > 4096) throw new Error('The cropped character is too wide to export.')
-  return scaleCanvas(cropCanvas(canvas, bounds), width, height)
+  return scaleSpriteCrisp(cropCanvas(canvas, bounds), width, height)
 }
 
 /** Keeps the whole composition, background included, scaled so the canvas is the given height. */

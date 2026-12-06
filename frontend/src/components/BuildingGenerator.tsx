@@ -110,7 +110,7 @@ export default function BuildingGenerator({ onBack }: { onBack?: () => void }) {
     <div>
       {onBack && <Button onClick={onBack}>← {c.home}</Button>}
       <h1 style={{ marginBottom: 6 }}>{c.title}</h1>
-      <p style={{ margin: 0 }}>{c.intro} <a href="https://frameronin.com/building-generator" target="_blank" rel="noreferrer">{c.showcase}</a></p>
+      <p style={{ margin: 0 }}>{c.intro}</p>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))', gap: 24, alignItems: 'start' }}>
       <div style={{ display: 'grid', gap: 12 }}>

@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 test('local creative presets send editable output goals and both original references to the selected agent', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   const samples = await page.evaluate(() => ['red', 'blue'].map(color => {
     const c = document.createElement('canvas')

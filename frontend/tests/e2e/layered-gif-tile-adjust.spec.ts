@@ -6,7 +6,6 @@ import { parseGIF, decompressFrames } from 'gifuct-js'
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 })
 
 test('layers preserve source timing and transparency across an offset overlay', async ({ page }) => {

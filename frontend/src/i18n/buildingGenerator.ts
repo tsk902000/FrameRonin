@@ -4,7 +4,7 @@ import type { Lang } from './locales'
 type Copy = Record<string, string>
 
 const en: Copy = {
-  title: 'Building generator', home: 'Home', showcase: 'Official showcase ↗',
+  title: 'Building generator', home: 'Home',
   intro: 'Build single buildings or whole towns from original local geometry: six styles, Chinese wuxia classes with upturned eaves, street layouts, landmarks and walls. The publisher’s Godot plugin and preset library are licensed separately.',
   preview: 'Building preview', iso: 'Isometric', front: 'Front', top: 'Top', timeOfDay: 'Time of day', day: 'Day', night: 'Night', curvedEaves: 'Curved eaves',
   ambient: 'Ambient brightness',
@@ -35,7 +35,7 @@ const en: Copy = {
 }
 
 const zh: Copy = {
-  title: '建筑生成器', home: '首页', showcase: '官方展示 ↗',
+  title: '建筑生成器', home: '首页',
   intro: '使用本地原创几何生成单栋建筑或整座小镇：六大风格、带翘角飞檐的武侠中式建筑、街道布局、中心地标与城墙。官方 Godot 插件及预设库另行授权。',
   preview: '建筑预览', iso: '等距', front: '正面', top: '俯视', timeOfDay: '时段', day: '白天', night: '夜晚', curvedEaves: '曲面飞檐',
   ambient: '环境亮度',
@@ -66,7 +66,7 @@ const zh: Copy = {
 }
 
 const ja: Copy = {
-  title: '建物ジェネレーター', home: 'ホーム', showcase: '公式紹介 ↗',
+  title: '建物ジェネレーター', home: 'ホーム',
   intro: '独自のローカル形状で建物単体や町全体を生成します。6 つのスタイル、反り屋根の武侠中華建築、街路レイアウト、中心のランドマークと城壁に対応します。公式 Godot プラグインとプリセット集には別途ライセンスが必要です。',
   preview: '建物プレビュー', iso: '等角', front: '正面', top: '上面', timeOfDay: '時間帯', day: '昼', night: '夜', curvedEaves: '曲線の反り軒',
   ambient: '環境の明るさ',

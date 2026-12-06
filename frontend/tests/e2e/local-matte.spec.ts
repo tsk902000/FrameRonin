@@ -5,7 +5,6 @@ import JSZip from 'jszip'
 test('Free Sequence applies local AI per native frame and retains the original atlas', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.route('**/api/local-matte', route => route.request().method() === 'GET'
     ? (process.env.FRAMERONIN_TEST_REAL_MATTE === '1' ? route.continue() : route.fulfill({json:{ready:true,model:'u2netp'}}))
     : route.fallback())
@@ -70,7 +69,6 @@ test('Free Sequence explains native setup and can recheck after installing', asy
   await page.route('**/api/local-matte', route =>
     route.fulfill({status,json:{ready,model:'u2netp'}}))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Free Sequence',exact:true}).click()
   const choice = page.getByLabel('Local AI · U²-Net small')
   await expect(choice).toBeDisabled()

@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 test('both battler variants use the MV/MZ motion layout and preserve the source while exporting 54 cells', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   const makeSheet = async (count: number) => Buffer.from(await page.evaluate(n => {
     const canvas = document.createElement('canvas')
     canvas.width = 1152

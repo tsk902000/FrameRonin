@@ -5,7 +5,6 @@ const token = 'fixture-frameronin-e2e-valid-token'
 async function openFanWorld(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   const modal = page.getByRole('dialog')
   await modal.getByRole('searchbox').fill('fanAIworld')
@@ -172,7 +171,6 @@ test('NPCs saved in the local NPC library join the roster with their own sprite 
     await store.saveNpcRecords([{ npc: { ...entry, dialogue: { lines: ['Warm tea, two coins!'], voiceLang: '' } }, pack: 'Test', sprite, savedAt: Date.now() }])
   })
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('searchbox').fill('fanAIworld')
   await page.getByRole('dialog').getByRole('button', { name: 'fanAIworld', exact: true }).click()

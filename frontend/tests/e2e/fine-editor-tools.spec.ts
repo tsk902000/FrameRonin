@@ -8,7 +8,6 @@ test.use({ viewport: { width: 1400, height: 1600 } })
 async function openFineEditor(page: Page, name: string, pixels: (x: number, y: number) => string | null, w = 16, h = 16) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Quick & detailed processing', { exact: true }).first().click()
   await page.getByText('Fine Edit', { exact: true }).first().click()
   const cells: (string | null)[][] = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => pixels(x, y)))

@@ -80,7 +80,6 @@ export function HostedPaidSequence({ hostedKey, token, onSubmit, recoveryBusy, o
   const blocked = busy || recoveryBusy
   return <details><summary>{t[0]}</summary>
     <Flex vertical gap={8}>
-      <a href="https://frameronin.com" target="_blank" rel="noreferrer">{t[8]}</a>
       <HostedAccount hostedKey={hostedKey} token={token} onSelect={id => onSubmit(id, true)} disabled={blocked} />
       <Button disabled={blocked || !hostedKey.trim() || !token.trim()} onClick={() => void listJobs()}>{t[12]}</Button>
       {ids && (ids.length ? <Flex gap={6} wrap="wrap">{ids.map(id => <Button key={id} size="small" disabled={blocked} onClick={() => onSubmit(id)}>{id}</Button>)}</Flex> : <span>{t[13]}</span>)}

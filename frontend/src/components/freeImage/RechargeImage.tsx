@@ -15,11 +15,11 @@ const labels = {
 export default function RechargeImage({project}: {project: ImageProject}) {
   const {lang} = useLanguage()
   const t = labels[lang]
-  const {connection} = useAgentImageSession()
+  const {connection, recharge} = useAgentImageSession()
   const [token, setToken] = useState(connection.token)
-  const [key, setKey] = useState('')
-  const [route, setRoute] = useState<keyof typeof lines>('domestic')
-  const [model, setModel] = useState('nano-banana-2.1')
+  const [key, setKey] = useState(recharge.apiKey)
+  const [route, setRoute] = useState<keyof typeof lines>(recharge.route)
+  const [model, setModel] = useState<string>(recharge.model)
   const [approved, setApproved] = useState(false)
   const [id, setId] = useState('')
   const [message, setMessage] = useState('')

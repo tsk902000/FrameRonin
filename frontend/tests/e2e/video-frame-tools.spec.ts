@@ -77,8 +77,6 @@ test('finds loop points, keeps a match span, sweeps selections and keys frames i
   await deterministicFrames(page)
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   const video = await videoFixture(page)
   await page.getByText('Video to Frames', { exact: true }).first().click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'loop.webm', mimeType: 'video/webm', buffer: video })

@@ -37,7 +37,6 @@ export function HostedAccount({ hostedKey, token, onSelect, disabled }: Props) {
   const blocked = disabled || busy || !hostedKey.trim() || !token.trim()
   return <Flex vertical gap={6}>
     <p>{t[5]}</p>
-    <a href="https://frameronin.com/tut" target="_blank" rel="noreferrer">{t[4]}</a>
     <Flex gap={6} wrap="wrap">
       <Button disabled={blocked} onClick={() => void load('balance')}>{t[0]}</Button>
       <Button disabled={blocked} onClick={() => void load('history')}>{t[1]}</Button>

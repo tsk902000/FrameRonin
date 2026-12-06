@@ -207,8 +207,6 @@ test('Max viewer adds eyes with a per-cell nudge, saves them to the result and u
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   const { png, bodies } = await chibiSheet(page)
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()

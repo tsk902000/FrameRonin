@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 test('places generated scenery and an imported NPC, plays dialogue, and restores a portable project', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name:'Scene Playground', exact:true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL())
   const buffer = Buffer.from(png.split(',')[1],'base64')
@@ -46,7 +45,6 @@ test('places generated scenery and an imported NPC, plays dialogue, and restores
   expect(data.actors[0].x).toBe(50)
   expect(data.actors[1].art).toBe(png)
   await page.goto('/') // refresh keeps the open tool, so start again from home
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name:'Scene Playground', exact:true }).click()
   const picker = page.locator('input[accept=".json"]')
   await picker.setInputFiles({name:'scene.json',mimeType:'application/json',buffer:saved})
@@ -62,7 +60,6 @@ test('places generated scenery and an imported NPC, plays dialogue, and restores
 test('uses a generated character and rejects remote image references before displaying them', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Scene Playground', exact: true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL())
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true } }))
@@ -91,7 +88,6 @@ test('uses a generated character and rejects remote image references before disp
 test('optional NPC model conversation uses the chosen local relay without replacing authored dialogue', async ({page})=>{
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Scene Playground',exact:true}).click()
   await page.getByRole('button',{name:'Add NPC'}).click()
   await page.getByLabel('Character name').fill('Ferrier')

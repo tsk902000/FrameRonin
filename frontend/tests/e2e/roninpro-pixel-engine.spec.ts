@@ -27,7 +27,6 @@ async function download(page: Page, name: RegExp) {
 test('Pixel Engine re-runs live, keeps both panes in sync and exports optimized and 1 px per cell PNGs', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Pixel Engine/ }).click()
   const png = await page.evaluate(() => {

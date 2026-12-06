@@ -184,7 +184,6 @@ test('above 16 slots the splat material reads one control map array and stays wi
 test('the Terrain Editor shows slots 17 to 32 in their own section and saves them as format 5', async ({ page }: { page: Page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Terrain Editor', { exact: true }).click()
   await page.getByRole('button', { name: 'Start material layers' }).click()
   const add = page.getByRole('button', { name: 'Add slot', exact: true })
@@ -484,7 +483,6 @@ test('a refined world with holes tiles on its own grid: trimesh chunks at holes,
 test('the World Generator shows the region plan, switches the detail grid and keeps the settings in recipes', async ({ page }: { page: Page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   await page.getByText('World Generator DLC', { exact: true }).click()

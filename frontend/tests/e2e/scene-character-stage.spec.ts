@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test('drawn characters walk into the test scene up to ten, with profession chips and display size', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Scene Character Draw', exact: true }).click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

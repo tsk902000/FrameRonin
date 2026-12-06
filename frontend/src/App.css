@@ -58,9 +58,9 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 20px;
   width: 100%;
-  max-width: 840px;
+  max-width: 1520px;
   margin: 0 auto;
 }
 
@@ -94,32 +94,6 @@
   .app-header-ronin-hint {
     display: none;
   }
-}
-
-.app-header-connect-btn.ant-btn {
-  font-size: 12px;
-  height: 28px;
-  padding: 0 10px;
-  border-color: #b55233;
-  background: rgba(181, 82, 51, 0.4);
-  color: #f0e6d4;
-}
-
-.app-header-connect-btn.ant-btn:hover {
-  border-color: #c45c3e;
-  background: rgba(181, 82, 51, 0.6);
-  color: #f0e6d4;
-}
-
-.app-header-wallet-btn {
-  min-width: 100px;
-}
-
-.app-header-nft-crown {
-  margin-left: 4px;
-  font-size: 13px;
-  line-height: 1;
-  user-select: none;
 }
 
 .app-header-lang-btn {
@@ -195,20 +169,17 @@
 }
 
 .app-content {
-  padding: 24px;
+  padding: 20px 24px;
   width: 100%;
-  max-width: 980px;
+  max-width: 1220px;
   margin: 0 auto;
   box-sizing: border-box;
+  text-align: left;
 }
 
-.migration-notice-modal .ant-modal-content {
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid rgba(95, 68, 52, 0.35);
-  border-radius: 8px;
-  background: #f5efe7;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+.app-content.studio-wide-content {
+  max-width: 1680px;
+  padding: 16px 24px;
 }
 
 /* RoninTile: full-width workspace; an open stash panel keeps its own column so it never covers Back. */
@@ -216,7 +187,59 @@
   max-width: none;
 }
 
-@media (min-width: 800px) {
+/* Reusable left-sidebar + right-workspace layout for studio tools */
+.fr-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.fr-studio-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fr-studio-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 1024px) {
+  .fr-studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1520px) {
+  .image-stash-panel[data-collapsed='false'] ~ .app-layout .app-content {
+    width: calc(100% - 252px);
+    margin-left: 252px;
+    margin-right: 0;
+    max-width: none;
+  }
+}
+
+@media (min-width: 1521px) {
+  .image-stash-panel[data-collapsed='false'] ~ .app-layout .app-content:not(.studio-wide-content) {
+    max-width: 1100px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .image-stash-panel[data-collapsed='false'] ~ .app-layout .app-content.studio-wide-content {
+    width: calc(100% - 252px);
+    margin-left: 252px;
+    margin-right: 0;
+    max-width: none;
+  }
+}
+
+@media (min-width: 960px) {
   .image-stash-panel[data-collapsed='false'] ~ .app-layout .tile-map-content {
     width: calc(100% - 252px);
     margin-left: 252px;
@@ -224,115 +247,10 @@
   }
 
   .image-stash-panel[data-collapsed='false'] ~ .app-layout .api-image-content {
-    width: min(980px, calc(100% - 252px));
-    margin-left: max(252px, calc((100% - 980px) / 2));
-    margin-right: auto;
-  }
-}
-
-.migration-notice {
-  padding: 44px 42px 36px;
-  text-align: center;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(245, 239, 231, 0.94) 100%),
-    radial-gradient(circle at 50% 0%, rgba(204, 72, 45, 0.24) 0%, rgba(204, 72, 45, 0) 48%);
-}
-
-.migration-notice-kicker {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  padding: 0 12px;
-  margin-bottom: 18px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #8f351f;
-  background: rgba(181, 82, 51, 0.12);
-  border: 1px solid rgba(181, 82, 51, 0.22);
-  border-radius: 4px;
-}
-
-.migration-notice-title {
-  margin: 0;
-  font-size: 34px;
-  line-height: 1.22;
-  color: #2d241f;
-}
-
-.migration-notice-url {
-  display: block;
-  margin-top: 10px;
-  font-size: 42px;
-  font-weight: 800;
-  line-height: 1.16;
-  color: #a33c23;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.migration-notice-url:hover {
-  color: #c24c2d;
-  text-decoration: underline;
-}
-
-.migration-notice-note {
-  margin: 22px 0 0;
-  font-size: 17px;
-  color: #5a4b3f;
-}
-
-.migration-notice-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-top: 34px;
-}
-
-.migration-notice-primary.ant-btn {
-  width: min(100%, 420px);
-  min-height: 58px;
-  font-size: 22px;
-  font-weight: 800;
-  border-color: #b83c22;
-  background: #b83c22;
-  box-shadow: 0 12px 28px rgba(184, 60, 34, 0.32);
-}
-
-.migration-notice-primary.ant-btn:hover {
-  border-color: #cf4b2c !important;
-  background: #cf4b2c !important;
-}
-
-.migration-notice-secondary.ant-btn {
-  height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: rgba(72, 64, 58, 0.48);
-}
-
-.migration-notice-secondary.ant-btn:hover {
-  color: rgba(72, 64, 58, 0.72) !important;
-  background: rgba(72, 64, 58, 0.06) !important;
-}
-
-@media (max-width: 640px) {
-  .migration-notice {
-    padding: 34px 20px 28px;
-  }
-
-  .migration-notice-title {
-    font-size: 26px;
-  }
-
-  .migration-notice-url {
-    font-size: 30px;
-  }
-
-  .migration-notice-primary.ant-btn {
-    min-height: 54px;
-    font-size: 19px;
+    width: calc(100% - 252px);
+    margin-left: 252px;
+    margin-right: 0;
+    max-width: none;
   }
 }
 
@@ -372,7 +290,7 @@
 }
 
 .app-footer-inner {
-  max-width: 640px;
+  max-width: 1440px;
   margin: 0 auto;
 }
 
@@ -380,25 +298,6 @@
   font-size: 13px;
   color: #6b5d4d;
   margin-bottom: 8px;
-}
-
-.app-footer-ronin-support {
-  font-size: 12px;
-  color: #6b5d4d;
-}
-
-.app-footer-ronin-address {
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
-  word-break: break-all;
-}
-
-.app-footer-ronin-copy {
-  cursor: pointer;
-}
-
-.app-footer-ronin-copy:hover {
-  text-decoration: underline;
 }
 
 .app-footer-sep {
@@ -427,11 +326,6 @@
   color: #b55233;
 }
 
-.app-footer-gem-token {
-  color: #6b5d4d;
-  font-variant-numeric: tabular-nums;
-}
-
 .app-footer-avatar {
   width: 28px;
   height: 28px;
@@ -442,14 +336,14 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 
-/* Image Stash Panel - 左侧浮动暂存框（含联系方式） */
+/* Image Stash Panel - 左侧浮动暂存框（位于顶栏下方，避免遮挡 Logo） */
 .image-stash-panel {
   position: fixed;
   left: 12px;
-  top: 12px;
+  top: 72px;
   z-index: 999;
   width: 232px;
-  max-height: min(92vh, 960px);
+  max-height: min(calc(100vh - 84px), 880px);
   overflow: hidden;
   background: linear-gradient(135deg, rgba(44, 37, 32, 0.94) 0%, rgba(61, 47, 36, 0.92) 100%);
   border: 1px solid rgba(154, 139, 120, 0.6);

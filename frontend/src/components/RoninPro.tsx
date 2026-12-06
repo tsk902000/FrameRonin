@@ -8,7 +8,6 @@ import RoninProCustomScale from './RoninProCustomScale'
 import RoninProCustomSlice from './RoninProCustomSlice'
 import RoninProCustomWorkflow from './RoninProCustomWorkflow'
 import RoninProDuplicateFrames from './RoninProDuplicateFrames'
-import RoninProNftClaim from './RoninProNftClaim'
 import RoninProRseprite from './RoninProRseprite'
 import RoninProScatterSlice from './RoninProScatterSlice'
 import RoninProIsometric from './RoninProIsometric'
@@ -62,7 +61,6 @@ function renderFeature(id: string, onSendToFineProcess: SendToFine): ReactNode {
     case 'sheetPro': return <RoninProSheetPro />
     case 'customWorkflow': return <RoninProCustomWorkflow onSendToFineProcess={onSendToFineProcess} />
     case 'advancedPixel': return <RoninProAdvancedPixel />
-    case 'nftClaim': return <RoninProNftClaim />
     case 'rseprite': return <RoninProRseprite />
     case 'simpleCrop': return <RoninProSimpleCrop onSendToFineProcess={onSendToFineProcess} />
     case 'gifComposer': return <GifFrameConverter initialMode="layered" />

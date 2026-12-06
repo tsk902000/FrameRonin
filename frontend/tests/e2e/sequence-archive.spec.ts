@@ -12,8 +12,6 @@ test('reopens the named current variant with its original, selected frames, timi
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   async function enter() {
     await page.goto('/')
-    const notice = page.locator('.migration-notice-secondary')
-    if (await notice.isVisible()) await notice.click()
     await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   }
   await enter()
@@ -73,8 +71,6 @@ test('reopens the named current variant with its original, selected frames, timi
 test('browses, searches, sorts and pages archived results, backs them up, clears the cache and re-imports without duplicates', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const sheet = await page.evaluate(() => {
     const c = document.createElement('canvas')

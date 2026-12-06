@@ -6,7 +6,6 @@ import { parseGIF, decompressFrames } from 'gifuct-js'
 test('edits a local motion GIF and exports reordered colors and timing', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const original = Buffer.from('R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBEwABACwAAAAABAAEAIEA/wAAAAAAAAAAAAAICQABCBxIsCCAgAA7', 'base64')
   await page.getByLabel('Motion reference GIF').setInputFiles({ name: 'move.gif', mimeType: 'image/gif', buffer: original })
@@ -35,7 +34,6 @@ test('edits a local motion GIF and exports reordered colors and timing', async (
 test('composites transparent patches and local disposal rectangles', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const bytes = Buffer.from('R0lGODlhAwABAIEAAAAAAP8AAAD/AAAA/yH5BAUKAAAALAAAAAADAAEAAAgGAAMAABAQACH5BA0KAAAALAAAAAACAAEAAAgFAAEICAgAIfkECQoAAAAsAQAAAAIAAQAACAUAAQwICAAh+QQFCgAAACwBAAAAAQABAAAIBAAFBAQAOw==', 'base64')
   await page.getByLabel('Motion reference GIF').setInputFiles({ name: 'patches.gif', mimeType: 'image/gif', buffer: bytes })
@@ -50,7 +48,6 @@ test('composites transparent patches and local disposal rectangles', async ({ pa
 test('rejects oversized encoded sheet dimensions before decoding', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const png = Buffer.from('89504e470d0a1a0a0000000d494844520001000000010000','hex')
   await page.getByLabel('Import sheet to edit with this layout').setInputFiles({ name: 'oversized.png', mimeType: 'image/png', buffer: png })
@@ -60,7 +57,6 @@ test('rejects oversized encoded sheet dimensions before decoding', async ({ page
 test('preserves primary, both endpoint poses and every GIF frame within three agent attachments', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -86,7 +82,6 @@ test('preserves primary, both endpoint poses and every GIF frame within three ag
 test('keeps the agent preview when a generated sheet cannot fit its grid', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   await page.getByLabel('Motion', { exact: true }).fill('Hop')
   await page.getByRole('button', { name: 'Generate sheet' }).click()

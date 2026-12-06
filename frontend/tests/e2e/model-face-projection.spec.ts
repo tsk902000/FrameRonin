@@ -9,7 +9,6 @@ test.describe('manual face projection', () => {
   for (const method of ['Planar', 'Box', 'Cylindrical', 'Generate missing UVs']) test(method + ' projects a picked triangle and preserves its neighbor', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
     const pos = new Float32Array([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0])
     const uv = new Float32Array(8).fill(0.125)
@@ -115,7 +114,6 @@ test('selectively repairs mixed UVs and projects a wireframe-picked face after r
   test.slow()
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'HD-2D Model Optimizer',exact:true}).click()
   const image = await page.evaluate(()=>{
     const c=document.createElement('canvas')

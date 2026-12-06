@@ -41,7 +41,6 @@ function gridFixture() {
 test('optimizes a local textured grid and preserves the GLB when a remote dependency is rejected', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('HD-2D Model Optimizer', { exact: true }).click()
   const foreignURL = 'https://foreign.invalid/grid.bin'
   const requests: string[] = []
@@ -100,7 +99,6 @@ test('optimizes a local textured grid and preserves the GLB when a remote depend
 test('generates a texture for a bare material and bakes tint with planar UVs', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByRole('button', { name: 'HD-2D Model Optimizer' }).click()
   const [original, generated] = await page.evaluate(() => ['#004477', '#ffffff'].map(color => {
     const canvas = document.createElement('canvas')
@@ -187,7 +185,6 @@ test('generates a texture for a bare material and bakes tint with planar UVs', a
 test('writes and reimports a Draco-compressed GLB with generated UV coordinates', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'HD-2D Model Optimizer',exact:true}).click()
   const {model,bin}=gridFixture()
   model.meshes[0].primitives[0].attributes={POSITION:0} as typeof model.meshes[0]['primitives'][0]['attributes']
@@ -216,7 +213,6 @@ for (const [mode, colorModel] of [['ETC1S', 163], ['UASTC', 166]] as const) {
   test(`exports and reimports a textured KTX2 ${mode} GLB`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
     const { model, bin } = gridFixture()
     const atlas = await page.evaluate(() => {
@@ -291,7 +287,6 @@ for (const [mode, colorModel] of [['ETC1S', 163], ['UASTC', 166]] as const) {
 test('xatlas splits cube seams, preserves skin, morph and color attributes, and rebakes the base color', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   const positions = new Float32Array([0,0,0, 1,0,0, 1,1,0, 0,1,0, 0,0,1, 1,0,1, 1,1,1, 0,1,1])
   const indices = new Uint16Array([0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,3,7,6,3,6,2,0,4,7,0,7,3,1,2,6,1,6,5])

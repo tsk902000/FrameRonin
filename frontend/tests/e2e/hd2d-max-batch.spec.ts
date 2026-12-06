@@ -6,8 +6,6 @@ test('Max batch checkpoints each job, resumes pending jobs and retries one faile
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   async function openBatch() {
     await page.goto('/')
-    const dismiss = page.locator('.migration-notice-secondary')
-    if (await dismiss.isVisible()) await dismiss.click()
     await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
     await page.getByLabel('Layout', { exact: true }).click()
     await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
@@ -22,10 +20,12 @@ test('Max batch checkpoints each job, resumes pending jobs and retries one faile
     return canvas.toDataURL().split(',')[1]
   }), 'base64')
   const calls: string[] = []
-  await page.route('**/api/image-agents/generate', async route => {
-    const { prompt, provider } = route.request().postDataJSON()
-    expect(provider).toBe('antigravity')
-    calls.push(prompt)
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const raw = route.request().postDataBuffer()!.toString('utf8')
+    expect(raw).toContain('name="provider"\r\n\r\nantigravity')
+    expect(raw).toMatch(/max-plus-[12]-guide\.png/)
+    const promptMatch = raw.match(/name="prompt"\r\n\r\n([\s\S]*?)\r\n--/)
+    calls.push(promptMatch?.[1] ?? raw)
     if (calls.length === 2) await route.fulfill({ status: 503, json: { detail: 'CLI unavailable' } })
     else await route.fulfill({ contentType: 'image/png', body: png })
   })
@@ -77,7 +77,6 @@ test('keeps an unsaved completed sheet downloadable until its checkpoint can be 
     }
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
@@ -85,7 +84,7 @@ test('keeps an unsaved completed sheet downloadable until its checkpoint can be 
   const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
   const bytes = Buffer.from(await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]), 'base64')
   let requests = 0
-  await page.route('**/api/image-agents/generate', route => {
+  await page.route('**/api/image-agents/generate-with-reference', route => {
     requests++
     return route.fulfill({ contentType: 'image/png', body: bytes })
   })
@@ -109,7 +108,6 @@ test('keeps an unsaved completed sheet downloadable until its checkpoint can be 
 test('routes reference-only characters and Max+1 conversions to independent jobs', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
@@ -153,7 +151,6 @@ test('adds rows that each draw their own random character and sends them per job
     localStorage.setItem('frameronin.randomCharacterDesign', JSON.stringify({ values: {}, included: ['occupation', 'hairColor'], locked: [], regular: true }))
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
@@ -176,8 +173,10 @@ test('adds rows that each draw their own random character and sends them per job
     return canvas.toDataURL().split(',')[1]
   }), 'base64')
   const prompts: string[] = []
-  await page.route('**/api/image-agents/generate', async route => {
-    prompts.push(route.request().postDataJSON().prompt)
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const raw = route.request().postDataBuffer()!.toString('utf8')
+    const promptMatch = raw.match(/name="prompt"\r\n\r\n([\s\S]*?)\r\n--/)
+    prompts.push(promptMatch?.[1] ?? raw)
     await route.fulfill({ contentType: 'image/png', body: png })
   })
   await panel.getByLabel('Local connection token').fill('fixture-token')

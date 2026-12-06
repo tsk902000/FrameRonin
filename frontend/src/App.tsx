@@ -1,12 +1,11 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
-import { ArrowLeftOutlined, HistoryOutlined, PictureOutlined } from '@ant-design/icons'
-import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, Spin, Steps } from 'antd'
+import { ApiOutlined, ArrowLeftOutlined, HistoryOutlined, PictureOutlined, ToolOutlined } from '@ant-design/icons'
+import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Spin, Steps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import enUS from 'antd/locale/en_US'
 import jaJP from 'antd/locale/ja_JP'
 import AgentImageProvider from './agentImage/Provider'
-import { useAgentImageGenerator } from './agentImage/context'
-import { AuthProvider } from './auth/context'
+import { useAgentImageGenerator, useAgentImageSession } from './agentImage/context'
 import { LocalWorkspaceProvider } from './localWorkspace/context'
 import { ImageStashProvider } from './stash/context'
 import { useLanguage } from './i18n/context'
@@ -26,7 +25,6 @@ import type { LocalResultHandoff } from './lib/reskinLocalSources'
 import type { HostedDirectionSheet } from './lib/perfectDirectionsHistory'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
-import RoninLoginButton from './components/RoninLoginButton'
 import ImageExpandShrink from './components/ImageExpandShrink'
 import ImagePixelate from './components/ImagePixelate'
 import ImageSequenceStudio from './components/ImageSequenceStudio'
@@ -93,13 +91,6 @@ const { Header, Content, Footer } = Layout
 
 const antdLocales: Record<Lang, typeof zhCN> = { zh: zhCN, en: enUS, ja: jaJP }
 
-function getGemToken(): number {
-  const now = new Date()
-  const D = now.getUTCDate()
-  const H = now.getUTCHours()
-  return (D * 7) + (H * 13) + 520
-}
-
 export type Step = 'upload' | 'params'
 
 const STEP_KEYS: Step[] = ['upload', 'params']
@@ -109,15 +100,47 @@ function ignoreEditorShortcut(event: KeyboardEvent) {
   return event.ctrlKey || event.metaKey || event.altKey
     || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT'
     || (el instanceof HTMLElement && el.isContentEditable)
-    || [...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.closest('.migration-notice-modal') && dialog.getClientRects().length > 0)
+    || [...document.querySelectorAll('[role="dialog"]')].some(dialog => dialog.getClientRects().length > 0)
 }
 
-function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLang: (l: Lang) => void; onOpenDirections: (sheet: HostedDirectionSheet) => void }) {
+function AppHeaderRight({
+  lang,
+  setLang,
+  onOpenDirections,
+  onOpenSkill,
+}: {
+  lang: Lang
+  setLang: (l: Lang) => void
+  onOpenDirections: (sheet: HostedDirectionSheet) => void
+  onOpenSkill: () => void
+}) {
   const { t } = useLanguage()
   const { openGenerator } = useAgentImageGenerator()
+  const { recharge, openApiSettings } = useAgentImageSession()
   const [showAgentImageHistory, setShowAgentImageHistory] = useState(false)
+  const apiLabel = lang === 'zh' ? 'API 设置' : lang === 'ja' ? 'API 設定' : 'API Settings'
+  const skillLabel = lang === 'zh' ? '技能' : lang === 'ja' ? 'スキル' : 'Skill'
+  const rechargeActive = recharge.activated && Boolean(recharge.apiKey.trim())
   return (
     <>
+      <Button
+        size="small"
+        icon={<ToolOutlined />}
+        onClick={onOpenSkill}
+        className="app-header-lang-btn"
+        style={{ height: 28 }}
+      >
+        {skillLabel}
+      </Button>
+      <Button
+        size="small"
+        icon={<ApiOutlined />}
+        onClick={openApiSettings}
+        className={`app-header-lang-btn ${rechargeActive ? 'active' : ''}`}
+        style={{ height: 28 }}
+      >
+        {apiLabel}{rechargeActive && recharge.credits !== null ? ` (${recharge.credits})` : ''}
+      </Button>
       <div className="app-header-lang">
         {(['zh', 'en', 'ja'] as const).map((l) => (
           <button
@@ -130,12 +153,12 @@ function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLa
           </button>
         ))}
       </div>
-      <RoninLoginButton />
       <Button
         type="text"
         icon={<HistoryOutlined />}
         title={t('agentImageHistoryTitle')}
         aria-label={t('agentImageHistoryTitle')}
+        style={{ color: '#f0e6d4' }}
         onClick={() => setShowAgentImageHistory(true)}
       />
       <AgentImageHistory open={showAgentImageHistory} onClose={() => setShowAgentImageHistory(false)} onOpenDirections={onOpenDirections} />
@@ -152,7 +175,6 @@ function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLa
 
 function App() {
   const { lang, setLang, t } = useLanguage()
-  const [gemToken, setGemToken] = useState(() => getGemToken())
   const [theme, setTheme] = useState<HomeTheme>(readSiteTheme)
   // Before paint, so a stored dark theme does not flash the default page colours first.
   useLayoutEffect(() => applySiteTheme(theme), [theme])
@@ -187,7 +209,6 @@ function App() {
     mode, setMode, labReturn, roninReturn, wallTiles, hd2dLayout, roninProFeature, setRoninProFeature,
     imageSubMode, setImageSubMode, goHome, openTool, openFromLab, openFromRonin,
   } = useAppRoute(clearHandoffs)
-  const [showMigrationNotice, setShowMigrationNotice] = useState(true)
   /** 常规处理 → 精细处理 图稿传递 */
   const [imageHandoffToFine, setImageHandoffToFine] = useState<File | null>(null)
   /** Starter and Perfect Directions hand one character image to another tool. */
@@ -212,10 +233,6 @@ function App() {
     setMode(next)
   }, [setImageSubMode, setMode])
 
-  useEffect(() => {
-    const id = setInterval(() => setGemToken(getGemToken()), 60_000)
-    return () => clearInterval(id)
-  }, [])
   const [step, setStep] = useState<Step>('upload')
   const [file, setFile] = useState<File | null>(null)
   const [params, setParams] = useState<JobParams>({
@@ -253,7 +270,7 @@ function App() {
   /** 首页快捷键：R/T/N → RoninPro 子模块、S → Sprite Sheet 调整等 */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== null || e.shiftKey || ignoreEditorShortcut(e) || showMigrationNotice) return
+      if (mode !== null || e.shiftKey || ignoreEditorShortcut(e)) return
       const target = homeKeys[e.code]
       if (!target || !('mode' in target)) return
       e.preventDefault()
@@ -261,61 +278,19 @@ function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode, showMigrationNotice, openTool])
+  }, [mode, openTool])
 
   const selectedTheme = siteThemeConfig(theme)
   // Modules that paint their own paper surfaces keep light controls and text under a dark site theme.
   const paperScope = isDarkSiteTheme(theme)
   return (
     <ConfigProvider locale={antdLocales[lang]} theme={selectedTheme}>
-      <AuthProvider>
       <LocalWorkspaceProvider>
       <ImageStashProvider>
       <AntdApp>
       <AgentImageProvider>
       <ImageStashPanel ref={stashPanel} />
       <Layout className="app-layout" data-theme={theme}>
-        <Modal
-          className="migration-notice-modal"
-          centered
-          closable={false}
-          keyboard={false}
-          maskClosable={false}
-          footer={null}
-          open={mode === null && showMigrationNotice}
-          width={680}
-        >
-          <div className="migration-notice">
-            <div className="migration-notice-kicker">网站迁移通知</div>
-            <h2 className="migration-notice-title">网站迁移至新地址：</h2>
-            <a
-              className="migration-notice-url"
-              href="https://frameronin.com"
-              rel="noopener noreferrer"
-            >
-              frameronin.com
-            </a>
-            <p className="migration-notice-note">备注：联系qq 719937402</p>
-            <div className="migration-notice-actions">
-              <Button
-                className="migration-notice-primary"
-                type="primary"
-                size="large"
-                href="https://frameronin.com"
-              >
-                点击前往新地址
-              </Button>
-              <Button
-                className="migration-notice-secondary"
-                type="text"
-                size="small"
-                onClick={() => setShowMigrationNotice(false)}
-              >
-                继续使用
-              </Button>
-            </div>
-          </div>
-        </Modal>
         <Header className="app-header">
           <div className="app-header-bg" aria-hidden="true" />
           <div className="app-header-content">
@@ -330,15 +305,23 @@ function App() {
               </div>
             </div>
             <div className="app-header-right">
-              <AppHeaderRight lang={lang} setLang={setLang} onOpenDirections={openDirectionsGrid} />
+              <AppHeaderRight lang={lang} setLang={setLang} onOpenDirections={openDirectionsGrid} onOpenSkill={() => openTool('skill')} />
             </div>
           </div>
         </Header>
         <Content
-          className={mode === 'apiImage' ? 'app-content api-image-content' : mode === 'tileMap' || mode === 'tileAdjust' ? 'app-content tile-map-content' : 'app-content'}
+          className={
+            mode === 'apiImage'
+              ? 'app-content studio-wide-content api-image-content'
+              : mode === 'tileMap' || mode === 'tileAdjust'
+                ? 'app-content tile-map-content'
+                : mode !== null
+                  ? 'app-content studio-wide-content'
+                  : 'app-content'
+          }
           style={
             mode === 'spriteadjust'
-              ? { maxWidth: 1120, width: '100%' }
+              ? { maxWidth: 1520, width: '100%' }
               : mode === 'mapStitch' || mode === 'mapStitch2'
                 ? {
                     width: '100%',
@@ -348,8 +331,8 @@ function App() {
                   }
               : mode === 'infiniteMap' || mode === 'fanAIWorld'
                 ? {
-                    width: '80%',
-                    maxWidth: 'none',
+                    width: '92%',
+                    maxWidth: 1680,
                     marginLeft: 'auto',
                     marginRight: 'auto',
                     paddingTop: 12,
@@ -747,25 +730,6 @@ function App() {
               <a href="https://github.com/systemchester/FrameRonin" target="_blank" rel="noopener noreferrer" className="app-footer-source">
                 {t('footerSourceCode')}
               </a>
-              <span className="app-footer-sep">·</span>
-              <span className="app-footer-gem-token" title={t('footerGemTokenTitle')}>
-                {t('footerGemToken')}: {gemToken}
-              </span>
-            </div>
-            <div className="app-footer-ronin-support">
-              {t('footerRoninSupport')}:{' '}
-              <span
-                role="button"
-                tabIndex={0}
-                className="app-footer-source app-footer-ronin-address app-footer-ronin-copy"
-                onClick={() => {
-                  navigator.clipboard.writeText('0xFe15f8251949E3Ce6A311b49a180588b65c8e80C')
-                  message.success(t('footerRoninCopySuccess'))
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLSpanElement).click()}
-              >
-                0xFe15f8251949E3Ce6A311b49a180588b65c8e80C
-              </span>
             </div>
           </div>
         </Footer>
@@ -774,7 +738,6 @@ function App() {
       </AntdApp>
       </ImageStashProvider>
       </LocalWorkspaceProvider>
-      </AuthProvider>
     </ConfigProvider>
   )
 }

@@ -216,7 +216,6 @@ const DRAFT_KEY = 'frameronin.wuxiaDream.project'
 /** Opens Wuxia Dream from a fresh page load; the browser draft (localStorage and IndexedDB) is kept. */
 async function openWuxia(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Wuxia Dream', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible({ timeout: 30_000 })

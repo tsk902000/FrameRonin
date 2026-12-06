@@ -26,7 +26,6 @@ function canvasCache(page: Page, value?: string): Promise<string | null> {
 async function openFreeImage(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
 }
@@ -140,7 +139,6 @@ test('a cached canvas that cannot be restored is kept until the canvas changes',
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   await canvasCache(page, DAMAGED_CACHE)
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByTestId('canvas-cache')).toHaveText(unrestored)
   // Neither the empty canvas nor reopening it saves over the cache that could not be read.

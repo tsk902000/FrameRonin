@@ -84,8 +84,6 @@ async function maxSheet(page: Page) {
 async function openMax(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()
@@ -215,7 +213,7 @@ test('Max batch results: retrying an earlier failed job shifts the list without 
   const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
   const sheet = await maxSheet(page)
   let calls = 0
-  await page.route('**/api/image-agents/generate', route => ++calls === 1
+  await page.route('**/api/image-agents/generate-with-reference', route => ++calls === 1
     ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Agent offline' }) })
     : route.fulfill({ contentType: 'image/png', body: sheet }))
   await panel.getByLabel('Named characters').fill('Scout | green cloak\nSmith | black apron')
@@ -248,7 +246,7 @@ test('Max batch results: viewer pages through finished sheets, erases into the s
   await page.getByText('Max batch generation', { exact: true }).click()
   const panel = page.locator('details').filter({ has: page.getByText('Max batch generation', { exact: true }) })
   const sheet = await maxSheet(page)
-  await page.route('**/api/image-agents/generate', route => route.fulfill({ contentType: 'image/png', body: sheet }))
+  await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({ contentType: 'image/png', body: sheet }))
   await panel.getByLabel('Named characters').fill('Scout | green cloak\nSmith | black apron')
   await panel.getByLabel('Local connection token').fill('fixture-token')
   await panel.getByRole('button', { name: 'Run batch' }).click()

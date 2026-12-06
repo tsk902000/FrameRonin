@@ -69,8 +69,8 @@
   transform: scale(0.97);
 }
 
-/* Below 1400px the 980px home column leaves no room beside it, so both stacks fold into one wrapping row. */
-@media (max-width: 1400px) {
+/* Below 1520px the 1220px home container leaves little room beside it, so both stacks fold into one wrapping row. */
+@media (max-width: 1520px) {
   .home-quick-rail {
     display: flex;
     flex-wrap: wrap;

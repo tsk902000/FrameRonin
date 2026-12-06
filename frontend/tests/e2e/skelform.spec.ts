@@ -17,7 +17,6 @@ test('opens isolated SkelForm from the feature index, edits an SKF project offli
     return route.abort()
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('list').getByRole('button', { name: 'Skeletal Animator', exact: true }).click()
   const iframe = page.locator('iframe[title="SkelForm"]')

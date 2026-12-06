@@ -7,6 +7,16 @@ import { buildBackgroundRequests } from '../agentImage/backgroundRequests'
 import { retryWhileBusy, runDrawPool, useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
 import BrowserImageSettings from '../agentImage/BrowserImageSettings'
 import { browserKeyOwner, generateBrowserImage } from '../agentImage/browserImage'
+import {
+  RECHARGE_ASPECT_RATIOS,
+  RECHARGE_IMAGE_SIZES,
+  RECHARGE_MODELS,
+  generateRechargeImage,
+  type RechargeAspectRatio,
+  type RechargeImageSize,
+  type RechargeModel,
+  type RechargeRoute,
+} from '../agentImage/rechargeClient'
 import EngineSettingsButtons from '../agentImage/EngineSettingsButtons'
 import { generateAgentImage, getImageAgentConcurrency, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
@@ -93,7 +103,7 @@ export default function AgentImageGenerator({
   const [area, setArea] = useState<RepaintArea | null>(null)
   const { message } = App.useApp()
   const { addImage } = useImageStash()
-  const { provider, setProvider, connection, setConnection, browserKeys, model } = useAgentImageSession()
+  const { provider, setProvider, connection, setConnection, browserKeys, model, recharge, setRecharge, openApiSettings } = useAgentImageSession()
   const { runner } = useAgentImageJobs()
   const { token, agents } = connection
   const id = useId()
@@ -144,10 +154,17 @@ export default function AgentImageGenerator({
   ].filter(Boolean).join('\n\n')
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
-  const [route, setRoute] = useState(localAgentHost ? 'local' : 'desktop')
+  const [route, setRoute] = useState(
+    localAgentHost && recharge.activated && recharge.apiKey.trim()
+      ? 'recharge'
+      : localAgentHost
+        ? 'local'
+        : 'desktop',
+  )
   const browser = route === 'browser'
-  const outputName = browser ? model : provider
-  const bridgeLimit = useBridgeConcurrency(token, !browser && !!batch?.parallel && !!agents?.[provider])
+  const isRecharge = route === 'recharge'
+  const outputName = browser ? model : isRecharge ? recharge.model : provider
+  const bridgeLimit = useBridgeConcurrency(token, !browser && !isRecharge && !!batch?.parallel && !!agents?.[provider])
 
   useEffect(() => () => requestRef.current?.abort(), [])
   useEffect(() => () => {
@@ -197,11 +214,29 @@ export default function AgentImageGenerator({
     const drawPrompt = drawRequest?.prompt ?? description
     const generate = () => browser
       ? generateBrowserImage(model, browserKeys, drawPrompt, references, signal)
-      : generateAgentImage(provider, drawPrompt, requestToken, signal, references)
+      : isRecharge
+        ? generateRechargeImage({
+            apiKey: recharge.apiKey,
+            localToken: requestToken,
+            route: recharge.route,
+            model: recharge.model,
+            prompt: drawPrompt,
+            references,
+            imageSize: recharge.imageSize,
+            aspectRatio: recharge.aspectRatio,
+            signal,
+          })
+        : generateAgentImage(provider, drawPrompt, requestToken, signal, references)
     const image = retryBusy ? await retryWhileBusy(generate, signal) : await generate()
     signal.throwIfAborted()
     const file = new File([image], `frameronin-${outputName}-${index + 1}.png`, { type: image.type })
-    const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: browser ? 'browser' : 'agent', provider: outputName }
+    const draw: AgentImageDraw = {
+      index,
+      prompt: drawPrompt,
+      description: drawRequest?.description,
+      source: browser ? 'browser' : isRecharge ? 'recharge' : 'agent',
+      provider: outputName,
+    }
     try {
       await batch.onImage(file, draw)
     } catch (error) {
@@ -219,8 +254,8 @@ export default function AgentImageGenerator({
     stopAfterDraw.current = false
     setStopping(false)
     const todo = Array.from({ length: batch.count }, (_, index) => index).filter(index => !finishedDraws.current.has(index))
-    const limit = batch.parallel && !browser ? bridgeLimit ?? await getImageAgentConcurrency(requestToken, signal) : 1
-    await runDrawPool(todo, limit, index => runDraw(index, requestToken, signal, !!batch.parallel && !browser),
+    const limit = batch.parallel && !browser && !isRecharge ? bridgeLimit ?? await getImageAgentConcurrency(requestToken, signal) : 1
+    await runDrawPool(todo, limit, index => runDraw(index, requestToken, signal, !!batch.parallel && !browser && !isRecharge),
       () => stopAfterDraw.current || signal.aborted)
   }
 
@@ -263,7 +298,19 @@ export default function AgentImageGenerator({
       } else {
         const png = browser
           ? await generateBrowserImage(model, browserKeys, description, references, request.signal)
-          : await generateAgentImage(provider, description, requestToken, request.signal, references)
+          : isRecharge
+            ? await generateRechargeImage({
+                apiKey: recharge.apiKey,
+                localToken: requestToken,
+                route: recharge.route,
+                model: recharge.model,
+                prompt: description,
+                references,
+                imageSize: recharge.imageSize,
+                aspectRatio: recharge.aspectRatio,
+                signal: request.signal,
+              })
+            : await generateAgentImage(provider, description, requestToken, request.signal, references)
         if (!request.signal.aborted) showImage(png, `frameronin-${outputName}.png`)
       }
     } catch (error) {
@@ -337,7 +384,7 @@ export default function AgentImageGenerator({
       )}
 
       <Flex vertical gap={12}>
-        {!browser && <Flex vertical gap={4} style={{ maxWidth: 256 }}>
+        {!browser && !isRecharge && <Flex vertical gap={4} style={{ maxWidth: 256 }}>
           <Text strong><label htmlFor={`${id}-provider`}>{t('agentImageProvider')}</label></Text>
           <Select
             id={`${id}-provider`}
@@ -350,7 +397,7 @@ export default function AgentImageGenerator({
             }}
           />
         </Flex>}
-        {!browser && (engineSettings || onBackground) && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
+        {!browser && !isRecharge && (engineSettings || onBackground) && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
 
         <Flex vertical gap={4}>
           <Text strong><label htmlFor={`${id}-prompt`}>{t('agentImagePrompt')}</label></Text>
@@ -460,6 +507,98 @@ export default function AgentImageGenerator({
             ),
           },
           {
+            key: 'recharge',
+            label: { en: 'Recharge API', zh: '代充 API', ja: 'チャージ API' }[lang],
+            children: (
+              <Flex vertical gap={10} style={{ maxWidth: 480 }}>
+                <Text type="secondary">
+                  {{
+                    en: 'Generate with your Recharge API key via the local backend (GrsAI domestic/global route).',
+                    zh: '通过本地后端使用代充 API 密钥生图（支持国内免魔法线路与 Nano Banana 2.1 / Pro）。',
+                    ja: 'ローカルバックエンド経由でチャージ API キーから画像を生成します。',
+                  }[lang]}
+                </Text>
+                <Flex gap={8} wrap="wrap" align="center">
+                  <Button size="small" onClick={openApiSettings}>
+                    {{ en: 'Open Global API Settings', zh: '打开全局 API 设置', ja: 'グローバル API 設定を開く' }[lang]}
+                  </Button>
+                  {recharge.credits !== null && (
+                    <Text type="secondary">
+                      {{ en: `Credits: ${recharge.credits}`, zh: `剩余次数：${recharge.credits}`, ja: `残高: ${recharge.credits}` }[lang]}
+                    </Text>
+                  )}
+                </Flex>
+                <Flex vertical gap={4}>
+                  <Text strong><label htmlFor={`${id}-recharge-key`}>{{ en: 'Recharge API Key', zh: '代充 API Key', ja: 'チャージ API キー' }[lang]}</label></Text>
+                  <Input.Password
+                    id={`${id}-recharge-key`}
+                    autoComplete="off"
+                    value={recharge.apiKey}
+                    disabled={busy !== null || using}
+                    onChange={e => setRecharge(prev => ({ ...prev, apiKey: e.target.value }))}
+                  />
+                </Flex>
+                <Flex vertical gap={4}>
+                  <Text strong><label htmlFor={`${id}-recharge-token`}>{t('agentImageToken')}</label></Text>
+                  <Input.Password
+                    id={`${id}-recharge-token`}
+                    autoComplete="off"
+                    value={token}
+                    disabled={busy !== null || using}
+                    onChange={e => setConnection({ token: e.target.value, agents: null })}
+                  />
+                </Flex>
+                <Flex gap={8} wrap="wrap">
+                  <Select<RechargeRoute>
+                    style={{ minWidth: 160 }}
+                    value={recharge.route}
+                    disabled={busy !== null || using}
+                    onChange={value => setRecharge(prev => ({ ...prev, route: value }))}
+                    options={[
+                      { value: 'domestic', label: lang === 'zh' ? '国内线路（免魔法）' : 'Domestic (CN)' },
+                      { value: 'global', label: lang === 'zh' ? '海外线路' : 'Global' },
+                    ]}
+                  />
+                  <Select<RechargeModel>
+                    style={{ minWidth: 160 }}
+                    value={recharge.model}
+                    disabled={busy !== null || using}
+                    onChange={value => setRecharge(prev => ({ ...prev, model: value }))}
+                    options={RECHARGE_MODELS.map(m => ({ value: m, label: m }))}
+                  />
+                  <Select<RechargeImageSize>
+                    style={{ width: 88 }}
+                    value={recharge.imageSize}
+                    disabled={busy !== null || using}
+                    onChange={value => setRecharge(prev => ({ ...prev, imageSize: value }))}
+                    options={RECHARGE_IMAGE_SIZES.map(s => ({ value: s, label: s }))}
+                  />
+                  <Select<RechargeAspectRatio>
+                    style={{ width: 92 }}
+                    value={recharge.aspectRatio}
+                    disabled={busy !== null || using}
+                    onChange={value => setRecharge(prev => ({ ...prev, aspectRatio: value }))}
+                    options={RECHARGE_ASPECT_RATIOS.map(r => ({ value: r, label: r }))}
+                  />
+                </Flex>
+                <Flex gap={8} align="center">
+                  <Button
+                    type="primary"
+                    loading={busy === 'generate'}
+                    disabled={!recharge.apiKey.trim() || !token.trim() || !description || invalidReferences || !!pending || batchFull || busy !== null || using}
+                    onClick={() => void runGenerationAction('generate')}
+                  >
+                    {busy === 'generate' ? t('agentImageGenerating') : t('agentImageGenerate')}{batch && ` (${completed}/${batch.count})`}
+                  </Button>
+                  {batch && busy === 'generate' && <Button disabled={stopping} onClick={() => {
+                    stopAfterDraw.current = true
+                    setStopping(true)
+                  }}>{stopLabel}</Button>}
+                </Flex>
+              </Flex>
+            ),
+          },
+          {
             key: 'browser',
             label: { en: 'Browser API', zh: '浏览器 API', ja: 'ブラウザ API' }[lang],
             children: <Flex vertical gap={10} style={{ maxWidth: 440 }}>
@@ -522,7 +661,7 @@ export default function AgentImageGenerator({
               </Flex>
             ),
           },
-        ].filter(({ key }) => localAgentHost || key !== 'local').map(item => ({ ...item, disabled: busy !== null || using }))}
+        ].filter(({ key }) => localAgentHost || (key !== 'local' && key !== 'recharge')).map(item => ({ ...item, disabled: busy !== null || using }))}
       />
 
       {localError && <Alert type="error" title={localError} showIcon />}

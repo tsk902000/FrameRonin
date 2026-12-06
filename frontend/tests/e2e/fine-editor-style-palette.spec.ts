@@ -63,7 +63,6 @@ test.describe('fine editor style palette', () => {
   async function openFineEditor(page: Page) {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByText('Quick & detailed processing', { exact: true }).first().click()
     await page.getByText('Fine Edit', { exact: true }).first().click()
     const png = await page.evaluate(() => {

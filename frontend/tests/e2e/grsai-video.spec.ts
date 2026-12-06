@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test('GrsAI video selects Agnes, sends a frame with its separate key and resumes a completed job', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Video Generation', exact: true }).click()
   await page.getByLabel('Video provider').selectOption('grsai')
   await page.getByLabel('Local bridge token').fill('example-local')

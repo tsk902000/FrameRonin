@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test'
 test('binds animated parts and reopens the layered project', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Skeletal Animator', { exact:true }).click()
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas')
@@ -56,7 +55,6 @@ test('binds animated parts and reopens the layered project', async ({ page }) =>
 test('uses the shared local generator to add a rig part', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Skeletal Animator', { exact:true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
   await page.route('**/api/image-agents', route => route.fulfill({ json:{codex:true, antigravity:true, claude:true} }))
@@ -75,7 +73,6 @@ test('anatomical filenames bind the rig and preset clips persist in Spine and Go
   const {default:JSZip}=await import('jszip')
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Skeletal Animator',exact:true}).click()
   const bytes=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d')!.fillRect(0,0,8,8);return c.toDataURL().split(',')[1]})
   const names=['head','left_hand','torso','left_arm','right_arm','right_hand']

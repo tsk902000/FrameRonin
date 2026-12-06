@@ -16,7 +16,6 @@ async function pixels(locator: Locator) {
 test('stash and restore a named canvas card by dragging the actual stash item', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   const expected = [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 255, 128]
   const data = await page.evaluate(values => {

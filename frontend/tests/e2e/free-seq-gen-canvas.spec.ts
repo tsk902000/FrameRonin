@@ -46,7 +46,6 @@ async function attachMain(page: Page, name: string, bytes: Buffer) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 })
 

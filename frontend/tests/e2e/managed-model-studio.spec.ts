@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 })
 test('changing the Alibaba workspace starts a separate chat history', async ({ page }) => {
   const requests: { messages: { text: string }[]; workspace: string }[] = []
@@ -141,7 +140,6 @@ test('independent tabs retain both Beijing text jobs and resume a task missing f
   const second = await context.newPage()
   await second.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await second.goto('/')
-  await second.locator('.migration-notice-secondary').click()
   let sequence = 0
   await context.route('**/api/studio/video', (route) =>
     route.fulfill({ json: { id: 'beijing-' + ++sequence, status: 'PENDING', model: 'wanx2.1-t2v-plus' } }),

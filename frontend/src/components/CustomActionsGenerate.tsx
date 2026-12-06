@@ -90,7 +90,7 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
   }
 
   async function openDialog(entry: JobEntry) {
-    const references = await jobReferences(entry, reference)
+    const references = await jobReferences(entry, reference, weaponMode)
     openGenerator({
       title: titleFor(entry),
       initialPrompt: entryPrompt(entry, settings, reference),

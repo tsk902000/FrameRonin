@@ -18,8 +18,9 @@ import { MaxSessionBanner } from './maxViewer/MaxSessionRestore'
 import { useMaxSession } from './maxViewer/useMaxSession'
 import type { MaxSessionRecord } from '../lib/maxSession'
 import { maxMotionPrompt } from '../lib/maxMotion'
+import { maxPoseGuide, renderHd2dGridPoseGuide, type Hd2dGridRowSpec } from '../lib/maxPoseGuide'
 import MaxPoseAlignment from './MaxPoseAlignment'
-import { maxCopy, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
+import { maxCopy, normalizeGridSheetIfMismatched, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 import { maxResultHandoff, type LocalResultHandoff } from '../lib/reskinLocalSources'
 
 type SheetLayout = 'npc2000' | 'max1' | 'max2' | 'fourDirections' | 'eightDirections' | 'actions' | 'atlas6' | 'atlas10'
@@ -116,6 +117,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
   const [randomIdentity, setRandomIdentity] = useState(false)
   const hasFixedIdentity = Boolean(character.trim() || Object.values(references).some(Boolean))
   const [noWeapons, setNoWeapons] = useState(true)
+  const [poseGuide, setPoseGuide] = useState(true)
   const [background, setBackground] = useState('#ffffff')
   const [solidBackground, setSolidBackground] = useState(false)
   const [limitPalette, setLimitPalette] = useState(false)
@@ -214,15 +216,23 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
     return true
   }
 
-  function convertSheet() {
+  async function convertSheet() {
     if (!maxSource) return
+    let guide: File | undefined
+    try { guide = poseGuide ? await maxPoseGuide(2, !noWeapons) : undefined } catch { /* Fall back without guide if canvas export fails. */ }
+    const refs = guide ? [maxSource, guide] : [maxSource]
     openGenerator({
       title: copy.converted,
-      referenceImages: [maxSource],
+      referenceImages: refs,
       initialPrompt: [
         'Convert the attached complete 384×832 Max+1 source atlas into a 640×896 Max+2 character atlas. Use exactly 10 columns and 14 rows of 64×64 cells. Preserve the original character, palette and pixel-art style. Build on the actions and facing directions visible in the source sheet, with consistent footing and transparent space around each sprite. Do not add text or grid lines.',
-        maxMotionPrompt(640, 896),
-        solidBackground ? `Use a flat uniform ${background} background in all empty areas.` : '', character.trim(), noWeapons ? 'No weapons.' : 'Preserve weapons or held props.',
+        guide ? 'The second reference image (max-plus-2-guide.png) is the exact 10×14 (640×896) mannequin pose guide. Repaint EVERY occupied mannequin cell in-place as the character from Reference 1, matching each cell’s exact row, column, facing direction, pose, scale, and foot baseline. Keep every empty cell completely empty and do NOT draw the yellow mannequin.' : '',
+        maxMotionPrompt(640, 896, noWeapons),
+        solidBackground ? `Use a flat uniform ${background} background in all empty areas.` : '',
+        character.trim(),
+        noWeapons
+          ? 'No physical melee weapons: keep the exact action poses and timing of each row from the guide, adapting attack/ready rows into bare-handed or character-appropriate magic/casting gestures.'
+          : 'Preserve weapons or held props matching each row’s action.',
       ].filter(Boolean).join('\n'),
       onUseImage: async file => {
         const selection = ++sourceSelection.current
@@ -242,33 +252,59 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       setReferenceError(npc ? npc2000Copy[lang].limit : copy.referenceLimit)
       return
     }
+    let guide: File | undefined
+    if (poseGuide && selected.length < 3) {
+      if (max) {
+        try { guide = await maxPoseGuide(layout === 'max1' ? 1 : 2, !noWeapons) } catch { /* Fall back without guide. */ }
+      } else if (!npc) {
+        const actionNames = ['idle', 'walk', 'run', 'attack'] as const
+        const cardinals = [0, 2, 6, 4] as const
+        const specs: Hd2dGridRowSpec[] = atlas
+          ? ATLAS_ROW_ORDER.slice(0, rows).map(([a, d]) => ({ action: actionNames[a]!, direction: d }))
+          : layout === 'actions'
+            ? actionNames.map(action => ({ action, direction: facing }))
+            : (layout === 'fourDirections' ? cardinals : [0, 1, 2, 3, 4, 5, 6, 7]).map(direction => ({
+                action: actionNames[animation]!, direction,
+              }))
+        try { guide = await renderHd2dGridPoseGuide(specs, gridColumns) } catch { /* Fall back without guide. */ }
+      }
+    }
     const views = selected.map(({ view }, i) => `Reference ${i + 1}: ${view} view.`).join(' ')
+    const weaponRule = max
+      ? (noWeapons
+          ? 'No physical steel weapons: keep the exact body poses, directions, and frame timing of each row from the pose guide, adapting attack/ready rows into bare-handed or character-appropriate magic/spellcasting gestures (e.g. fire/energy blasts for a mage) without drawing unrelated steel weapons.'
+          : 'Draw character-appropriate weapons or magical implements matching each row’s action and pose.')
+      : ''
     const initialPrompt = [
       `Create one ${max && solidBackground ? '' : 'transparent '}PNG sprite sheet of an original HD-2D game character.`,
       max && character.trim() ? `Character: ${character.trim()}. ${views}` : selected.length
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
         : max && randomIdentity ? `Character: ${drawCharacterBrief(false)}`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
-      'Use detailed hand-painted pixel art, hard edges, warm lighting, and the same proportions, costume, and palette in every frame.',
-      max && noWeapons ? 'No weapons.' : '',
+      'Use authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler quality): deliberate pixel clusters, clean 1px dark selective outline, limited harmonious palette, hard pixel edges, warm directional lighting, zero anti-aliasing, zero blur, zero mixels, and the exact same proportions, costume, and palette in every frame.',
+      weaponRule,
       `The sheet must have exactly ${gridColumns} columns and ${rows} rows of equal-sized square cells, with a sheet aspect ratio of ${gridColumns}:${rows}.`,
       max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} ${solidBackground ? background : 'transparent'} canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells ${solidBackground ? background : 'transparent'}.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
+      guide ? `The last reference image (${guide.name}) is a ${gridColumns}×${rows} (${gridColumns * 64}×${rows * 64}) mannequin pose guide in this exact cell layout. Repaint EVERY occupied mannequin cell in-place as the target character, matching each cell’s exact row, column, facing direction, limb motion, uniform character height, and foot baseline. Keep every empty cell completely empty. Do NOT copy the yellow mannequin — draw only the described character.` : '',
       max ? '' : atlas
         ? 'Follow the action and facing direction listed for each row. Keep the pose sequence and position consistent from frame to frame.'
         : layout === 'actions'
           ? `Keep every frame facing ${DIRECTIONS[facing].prompt}. Use the action listed for each row.`
           : `Use the same animation on every row: ${ACTIONS[animation].prompt}. Use the facing direction listed for each row.`,
-      max ? maxMotionPrompt(gridColumns * 64, rows * 64) : rowInstructions,
+      max ? maxMotionPrompt(gridColumns * 64, rows * 64, noWeapons) : rowInstructions,
       `Center each sprite in its cell with consistent footing and clear ${max && solidBackground ? background : 'transparent'} space between frames. No scenery, cast shadows, labels, dividers, grid lines, margins outside the grid, or checkerboard.`,
-    ].join('\n')
+    ].filter(Boolean).join('\n')
 
+    const refFiles = guide ? [...selected.map(({ file }) => file), guide] : selected.map(({ file }) => file)
     openGenerator({
       initialPrompt,
       title: t('hd2dGenerateSheet'),
-      referenceImages: selected.map(({ file }) => file),
+      referenceImages: refFiles,
       onUseImage: async (file) => {
         const selection = ++sourceSelection.current
-        const result = max ? await normalizeMaxSheet(file, gridColumns, rows, limitPalette) : file
+        const result = max
+          ? await normalizeMaxSheet(file, gridColumns, rows, limitPalette)
+          : await normalizeGridSheetIfMismatched(file, gridColumns, rows)
         if (sourceSelection.current !== selection) return
         const slug = (key: string) => key.replace('hd2d', '').toLowerCase()
         const names = max ? maxRows(rows) : atlas
@@ -361,6 +397,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         }} />
         <Checkbox checked={randomIdentity} disabled={hasFixedIdentity} onChange={event => setRandomIdentity(event.target.checked)}>{copy.randomIdentity}</Checkbox>
         <Checkbox checked={noWeapons} onChange={event => setNoWeapons(event.target.checked)}>{copy.noWeapons}</Checkbox>
+        <Checkbox checked={poseGuide} onChange={event => setPoseGuide(event.target.checked)}>{copy.poseGuide}</Checkbox>
         <Checkbox checked={solidBackground} onChange={e => setSolidBackground(e.target.checked)}>{npc2000Copy[lang].color}</Checkbox>
         {solidBackground && <input aria-label={npc2000Copy[lang].color} type="color" value={background} onChange={e => setBackground(e.target.value)} />}
         <Checkbox checked={limitPalette} onChange={event => setLimitPalette(event.target.checked)}>{copy.palette}</Checkbox>
@@ -380,6 +417,11 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       </Flex>}
 
       {atlas && !max && <Alert type="info" title={t('hd2dAtlasDraft')} style={{ marginBottom: 16 }} />}
+      {!max && !npc && (
+        <div style={{ marginBottom: 12 }}>
+          <Checkbox checked={poseGuide} onChange={event => setPoseGuide(event.target.checked)}>{copy.poseGuide}</Checkbox>
+        </div>
+      )}
 
       <Flex vertical gap={6} style={{ marginBottom: 16 }}>
         {REFERENCE_VIEWS.map(({ view, key }) => (
@@ -418,7 +460,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         {referenceError && <Alert type="error" title={referenceError} />}
       </Flex>
 
-      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} palette={limitPalette} background={solidBackground ? background : undefined} onReskin={onReskin} />}
+      {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} poseGuide={poseGuide} palette={limitPalette} background={solidBackground ? background : undefined} onReskin={onReskin} />}
       <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} onReskin={onReskin} /></div>
       <div hidden={npc}>
       <table aria-label={t('hd2dLayoutPreview')} style={{ borderSpacing: 4, width: '100%', maxWidth: 420, marginBottom: 12 }}>

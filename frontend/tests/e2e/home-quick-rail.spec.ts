@@ -3,7 +3,6 @@ import { expect, test, type Page } from '@playwright/test'
 async function home(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 test.describe('wide screens', () => {

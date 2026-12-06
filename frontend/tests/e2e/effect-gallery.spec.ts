@@ -24,7 +24,6 @@ async function sheetPng(page: Page) {
 
 async function openLibrary(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Effects', exact: true }).click()
   return page.getByRole('region', { name: 'Publisher effects' })
 }

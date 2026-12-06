@@ -295,7 +295,6 @@ async function enterWuxia(page: Page) {
 async function openWuxia(page: Page, draft?: string) {
   await page.goto('/')
   if (draft !== undefined) await page.evaluate(([key, text]) => localStorage.setItem(key, text), [DRAFT_KEY, draft] as const)
-  await page.locator('.migration-notice-secondary').click()
   await enterWuxia(page)
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toBeVisible({ timeout: 30_000 })
 }
@@ -633,7 +632,6 @@ test('a plain World Generator export imports and runs in Godot without errors', 
   test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * 60_000)
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
   // Entry 17 opens the terrain plugin view; the World Generator DLC is one switch away.

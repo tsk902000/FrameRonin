@@ -5,7 +5,6 @@ test.describe('Model Chat reply details', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
   })
 
   test('shows token usage, copies a reply and offers to continue a truncated one', async ({ page, context }) => {
@@ -57,7 +56,6 @@ test.describe('Model Chat reply details', () => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } })
     })
     await page.reload()
-    await page.locator('.migration-notice-secondary').click()
     await page.route('**/api/studio/chat', route => route.fulfill({ json: { text: 'Short reply.' } }))
     await page.getByRole('button', { name: 'Model Chat', exact: true }).click()
     await page.getByLabel('Local bridge token').fill('fixture-local-token')

@@ -68,6 +68,24 @@ class LocalSkillTest(unittest.TestCase):
             )
         )
 
+    def test_provider_capacity_outage_is_reported(self):
+        from io import BytesIO
+
+        from backend.app.image_agent_runner import _reported_quota
+
+        # Antigravity's image subagent relays Google's 503 and the CLI still exits 0 without an image.
+        outage = (
+            b'{"event":"result","result":"Could not generate the image. '
+            b'HTTP 503 UNAVAILABLE: No capacity available for model gemini-3.1-flash-image on the server"}\n'
+        )
+        self.assertTrue(_reported_quota(BytesIO(outage)))
+        self.assertTrue(_reported_quota(BytesIO(
+            b'{"type":"assistant","message":"UNAVAILABLE (code 503): the image model is overloaded"}\n'
+        )))
+        echoed = b'{"event":"user","message":{"content":"a sign saying no capacity available (503)"}}\n'
+        self.assertFalse(_reported_quota(BytesIO(echoed)))
+        self.assertFalse(_reported_quota(BytesIO(b'{"event":"result","result":"Saved image to C:/out/503.png"}\n')))
+
     def test_starter_preserves_raw_and_trims_to_height(self):
         def generate(agent, prompt, work_dir, timeout, *, reference_images):
             self.assertEqual(agent, "antigravity")

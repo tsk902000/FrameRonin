@@ -3,7 +3,6 @@ import { isSiteTheme, SITE_THEMES, siteThemeConfig, siteThemeOptions } from '../
 
 async function openHome(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 async function chooseTheme(page: Page, label: string) {
@@ -47,7 +46,6 @@ test('each new theme recolours the page through CSS variables and is remembered 
   expect(seen.size).toBe(5)
   await chooseTheme(page, 'Midnight (dark)')
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
   await expect(root).toHaveAttribute('data-site-theme', 'midnight')
   expect(await root.evaluate(node => (node as HTMLElement).style.colorScheme)).toBe('dark')
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fr-text').trim())).toBe('#e4e7ef')

@@ -13,7 +13,6 @@ const spriteSheetPng = Buffer.from(
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
 })
 
 async function openImageGeneration(page: Page) {
@@ -240,7 +239,6 @@ test('exports a starter sprite at the selected character height', async ({ page 
   await expect(historyImage).toBeVisible()
   const savedName = await historyImage.getAttribute('alt')
   await page.goto('/') // refresh keeps the open tool, so start again from home
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   await expect(historyImage).toHaveAttribute('alt', savedName ?? '')
 })
@@ -264,7 +262,6 @@ test('browser Gemini sends ordered references directly and clears the key on rel
   await page.getByRole('button', {name: 'Generate image', exact: true}).click()
   await expect(page.getByRole('img', {name: 'Generated image preview'})).toBeVisible()
   await page.reload()
-  if (await page.getByRole('button', {name: '继续使用'}).isVisible()) await page.getByRole('button', {name: '继续使用'}).click()
   await openImageGeneration(page)
   await page.getByRole('tab', {name: 'Browser API'}).click()
   await expect(page.getByLabel('Gemini API Key')).toBeEmpty()
@@ -336,7 +333,6 @@ test('recovers an interrupted HiAi result by ID after reloading without resubmit
   await page.getByRole('button', {name:'Generate image', exact:true}).click()
   await expect(page.getByText('Recover a HiAi task · saved-fixture-id')).toBeVisible()
   await page.reload()
-  if (await page.getByRole('button', {name:'继续使用'}).isVisible()) await page.getByRole('button', {name:'继续使用'}).click()
   await openImageGeneration(page)
   await selectHiAi()
   await expect(page.getByLabel('HiAi API Key')).toBeEmpty()

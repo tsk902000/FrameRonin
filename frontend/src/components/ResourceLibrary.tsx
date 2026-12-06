@@ -59,8 +59,7 @@ export default function ResourceLibrary({ onBack }: { onBack: () => void }) {
   const [compare, setCompare] = useState(false)
   const l = (en: string, zh: string, ja: string) => localize(en, zh, ja)[lang]
   return <section style={{ maxWidth: 1120, margin: 'auto', padding: 16 }}>
-    <Flex justify="space-between" align="center"><Button onClick={onBack}>{l('Back', '返回', '戻る')}</Button>
-      {externalLink(catalogue, l('Official resource centre', '官方资源中心', '公式リソースセンター'))}</Flex>
+    <Flex justify="space-between" align="center"><Button onClick={onBack}>{l('Back', '返回', '戻る')}</Button></Flex>
     <Typography.Title level={2}>{l('Free assets', '免费素材', '無料素材')}</Typography.Title>
     <PublisherAssets />
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(270px, 100%), 1fr))', gap: 12 }}>
@@ -69,12 +68,12 @@ export default function ResourceLibrary({ onBack }: { onBack: () => void }) {
         {item.action === 'github' && <p>{externalLink('https://space.bilibili.com/257282/', l('Creator · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛'))}</p>}
         <Flex gap={12} align="center" wrap="wrap"><Button onClick={() => setPreview(item)}>{l('Preview', '预览', 'プレビュー')}</Button>
           {item.action === 'source' && <Button onClick={() => setCompare(true)}>{l('Compare four models', '查看四模型对比', '4モデルを比較')}</Button>}
-          {externalLink(item.href, actionLabels[item.action][lang])}</Flex>
+          {item.action !== 'exclusive' && externalLink(item.href, actionLabels[item.action][lang])}</Flex>
       </Card></article>)}
     </div>
     {preview && <Modal open title={preview.name[lang]} onCancel={() => setPreview(undefined)} footer={null} width={760}>
       <img src={origin + preview.cover} alt={preview.name[lang]} style={{ width: '100%', height: 'auto' }} />
-      {externalLink(preview.href, actionLabels[preview.action][lang])}
+      {preview.action !== 'exclusive' && externalLink(preview.href, actionLabels[preview.action][lang])}
     </Modal>}
     {compare && <Modal open title={resources[7].name[lang]} onCancel={() => setCompare(false)} footer={null} width={850}>
       <p>{l('The publisher tested movement, jumping and basic hits in all four projects. It preferred Antihydrogen for combat transitions and feedback, and singled out Codex Astra for its scene and interface.', '发布方验证了四个工程的移动、跳跃和普攻命中，推荐 Antihydrogen 的动作衔接与战斗反馈，并肯定 Codex Astra 的场景和界面。', '公開元は4作品で移動、ジャンプ、通常攻撃の命中を確認。戦闘のつながりと手応えは Antihydrogen、背景と UI は Codex Astra を評価しています。')}</p>

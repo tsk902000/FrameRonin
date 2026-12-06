@@ -72,7 +72,7 @@ function pagePrompt(request: ReskinRequest, prepared: Omit<PreparedReskin, 'prom
   const lines = ['Reskin the attached sprite sheet.', subjectClause(request.settings.subject),
     'Replacement appearance: ' + request.appearance.trim(),
     ...roles.map((role, i) => `Reference ${i + 1} is the ${role}.`), ...layoutLines(prepared.sources, page),
-    'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors.',
+    'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors. Keep the replacement character’s silhouette, costume, proportions and limited palette 100% consistent across every single frame, with crisp hard edges and zero bleed across cell boundaries.',
     prepared.repeats.length ? 'Some frame cells are intentionally empty because they repeat other frames and are filled in afterwards; leave those cells empty.' : '',
     heldItemClause(request.settings), modeClause(request.settings, prepared.plan.factor, page.block), pageNote,
     'Return ' + backdropText(request.color) + ' at exactly ' + size.width + ' × ' + size.height + ' pixels.']

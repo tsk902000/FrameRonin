@@ -79,15 +79,21 @@ export interface StarterPromptInput {
 
 const DEFAULT_SUBJECT = 'a traveling botanist with a green coat, a brown satchel and a copper lantern'
 
+const PIXEL_ART_CRAFT =
+  'Art style: authentic 16-bit/32-bit HD-2D JRPG pixel-art game sprite (Octopath Traveler / classic console RPG quality), deliberate pixel clusters, crisp 1px dark selective outline (sel-out), limited cohesive color palette with 3–4 clear shading tones per material, hard pixel edges, zero anti-aliasing, zero blur, zero smooth painterly gradients, zero 3D render look, and zero mixels.'
+
+const ORTHOGRAPHIC_FRAMING =
+  'Framing: orthographic 3/4 front RPG game sprite view, single centered full-body figure from head to feet filling roughly 80–85% of the canvas height with clean uniform margins on all four sides (never cropped at any edge).'
+
 function anatomy(nonHumanoid: boolean): string {
   return nonHumanoid
-    ? 'The subject is a non-humanoid creature: keep its natural anatomy, limb count, stance and appendages such as wings or a tail; do not give it human arms, legs or an upright pose.'
-    : 'Full body, neutral standing pose, arms slightly away from the torso.'
+    ? 'The subject is a non-humanoid creature: keep its natural anatomy, limb count, stance and appendages such as wings or a tail; do not give it human arms, legs or an upright pose. Maintain a clear, instantly readable silhouette.'
+    : 'Full body, neutral standing pose, arms slightly away from the torso so the silhouette, hands, clothing and legs read clearly without overlap.'
 }
 
 function subjectLine(input: StarterPromptInput): string {
   const text = input.description.trim()
-  if (input.hasReference) return `Use the attached reference for the character's identity, outfit and palette.${text ? ` Notes: ${text}` : ''}`
+  if (input.hasReference) return `Use the attached reference for the character's identity, outfit, silhouette and palette.${text ? ` Notes: ${text}` : ''}`
   return `Character: ${text || DEFAULT_SUBJECT}.`
 }
 
@@ -101,7 +107,8 @@ function sheetLines(slots: readonly SheetSlot[]): string[] {
       : `Character heights in logical pixels, tallest first: ${list}.`,
     'Place them left to right, top to bottom in that order, each standing on its row baseline.',
     'Leave at least 8 logical pixels of empty background between characters; they must never touch or overlap.',
-    'Smaller copies simplify detail but keep the same identity, palette and pose.',
+    'Smaller copies simplify detail cleanly while preserving the exact same identity, silhouette, palette and pose.',
+    PIXEL_ART_CRAFT,
   ]
 }
 
@@ -109,22 +116,31 @@ function singleLines(input: StarterPromptInput): string[] {
   switch (input.template.id) {
     case 'source-height':
       return ['Redraw the attached image as clean pixel art. Keep every element of the subject, its pose and its composition; replace only the background.',
-        `The subject must read clearly at ${input.height} pixels tall.`]
+        `The subject must read clearly at ${input.height} pixels tall.`,
+        PIXEL_ART_CRAFT]
     case 'custom-height':
       return [`Reference 1 is a size sample already at the target pixel scale (${input.sampleHeight ?? 'its'} px tall). Reference 2 is the new character.`,
-        'Draw the new character with the same height, framing, proportions, pose and pixel density as the sample.']
+        'Draw the new character with the same height, framing, proportions, pose and pixel density as the sample.',
+        PIXEL_ART_CRAFT]
     case 'high-pixel':
-      return ['Create one original, highly detailed full-body pixel-art character with fine, deliberate pixel clusters, suitable for a sprite about 384 pixels tall.']
+      return ['Create one original, highly detailed full-body pixel-art character with fine, deliberate pixel clusters, suitable for a sprite about 384 pixels tall.',
+        PIXEL_ART_CRAFT,
+        ORTHOGRAPHIC_FRAMING]
     case 'classic':
-      return ['Create one original full-body pixel-art game character with a clear readable silhouette and hard pixel edges.']
+      return ['Create one original full-body pixel-art game character with a clear readable silhouette and hard pixel edges.',
+        PIXEL_ART_CRAFT,
+        ORTHOGRAPHIC_FRAMING]
     case 'single-128':
       return [
         `Draw one original full-body pixel-art game character on a square sheet that stands for a ${SINGLE_CANVAS}×${SINGLE_CANVAS} logical pixel canvas, one art pixel per logical pixel.`,
         'Include any weapon, shield or carried gear with the character, and keep all of it inside the canvas with at least 6 logical pixels of empty background on every side; the figure fills most of the height.',
         'Use hard pixel edges, a limited palette and a clean dark outline so it reads clearly at this size.',
+        PIXEL_ART_CRAFT,
       ]
     default:
-      return [`Create one original full-body pixel-art game character designed to read clearly as a ${input.height}-pixel-tall sprite, with hard pixel edges.`]
+      return [`Create one original full-body pixel-art game character designed to read clearly as a ${input.height}-pixel-tall sprite, with hard pixel edges.`,
+        PIXEL_ART_CRAFT,
+        ORTHOGRAPHIC_FRAMING]
   }
 }
 
@@ -135,7 +151,7 @@ export function starterPrompt(input: StarterPromptInput): string {
     ...body,
     subject,
     input.template.id === 'source-height' ? '' : anatomy(input.nonHumanoid),
-    `Fill the whole background with flat ${input.background}, edge to edge. No floor, shadow, text, border, grid or extra characters.`,
+    `Fill the whole background with flat ${input.background}, edge to edge. No floor, no ground shadow, no drop shadow, no text, no border, no grid, no watermark, and no extra characters.`,
   ].filter(Boolean).join('\n')
 }
 

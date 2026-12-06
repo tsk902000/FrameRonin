@@ -185,7 +185,6 @@ test('linked props restore their background when painted over and lines between 
 async function openEditor(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
 

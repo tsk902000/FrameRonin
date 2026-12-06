@@ -14,7 +14,6 @@ async function solidPng(page: Page, width: number, height: number, color: string
 }
 
 async function openMapStitch(page: Page) {
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
 }
 

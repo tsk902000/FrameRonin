@@ -1,4 +1,5 @@
 import type { BrowserImageModel, BrowserKeys } from './browserImage'
+import type { RechargeConfig, RechargeModel } from './rechargeClient'
 import { createContext, useContext, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
 import type { ImageJobRunner } from './jobRunner'
@@ -18,8 +19,8 @@ export interface AgentImageDrawRequest {
 /** Which draw of a batch produced an image, and the exact request text sent for it. */
 export interface AgentImageDraw extends AgentImageDrawRequest {
   index: number
-  source: 'agent' | 'browser' | 'import'
-  provider?: ImageAgent | BrowserImageModel
+  source: 'agent' | 'browser' | 'recharge' | 'import'
+  provider?: ImageAgent | BrowserImageModel | RechargeModel
 }
 
 /** How one background job of a batch delivers its image and what the dock offers afterwards. */
@@ -86,6 +87,9 @@ interface AgentImageSession {
   setProvider: (provider: ImageAgent) => void
   connection: AgentImageConnection
   setConnection: Dispatch<SetStateAction<AgentImageConnection>>
+  recharge: RechargeConfig
+  setRecharge: Dispatch<SetStateAction<RechargeConfig>>
+  openApiSettings: () => void
 }
 
 export const AgentImageLauncherContext = createContext<AgentImageLauncher | null>(null)

@@ -23,7 +23,6 @@ async function resultPixel(page: Page, x: number, y: number): Promise<number[]> 
 test('translucent effect matte recovers glow colour, smoke alpha and black-screen glow', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Matte & BG Removal', { exact: true }).first().click()
   await page.getByText('Translucent FX', { exact: true }).click()
   const input = page.locator('input[type=file][accept*=".png"]').first()

@@ -90,7 +90,6 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
     <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(landformGridWorld(world))], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
     <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(landformGridWorld(world), assets))}>{c.editTerrain}</Button>
     {largeWorld && <small>{lc.refineLarge}</small>}
-    <a href="https://frameronin.com/terrain-plugin" target="_blank" rel="noreferrer">{c.publisher}</a>
     {error && <Alert type="error" title={error} />}
   </>
 }

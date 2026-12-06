@@ -7,8 +7,6 @@ test('checkpoints five direction jobs, retries only the failed job, and mirrors 
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   async function open() {
     await page.goto('/')
-    const dismiss = page.locator('.migration-notice-secondary')
-    if (await dismiss.isVisible()) await dismiss.click()
     await page.getByRole('button',{name:/eight.direction action pack/i}).click()
   }
   await open()
@@ -114,7 +112,6 @@ test('prepares eight independent references from generated 1024px turnaround and
   test.setTimeout(90000)
   await context.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Eight-direction action pack',exact:true}).click()
   const fixture = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width=c.height=1024
@@ -151,8 +148,6 @@ test('prepares eight independent references from generated 1024px turnaround and
   }
   const second = await context.newPage()
   await second.goto('/')
-  const dismiss = second.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   await second.getByRole('button',{name:'Eight-direction action pack',exact:true}).click()
   await expect(second.getByRole('listitem')).toHaveCount(32)
   let requests = 0
@@ -220,7 +215,6 @@ test('keeps reference pixels, caps requested atlas sizes and cleans only the ori
 test('selects four visually distinct spin frames and records the chosen frame numbers', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:/eight.direction action pack/i}).click()
   await page.getByText('Select directions from a spin',{exact:true}).click()
   const png = Buffer.from(await page.evaluate(() => {

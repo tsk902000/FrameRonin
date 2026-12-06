@@ -85,7 +85,7 @@ export default function CanvasWorkspace({ showPrompts, onTogglePrompts, onFocusN
     </Flex>
     <Typography.Text type="secondary" style={{ fontSize: 12 }}>{ct('viewportHint')}</Typography.Text>
     <div ref={viewport} role="region" aria-label={ct('canvasArea')} data-zoom={zoom}
-      style={{ maxHeight: 'min(80vh, 1100px)', overflow: 'auto', borderRadius: 8, padding: 4, background: 'rgba(128,128,128,.06)' }}
+      style={{ minHeight: 480, maxHeight: 'min(82vh, 1100px)', overflow: 'auto', borderRadius: 8, padding: 8, background: 'rgba(128,128,128,.08)', border: '1px solid rgba(154, 139, 120, 0.35)' }}
       onPointerDown={event => onPointer(event, 'down')} onPointerMove={event => onPointer(event, 'move')}
       onPointerUp={event => onPointer(event, 'up')} onContextMenu={event => { if (panned()) event.preventDefault() }}>
       <div data-testid="canvas-board" style={{ zoom, position: 'relative', width: boardWidth, height: boardHeight }}>

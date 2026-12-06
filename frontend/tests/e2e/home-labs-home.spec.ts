@@ -10,7 +10,6 @@ test.beforeEach(async ({ page }) => {
 
 async function home(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 test('periodic table places all tiles on the 18-column grid, filters by legend chips and opens module details', async ({ page }) => {
@@ -47,7 +46,6 @@ test('periodic table places all tiles on the 18-column grid, filters by legend c
   await page.getByRole('button', { name: 'Full table' }).click()
 
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
   await expect(table.locator('[data-periodic-module]')).toHaveCount(79)
   await table.locator('[data-periodic-module="31"] button').click()
   const details = page.getByRole('dialog').filter({ hasText: 'Wall 16 autotiles' })
@@ -70,7 +68,6 @@ test('shortcut guide stays visible, remembers its collapsed state and W opens th
   await guide.getByRole('button', { name: 'Hide shortcuts' }).click()
   await expect(guide.getByRole('button', { name: 'Show shortcuts' })).toHaveAttribute('aria-expanded', 'false')
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
   await expect(guide.getByRole('button', { name: 'Show shortcuts' })).toBeVisible()
   await expect(guide.locator('li').first()).toBeHidden()
   await page.locator('body').click({ position: { x: 5, y: 5 } })
@@ -96,13 +93,13 @@ test('tools keep their own URL across reloads and Back leaves them', async ({ pa
   }
   await page.goto('/starter-character')
   await expect(page).toHaveURL(/\/starter-character$/)
-  await expect(page.locator('.migration-notice-secondary')).toHaveCount(0)
+  await expect(page.locator('[data-feature-home]')).toHaveCount(0)
   await page.goto('/tool/roninPro?feature=customScale')
   await expect(page).toHaveURL(/feature=customScale/)
   await page.goto('/api-image/custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
   await page.goto('/tool/notARealTool')
-  await expect(page.locator('.migration-notice-secondary')).toBeVisible()
+  await expect(page.locator('[data-feature-home]')).toBeVisible()
 })
 
 test('RoninPro sub-tools are pushed to the URL, survive a reload and follow Back and Forward', async ({ page }) => {

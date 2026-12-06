@@ -5,8 +5,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function enter(page: Page) {
   await page.goto('/')
-  const notice = page.locator('.migration-notice-secondary')
-  if (await notice.isVisible()) await notice.click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 }
 

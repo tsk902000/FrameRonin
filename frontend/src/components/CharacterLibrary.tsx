@@ -12,9 +12,9 @@ type Character = typeof characters[number]
 type Action = typeof actions[number]
 
 const labels = {
-  en: { title: 'Character library', back: 'Back', catalogue: 'Official character catalogue ↗', characters: 'Character', actions: 'Action', 'ember-fox': 'Ember Fox', 'moon-owl': 'Moon Owl', idle: 'Idle', walk: 'Walk', hop: 'Hop', play: 'Play', pause: 'Pause', sheet: 'Download action PNG', pack: 'Download character ZIP', edit: 'Open in sheet editor', frame: 'pixels per frame', license: 'Local artwork license', error: 'Could not load the action sheet. Please try again.' },
-  zh: { title: '角色素材库', back: '返回', catalogue: '官方角色素材库 ↗', characters: '角色', actions: '动作', 'ember-fox': '余烬狐', 'moon-owl': '月枭', idle: '待机', walk: '行走', hop: '跳跃', play: '播放', pause: '暂停', sheet: '下载动作 PNG', pack: '下载角色 ZIP', edit: '打开序列图编辑器', frame: '像素 / 帧', license: '本地素材授权', error: '无法读取动作序列图，请重试。' },
-  ja: { title: 'キャラクター素材集', back: '戻る', catalogue: '公式キャラクター素材集 ↗', characters: 'キャラクター', actions: 'アクション', 'ember-fox': '残り火のキツネ', 'moon-owl': '月のフクロウ', idle: '待機', walk: '歩行', hop: 'ジャンプ', play: '再生', pause: '一時停止', sheet: 'アクション PNG を保存', pack: 'キャラクター ZIP を保存', edit: 'シートエディターで開く', frame: 'ピクセル / フレーム', license: 'ローカル素材のライセンス', error: 'シートを読み込めませんでした。もう一度お試しください。' },
+  en: { title: 'Character library', back: 'Back', characters: 'Character', actions: 'Action', 'ember-fox': 'Ember Fox', 'moon-owl': 'Moon Owl', idle: 'Idle', walk: 'Walk', hop: 'Hop', play: 'Play', pause: 'Pause', sheet: 'Download action PNG', pack: 'Download character ZIP', edit: 'Open in sheet editor', frame: 'pixels per frame', license: 'Local artwork license', error: 'Could not load the action sheet. Please try again.' },
+  zh: { title: '角色素材库', back: '返回', characters: '角色', actions: '动作', 'ember-fox': '余烬狐', 'moon-owl': '月枭', idle: '待机', walk: '行走', hop: '跳跃', play: '播放', pause: '暂停', sheet: '下载动作 PNG', pack: '下载角色 ZIP', edit: '打开序列图编辑器', frame: '像素 / 帧', license: '本地素材授权', error: '无法读取动作序列图，请重试。' },
+  ja: { title: 'キャラクター素材集', back: '戻る', characters: 'キャラクター', actions: 'アクション', 'ember-fox': '残り火のキツネ', 'moon-owl': '月のフクロウ', idle: '待機', walk: '歩行', hop: 'ジャンプ', play: '再生', pause: '一時停止', sheet: 'アクション PNG を保存', pack: 'キャラクター ZIP を保存', edit: 'シートエディターで開く', frame: 'ピクセル / フレーム', license: 'ローカル素材のライセンス', error: 'シートを読み込めませんでした。もう一度お試しください。' },
 }
 
 interface Props {
@@ -48,7 +48,6 @@ export default function CharacterLibrary({ onBack, onEdit, onControl }: Props) {
   return <section className="character-library">
     <Flex justify="space-between" align="center" wrap="wrap" gap={12}>
       <Button onClick={onBack}>{l.back}</Button>
-      <a href="https://frameronin.com/free-character-library/index.html" target="_blank" rel="noreferrer">{l.catalogue}</a>
     </Flex>
     <Typography.Title level={2}>{l.title}</Typography.Title>
     <fieldset disabled={busy}><legend>{l.characters}</legend>

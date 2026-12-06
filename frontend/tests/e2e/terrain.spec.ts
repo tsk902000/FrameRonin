@@ -47,7 +47,6 @@ test('seed, brushes and project validation preserve the normalized grid', () => 
 test('paints, restores a project, imports heightmap and exports a Godot mesh', async ({page})=>{
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.getByRole('button',{name:'继续使用'}).click()
   await page.getByText('Terrain Editor',{exact:true}).click()
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   async function getFile(name:string) {

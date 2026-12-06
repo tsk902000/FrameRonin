@@ -9,7 +9,6 @@ test('keys and shrinks each native frame, rebuilds the alpha edges and preserves
     return route.fulfill({ json: { ready: true, model: 'u2netp' } })
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const ai = page.getByLabel('Local AI · U²-Net small')
   const traditional = page.getByLabel('Traditional color key')

@@ -34,7 +34,6 @@ test.beforeEach(async ({ page }) => {
 
 test('One Image Pro runs as a template and 续战八 carries its front and back poses into Battle Eight automatically', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('button', { name: /^HD2D Character Full Action Generation \(Small\)/ }).click()
   for (const [name, prompt] of [['Wuxia meditation', 'seated cross-legged meditation loop'], ['Side-scrolling shooter', 'holds the same firearm with both hands']]) {

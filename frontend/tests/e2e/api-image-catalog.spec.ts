@@ -6,7 +6,6 @@ test.beforeEach(async ({ page }) => {
 
 test('API catalogue opens each One Image series in Quick Reskin with its mannequin sheet, keeping the text version', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Feature index',exact:true}).click()
   await page.getByRole('dialog').getByRole('button',{name:'API generation',exact:true}).click()
   await expect(page).toHaveURL(/\/api-image$/)

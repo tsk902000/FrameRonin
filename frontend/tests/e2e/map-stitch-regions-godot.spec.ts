@@ -80,7 +80,6 @@ test('draws every region kind on the canvas, exports a playable Godot project wi
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   const seed = await seedPng(page)
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: seed })
   const panel = page.getByRole('complementary', { name: 'Layers' })

@@ -1,6 +1,7 @@
 import { decodeBoundedRaster } from '../rasterDimensions'
+import { crispAlpha } from '../reskinPresets/render'
 import { CATALOG_BY_ID, weaponTypeOf, type CatalogAction } from './catalog'
-import { drawMannequin, GROUND_LINE, poseSkeleton, samplePose, type Facing } from './poses'
+import { drawMannequin, poseSkeleton, samplePose, type Facing } from './poses'
 
 export interface AtlasRow { id: string; frames: number }
 export interface JobPlan { key: string; rows: AtlasRow[]; columns: number }
@@ -38,34 +39,29 @@ async function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File
 }
 
 function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, column: number, rowIndex: number) {
+  if (column >= row.frames) return
   const action = catalogAction(row.id)
   const left = column * GUIDE_CELL, top = rowIndex * GUIDE_CELL
-  if (column >= row.frames) {
-    ctx.fillStyle = '#d8d2c6'
-    ctx.fillRect(left, top, GUIDE_CELL, GUIDE_CELL)
-    return
-  }
-  ctx.fillStyle = '#e6dfd2'
-  ctx.fillRect(left + 8, top + GUIDE_CELL * GROUND_LINE, GUIDE_CELL - 16, 2)
   const pose = samplePose(action.motion, column, row.frames, action.loop)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
+  ctx.clip()
   drawMannequin(ctx, poseSkeleton(pose, action.facing), action.facing, left, top, GUIDE_CELL)
+  ctx.restore()
 }
 
-/** Renders the gold mannequin pose guide that the image agent receives as its first reference. */
+/** Renders a clean transparent gold mannequin pose guide (no grid borders or beige boxes that AI could copy). */
 export async function renderGuide(plan: JobPlan): Promise<File> {
   const canvas = document.createElement('canvas')
   canvas.width = plan.columns * GUIDE_CELL
   canvas.height = plan.rows.length * GUIDE_CELL
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas unavailable')
-  ctx.fillStyle = '#f3efe6'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
   plan.rows.forEach((row, r) => {
     for (let c = 0; c < plan.columns; c++) guideCell(ctx, row, c, r)
   })
-  ctx.fillStyle = '#c8bfae'
-  for (let x = 0; x <= plan.columns; x++) ctx.fillRect(Math.min(x * GUIDE_CELL, canvas.width - 1), 0, 1, canvas.height)
-  for (let y = 0; y <= plan.rows.length; y++) ctx.fillRect(0, Math.min(y * GUIDE_CELL, canvas.height - 1), canvas.width, 1)
+  crispAlpha(canvas)
   return canvasFile(canvas, `pose-guide-${plan.columns}x${plan.rows.length}.png`)
 }
 
@@ -100,7 +96,38 @@ export function jobPrompt(plan: JobPlan, settings: GenerationSettings, hasRefere
 
 export interface NormalizedJob { file: File; aspectWarning: boolean }
 
-/** Slices a generated image into the job grid and resamples each used cell to the output cell size. */
+function drawCellResampled(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  sx: number, sy: number, sw: number, sh: number,
+  dx: number, dy: number, dw: number, dh: number,
+  tmp: HTMLCanvasElement,
+  tmpCtx: CanvasRenderingContext2D,
+) {
+  if (sw > dw * 1.5 || sh > dh * 1.5) {
+    tmp.width = dw
+    tmp.height = dh
+    tmpCtx.clearRect(0, 0, dw, dh)
+    tmpCtx.imageSmoothingEnabled = true
+    tmpCtx.imageSmoothingQuality = 'high'
+    tmpCtx.drawImage(source, sx, sy, sw, sh, 0, 0, dw, dh)
+    const imgData = tmpCtx.getImageData(0, 0, dw, dh)
+    const px = imgData.data
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3]! < 128) {
+        px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
+      } else {
+        px[i + 3] = 255
+      }
+    }
+    tmpCtx.putImageData(imgData, 0, 0)
+    ctx.drawImage(tmp, dx, dy)
+  } else {
+    ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)
+  }
+}
+
+/** Slices a generated image into the job grid and resamples each used cell cleanly to the output cell size. */
 export async function normalizeJobImage(file: File, plan: JobPlan, cell: number): Promise<NormalizedJob> {
   const image = await decodeBoundedRaster(file, 40 * 1024 * 1024, 40_000_000)
   try {
@@ -112,13 +139,55 @@ export async function normalizeJobImage(file: File, plan: JobPlan, cell: number)
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Canvas unavailable')
     ctx.imageSmoothingEnabled = false
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < plan.rows[row].frames; col++) {
-        const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
-        const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
-        ctx.drawImage(image, x, y, w, h, col * cell, row * cell, cell, cell)
+
+    const cellAspect = (image.width / columns) / (image.height / rows)
+    const exactSquare = Math.abs(cellAspect - 1) <= 0.02
+    const tmp = document.createElement('canvas')
+    const tmpCtx = tmp.getContext('2d', { willReadFrequently: true })!
+
+    if (exactSquare) {
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < plan.rows[row].frames; col++) {
+          const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
+          const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
+          drawCellResampled(ctx, image, x, y, w, h, col * cell, row * cell, cell, cell, tmp, tmpCtx)
+        }
+      }
+    } else {
+      // Non-square cell aspect ratio: preserve sprite proportions with ONE uniform scale across the whole sheet
+      // and bottom-center alignment inside each square cell so wide frames never squash or shrink.
+      const cellW = image.width / columns
+      const cellH = image.height / rows
+      const uniformScale = Math.min(cell / Math.max(1, cellW), cell / Math.max(1, cellH))
+      const dw = Math.max(1, Math.round(cellW * uniformScale))
+      const dh = Math.max(1, Math.round(cellH * uniformScale))
+      const padX = Math.floor((cell - dw) / 2)
+      const padY = cell - dh
+
+      // Preserve opaque backdrop if present so background keying stays seamless inside padded margins.
+      const sample = document.createElement('canvas')
+      sample.width = 1; sample.height = 1
+      const sctx = sample.getContext('2d')!
+      sctx.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1)
+      const corner = sctx.getImageData(0, 0, 1, 1).data
+      if (corner[3]! >= 240) {
+        ctx.fillStyle = `rgb(${corner[0]}, ${corner[1]}, ${corner[2]})`
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < plan.rows[row].frames; col++) {
+            ctx.fillRect(col * cell, row * cell, cell, cell)
+          }
+        }
+      }
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < plan.rows[row].frames; col++) {
+          const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
+          const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
+          drawCellResampled(ctx, image, x, y, w, h, col * cell + padX, row * cell + padY, dw, dh, tmp, tmpCtx)
+        }
       }
     }
+
     const aspectWarning = Math.abs(image.width / image.height / (columns / rows) - 1) > 0.25
     return { file: await canvasFile(canvas, `actions-${plan.key.slice(0, 40)}.png`), aspectWarning }
   } finally {

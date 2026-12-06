@@ -1,7 +1,7 @@
 import type { AppMode } from '../components/ModeSelector'
 
 export type HomeAction = 'generate' | 'stash' | 'shortcuts' | 'history' | 'pixelLab' | 'presets' | 'scenePreset' | 'rpgPreset' | 'follow'
-export type Destination = { mode: Exclude<AppMode, null>; feature?: string } | { action: HomeAction } | { hosted: string }
+export type Destination = { mode: Exclude<AppMode, null>; feature?: string } | { action: HomeAction }
 
 // Numbers follow the hosted Periodic Table. Several products have more than one entry.
 export const destinations: Partial<Record<number, Destination>> = {
@@ -15,7 +15,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   23: { mode: 'video' }, 24: { mode: 'gif' }, 25: { mode: 'spritesheet' }, 26: { mode: 'spriteadjust' },
   27: { mode: 'layerComposer' }, 28: { mode: 'matte' }, 29: { mode: 'image' }, 30: { mode: 'pixelate' },
   31: { mode: 'tileMap' }, 32: { mode: 'rpgMaker' }, 33: { mode: 'effects' }, 34: { mode: 'uiIcons' }, 35: { mode: 'npcPluginIntro' },
-  36: { hosted: '/training' }, 37: { mode: 'fanAIWorld' }, 38: { mode: 'hd2d', feature: 'max1' },
+  37: { mode: 'fanAIWorld' }, 38: { mode: 'hd2d', feature: 'max1' },
   40: { mode: 'modelOptimizer' }, 41: { mode: 'spriteEquipment' }, 42: { mode: 'photoEditor' },
   43: { mode: 'roninPro' }, 44: { mode: 'aiPixelAnimals' }, 45: { mode: 'gemPixelPotpourri' },
   46: { mode: 'assetsAndSource' }, 47: { action: 'follow' }, 48: { action: 'shortcuts' }, 49: { action: 'history' },
@@ -29,7 +29,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   70: { mode: 'roninPro', feature: 'largeMapSplit' }, 71: { mode: 'roninPro', feature: 'simpleCrop' },
   72: { mode: 'roninPro', feature: 'customScale' }, 73: { mode: 'expandshrink' }, 74: { mode: 'roninPro', feature: 'unifySize' },
   75: { mode: 'roninPro', feature: 'isometric' }, 76: { mode: 'geminiwatermark' }, 77: { mode: 'roninPro', feature: 'advancedPixel' },
-  78: { mode: 'roninPro', feature: 'pixelEngine' }, 79: { mode: 'roninPro', feature: 'nftClaim' },
+  78: { mode: 'roninPro', feature: 'pixelEngine' },
 }
 
 export const homeKeys: Record<string, Destination> = {

@@ -5,7 +5,6 @@ type Decoded = { width: number; height: number; colors: string[]; alphas: number
 async function openPixelTool(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByText('Pixel image transform & optimize', { exact: true }).first().click()
 }
 

@@ -299,7 +299,6 @@ test('the detail heightmap leaves the ground under plants and hotspot markers on
 async function home(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 async function openTerrainPlugin(page: Page) {

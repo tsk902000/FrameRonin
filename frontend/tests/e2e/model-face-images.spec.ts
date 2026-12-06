@@ -6,7 +6,6 @@ import { readFile } from 'node:fs/promises'
 test('selected face image survives export and reimport with its neighbor, skin and morph data', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', {name:'HD-2D Model Optimizer', exact:true}).click()
   const doc = new Document()
   const io = new NodeIO().registerExtensions([KHRMaterialsUnlit, KHRTextureTransform])

@@ -36,10 +36,10 @@ export default function StarterDrawForm({ copy, template, form, hasDraws, onGene
   const { t } = useLanguage()
   const { inputs, busy } = form
   const referenceLabel = template.id === 'source-height' ? copy.source : template.id === 'custom-height' ? copy.portrait : copy.reference
-  return <Flex vertical gap={10} style={{ marginTop: 12, maxWidth: 640 }}>
-    {template.id !== 'source-height' && template.id !== 'custom-height' && <label>{copy.description}
-      <Input.TextArea aria-label={copy.description} rows={2} maxLength={DESCRIPTION_LIMIT} showCount value={inputs.description}
-        placeholder={copy.descriptionPlaceholder} onChange={event => form.setDescription(event.target.value)} /></label>}
+  return <Flex vertical gap={12} style={{ marginTop: 14, width: '100%', maxWidth: 960 }}>
+    {template.id !== 'source-height' && template.id !== 'custom-height' && <label style={{ display: 'block', width: '100%' }}>{copy.description}
+      <Input.TextArea aria-label={copy.description} rows={3} maxLength={DESCRIPTION_LIMIT} showCount value={inputs.description}
+        placeholder={copy.descriptionPlaceholder} onChange={event => form.setDescription(event.target.value)} style={{ marginTop: 4 }} /></label>}
     {template.id === 'custom-height' && <>
       <ImageField label={copy.sample} file={inputs.sample?.file} disabled={busy} removeLabel={copy.remove} onChange={file => void form.chooseSample(file)} />
       <Typography.Text type="secondary">{inputs.sample ? fill(copy.sampleHeight, { height: inputs.sample.height }) : copy.sampleHint}</Typography.Text>

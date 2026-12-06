@@ -107,8 +107,6 @@ export default function NpcLitePlugin({ intro = false }: { intro?: boolean }) {
     <details open={intro || undefined}><summary>{l('Install the publisher’s plugin', '安装官方插件', '公式プラグインの導入')}</summary>
       <p>{l('Download Lite from the publisher. Extract the entire ZIP into a new folder. In Godot 4.5 Project Manager, import project.godot. Lite includes an enabled editor plugin. Review its scripts before opening the project. Open rpgmaker.tscn to inspect the four directional animations in SpriteFrames.', '从官方页面下载青春版并完整解压至新目录。在 Godot 4.5 项目管理器中导入 project.godot。工程已启用编辑器插件，打开工程前请检查脚本。打开 rpgmaker.tscn 可在 SpriteFrames 中查看四个方向的动画。', '公式 Lite ZIP を新しいフォルダーに展開し、Godot 4.5 のプロジェクトマネージャーで project.godot をインポートします。エディタープラグインは有効です。開く前にスクリプトを確認してください。rpgmaker.tscn の SpriteFrames に4方向のアニメーションがあります。')}</p>
     </details>
-    <Flex gap={16} wrap="wrap"><a href="https://frameronin.com/sprite" target="_blank" rel="noreferrer">{l('Publisher downloads and editions', '官方下载与版本', '公式ダウンロードと各版')}</a>
-      <a href="https://frameronin.com/npc-plugin-intro" target="_blank" rel="noreferrer">{l('Full edition introduction', '完整版介绍', '製品版の紹介')}</a></Flex>
     {error && <div role="alert">{error}</div>}
     {project && <LiteProjectPanel key={opened} project={project} l={l} onError={setError} />}
   </Flex>

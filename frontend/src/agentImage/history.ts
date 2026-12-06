@@ -1,7 +1,8 @@
 import type { ImageAgent } from '../api'
 import type { BrowserImageModel } from './browserImage'
+import type { RechargeModel } from './rechargeClient'
 
-export type GeneratedImageProvider = ImageAgent | BrowserImageModel
+export type GeneratedImageProvider = ImageAgent | BrowserImageModel | RechargeModel
 
 export interface GeneratedImageEntry {
   id: string

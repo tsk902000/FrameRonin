@@ -4,6 +4,7 @@ import { useAgentImageJobs } from '../agentImage/context'
 import { isActive, type ImageJob, type ImageJobRequest } from '../agentImage/jobs'
 import { jobPrompt, renderGuide, type GenerationSettings } from '../lib/customActions/jobs'
 import { maxPlusOnePrompt } from '../lib/customActions/pipeline'
+import { maxPoseGuide } from '../lib/maxPoseGuide'
 import type { CustomResult } from '../lib/customActions/result'
 import {
   MAX_JOB_KEY, acceptSheet, assembleRun, customRunStore, jobKey, rememberJobs, resetRun, runEntries, takeResult, updateJob,
@@ -13,9 +14,9 @@ import {
 export { MAX_JOB_KEY, jobKey, type JobEntry, type JobState }
 export type { JobStatus } from './customActionsRun'
 
-/** Reference images for one generation: the pose guide (action sheets only) and the appearance reference. */
-export async function jobReferences(entry: JobEntry, reference?: File): Promise<File[]> {
-  const guide = entry.plan ? [await renderGuide(entry.plan)] : []
+/** Reference images for one generation: the pose guide (action sheets & Max+1) and the appearance reference. */
+export async function jobReferences(entry: JobEntry, reference?: File, weaponMode = false): Promise<File[]> {
+  const guide = entry.plan ? [await renderGuide(entry.plan)] : [await maxPoseGuide(1, !weaponMode)]
   return [...guide, ...(reference ? [reference] : [])]
 }
 
@@ -80,7 +81,7 @@ export function useCustomActionJobs(context: RunContext): CustomActionJobs {
     const prompt = entryPrompt(entry, context.settings, context.reference)
     return {
       title, prompt, provider, token, owner: 'custom-actions',
-      references: await jobReferences(entry, context.reference), draw: { index: entry.index, prompt, source: 'agent' },
+      references: await jobReferences(entry, context.reference, context.settings.weaponMode), draw: { index: entry.index, prompt, source: 'agent' },
       onImage: async (file: File) => {
         const raw = new File([file], `custom-actions-sheet-${entry.index + 1}.png`, { type: 'image/png' })
         if (!await acceptSheet(entry, raw, context)) throw new Error(customRunStore.snapshot().states[entry.key]?.error ?? 'Processing failed')

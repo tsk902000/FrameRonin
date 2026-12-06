@@ -29,6 +29,8 @@ def npc2000_recipe(pose_guide=False):
     recipe = (
         f"Create an HD-2D full-action character atlas: exactly {cols} columns and {rows} rows of equal square cells "
         f"({cols * cell}×{rows * cell} px at {cell} px per cell). One action per row, frames left to right from column 1 in time order. "
+        "Art style: authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler quality), deliberate pixel clusters, clean 1px dark selective outline, "
+        "limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels. "
         "Use these 1-based row and column ranges and leave unlisted cells empty. Keep identity, scale and footing consistent, "
         "with every complete pose inside its own cell."
     )
@@ -188,6 +190,13 @@ def view_options(camera_pitch=30, pure_side=False, non_pixel=False):
     return " ".join(lines)
 
 
+PIXEL_ART_CRAFT = (
+    "Art style: authentic 16-bit/32-bit HD-2D JRPG pixel-art game sprite (Octopath Traveler / classic console RPG quality), "
+    "deliberate pixel clusters, crisp 1px dark selective outline (sel-out), limited harmonious color palette with 3–4 clear shading tones per material, "
+    "hard pixel edges, zero anti-aliasing, zero blur, zero smooth gradients, zero 3D render look, and zero mixels."
+)
+
+
 def starter_recipe(height, starter_mode, background, non_humanoid):
     backdrop = f"Fill the whole background with flat {background}, edge to edge." if background else "Transparent background."
     if starter_mode == "sheet":
@@ -195,10 +204,14 @@ def starter_recipe(height, starter_mode, background, non_humanoid):
         recipe = (
             "Draw the same original full-body pixel-art character six times on one square sheet that represents a 256 by 256 logical canvas. "
             f"Character heights, tallest first, left to right and top to bottom: {sizes}. "
-            f"Leave at least 8 logical pixels of empty background between characters; they never touch or overlap. {backdrop}"
+            f"Leave at least 8 logical pixels of empty background between characters; they never touch or overlap. {PIXEL_ART_CRAFT} {backdrop}"
         )
     else:
-        recipe = f"Create one original, full-body pixel-art character for a {height}-pixel-high sprite. {backdrop} Distinct silhouette, all limbs inside the image."
+        recipe = (
+            f"Create one original, full-body pixel-art character for a {height}-pixel-high sprite. "
+            f"Orthographic 3/4 front RPG view, centered full-body figure filling ~80–85% of canvas height with clean uniform margins, distinct silhouette, all limbs inside the image. "
+            f"{PIXEL_ART_CRAFT} {backdrop} No floor, no ground shadow, no drop shadow, no text, no border, no grid, no watermark."
+        )
     if non_humanoid:
         recipe += " Depict the species with its natural non-humanoid anatomy, limb count, stance and locomotion. Preserve its body plan, including wings, tail or other appendages when present. Avoid imposing human arms, legs or an upright bipedal pose."
     return recipe
@@ -229,7 +242,12 @@ def prepare_prompt(workflow, description, height, *, non_humanoid=False, directi
     elif workflow in GRIDS:
         cols, rows = GRIDS[workflow]
         _, layout = max_layout(workflow)
-        recipe = f"Create an HD-2D character atlas with {cols} columns and {rows} rows of 64×64 cells. Animate left to right at a consistent scale and footing. Use these 1-based row and column ranges. Leave unlisted cells empty."
+        recipe = (
+            f"Create an HD-2D character atlas with {cols} columns and {rows} rows of 64×64 cells. "
+            f"{PIXEL_ART_CRAFT} "
+            "Animate left to right at a consistent scale, silhouette, palette and footing. "
+            "Use these 1-based row and column ranges. Leave unlisted cells empty. No grid lines, labels, or cast shadows."
+        )
         for clip in layout["clips"]:
             column = clip["column"] + 1
             recipe += f"\nRow {clip['row'] + 1}, columns {column}–{column + clip['count'] - 1}: {clip['name']}."

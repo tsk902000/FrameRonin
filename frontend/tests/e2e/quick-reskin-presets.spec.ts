@@ -143,8 +143,6 @@ test('mannequin presets render the hosted geometries with hard-edged poses, prop
 test('a fishing preset added in Quick Reskin reskins in pixel mode and exports the stage with its effect layer', async ({ page }, info) => {
   test.setTimeout(120000)
   await page.goto('/')
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   await page.getByText('Original mannequin presets').click()
   await page.getByLabel('Mannequin preset').selectOption('fishing-gathering')

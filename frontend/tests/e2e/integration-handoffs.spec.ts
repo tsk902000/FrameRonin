@@ -18,7 +18,6 @@ async function png(page: Page, width: number, height: number, boxes: Box[]): Pro
 
 async function home(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 }
 
 async function chooseLayout(page: Page, label: string) {

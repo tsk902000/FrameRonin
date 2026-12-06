@@ -115,8 +115,6 @@ async function reopen(page: Page) {
   const launcher = page.getByRole('button', { name: 'Quick Reskin', exact: true })
   const tabs = page.getByText('Advanced projects', { exact: true })
   await expect(launcher.or(tabs).first()).toBeVisible()
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   if (!await tabs.isVisible()) await launcher.click()
   await expect(tabs).toBeVisible()
 }

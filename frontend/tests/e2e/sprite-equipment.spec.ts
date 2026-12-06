@@ -4,7 +4,6 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
   test('preserves completed equipment variations and hands selected pixels to ' + destination, async ({page}) => {
     await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
     await page.goto('/')
-    await page.locator('.migration-notice-secondary').click()
     await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
     const sprite = async (color: string) => Buffer.from(await page.evaluate(fill => {
       const canvas = document.createElement('canvas')
@@ -85,7 +84,6 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
 test('pose-only editing sends the character and pose guide without an item',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
   const png=Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]),'base64')
   await page.getByLabel('Character frame').setInputFiles({name:'hero.png',mimeType:'image/png',buffer:png})
@@ -109,7 +107,6 @@ test('pose-only editing sends the character and pose guide without an item',asyn
 test('Sprite Equipment can use Gemini without contacting the local bridge', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
   const data = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
   const file = {name:'sprite.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')}

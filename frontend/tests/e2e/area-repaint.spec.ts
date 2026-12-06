@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 test('repaints the selected pixels and preserves the surrounding RGBA pixels in the exported PNG', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('AI image generation', { exact: true }).click()
   const fixtures = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

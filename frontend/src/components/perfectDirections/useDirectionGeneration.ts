@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { AgentImageImportError, useAgentImageGenerator, type AgentImageDraw } from '../../agentImage/context'
 import type { Lang } from '../../i18n/locales'
 import {
-  buildBasicGrid, directionPrompt, MissingDirectionsError, planPasses, type DirectionOptions, type DirectionPass,
+  buildBasicGrid, directionPrompt, MissingDirectionsError, planPasses, renderDirectionPoseGuide, type DirectionOptions, type DirectionPass,
 } from '../../lib/perfectDirections'
 import {
   assembleComplex, complexPrompt, complexReferenceSheet, type AlignedViews, type ComplexSettings,
@@ -59,12 +59,19 @@ export function useDirectionGeneration({ title, lang, copy, onResult }: Generati
     const passes = planPasses(options.count, !options.finishedStyle && !!source?.wide, options.finishedStyle)
     const reference = source ? await preparedSourceFile(source, options.nonPixel) : undefined
     const center = source && !options.finishedStyle ? preparedSourceCanvas(source, options.nonPixel) : null
-    // The weapon image follows the character reference; it is only sent while a weapon is attached.
+    // The weapon image follows the character reference; an optional mannequin direction guide follows last.
     const weaponImage = options.attachWeapon && weapon ? weapon : undefined
-    const referenceList = [...(reference ? [reference] : []), ...(weaponImage ? [weaponImage] : [])]
-    const weaponReference = weaponImage ? referenceList.length : undefined
+    const baseRefs = [...(reference ? [reference] : []), ...(weaponImage ? [weaponImage] : [])]
+    const weaponReference = weaponImage ? baseRefs.length : undefined
+    const attachGuide = options.poseGuide !== false && passes.length === 1 && baseRefs.length < 3
+    let guideFile: File | undefined
+    if (attachGuide) {
+      try { guideFile = await renderDirectionPoseGuide(passes[0]!) } catch { /* Continue without guide if canvas fails. */ }
+    }
+    const referenceList = guideFile ? [...baseRefs, guideFile] : baseRefs
+    const guideReference = guideFile ? referenceList.length : undefined
     const prompts = passes.map((pass, passIndex) => directionPrompt({
-      options, pass, hasReference: !!reference, passIndex, passCount: passes.length, weaponReference,
+      options, pass, hasReference: !!reference, passIndex, passCount: passes.length, weaponReference, guideReference,
     }))
     const referenceImages = referenceList.length ? referenceList : undefined
     if (passes.length === 1) {

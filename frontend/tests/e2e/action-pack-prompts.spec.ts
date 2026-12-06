@@ -2,8 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function open(page: Page) {
   await page.goto('/')
-  const dismiss = page.locator('.migration-notice-secondary')
-  if (await dismiss.isVisible()) await dismiss.click()
   await page.getByRole('button', { name: 'Eight-direction action pack', exact: true }).click()
 }
 

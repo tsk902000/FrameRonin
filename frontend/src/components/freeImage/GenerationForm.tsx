@@ -87,8 +87,27 @@ export default function GenerationForm(props: GenerationFormProps) {
       </select>
     </label>
     <PresetComposer preset={project.preset} disabled={busy} onApply={applyPreset} />
-    <label>{tr('prompt')}<Input.TextArea value={project.prompt} maxLength={4000}
-      onChange={e => setProject(p => ({ ...p, prompt: e.target.value }))} /></label>
+    <Flex vertical gap={4}>
+      <Flex align="center" justify="space-between" wrap="wrap" gap={6}>
+        <span>{tr('prompt')}</span>
+        <Button
+          size="small"
+          disabled={busy}
+          onClick={() => {
+            const snippet = lang === 'zh'
+              ? '将图中角色，换成     ，保持姿势和朝向不变，背景纯白'
+              : lang === 'ja'
+                ? '画像内のキャラクターを     に変更し、ポーズと向きを保ったまま純白背景にする'
+                : 'Replace the character in the image with     , keeping the exact pose and facing direction on a pure white background'
+            setProject(p => ({ ...p, prompt: p.prompt.trim() ? `${p.prompt.trim()}\n${snippet}` : snippet }))
+          }}
+        >
+          {lang === 'zh' ? '换（快速换角色模板）' : lang === 'ja' ? '換（キャラ置換）' : 'Quick replace character'}
+        </Button>
+      </Flex>
+      <Input.TextArea aria-label={tr('prompt')} value={project.prompt} maxLength={4000} rows={3}
+        onChange={e => setProject(p => ({ ...p, prompt: e.target.value }))} />
+    </Flex>
     <label>{tr('artStyle')}<Input.TextArea value={project.artStyle} maxLength={1200} rows={2}
       onChange={e => setProject(p => ({ ...p, artStyle: e.target.value }))} /></label>
     <label>{tr('avoid')}<Input value={project.avoid} maxLength={1200}

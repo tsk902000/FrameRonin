@@ -6,7 +6,6 @@ type Rect = [number, number, number, number, string]
 async function openFreeImage(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
 }
@@ -264,7 +263,6 @@ test('cards run the fine editor inside the canvas and hand off to Perfect Direct
     request.onerror = () => resolve(-1)
   }))).toBe(2)
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByTestId('canvas-cache')).toHaveText('Restored the unsaved canvas from the browser cache')
   await expect(page.getByRole('article')).toHaveCount(2)

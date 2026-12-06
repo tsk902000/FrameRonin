@@ -5,7 +5,6 @@ import JSZip from 'jszip'
 test('preflights every source, packs three appearance views, and restores individual grids and GIF timing', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.route('**/api/local-matte', route => route.request().method() === 'GET'
     ? route.fulfill({json:{ready:true,model:'u2netp'}})
     : route.fallback())
@@ -108,7 +107,6 @@ test('preflights every source, packs three appearance views, and restores indivi
 test('quick reskin GIF exports retain absent, infinite and finite repeat counts', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   const infinite = Buffer.from('R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBEwABACwAAAAABAAEAIEA/wAAAAAAAAAAAAAICQABCBxIsCCAgAA7', 'base64')
   const id = infinite.indexOf('NETSCAPE2.0')

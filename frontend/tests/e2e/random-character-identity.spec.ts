@@ -7,7 +7,6 @@ test.beforeEach(async ({ page }) => {
 
 test('Max identity is opt-in and yields to references, descriptions and conversion sources', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   const random = page.getByLabel('Draw a random identity for each new sheet')
   const prompt = page.getByRole('dialog').getByLabel('Image description')

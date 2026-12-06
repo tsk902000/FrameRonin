@@ -64,7 +64,6 @@ async function stashNames(page: Page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
 })
 
 test('prompt rules keep one element or icon inside the bridge limit', async ({ page }) => {
@@ -299,7 +298,6 @@ test('shows the workshop in Chinese with its own quick prompts', async ({ page }
   await page.evaluate(() => localStorage.setItem('frameronin_lang', 'zh'))
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'zh'))
   await page.reload()
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'UI&图标', exact: true }).click()
   await expect(page.getByRole('heading', { name: /UI & 图标工坊/ })).toBeVisible()
   await page.getByRole('button', { name: '状态条', exact: true }).click()

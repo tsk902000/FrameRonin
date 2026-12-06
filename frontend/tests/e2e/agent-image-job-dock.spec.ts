@@ -4,7 +4,6 @@ import { expect, test, type Page } from '@playwright/test'
 async function openFreeImage(page: Page) {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
 }
@@ -122,7 +121,6 @@ test('results finished while the canvas is closed can be added after reopening i
 test('generators opened by tools without a background sink do not offer background runs', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Open image generator' }).first().click()
   const dialog = await connect(page, 1)
   await expect(dialog.getByRole('button', { name: 'Export engine settings' })).toBeVisible()

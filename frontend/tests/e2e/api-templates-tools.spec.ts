@@ -195,7 +195,6 @@ test('original local presets run on synthetic sheets and appear in the blueprint
   expect(sizes.rpgN).toEqual([240, 320, 0])
   expect(sizes['direct-feavata']).toEqual([96, 96, 0])
 
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   await page.getByRole('button', { name: 'Load finished presets' }).click()
@@ -261,7 +260,6 @@ test('entry pages open the new local templates', async ({ page }) => {
   await archer.getByRole('button', { name: 'Close', exact: true }).click()
 
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('button', { name: /^HD2D Character Full Action Generation \(Small\)/ }).click()
   await page.getByRole('button', { name: 'Eight directions + idle', exact: true }).click()

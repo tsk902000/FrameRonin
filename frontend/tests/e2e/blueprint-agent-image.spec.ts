@@ -32,7 +32,6 @@ async function connect(page: Page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('RoninPro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
 })

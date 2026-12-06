@@ -5,7 +5,6 @@ import JSZip from 'jszip'
 test('browse an original character, export its actions and split a selected sheet', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
   await page.getByRole('button', { name: 'Moon Owl' }).click()
@@ -24,7 +23,7 @@ test('browse an original character, export its actions and split a selected shee
   const meta = JSON.parse(await pack.file('character.json')!.async('string'))
   expect(meta.actions.map((a: { name: string }) => a.name)).toEqual(['idle', 'walk', 'hop'])
   expect(await pack.file('moon-owl-hop.png')!.async('nodebuffer')).toEqual(png)
-  await expect(page.getByRole('link', { name: 'Official character catalogue' })).toHaveAttribute('href', /frameronin.com\/free-character-library/)
+  await expect(page.locator('a[href*="frameronin.com/free-character-library/index"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Open in sheet editor' }).click()
   await expect(page.getByText('moon-owl-hop.png', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Split', exact: true }).click()
@@ -34,7 +33,6 @@ test('browse an original character, export its actions and split a selected shee
 test('imports catalogue-format sheets locally and exports the selected action row', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
   const png = await page.evaluate(() => {
@@ -104,7 +102,6 @@ test('official pack download enforces size and can be cancelled', async ({ page 
     }
   })
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
   const panel = page.locator('.character-import')
@@ -123,7 +120,6 @@ test('official pack download enforces size and can be cancelled', async ({ page 
 test('plays the selected catalogue action strip in Control Test while moving the player', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
   const png = await page.evaluate(() => {

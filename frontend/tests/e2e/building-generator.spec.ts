@@ -231,7 +231,6 @@ test('preset catalogue covers six styles with searchable categories, features an
 
 async function openGenerator(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Building generator', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Building generator', exact: true })).toBeVisible()

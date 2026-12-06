@@ -10,7 +10,6 @@ import {
   ExpandOutlined,
   FileGifOutlined,
   ForkOutlined,
-  GiftOutlined,
   GlobalOutlined,
   MergeCellsOutlined,
   ScissorOutlined,
@@ -73,7 +72,6 @@ export const RONIN_FEATURE_ENTRIES: readonly RoninProEntry[] = [
   { id: 'advancedPixel', Icon: ExperimentOutlined, titleKey: 'roninProAdvancedPixel', descKey: 'roninProAdvancedPixelCardDesc' },
   { id: 'pixelAlignment', Icon: AppstoreOutlined, titleKey: 'pixelAlignmentTitle', descKey: 'pixelAlignmentDesc' },
   { id: 'pixelEngine', Icon: ExperimentOutlined, titleKey: 'pixelEngineTitle', descKey: 'pixelEngineDesc' },
-  { id: 'nftClaim', Icon: GiftOutlined, titleKey: 'roninProNftClaim', descKey: 'roninProNftClaimDesc' },
   { id: 'rseprite', Icon: AppstoreOutlined, titleKey: 'roninProRseprite', descKey: 'roninProRsepriteCardDesc' },
 ]
 

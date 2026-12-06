@@ -48,7 +48,6 @@ async function connect(page: Page) {
 
 async function openFreeSequence(page: Page) {
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 }
 

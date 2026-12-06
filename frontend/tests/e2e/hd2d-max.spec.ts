@@ -37,7 +37,6 @@ test('checks raster limits before decoding and accepts rotated dimensions', asyn
 test('converts an intact Max+1 source with the selected CLI and exports exact Max+2 cells', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
   await page.getByText('Max+1 (384×832)', { exact: true }).last().click()

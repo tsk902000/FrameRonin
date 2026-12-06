@@ -5,7 +5,6 @@ import JSZip from 'jszip'
 test('exports a painted Godot scene and reusable 47-mask TileSet', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
-  await page.getByRole('button', { name: '继续使用' }).click()
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByLabel('Autotiles').selectOption('terrain47')
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])

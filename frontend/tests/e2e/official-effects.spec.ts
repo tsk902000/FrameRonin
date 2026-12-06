@@ -9,7 +9,6 @@ test('browse the publisher catalog and customize an exact public sample with a s
   // Card thumbnails stay offline; the sample routes registered later take precedence.
   await page.route('https://frameronin.com/effects/*.gif', route => route.abort())
   await page.goto('/')
-  await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Effects', exact: true }).click()
   const library = page.getByRole('region', { name: 'Publisher effects' })
   await expect(library.getByRole('heading', { name: /87/ })).toBeVisible()
