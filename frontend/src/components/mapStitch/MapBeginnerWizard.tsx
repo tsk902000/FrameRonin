@@ -14,7 +14,9 @@ import {
   mapTypePresets,
   type MapAspect,
 } from '../../lib/mapStylePresets'
+import { firstMapGuideReference, firstMapPromptWithGuide, type LayoutGuide } from '../../lib/mapLayoutGuide'
 import { fill, type MapStitchCopy } from './copy'
+import MapLayoutGuideField from './MapLayoutGuideField'
 
 const { Text } = Typography
 
@@ -118,6 +120,8 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
   const [using, setUsing] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
+  /** Beginner mode: the drawn layout guide (the custom mode's uploaded layout image is `layout`). */
+  const [guide, setGuide] = useState<LayoutGuide | null>(null)
   const request = useRef<AbortController | null>(null)
 
   useEffect(() => () => request.current?.abort(), [])
@@ -129,7 +133,9 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
   const mapRequest = { typeId, styleId, view: effectiveView, aspect, details }
   const customRequest = { description, view: effectiveView, aspect, hasLayout: Boolean(layout) }
   const problem = custom ? customRequestProblem(customRequest) : beginnerRequestProblem(mapRequest)
-  const prompt = problem ? '' : custom ? customMapPrompt(customRequest) : beginnerMapPrompt(mapRequest)
+  const prompt = problem ? ''
+    : custom ? customMapPrompt(customRequest)
+    : firstMapPromptWithGuide(beginnerMapPrompt(mapRequest), guide, aspect)
   const connected = Boolean(connection.agents?.[provider]) && Boolean(connection.token.trim())
 
   async function generate() {
@@ -139,7 +145,8 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
     setBusy(true)
     setError('')
     try {
-      const references = custom && layout ? [layout.file] : undefined
+      const guideImage = custom ? null : await firstMapGuideReference(guide, aspect)
+      const references = custom ? (layout ? [layout.file] : undefined) : (guideImage ? [guideImage] : undefined)
       const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal, references)
       const file = new File([blob], custom ? 'custom_map.png' : `beginner_map_${typeId}.png`, { type: 'image/png' })
       setPreview({ file, url: URL.createObjectURL(file) })
@@ -194,6 +201,7 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
         {!custom && <label>{copy.details}
           <Input.TextArea aria-label={copy.details} rows={2} maxLength={600} disabled={busy} placeholder={copy.detailsPlaceholder} value={details} onChange={event => setDetails(event.target.value)} />
         </label>}
+        {!custom && <MapLayoutGuideField lang={lang} aspect={aspect} value={guide} onChange={setGuide} disabled={busy} />}
         <label>{copy.promptPreview}
           <Input.TextArea aria-label={copy.promptPreview} readOnly rows={5} value={prompt} />
         </label>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Button, Select, Slider, Space, Typography } from 'antd'
 import { formatBytes, type ExpandSplit } from '../../lib/mapStitchCore'
 import { fill, type MapStitchCopy } from './copy'
+import type { StitchDownloadLabels } from './useStitchDownloads'
 
 const { Text, Title } = Typography
 
@@ -28,7 +29,14 @@ interface MapStitchToolbarProps {
   onHorizontalOverlap: (value: number) => void
   onVerticalOverlap: (value: number) => void
   onImport: () => void
+  /** Labels of the stitched PNG buttons, which name the active layer. */
+  downloadLabels: StitchDownloadLabels
+  /** A PNG, ZIP or PSD export is being built. */
+  downloading: boolean
+  /** Stitched PNG of the active layer. */
   onDownloadPng: () => void
+  /** One stitched PNG per layer, zipped. */
+  onDownloadLayers: () => void
   onDownloadPsd: () => void
   onToggleCards: () => void
   onTogglePan: () => void
@@ -75,8 +83,11 @@ export default function MapStitchToolbar(props: MapStitchToolbarProps) {
           <Slider min={0} max={50} step={1} value={props.verticalOverlap} onChange={props.onVerticalOverlap} tooltip={{ formatter: (value) => `${value}%` }} />
         </div>
         <Button icon={<UploadOutlined />} disabled={busy} onClick={props.onImport}>{hasSource ? '重新导入图片' : '导入图片'}</Button>
-        <Button icon={<DownloadOutlined />} disabled={!hasSource} onClick={props.onDownloadPng}>下载全部PNG</Button>
-        <Button icon={<DownloadOutlined />} disabled={!hasSource} onClick={props.onDownloadPsd}>下载PSD</Button>
+        <Button icon={<DownloadOutlined />} disabled={!hasSource || props.downloading} onClick={props.onDownloadPng}>{props.downloadLabels.layerPng}</Button>
+        <Button icon={<DownloadOutlined />} disabled={!hasSource || props.downloading} title={props.downloadLabels.allLayersHint} onClick={props.onDownloadLayers}>
+          {props.downloadLabels.allLayers}
+        </Button>
+        <Button icon={<DownloadOutlined />} disabled={!hasSource || props.downloading} onClick={props.onDownloadPsd}>下载PSD</Button>
         {hasSource && <MemoryChip copy={copy} memory={props.memory} limit={props.memoryLimit} />}
         <Button icon={props.cardsHidden ? <EyeOutlined /> : <EyeInvisibleOutlined />} disabled={!hasSource} aria-pressed={props.cardsHidden} onClick={props.onToggleCards}>
           {props.cardsHidden ? copy.showCards : copy.hideCards}

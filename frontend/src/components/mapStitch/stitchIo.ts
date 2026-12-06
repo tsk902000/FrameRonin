@@ -47,6 +47,8 @@ export interface GodotPackageOptions {
   expandSplit: number
   /** Recovery mode: no raw copies, only the object and mask layers. */
   lean?: boolean
+  /** Stream tile textures at runtime with editor previews; on unless explicitly false. */
+  streaming?: boolean
 }
 
 export async function exportGodotPackage(model: StitchModel, options: GodotPackageOptions): Promise<GodotExportResult & { filename: string }> {
@@ -59,7 +61,7 @@ export async function exportGodotPackage(model: StitchModel, options: GodotPacka
     name, view: options.view, scale: options.scale, pixelCrisp: options.pixelCrisp,
     source: { file: model.source.file.name, width: model.source.width, height: model.source.height },
     overlap: { horizontal_percent: options.overlap.horizontal, vertical_percent: options.overlap.vertical },
-    expandSplit: options.expandSplit, spawnTile, tiles, characters, license, lean: options.lean,
+    expandSplit: options.expandSplit, spawnTile, tiles, characters, license, lean: options.lean, streaming: options.streaming,
   })
   return { ...result, filename: `${name}_godot_package.zip` }
 }

@@ -14,6 +14,7 @@ import {
   type Tile,
   type TileKey,
 } from './mapStitchCore'
+import { adoptHostedStateKeys } from './mapStitchHostedState'
 import { normalizeTileRegions, scaleRegions, type TileRegions } from './mapStitchRegions'
 import { derivedLayers, type DerivedLayer, type TileLayerImages } from './mapTileLayers'
 import { readMapView, type MapView } from './mapView'
@@ -201,8 +202,10 @@ export async function loadStitchSnapshot(state: unknown, zip?: JSZip): Promise<S
     const source = await loadBoundedImageFile(await savedImageStateToFile(state.source, 'map_tile.png', archive))
     loaded.push(source)
     const tiles = normalizeTilesState(state.tiles)
+    // Hosted Map Stitch 2 states keep layers, regions and stacking order under their own keys.
+    const adopted = adoptHostedStateKeys(state, regionBoxResolver(tiles, source))
     const uploads = await loadSavedImages(state.tileUploads, 'tile', archive, loaded)
-    const layers = await loadSavedLayers(state.tileLayers, archive, loaded)
+    const layers = await loadSavedLayers(adopted.tileLayers, archive, loaded)
     return {
       view: readMapView(state.view),
       source,
@@ -210,8 +213,8 @@ export async function loadStitchSnapshot(state: unknown, zip?: JSZip): Promise<S
       uploads,
       layers,
       feathers: normalizeFeathersState(state.tileFeathers),
-      regions: normalizeTileRegions(state.tileRegions, regionBoxResolver(tiles, source)),
-      order: numberRecord(state.tileOrder, -999, 999),
+      regions: normalizeTileRegions(adopted.tileRegions, regionBoxResolver(tiles, source)),
+      order: numberRecord(adopted.tileOrder, -999, 999),
       hidden: booleanRecord(state.hiddenPreviewTiles),
       replacePixel: booleanRecord(state.replacePixelTiles),
     }

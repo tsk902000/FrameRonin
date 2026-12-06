@@ -38,6 +38,8 @@ var sheets: Array[Texture2D] = []
 
 
 func _ready() -> void:
+\t# The runtime regions script and the tile streamer follow actors in this group.
+\tadd_to_group("player")
 \tif not SIDE_VIEW:
 \t\tmotion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 \tfor path in CHARACTERS:
@@ -121,34 +123,6 @@ func _unhandled_input(event: InputEvent) -> void:
 `
 }
 
-export const OCCLUSION_FADE_SCRIPT = `extends Area2D
-## Fades the linked overlay while the player stands inside this occlusion region.
-
-@export var target_path: NodePath
-@export var faded_alpha := 0.45
-
-
-func _ready() -> void:
-\tbody_entered.connect(_on_body_entered)
-\tbody_exited.connect(_on_body_exited)
-
-
-func _on_body_entered(body: Node2D) -> void:
-\tif body is CharacterBody2D:
-\t\t_set_alpha(faded_alpha)
-
-
-func _on_body_exited(body: Node2D) -> void:
-\tif body is CharacterBody2D:
-\t\t_set_alpha(1.0)
-
-
-func _set_alpha(alpha: float) -> void:
-\tvar target := get_node_or_null(target_path) as CanvasItem
-\tif target != null:
-\t\ttarget.modulate.a = alpha
-`
-
 export function projectGodot(name: string, pixelCrisp: boolean): string {
   return [
     'config_version=5',
@@ -168,7 +142,7 @@ export function projectGodot(name: string, pixelCrisp: boolean): string {
   ].join('\n')
 }
 
-export function readmeText(characterNames: readonly string[], spawnFound: boolean): string {
+export function readmeText(characterNames: readonly string[], spawnFound: boolean, streaming = false): string {
   return [
     'FrameRonin Map Stitch - Godot 4.3+ project',
     '',
@@ -179,6 +153,15 @@ export function readmeText(characterNames: readonly string[], spawnFound: boolea
     '3. Drawn regions: collision blocks the player, adjust regions sort against the player by their lowest point,',
     '   occlusion regions draw above the player and fade while it stands inside, top regions always draw above.',
     '4. map_stitch_godot.json lets FrameRonin Map Stitch restore this map ("Load Godot").',
+    '5. The Map root runs scripts/map_runtime_regions.gd. Inspector toggles: enable_runtime_regions, fade_occlusion,',
+    '   show_adjust_ghost (translucent character over adjust regions) and show_air_wall_hint (dotted collision outline).',
+    '   It follows every Node2D in the groups listed in actor_groups: player, Player, npc_player and npc',
+    '   (FrameRonin NPC library bodies), so NPCs you add fade occlusions too.',
+    streaming
+      ? '6. Tiles stream at runtime (Tiles node, scripts/map_tile_streamer.gd): tiles near actors and the camera load on worker\n'
+        + '   threads and distant tiles are freed. The editor shows the 25% previews in previews/. Tune tile_window_radius,\n'
+        + '   max_tile_window_keys and max_async_loads_per_tick in the Inspector; untick streaming_enabled to load every tile.'
+      : '',
     '',
     `Characters: ${characterNames.join(', ')}. Original FrameRonin artwork, see characters/LICENSE.txt.`,
     spawnFound ? '' : 'Warning: no walkable spawn point was found. Leave open ground or adjust collision regions, then export again.',

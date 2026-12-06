@@ -6,7 +6,7 @@ import { MapArchiveReader } from '../../lib/mapRegionArchive'
 import { openRegionMap, type RegionMap } from '../../lib/mapRegionLayers'
 import { downloadBlob, getBaseName, isRecord, numberOr, safeFilename, type LoadedImage, type Tile } from '../../lib/mapStitchCore'
 import type { StitchModel } from '../../lib/mapStitchExport'
-import { readGodotStitch } from '../../lib/mapStitchGodotImport'
+import { GodotImagesMissingError, readGodotStitch } from '../../lib/mapStitchGodotImport'
 import { parseSettingsJson, settingsJson, type MapStitchSettings } from '../../lib/mapStitchSettings'
 import { appendSnapshot, loadStitchSnapshot, revokeSnapshotImages, type StitchSnapshot } from '../../lib/mapStitchState'
 import type { MapAspect } from '../../lib/mapStylePresets'
@@ -57,6 +57,12 @@ interface StitchIoOptions {
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
+/** Outcome of "Load Godot": loaded, failed (already reported) or waiting for images the manifest references. */
+export type GodotLoadResult =
+  | { status: 'loaded' }
+  | { status: 'failed' }
+  | { status: 'missing'; manifest: string; missing: readonly string[] }
 
 /** Saving, loading and appending stitch states, restoring Godot packages and the settings JSON. */
 export function useStitchIo(options: StitchIoOptions) {
@@ -152,10 +158,11 @@ export function useStitchIo(options: StitchIoOptions) {
     }
   }
 
-  const loadGodot = async (file: File | null) => {
-    if (!file) return
+  /** Restore from a Godot ZIP or loose manifest + images; reports missing images so the picker can ask for them. */
+  const loadGodot = async (files: readonly File[]): Promise<GodotLoadResult> => {
+    if (!files.length) return { status: 'failed' }
     try {
-      const restored = await readGodotStitch(file)
+      const restored = await readGodotStitch(files)
       applySnapshot(restored.snapshot)
       options.setLayerCopy(null)
       project.setSelectedKey(null)
@@ -165,8 +172,11 @@ export function useStitchIo(options: StitchIoOptions) {
       ui.setPan({ x: 0, y: 0 })
       ui.setZoom(options.fitZoom(restored.snapshot.source, Object.values(restored.snapshot.tiles)))
       message.success(copy.godotRestored)
+      return { status: 'loaded' }
     } catch (error) {
+      if (error instanceof GodotImagesMissingError) return { status: 'missing', manifest: error.manifest, missing: error.missing }
       message.error(errorText(error))
+      return { status: 'failed' }
     }
   }
 

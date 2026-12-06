@@ -95,6 +95,10 @@ interface MapTileFrameProps {
   activeLayer: StitchLayer
   /** True when the tile has its own image for the active derived layer. */
   hasActiveLayer: boolean
+  /** Drawing of the frame's layout guide, shown while the frame has no image. */
+  guidePreview?: ReactNode
+  /** Extra buttons in the selected frame's card (e.g. the layout guide). */
+  extraActions?: ReactNode
 }
 
 function FeatherButton({ side, value, icon, actions }: { side: Side; value: number; icon: ReactNode; actions: TileFrameActions }) {
@@ -169,6 +173,7 @@ function FrameCard(props: MapTileFrameProps) {
     <span className={`map-stitch-frame-actions ${overall && !isCenter ? 'map-stitch-frame-actions-wide' : ''}`}
       style={{ transform: `translate(-50%, -50%) scale(${1 / props.stageScale})` }} onClick={(event) => event.stopPropagation()}>
       <LayerFileButtons {...props} />
+      {props.extraActions}
       {overall && <>
         {!isCenter && <Button className="map-stitch-action-btn" loading={props.processing} onClick={actions.removeWatermark}>去水印</Button>}
         <Button className="map-stitch-action-btn" icon={<ExpandOutlined />} onClick={actions.expand}>扩展</Button>
@@ -204,6 +209,7 @@ export default function MapTileFrame(props: MapTileFrameProps) {
       {shown && (isCenter
         ? <img src={shown.url} alt="原图" style={{ maskImage: props.maskImage }} />
         : <FeatheredPreviewImage maskImage={props.maskImage} upload={shown} width={props.width} height={props.height} feather={props.feather} alt={`${label} preview`} />)}
+      {!overall && props.guidePreview}
       {props.overlay}
       {!isCenter && !props.cardsHidden && (
         <span className="map-stitch-frame-label" style={{ transform: `translate(-50%, -50%) scale(${1 / props.stageScale})` }}>

@@ -1,33 +1,28 @@
-import JSZip from 'jszip'
-import { MapArchiveReader } from './mapRegionArchive'
-import { CENTER_KEY, DEFAULT_FEATHER, isRecord, loadBoundedImageFile, numberOr, type ExpandSplit, type Feather, type LoadedImage, type Tile, type TileKey } from './mapStitchCore'
+import { CENTER_KEY, DEFAULT_FEATHER, isRecord, numberOr, type Feather, type LoadedImage, type Tile, type TileKey } from './mapStitchCore'
 import { GODOT_MANIFEST_FORMAT, GODOT_MANIFEST_NAME } from './mapStitchGodot'
+import {
+  GodotImageLoader, GodotImagesMissingError, MAX_GODOT_TILES, directoryOf, godotSources, readGodotJson, resolveGodotFile,
+  type GodotSourceFile, type GodotSourceSet, type RestoredGodotStitch,
+} from './mapStitchGodotFiles'
+import { isHostedGodotManifest, readHostedGodot } from './mapStitchGodotHosted'
 import { validateStitchRegion, type StitchRegion } from './mapStitchRegions'
 import { normalizeFeather, type StitchSnapshot } from './mapStitchState'
 import { derivedLayers, type DerivedLayer } from './mapTileLayers'
 import { readMapView } from './mapView'
 
-const ARCHIVE_BUDGET = 768 * 1024 * 1024
-const ENTRY_LIMIT = 96 * 1024 * 1024
-const MAX_TILES = 512
+export { GodotImagesMissingError, type RestoredGodotStitch } from './mapStitchGodotFiles'
+
 const IMAGE_PATH = /^(?:images|regions)\/[\w.,-]+\.png$/
+/** JSON files probed for a hosted manifest when the selection has no FrameRonin manifest. */
+const MAX_JSON_PROBES = 32
 
-export interface RestoredGodotStitch {
-  snapshot: StitchSnapshot
-  overlap: { horizontal: number; vertical: number }
-  expandSplit: ExpandSplit
-}
+interface LocalContext { set: GodotSourceSet; base: string; loader: GodotImageLoader; manifest: string }
 
-interface ArchiveContext { zip: JSZip; prefix: string; reader: MapArchiveReader; loaded: LoadedImage[] }
-
-async function readImage(ctx: ArchiveContext, path: unknown): Promise<LoadedImage> {
+function imageFile(ctx: LocalContext, path: unknown): GodotSourceFile {
   if (typeof path !== 'string' || !IMAGE_PATH.test(path)) throw new Error('Godot manifest 中的图片路径无效')
-  const entry = ctx.zip.file(ctx.prefix + path)
-  if (!entry) throw new Error(`Godot manifest 引用的图片不存在：${path}`)
-  const blob = await ctx.reader.read(entry, ENTRY_LIMIT)
-  const image = await loadBoundedImageFile(new File([blob], path.split('/').pop() ?? 'tile.png', { type: 'image/png' }))
-  ctx.loaded.push(image)
-  return image
+  const file = resolveGodotFile(ctx.set, path, [ctx.base])
+  if (!file) throw new GodotImagesMissingError(ctx.manifest, [path])
+  return file
 }
 
 function readTile(raw: unknown): Tile {
@@ -48,31 +43,25 @@ function readRegions(raw: unknown, width: number, height: number): StitchRegion[
   })
 }
 
-async function locateManifest(file: File): Promise<{ ctx: Omit<ArchiveContext, 'loaded'>; manifest: Record<string, unknown> }> {
-  if (/\.json$/i.test(file.name) || file.type === 'application/json') {
-    throw new Error('单独的 Godot manifest 不含图片，请选择导出的 Godot ZIP')
-  }
-  if (file.size > ARCHIVE_BUDGET) throw new Error('Godot ZIP 过大')
-  const zip = await JSZip.loadAsync(file)
-  const entry = zip.file(/(^|\/)map_stitch_godot\.json$/)[0]
-  if (!entry) throw new Error('Godot 项目中没有找到地图拼接 manifest')
-  const reader = new MapArchiveReader(ARCHIVE_BUDGET)
-  const manifest: unknown = JSON.parse(await (await reader.read(entry, 4 * 1024 * 1024)).text())
-  if (!isRecord(manifest) || manifest.version !== 1 || !Array.isArray(manifest.tiles) || !manifest.tiles.length || manifest.tiles.length > MAX_TILES) {
-    throw new Error('Godot manifest 无效')
-  }
-  return { ctx: { zip, reader, prefix: entry.name.slice(0, entry.name.length - GODOT_MANIFEST_NAME.length) }, manifest }
+/** Every image path a FrameRonin manifest needs, so missing files are reported together before decoding. */
+function localImagePaths(tiles: readonly unknown[], modern: boolean): string[] {
+  return tiles.flatMap(raw => {
+    if (!isRecord(raw)) return []
+    const overall = modern && typeof raw.raw === 'string' ? raw.raw : raw.image
+    const layerRecord = modern && isRecord(raw.layers) ? raw.layers : {}
+    return [overall, ...derivedLayers.map(layer => layerRecord[layer])].filter((path): path is string => typeof path === 'string')
+  })
 }
 
 interface ParsedTile { key: TileKey; tile: Tile; overall: LoadedImage; layers: Partial<Record<DerivedLayer, LoadedImage>>; feather: Feather; regions: StitchRegion[]; order: number }
 
-async function readTileEntry(raw: unknown, modern: boolean, ctx: ArchiveContext): Promise<ParsedTile> {
+async function readTileEntry(raw: unknown, modern: boolean, ctx: LocalContext): Promise<ParsedTile> {
   if (!isRecord(raw) || typeof raw.key !== 'string') throw new Error('Godot manifest 中的地图块数据无效')
-  const overall = await readImage(ctx, modern && typeof raw.raw === 'string' ? raw.raw : raw.image)
+  const overall = await ctx.loader.load(imageFile(ctx, modern && typeof raw.raw === 'string' ? raw.raw : raw.image))
   const layers: Partial<Record<DerivedLayer, LoadedImage>> = {}
   if (modern && isRecord(raw.layers)) {
     for (const layer of derivedLayers) {
-      if (raw.layers[layer] !== undefined) layers[layer] = await readImage(ctx, raw.layers[layer])
+      if (raw.layers[layer] !== undefined) layers[layer] = await ctx.loader.load(imageFile(ctx, raw.layers[layer]))
     }
   }
   return {
@@ -112,14 +101,15 @@ function toSnapshot(manifest: Record<string, unknown>, parsed: readonly ParsedTi
   }
 }
 
-/** Rebuild an editable Map Stitch project from a FrameRonin Godot ZIP. */
-export async function readGodotStitch(file: File): Promise<RestoredGodotStitch> {
-  const { ctx, manifest } = await locateManifest(file)
+async function readLocalGodot(set: GodotSourceSet, file: GodotSourceFile, manifest: Record<string, unknown>): Promise<RestoredGodotStitch> {
+  if (manifest.version !== 1 || !Array.isArray(manifest.tiles) || !manifest.tiles.length || manifest.tiles.length > MAX_GODOT_TILES) throw new Error('Godot manifest 无效')
   const modern = manifest.format === GODOT_MANIFEST_FORMAT
-  const loaded: LoadedImage[] = []
+  const ctx: LocalContext = { set, base: directoryOf(file.path), loader: new GodotImageLoader(), manifest: file.path }
+  const missing = localImagePaths(manifest.tiles, modern).filter(path => IMAGE_PATH.test(path) && !resolveGodotFile(set, path, [ctx.base]))
+  if (missing.length) throw new GodotImagesMissingError(file.path, [...new Set(missing)])
   try {
     const parsed: ParsedTile[] = []
-    for (const raw of manifest.tiles as unknown[]) parsed.push(await readTileEntry(raw, modern, { ...ctx, loaded }))
+    for (const raw of manifest.tiles as unknown[]) parsed.push(await readTileEntry(raw, modern, ctx))
     const overlap = isRecord(manifest.overlap) ? manifest.overlap : {}
     const split = manifest.expand_split
     return {
@@ -131,7 +121,42 @@ export async function readGodotStitch(file: File): Promise<RestoredGodotStitch> 
       expandSplit: split === 8 || split === 12 ? split : 4,
     }
   } catch (error) {
-    loaded.forEach(image => URL.revokeObjectURL(image.url))
+    ctx.loader.revokeAll()
     throw error
   }
+}
+
+type FoundManifest = { kind: 'local' | 'hosted'; file: GodotSourceFile; manifest: Record<string, unknown> }
+
+/** FrameRonin's map_stitch_godot.json first, then a hosted `<name>_godot.json`, then any other JSON in the selection. */
+async function findManifest(set: GodotSourceSet): Promise<FoundManifest> {
+  const byDepth = (a: GodotSourceFile, b: GodotSourceFile) => a.path.split('/').length - b.path.split('/').length
+  const local = set.files.filter(file => file.path.split('/').pop()!.toLowerCase() === GODOT_MANIFEST_NAME).sort(byDepth)[0]
+  if (local) {
+    const manifest = await readGodotJson(local)
+    if (!isRecord(manifest)) throw new Error('Godot manifest 无效')
+    return { kind: 'local', file: local, manifest }
+  }
+  const json = set.files.filter(file => /\.json$/i.test(file.path))
+  const ranked = [...json.filter(file => /_godot\.json$/i.test(file.path)), ...json.filter(file => !/_godot\.json$/i.test(file.path))]
+  for (const file of ranked.slice(0, MAX_JSON_PROBES)) {
+    let manifest: unknown
+    try {
+      manifest = await readGodotJson(file)
+    } catch {
+      continue
+    }
+    if (isHostedGodotManifest(manifest)) return { kind: 'hosted', file, manifest }
+  }
+  throw new Error(json.length ? 'Godot 项目中没有找到地图拼接 manifest' : '请同时选择 Godot manifest JSON（或选择导出的 Godot ZIP）')
+}
+
+/**
+ * Rebuild an editable Map Stitch project from a Godot export: a FrameRonin ZIP or a hosted Map Stitch 2 ZIP, or the
+ * manifest JSON with its images picked from an unzipped folder. Throws GodotImagesMissingError when images are missing.
+ */
+export async function readGodotStitch(files: readonly File[]): Promise<RestoredGodotStitch> {
+  const set = await godotSources(files)
+  const found = await findManifest(set)
+  return found.kind === 'hosted' ? readHostedGodot(set, found.file, found.manifest) : readLocalGodot(set, found.file, found.manifest)
 }

@@ -2,7 +2,11 @@ import JSZip from 'jszip'
 import type { PixelPoint } from './mapRegionPolygons'
 import { canvasToBlob, type Feather, type Tile, type TileKey } from './mapStitchCore'
 import { pointInPolygon, regionBounds, type StitchRegion, type StitchRegionKind } from './mapStitchRegions'
-import { OCCLUSION_FADE_SCRIPT, playerScript, projectGodot, readmeText } from './mapStitchGodotScripts'
+import { runtimeRegionsScript, tileStreamerScript } from './mapStitchGodotRuntime'
+import { playerScript, projectGodot, readmeText } from './mapStitchGodotScripts'
+import {
+  TILE_INDEX_FILE, TILE_STREAMER_PATH, previewBlob, previewPath, streamEntry, streamerNodeProperties, streamingManifest, tileIndexJson,
+} from './mapStitchGodotStreaming'
 import { derivedLayers, type DerivedLayer } from './mapTileLayers'
 import type { MapView } from './mapView'
 
@@ -47,7 +51,11 @@ export interface GodotExportInput {
   license?: string
   /** Recovery export that leaves out raw copies and the layers the scene does not use. */
   lean?: boolean
+  /** Stream tile textures at runtime around the actors and camera, with low-res editor previews (default on). */
+  streaming?: boolean
 }
+
+export const RUNTIME_REGIONS_PATH = 'scripts/map_runtime_regions.gd'
 
 export interface GodotExportResult { blob: Blob; spawn: { x: number; y: number } | null }
 
@@ -207,6 +215,30 @@ async function writeRegionSprites(zip: JSZip, tiles: readonly GodotTileInput[]):
   return sprites
 }
 
+/** Low-res copies of every ground and object texture, shown in the editor and while the full tile loads. */
+async function writePreviews(zip: JSZip, tiles: readonly GodotTileInput[], paths: ReadonlyMap<TileKey, TilePaths>): Promise<Set<string>> {
+  const written = new Set<string>()
+  for (const tile of tiles) {
+    const tilePaths = paths.get(tile.key)!
+    const sources: Array<[string, Blob | undefined]> = [[tilePaths.image, tile.render], [tilePaths.layers.object ?? '', tile.layers.object]]
+    for (const [path, blob] of sources) {
+      if (!path || !blob) continue
+      zip.file(previewPath(path), await previewBlob(blob))
+      written.add(previewPath(path))
+    }
+  }
+  return written
+}
+
+/** Streaming mode: one streamer node instead of a Sprite2D (and preloaded texture) per tile. */
+async function writeStreamingNodes(zip: JSZip, scene: SceneWriter, input: GodotExportInput, paths: ReadonlyMap<TileKey, TilePaths>): Promise<void> {
+  const previews = await writePreviews(zip, input.tiles, paths)
+  const entries = input.tiles.map(tile => streamEntry({ key: tile.key, pixel: tile.pixel, image: paths.get(tile.key)!.image, object: paths.get(tile.key)!.layers.object }, previews))
+  zip.file(TILE_INDEX_FILE, tileIndexJson(entries, { width: input.spawnTile.width, height: input.spawnTile.height }))
+  zip.file(TILE_STREAMER_PATH, tileStreamerScript())
+  scene.node('Tiles', 'Node2D', '.', streamerNodeProperties(scene.script(TILE_STREAMER_PATH)))
+}
+
 function writeLayerNodes(scene: SceneWriter, tiles: readonly GodotTileInput[], paths: ReadonlyMap<TileKey, TilePaths>): void {
   scene.node('Ground', 'Node2D', '.', ['z_index = -10'])
   for (const tile of tiles) {
@@ -256,6 +288,8 @@ function writeSortedNodes(scene: SceneWriter, sprites: readonly RegionSprite[], 
     scene.node(sprite.name, 'Sprite2D', 'Sorted', [
       `position = Vector2(${sprite.tile.pixel.x + sprite.left}, ${sprite.tile.pixel.y + sprite.bottom})`,
       'centered = false', `offset = Vector2(0, ${sprite.top - sprite.bottom})`, `texture = ExtResource("${texture}")`,
+      // The runtime regions script draws an actor's ghost while it stands inside this polygon above the baseline.
+      'metadata/region_kind = "adjust"', `metadata/region_polygon = ${polygonText(worldPoints(sprite.tile, sprite.points))}`,
     ])
   }
   const s = player.scale
@@ -267,18 +301,21 @@ function writeSortedNodes(scene: SceneWriter, sprites: readonly RegionSprite[], 
   scene.node('Camera', 'Camera2D', 'Sorted/Player', [`limit_left = ${box.minX}`, `limit_top = ${box.minY}`, `limit_right = ${box.maxX}`, `limit_bottom = ${box.maxY}`])
 }
 
-function writeOverlayNodes(scene: SceneWriter, sprites: readonly RegionSprite[], fadeScript: string | null): void {
+function writeOverlayNodes(scene: SceneWriter, sprites: readonly RegionSprite[]): void {
   scene.node('Top', 'Node2D', '.', ['z_index = 10'])
   const overlays = sprites.filter(s => s.kind === 'top' || s.kind === 'occlusion')
   for (const sprite of overlays) {
     const texture = scene.texture(sprite.path)
     scene.node(sprite.name, 'Sprite2D', 'Top', [`position = Vector2(${sprite.tile.pixel.x + sprite.left}, ${sprite.tile.pixel.y + sprite.top})`, 'centered = false', `texture = ExtResource("${texture}")`])
   }
-  if (!fadeScript) return
+  const occlusions = overlays.filter(s => s.kind === 'occlusion')
+  if (!occlusions.length) return
+  // Plain polygons read by the runtime regions script: any actor group (player or NPC) fades the linked overlay.
   scene.node('OcclusionAreas', 'Node2D', '.')
-  for (const sprite of overlays.filter(s => s.kind === 'occlusion')) {
+  for (const sprite of occlusions) {
     const area = `${sprite.name}_area`
-    scene.node(area, 'Area2D', 'OcclusionAreas', [`position = Vector2(${sprite.tile.pixel.x}, ${sprite.tile.pixel.y})`, `script = ExtResource("${fadeScript}")`, `target_path = NodePath("../../Top/${sprite.name}")`])
+    scene.node(area, 'Area2D', 'OcclusionAreas', [`position = Vector2(${sprite.tile.pixel.x}, ${sprite.tile.pixel.y})`, 'monitoring = false', 'monitorable = false',
+      `metadata/target = NodePath("../../Top/${sprite.name}")`])
     scene.node('Shape', 'CollisionPolygon2D', `OcclusionAreas/${area}`, [`polygon = ${polygonText(sprite.points)}`])
   }
 }
@@ -304,8 +341,12 @@ function manifestJson(input: GodotExportInput, paths: ReadonlyMap<TileKey, TileP
   return JSON.stringify({
     version: 1,
     format: GODOT_MANIFEST_FORMAT,
-    revision: 2,
+    // Revision 3 added runtime tile streaming and the runtime regions script; version 1 readers ignore the new keys.
+    revision: 3,
     view: input.view,
+    display_mode: streams(input) ? 'runtime_stream' : 'static',
+    ...(streams(input) ? { tile_streaming: streamingManifest() } : {}),
+    runtime_regions: { script: RUNTIME_REGIONS_PATH, enabled_default: true },
     export_scale: input.scale,
     pixel_crisp: input.pixelCrisp,
     coordinate_system: 'top_left_origin_y_down_pixels',
@@ -322,6 +363,10 @@ function manifestJson(input: GodotExportInput, paths: ReadonlyMap<TileKey, TileP
   }, null, 2)
 }
 
+function streams(input: GodotExportInput): boolean {
+  return input.streaming !== false
+}
+
 export async function buildGodotProject(input: GodotExportInput): Promise<GodotExportResult> {
   if (!input.tiles.length) throw new Error('No tiles to export')
   if (!input.characters.length) throw new Error('No characters to include')
@@ -334,21 +379,21 @@ export async function buildGodotProject(input: GodotExportInput): Promise<GodotE
   const spawn = findSpawnPoint(input.tiles, input.spawnTile, 8 * scale)
   const characterPaths = writeCharacters(zip, input.characters, input.license)
   zip.file('scripts/player.gd', playerScript({ characterPaths, frameCount: input.characters[0].frames, speed: 90 * scale, sideView: input.view === 'sideScroll' }))
-  const hasOcclusion = sprites.some(s => s.kind === 'occlusion')
-  if (hasOcclusion) zip.file('scripts/occlusion_fade.gd', OCCLUSION_FADE_SCRIPT)
+  zip.file(RUNTIME_REGIONS_PATH, runtimeRegionsScript())
   const playerScriptId = scene.script('scripts/player.gd')
-  const fadeScript = hasOcclusion ? scene.script('scripts/occlusion_fade.gd') : null
+  const runtimeScript = scene.script(RUNTIME_REGIONS_PATH)
   const firstSheet = scene.texture(`characters/${input.characters[0].id}-idle.png`)
-  scene.node('Map', 'Node2D', null, [`texture_filter = ${input.pixelCrisp ? 1 : 2}`])
-  writeLayerNodes(scene, input.tiles, paths)
+  scene.node('Map', 'Node2D', null, [`texture_filter = ${input.pixelCrisp ? 1 : 2}`, `script = ExtResource("${runtimeScript}")`])
+  if (streams(input)) await writeStreamingNodes(zip, scene, input, paths)
+  else writeLayerNodes(scene, input.tiles, paths)
   writeCollisionNodes(scene, input.tiles, box)
   const fallback = { x: Math.round(input.spawnTile.x + input.spawnTile.width / 2), y: Math.round(input.spawnTile.y + input.spawnTile.height / 2) }
   writeSortedNodes(scene, sprites, { spawn: spawn ?? fallback, scale, firstSheet, script: playerScriptId, box })
-  writeOverlayNodes(scene, sprites, fadeScript)
+  writeOverlayNodes(scene, sprites)
   writeHud(scene, Boolean(spawn))
   zip.file('Map.tscn', scene.toString())
   zip.file('project.godot', projectGodot(input.name, input.pixelCrisp))
-  zip.file('README.txt', readmeText(input.characters.map(c => c.name), Boolean(spawn)))
+  zip.file('README.txt', readmeText(input.characters.map(c => c.name), Boolean(spawn), streams(input)))
   zip.file(GODOT_MANIFEST_NAME, manifestJson(input, paths, spawn, box))
   return { blob: await zip.generateAsync({ type: 'blob' }), spawn }
 }

@@ -1,0 +1,148 @@
+.map-layout-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .map-layout-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.map-layout-canvas {
+  position: relative;
+  width: 100%;
+  max-height: 62vh;
+  overflow: hidden;
+  border: 1px solid #9a8b78;
+  border-radius: 6px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #ece6dc 25%, transparent 25%),
+    linear-gradient(-45deg, #ece6dc 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ece6dc 75%),
+    linear-gradient(-45deg, transparent 75%, #ece6dc 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+.map-layout-canvas svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.map-layout-canvas svg[data-tool='element'] {
+  cursor: move;
+}
+
+.map-layout-canvas svg:focus-visible {
+  outline: 2px solid #3e8ed0;
+  outline-offset: -2px;
+}
+
+.map-layout-draft {
+  opacity: 0.7;
+}
+
+.map-layout-vertex {
+  fill: #fff;
+  stroke: #222;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.map-layout-element-frame {
+  stroke: rgba(34, 34, 34, 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.map-layout-element-selected {
+  stroke: #3e8ed0;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.map-layout-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.map-layout-legend-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.map-layout-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 3px;
+}
+
+.map-layout-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.map-layout-thumb {
+  width: 96px;
+  height: auto;
+  border: 1px solid #9a8b78;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.map-stitch-guide-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.map-style-uploads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.map-style-uploads .map-style-ref {
+  position: relative;
+  display: inline-block;
+  cursor: default;
+}
+
+.map-style-uploads .map-style-ref .ant-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+.map-style-inference {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px dashed #9a8b78;
+  border-radius: 6px;
+}
