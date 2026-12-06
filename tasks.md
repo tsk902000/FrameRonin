@@ -83,12 +83,16 @@ These come from the December 6 audit of the hosted remote modules. Items are ord
 - [ ] **GameMaker Studio 2 tile export.** Not built: the `.yy`/`.yyp` schema cannot be validated without a GameMaker install or a format reference. Tiled JSON is the current route.
 - [ ] **Live agent smoke run.** Run a few real generations through Codex, Antigravity and Claude (template, Free Sequence, Wuxia roster) to check output quality, since all automated tests used fixture providers.
 
-## 4. Intentionally different (no task unless the policy changes)
+## 4. Intentionally not copied (no task unless the policy changes)
 
-- Publisher assets (sprites, preset sheets, the 2,000-character and 360-NPC libraries, 300+ weapon presets, private Studio templates such as the Three Kingdoms cavalry and V3A/V3B recipes, tutorial media, paid plugin editions) are not copied. Local replacements are original.
-- Paid hosted routes and accounts (recharge credits, Studio API modes, priced quality tiers, Banana/Seedream model choices, the paid-task listing, server-side result retention) are replaced by local agents and local history. Hosted jobs can still be recovered by ID.
-- Bring-your-own-key image routes and browser-direct model presets are not offered; model keys stay in the local bridge's memory.
-- Output fidelity depends on the selected local agent; prompts, layouts and processing graphs are locally authored.
+These four areas are left out on purpose. Local equivalents are original, and nothing here should be copied from frameronin.com.
+
+- **Publisher art.** Sprites, preset sheets, the 2,000-character and 360-NPC libraries, 300+ weapon presets, tutorial media and paid plugin editions belong to the publisher. Local replacements are original; where the hosted page offers samples publicly, they are fetched on demand and never bundled.
+- **Private server templates.** Prompt templates that live only on the hosted server (for example the protected Studio templates such as the Three Kingdoms cavalry, the V3A/V3B recipes, 八方向加待机, and the bodies behind the Free Sequence template tokens) are not visible in the client and are not reproduced. Local prompts, layouts and processing graphs are written from scratch, using only public structure such as titles, categories, fields and frame counts.
+- **Paid accounts and routes.** Recharge credits, Studio and recharge API modes, priced quality tiers, hosted model choices (Banana, Seedream), the paid-task listing and server-side result retention are replaced by the selected local agent and local history. Existing hosted jobs can still be recovered by ID.
+- **API keys held in the browser.** Bring-your-own-key image routes and browser-direct model presets (keys stored in the page or localStorage) are not offered. Model keys go through the local bridge and stay in its memory; the recharge key used for hosted job recovery is kept in memory only, with just a fingerprint on disk.
+
+Output fidelity depends on the selected local agent, so poses, facing and image quality still need a visual check.
 
 ## 5. Housekeeping
 
