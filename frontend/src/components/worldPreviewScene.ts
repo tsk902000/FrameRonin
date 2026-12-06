@@ -8,16 +8,22 @@ import { HOTSPOT_STYLE } from './worldMapPainter'
 
 const toLinear = (c: number) => Math.pow(c / 255, 2.2)
 
+/** Most preview cells per side: a large world (513/1025 grid) shows every 2nd or 4th sample. */
+const PREVIEW_CELLS = 256
+
 function terrainMesh(world: GeneratedWorld): THREE.Mesh {
-  const { side, span, heights, relief } = world.terrain
+  const { side: full, span, heights, relief } = world.terrain
+  let stride = 1
+  while ((full - 1) / stride > PREVIEW_CELLS && (full - 1) % (stride * 2) === 0) stride *= 2
+  const side = (full - 1) / stride + 1
   const positions = new Float32Array(side * side * 3)
   const colors = new Float32Array(side * side * 3)
   const surface = surfaceColors(worldField(world), world.biomes)
   const indices: number[] = []
-  for (let i = 0; i < heights.length; i++) {
-    const x = i % side, z = Math.floor(i / side)
-    positions.set([(x / (side - 1) - 0.5) * span, heights[i] * relief, (z / (side - 1) - 0.5) * span], i * 3)
-    colors.set([toLinear(surface[i * 3]), toLinear(surface[i * 3 + 1]), toLinear(surface[i * 3 + 2])], i * 3)
+  for (let i = 0; i < side * side; i++) {
+    const x = i % side, z = Math.floor(i / side), at = z * stride * full + x * stride
+    positions.set([(x / (side - 1) - 0.5) * span, heights[at] * relief, (z / (side - 1) - 0.5) * span], i * 3)
+    colors.set([toLinear(surface[at * 3]), toLinear(surface[at * 3 + 1]), toLinear(surface[at * 3 + 2])], i * 3)
     if (x + 1 < side && z + 1 < side) indices.push(i, i + side, i + 1, i + 1, i + side, i + side + 1)
   }
   const geometry = new THREE.BufferGeometry()

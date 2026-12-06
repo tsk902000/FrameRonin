@@ -7,6 +7,9 @@ import type { PlantAssets } from '../lib/plantAssets'
 import { startRefinement, type RefineSession } from '../lib/worldRefine'
 import { plantAssetCopy } from './plantAssetCopy'
 import { RegionMemoryError } from '../lib/worldRegionPlan'
+import { WorldMemoryError, WorldTimeoutError } from '../lib/worldLargeGrid'
+import { landformGridWorld } from '../lib/worldLargeRefine'
+import { worldLargeCopy } from './worldLargeCopy'
 import type { worldCopy } from './worldGeneratorCopy'
 
 const MAX_RECIPE_BYTES = 100_000
@@ -43,14 +46,22 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
   const [error, setError] = useState('')
   const [farShadows, setFarShadows] = useState(true)
   const [shadowProxies, setShadowProxies] = useState(false)
+  const [shadowImpostors, setShadowImpostors] = useState(false)
+  const lc = worldLargeCopy[lang]
+  // The Terrain Editor and terrain project files hold at most 257 × 257 samples: a large world goes there on its landform grid.
+  const largeWorld = world !== null && world.terrain.side > world.options.side
 
   async function exportProject() {
     setError('')
     setBusy(true)
     try {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
-      download(await worldProject(await worldFor(options), { addon, vegetation: { assets, farShadows, shadowProxies } }), 'frameronin-world.zip')
-    } catch (e) { setError(e instanceof RegionMemoryError ? c.regionMemory(e.megabytes, e.limit) : e instanceof Error ? e.message : String(e)) }
+      const vegetation = { assets, farShadows, shadowProxies, shadowImpostors }
+      download(await worldProject(await worldFor(options), { addon, vegetation }), 'frameronin-world.zip')
+    } catch (e) {
+      setError(e instanceof RegionMemoryError ? c.regionMemory(e.megabytes, e.limit) : e instanceof WorldTimeoutError ? lc.timeout(e.seconds)
+        : e instanceof WorldMemoryError ? lc.memory(e.megabytes, e.limit) : e instanceof Error ? e.message : String(e))
+    }
     finally { setBusy(false) }
   }
 
@@ -68,6 +79,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
       {withAddon && <small>{c.addonHint} {c.addonOneTerrain}</small>}
       <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
       <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
+      <Checkbox checked={shadowImpostors && farShadows} disabled={!farShadows} onChange={e => setShadowImpostors(e.target.checked)} title={lc.impostorsHint}>{lc.impostors}</Checkbox>
     </Flex>
     <Button type="primary" loading={busy} disabled={!world} onClick={exportProject}>{c.export}</Button>
     <Flex gap={8} wrap>
@@ -75,8 +87,9 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
       <label>{c.loadRecipe} <input type="file" accept=".json,application/json" aria-label={c.loadRecipe}
         onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void loadRecipe(file) }} /></label>
     </Flex>
-    <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(world)], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
-    <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(world, assets))}>{c.editTerrain}</Button>
+    <Button disabled={!world} onClick={() => world && download(new Blob([worldTerrainJson(landformGridWorld(world))], { type: 'application/json' }), 'world.terrain.project.json')}>{c.saveTerrain}</Button>
+    <Button disabled={!world} onClick={() => world && onOpenTerrain(startRefinement(landformGridWorld(world), assets))}>{c.editTerrain}</Button>
+    {largeWorld && <small>{lc.refineLarge}</small>}
     <a href="https://frameronin.com/terrain-plugin" target="_blank" rel="noreferrer">{c.publisher}</a>
     {error && <Alert type="error" title={error} />}
   </>

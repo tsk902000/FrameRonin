@@ -31,7 +31,22 @@ export interface VegetationExportOptions {
    * stamped (metadata/frameronin_plant_list) so the Terrain add-on may rebuild it from that list when the scene loads.
    */
   fromPlantList?: boolean
+  /**
+   * True: beyond the first detail level, plants with detail levels cast their shadows from a shadow-only impostor (a
+   * low-poly spindle fitted to the lowest level's bounds) instead of the visible levels; level 0 keeps its own shadow.
+   * Needs farShadows; takes the place of shadowProxies. Default false.
+   */
+  shadowImpostors?: boolean
 }
+
+/**
+ * Godot import settings of a plant asset GLB: automatic mesh LODs and shadow meshes are generated on import, and
+ * vegetation.gd hands the imported meshes to its MultiMeshes unchanged, so they keep those LODs.
+ */
+export const PLANT_GLB_IMPORT = [
+  '[remap]', '', 'importer="scene"', 'type="PackedScene"', '', '[params]', '',
+  'meshes/generate_lods=true', 'meshes/create_shadow_meshes=true', '',
+].join('\n')
 
 export interface VegetationNodeOptions extends VegetationExportOptions {
   span: number
@@ -136,7 +151,11 @@ function colliderFloats(members: readonly VegetationInstance[], part: Part, asse
 /** Writes the asset files of the dock into <dir>/vegetation/ and returns how many were bundled. */
 export function writeVegetationAssets(zip: JSZip, dir: string, assets?: PlantAssets): number {
   const list = assetList(assets)
-  for (const asset of list) zip.file(`${dir}/${VEGETATION_ASSET_DIR}/${assetFileName(asset)}`, asset.data)
+  for (const asset of list) {
+    const path = `${dir}/${VEGETATION_ASSET_DIR}/${assetFileName(asset)}`
+    zip.file(path, asset.data)
+    if (asset.type === 'mesh') zip.file(path + '.import', PLANT_GLB_IMPORT)
+  }
   return list.length
 }
 
@@ -185,7 +204,8 @@ class VegetationResources {
 /** Node properties of a group: detail levels for procedural parts and meshes, one level for sprites. */
 function levelProps(group: Group, resources: VegetationResources, asset: PlantAsset | undefined, o: VegetationNodeOptions): string[] {
   const ranges = vegetationRanges(group.part, o.span), far = ranges[ranges.length - 1]
-  const shadows = ['metadata/far_shadows = ' + (o.farShadows ?? true), ...(o.shadowProxies ? ['metadata/shadow_proxy = true'] : [])]
+  const shadows = ['metadata/far_shadows = ' + (o.farShadows ?? true), ...(o.shadowProxies ? ['metadata/shadow_proxy = true'] : []),
+    ...(o.shadowImpostors ? ['metadata/shadow_impostor = true'] : [])]
   if (asset?.type === 'sprite') return ['cast_shadow = 0', `visibility_range_end = ${num(far)}`, `visibility_range_end_margin = ${RANGE_MARGIN}.0`]
   const lodRanges = 'metadata/lod_ranges = PackedFloat32Array(' + ranges.map(num).join(', ') + ')'
   if (asset) {
@@ -194,8 +214,9 @@ function levelProps(group: Group, resources: VegetationResources, asset: PlantAs
       'metadata/fallback_mesh = ' + resources.mesh(group.part), lodRanges, ...shadows, 'metadata/asset_size = ' + num(asset.size)]
   }
   const lods = PARTS[group.part].lods.map((_, k) => resources.mesh(group.part, k + 1))
-  // With a shadow proxy, level 0 (this node's own mesh) leaves its shadow to the proxy as well.
-  return [...(lods.length && o.shadowProxies ? ['cast_shadow = 0'] : []), `visibility_range_end = ${num(ranges[0])}`,
+  // With a shadow proxy, level 0 (this node's own mesh) leaves its shadow to the proxy as well (an impostor leaves it).
+  const proxied = o.shadowProxies && !(o.shadowImpostors && (o.farShadows ?? true))
+  return [...(lods.length && proxied ? ['cast_shadow = 0'] : []), `visibility_range_end = ${num(ranges[0])}`,
     `visibility_range_end_margin = ${RANGE_MARGIN}.0`, ...(lods.length ? [lodRanges, 'metadata/lod_meshes = [' + lods.join(', ') + ']', ...shadows] : [])]
 }
 

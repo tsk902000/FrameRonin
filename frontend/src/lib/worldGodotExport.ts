@@ -14,6 +14,7 @@ import { overviewScene, worldScene } from './worldGodotScene'
 import { WORLD_SLOTS, worldSlotArray, worldSplatSlots } from './worldMaterials'
 import { lakeMesh, partsGLB, riverMesh, roadMesh } from './worldMeshes'
 import { NAVIGATION_GD, NAVIGATION_SCRIPT } from './worldNavigation'
+import { NAVIGATION_TILES_GD, NAVIGATION_TILES_SCRIPT } from './worldNavigationTiles'
 import { paintedWorldTerrain, WORLD_BIOME_MIX, worldControls } from './worldPaint'
 import { biomePng, heightmap16 } from './worldRasters'
 import { assertRegionMemory, planRegions, type RegionPlan } from './worldRegionPlan'
@@ -72,7 +73,7 @@ export { worldField } from './worldSample'
  */
 export function worldRegionPlan(world: GeneratedWorld, editable = false): RegionPlan | null {
   if (editable) return null
-  return planRegions({ options: world.options, side: world.terrain.side, detailSide: world.detail?.side ?? 0, painted: Boolean(world.terrain.paint) })
+  return planRegions({ options: world.options, side: world.terrain.side, detailSide: world.detail?.side ?? 0 })
 }
 
 /** Rivers, lakes and roads as GLB files; returns which ones exist. */
@@ -156,6 +157,7 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, option
   zip.file('world/terrain_data.gd', TERRAIN_DATA_GD)
   zip.file('world/terrain_layers.gd', terrainLayersScript('world'))
   zip.file('world/' + NAVIGATION_SCRIPT, NAVIGATION_GD)
+  if (plan) zip.file('world/' + NAVIGATION_TILES_SCRIPT, NAVIGATION_TILES_GD)
   if (world.vegetation.length || editable) zip.file('world/vegetation.gd', VEGETATION_GD)
   const assets = writeVegetationAssets(zip, 'world', options.vegetation?.assets)
   zip.file('world/water.gdshader', WATER_SHADER)

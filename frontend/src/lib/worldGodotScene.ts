@@ -2,6 +2,7 @@
 import { GODOT_ADDON_DIRS } from './godotAddons'
 import { addVegetationNodes, type VegetationExportOptions } from './vegetationGodot'
 import { addNavigation } from './worldNavigation'
+import { addTiledNavigation } from './worldNavigationTiles'
 import { REGION_FAR_FILE, REGION_HEIGHTS_FILE, REGION_LOADER_SCRIPT } from './worldRegionScript'
 import { CLOUD_COVER } from './worldSky'
 import type { GeneratedWorld, WorldPoint, WorldWeather } from './worldTypes'
@@ -195,7 +196,9 @@ export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): strin
   addPaths(scene, world)
   addMarkers(scene, world)
   addVegetationNodes(scene, world.vegetation, { span, dir: 'world', ...files.vegetation })
-  addNavigation(scene, { dir: 'world', parent: '.', span, relief, waterLevel: world.seaLevel })
+  // A region-tiled terrain gets one navigation tile per loaded region instead of one mesh over the loaded area.
+  const navigation = files.regions ? addTiledNavigation : addNavigation
+  navigation(scene, { dir: 'world', parent: '.', span, relief, waterLevel: world.seaLevel })
   return scene.toString()
 }
 
