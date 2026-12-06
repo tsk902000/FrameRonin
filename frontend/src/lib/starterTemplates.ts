@@ -1,6 +1,6 @@
 /** Starter character templates: single sprites, multi-size sheets, batch conversion and the high-pixel pair. */
 export type StarterTemplateId =
-  | 'fixed-height' | 'trimmed' | 'classic' | 'source-height' | 'multisize' | 'multisize-2' | 'nine-head'
+  | 'fixed-height' | 'trimmed' | 'classic' | 'single-128' | 'source-height' | 'multisize' | 'multisize-2' | 'nine-head'
   | 'more-sizes' | 'custom-height' | 'multi-image' | 'high-pixel'
 
 export type StarterKind = 'single' | 'sheet' | 'dual' | 'batch'
@@ -21,6 +21,8 @@ export interface StarterTemplate {
 }
 
 export const LOGICAL_CANVAS = 256
+/** Logical canvas of the single 128 template: one character and its gear, trimmed to their outline afterwards. */
+export const SINGLE_CANVAS = 128
 export const FIXED_HEIGHTS: readonly number[] = [256, 224, 192, 160, 128, 96, 64, 32]
 export const HEIGHT_MIN = 32
 export const HEIGHT_MAX = 256
@@ -35,6 +37,7 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
   { id: 'fixed-height', kind: 'single', usesHeight: true, reference: 'optional' },
   { id: 'trimmed', kind: 'single', usesHeight: true, reference: 'optional' },
   { id: 'classic', kind: 'single', usesHeight: false, reference: 'optional' },
+  { id: 'single-128', kind: 'single', usesHeight: false, reference: 'optional' },
   { id: 'source-height', kind: 'single', usesHeight: true, reference: 'required' },
   { id: 'multisize', kind: 'sheet', usesHeight: false, reference: 'optional', slots: [144, 112, 80, 56, 40, 28].map(height => ({ height })) },
   { id: 'multisize-2', kind: 'sheet', usesHeight: false, reference: 'optional', slots: [96, 84, 72, 64, 56, 48, 40, 34, 28, 22].map(height => ({ height })) },
@@ -114,6 +117,12 @@ function singleLines(input: StarterPromptInput): string[] {
       return ['Create one original, highly detailed full-body pixel-art character with fine, deliberate pixel clusters, suitable for a sprite about 384 pixels tall.']
     case 'classic':
       return ['Create one original full-body pixel-art game character with a clear readable silhouette and hard pixel edges.']
+    case 'single-128':
+      return [
+        `Draw one original full-body pixel-art game character on a square sheet that stands for a ${SINGLE_CANVAS}×${SINGLE_CANVAS} logical pixel canvas, one art pixel per logical pixel.`,
+        'Include any weapon, shield or carried gear with the character, and keep all of it inside the canvas with at least 6 logical pixels of empty background on every side; the figure fills most of the height.',
+        'Use hard pixel edges, a limited palette and a clean dark outline so it reads clearly at this size.',
+      ]
     default:
       return [`Create one original full-body pixel-art game character designed to read clearly as a ${input.height}-pixel-tall sprite, with hard pixel edges.`]
   }

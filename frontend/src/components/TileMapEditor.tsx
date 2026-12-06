@@ -317,8 +317,8 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
         <Button type={adjust ? 'default' : 'primary'} onClick={() => setAdjust(false)}>{t('tileMapTitle')}</Button>
         <Button type={adjust ? 'primary' : 'default'} onClick={() => setAdjust(true)}>{{en:'Tile Adjustment Pro',zh:'瓦片调整 Pro',ja:'タイル調整 Pro'}[lang]}</Button>
       </Flex>
-      <div hidden={!adjust}><TileMapEditorAdjust onPaint={async (file, tileWidth, tileHeight) => {
-        if (await project.importAtlas(file, { tileSize: { tileWidth, tileHeight } })) setAdjust(false)
+      <div hidden={!adjust}><TileMapEditorAdjust onPaint={async (file, tileWidth, tileHeight, rule) => {
+        if (await project.importAtlas(file, { tileSize: { tileWidth, tileHeight }, rule })) setAdjust(false)
       }} /></div>
       <div hidden={adjust}>
       <Typography.Paragraph type="secondary">{t('tileMapIntro')}</Typography.Paragraph>

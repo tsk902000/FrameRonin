@@ -4,7 +4,6 @@ import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, S
 import zhCN from 'antd/locale/zh_CN'
 import enUS from 'antd/locale/en_US'
 import jaJP from 'antd/locale/ja_JP'
-import type { ThemeConfig } from 'antd'
 import AgentImageProvider from './agentImage/Provider'
 import { useAgentImageGenerator } from './agentImage/context'
 import { AuthProvider } from './auth/context'
@@ -13,7 +12,8 @@ import { ImageStashProvider } from './stash/context'
 import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
-import FeatureIndex, { type HomeTheme } from './components/FeatureIndex'
+import FeatureIndex from './components/FeatureIndex'
+import { applySiteTheme, readSiteTheme, siteThemeConfig, storeSiteTheme, type HomeTheme } from './config/siteThemes'
 import { homeKeys } from './config/featureDestinations'
 import { useAppRoute } from './config/useAppRoute'
 import type { Terrain } from './lib/terrain'
@@ -86,6 +86,7 @@ import UploadStep from './components/UploadStep'
 import type { JobParams } from './api'
 import type { Lang } from './i18n/locales'
 import './App.css'
+import './siteThemes.css'
 
 const { Header, Content, Footer } = Layout
 
@@ -151,10 +152,8 @@ function AppHeaderRight({ lang, setLang, onOpenDirections }: { lang: Lang; setLa
 function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
-  const [theme, setTheme] = useState<HomeTheme>(() => {
-    try { const v = localStorage.getItem('frameronin-theme'); if (v === 'forest' || v === 'ocean') return v } catch { /* use default theme */ }
-    return 'wasteland'
-  })
+  const [theme, setTheme] = useState<HomeTheme>(readSiteTheme)
+  useEffect(() => applySiteTheme(theme), [theme])
   const stashPanel = useRef<{ open: () => void }>(null)
   const [sequenceReference, setSequenceReference] = useState<File>()
   const [controlAction, setControlAction] = useState<{ file: File; fps: number }>()
@@ -262,34 +261,7 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [mode, showMigrationNotice, openTool])
 
-  const wastelandTheme: ThemeConfig = {
-    token: {
-      colorPrimary: '#b55233',
-      colorPrimaryHover: '#c45c3e',
-      colorPrimaryActive: '#9a4529',
-      colorBorder: '#9a8b78',
-      colorBorderSecondary: '#b8a898',
-      colorBgContainer: '#ede6dc',
-      colorBgLayout: '#c9bfb0',
-      colorText: '#3d3428',
-      colorTextSecondary: '#6b5d4d',
-    },
-    components: {
-      Card: {
-        headerBg: 'transparent',
-      },
-      Steps: {
-        colorPrimary: '#b55233',
-        colorText: '#3d3428',
-        colorTextDescription: '#6b5d4d',
-      },
-    },
-  }
-
-  const accent = theme === 'ocean' ? '#24608b' : '#326e51'
-  const selectedTheme = theme === 'wasteland' ? wastelandTheme : { ...wastelandTheme, token: { ...wastelandTheme.token,
-    colorPrimary: accent, colorPrimaryHover: accent, colorPrimaryActive: accent,
-    colorBgContainer: theme === 'ocean' ? '#f0f6fa' : '#edf5ee', colorBgLayout: theme === 'ocean' ? '#c4d7e4' : '#c8d9c9' } }
+  const selectedTheme = siteThemeConfig(theme)
   return (
     <ConfigProvider locale={antdLocales[lang]} theme={selectedTheme}>
       <AuthProvider>
@@ -395,7 +367,7 @@ function App() {
             <Card>
               <FeatureIndex onSelect={openTool} onStash={() => stashPanel.current?.open()} onOpenDirections={openDirectionsGrid} theme={theme} onTheme={value => {
                 setTheme(value)
-                try { localStorage.setItem('frameronin-theme', value) } catch { /* current session remains usable */ }
+                storeSiteTheme(value) // false when storage is blocked: the theme still applies this session
               }}>
               <ModeSelector
                 onSelect={(m, layout) => {

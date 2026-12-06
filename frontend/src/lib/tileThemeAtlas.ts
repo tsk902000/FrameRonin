@@ -138,18 +138,25 @@ const QUARTERS = [
   [1, 8, 128, NW, N, W, 0, 0], [1, 2, 16, NE, N, E, 1, 0], [4, 8, 64, SW, S, W, 0, 1], [4, 2, 32, SE, S, E, 1, 1],
 ] as const
 
+/** Tile side of the nine-grid cells (even; default THEME_CELL) and the inside-corner notch radius in pixels. */
+export interface BlobComposeOptions {
+  size?: number
+  notch?: number
+}
+
 /** One Blob 47 tile composed from quarter tiles of the nine-grid; inside corners cut a notch of border terrain. */
-export function composeBlobTile(mask: number, nine: Nine): ImageData {
-  const out = new ImageData(THEME_CELL, THEME_CELL)
-  const half = THEME_CELL / 2, notch = THEME_CELL / NOTCH_DIVISOR
+export function composeBlobTile(mask: number, nine: Nine, options: BlobComposeOptions = {}): ImageData {
+  const size = options.size ?? THEME_CELL
+  const out = new ImageData(size, size)
+  const half = size / 2, notch = options.notch ?? size / NOTCH_DIVISOR
   for (const [vertical, horizontal, diagonal, corner, verticalOpen, horizontalOpen, kx, ky] of QUARTERS) {
     const a = (mask & vertical) !== 0, b = (mask & horizontal) !== 0
     const source = a && b ? C : a ? horizontalOpen : b ? verticalOpen : corner
     const inner = a && b && !(mask & diagonal)
     for (let y = ky * half; y < (ky + 1) * half; y++) for (let x = kx * half; x < (kx + 1) * half; x++) {
-      const dx = kx ? THEME_CELL - 0.5 - x : x + 0.5, dy = ky ? THEME_CELL - 0.5 - y : y + 0.5
+      const dx = kx ? size - 0.5 - x : x + 0.5, dy = ky ? size - 0.5 - y : y + 0.5
       const from = nine[inner && dx * dx + dy * dy < notch * notch ? corner : source]
-      const i = (y * THEME_CELL + x) * 4
+      const i = (y * size + x) * 4
       out.data.set(from.data.subarray(i, i + 4), i)
     }
   }

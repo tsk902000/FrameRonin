@@ -58,7 +58,7 @@ function fieldMatches(field: CharacterField, regular: boolean, query: string): b
   const needle = query.trim().toLowerCase()
   if (!needle) return true
   const labels = Object.values(field.label)
-  const options = fieldOptions(field, regular).flatMap(option => [option.zh, option.en])
+  const options = fieldOptions(field, regular).flatMap(option => [option.zh, option.en, option.ja])
   return [...labels, ...options].some(value => value.toLowerCase().includes(needle))
 }
 

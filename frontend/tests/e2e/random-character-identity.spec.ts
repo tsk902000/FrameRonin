@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SETTING_PACKS, type SettingPack } from '../../src/lib/randomCharacterPacks'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
@@ -71,16 +72,16 @@ test('regular characters come from one coherent setting and the designer can be 
   await page.getByRole('button', { name: 'Random character designer' }).click()
   const designer = page.getByRole('dialog', { name: 'Random character designer' })
   await designer.getByRole('checkbox', { name: /^Regular/ }).check()
-  const packs: Record<string, { top: string[]; shoes: string[] }> = {
-    'wuxia martial world': { top: ['short martial jacket', 'rough cloth robe', 'embroidered wrap top', 'narrow-sleeved archer coat'], shoes: ['cloth shoes', 'straw sandals', 'black cloth ankle boots'] },
-    'medieval sword and sorcery': { top: ['linen shirt with a leather vest', 'mail shirt', 'belted tunic', 'apprentice robe'], shoes: ['leather boots', 'tall riding boots', 'laced soft boots'] },
-    'modern city': { top: ['cotton hoodie', 'work jacket', 'striped sailor top', 'denim shirt'], shoes: ['canvas sneakers', 'running shoes', 'lace-up work boots'] },
+  const english = (pack: SettingPack, key: string) => (pack.fields[key] ?? []).map(option => option.en)
+  const packOf = (world: string) => {
+    const pack = SETTING_PACKS.find(entry => english(entry, 'world').includes(world))
+    return pack && { top: english(pack, 'body'), shoes: english(pack, 'shoes') }
   }
   const value = (name: string) => designer.getByRole('combobox', { name, exact: true }).inputValue()
   for (let draw = 0; draw < 6; draw++) {
     await designer.getByRole('button', { name: 'Randomise all' }).click()
-    const pack = packs[await value('World')]
-    expect(pack).toBeDefined()
+    const pack = packOf(await value('World'))
+    if (!pack) throw new Error('The drawn world belongs to no setting pack.')
     expect(pack.top).toContain(await value('Top'))
     expect(pack.shoes).toContain(await value('Footwear'))
     await designer.getByRole('button', { name: 'Random Footwear' }).click()

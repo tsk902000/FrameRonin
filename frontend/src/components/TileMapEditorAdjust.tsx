@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Flex, InputNumber, Typography } from 'antd'
 import JSZip from 'jszip'
 import { useLanguage } from '../i18n/context'
-import { directionBits, retile } from '../lib/autotiles'
+import { directionBits, retile, type AutoRule } from '../lib/autotiles'
+import TileOwnArtTerrain from './tileMap/TileOwnArtTerrain'
 import { TILE_MAP_MAX_PALETTE_TILES } from '../lib/tileMapProject'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { TILE_MAP_MAX_IMAGE_PIXELS } from '../lib/tileMapLimits'
@@ -50,7 +51,7 @@ function png(canvas: HTMLCanvasElement) {
   )
 }
 
-export default function TileMapEditorAdjust({ onPaint }: { onPaint: (file: File, width: number, height: number) => Promise<void> }) {
+export default function TileMapEditorAdjust({ onPaint }: { onPaint: (file: File, width: number, height: number, rule?: AutoRule) => Promise<void> }) {
   const { lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
   const [bitmap, setBitmap] = useState<ImageBitmap>()
@@ -359,6 +360,7 @@ export default function TileMapEditorAdjust({ onPaint }: { onPaint: (file: File,
         <Button disabled={busy} onClick={() => void output(false, 'png')}>{l('Compact atlas PNG','紧凑图集 PNG','アトラス PNG')}</Button>
         <Button disabled={busy} onClick={() => void output(false, 'paint')}>{l('Paint with this atlas','用此图集绘制地图','このアトラスで描く')}</Button>
       </Flex>}
+      {bitmap && <TileOwnArtTerrain bitmap={bitmap} disabled={busy} onPaint={onPaint} />}
       {error && (
         <Typography.Text role="alert" type="danger">
           {error}

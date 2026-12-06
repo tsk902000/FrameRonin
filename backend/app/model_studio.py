@@ -20,6 +20,10 @@ DATA_URL = re.compile(
 )
 TASK_ID = re.compile(r"[a-zA-Z0-9_-]{1,128}")
 STATES = {"PENDING", "RUNNING", "SUCCEEDED", "FAILED", "CANCELED", "UNKNOWN"}
+MAX_TOKENS = 1_000_000_000
+FINISH_REASON = re.compile(r"[a-z_]{1,32}", re.ASCII)
+# Ollama and OpenAI-compatible providers report "length"; some gateways pass through "max_tokens".
+LENGTH_REASONS = {"length", "max_tokens"}
 
 
 class Settings(BaseModel):
@@ -176,7 +180,6 @@ async def chat(request: Request):
         result = await provider_json(
             "POST", "http://127.0.0.1:11434/api/chat", payload=payload
         )
-        candidate = result.get("message")
     else:
         grsai = info.provider == "grsai"
         url = (GRSAI_ORIGINS[info.route] + "/v1/chat/completions" if grsai
@@ -184,16 +187,58 @@ async def chat(request: Request):
         result = await provider_json(
             "POST", url, auth(request, grsai=grsai), payload,
         )
-        choices = result.get("choices")
-        candidate = (
-            choices[0].get("message")
-            if isinstance(choices, list) and choices and isinstance(choices[0], dict)
-            else None
-        )
+    return chat_reply(info.provider, result)
+
+
+def token_count(value):
+    """A provider token count, or None when it is missing or implausible."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_TOKENS:
+        return None
+    return value
+
+
+def token_usage(prompt, completion, total=None):
+    """Usage as {input, output, total} with only the counts the provider reported; None when it reported none."""
+    counts = {"input": token_count(prompt), "output": token_count(completion), "total": token_count(total)}
+    if counts["total"] is None and counts["input"] is not None and counts["output"] is not None:
+        counts["total"] = counts["input"] + counts["output"]
+    usage = {key: value for key, value in counts.items() if value is not None}
+    return usage or None
+
+
+def reply_parts(provider, result):
+    """(message, finish reason, usage) of an Ollama or OpenAI-compatible chat response."""
+    if provider == "ollama":
+        usage = token_usage(result.get("prompt_eval_count"), result.get("eval_count"))
+        return result.get("message"), result.get("done_reason"), usage
+    choices = result.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+    raw = result.get("usage")
+    usage = (
+        token_usage(raw.get("prompt_tokens"), raw.get("completion_tokens"), raw.get("total_tokens"))
+        if isinstance(raw, dict) else None
+    )
+    return choice.get("message"), choice.get("finish_reason"), usage
+
+
+def chat_reply(provider, result):
+    """The reply text plus, when the provider reports them, token usage and a length-limit flag."""
+    candidate, finish, usage = reply_parts(provider, result)
+    finish = finish if isinstance(finish, str) and FINISH_REASON.fullmatch(finish) else ""
+    truncated = finish in LENGTH_REASONS
     reply = candidate.get("content") if isinstance(candidate, dict) else None
     if not isinstance(reply, str) or not reply.strip():
+        if truncated:
+            raise HTTPException(502, "The model reached its length limit before writing any reply text.")
         raise HTTPException(502, "The model returned no chat text.")
-    return {"text": reply}
+    response = {"text": reply}
+    if usage:
+        response["usage"] = usage
+    if finish:
+        response["finishReason"] = finish
+    if truncated:
+        response["truncated"] = True
+    return response
 
 
 def job_status(result):

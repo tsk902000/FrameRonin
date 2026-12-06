@@ -17,6 +17,7 @@ import PeriodicHome from './PeriodicHome'
 import HomeShortcutGuide from './HomeShortcutGuide'
 import HomeQuickRail from './HomeQuickRail'
 import { readPeriodicView, searchKeywords, shortcutLabel, writePeriodicView } from './periodicHomeData'
+import { siteThemeOptions, type HomeTheme } from '../config/siteThemes'
 
 const groups = {
   ai: ['AI generation','AI 生成','AI 生成'], characters: ['Characters & reskin','角色与换皮','キャラクター・着せ替え'],
@@ -37,7 +38,7 @@ function readPins(): number[] {
     return Array.isArray(value) ? [...new Set(value.filter((id): id is number => Number.isInteger(id) && !!destinations[id]))] : []
   } catch { return [] }
 }
-export type HomeTheme = 'wasteland' | 'forest' | 'ocean'
+export type { HomeTheme }
 
 export default function FeatureIndex({ onSelect, onStash, onOpenDirections, theme, onTheme, children }: {
   children?: ReactNode;
@@ -98,10 +99,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       <Button aria-pressed={periodic} onClick={() => showPeriodic(!periodic)}>{l('Periodic table view','周期表视图','周期表ビュー')}</Button>
       <Button onClick={() => setGuide(true)}>{l('Operation guide','使用说明','操作ガイド')}</Button>
       <Button onClick={() => onSelect('skill')}>{l('Agent skill','代理技能','エージェントスキル')}</Button>
-      <Select aria-label={l('Theme','主题','テーマ')} value={theme} onChange={onTheme} options={[
-        { value: 'wasteland', label: l('Wasteland','废土','荒野') }, { value: 'forest', label: l('Forest','森林','森林') },
-        { value: 'ocean', label: l('Ocean','海洋','海洋') },
-      ]} />
+      <Select aria-label={l('Theme','主题','テーマ')} value={theme} onChange={onTheme} options={siteThemeOptions(lang)} popupMatchSelectWidth={false} />
       {pins.map((id, i) => { const row = inventory.find(r => r.id === id)!
         return <Button key={id} draggable onDragStart={e => { setDrag(id); e.dataTransfer.setData('text/plain', String(id)) }}
           onDragEnd={() => setDrag(null)} onDragOver={e => e.preventDefault()} onDrop={e => {

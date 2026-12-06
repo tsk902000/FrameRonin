@@ -100,7 +100,7 @@ export default function SceneCharacterDraw({ onBack, onScene }: { onBack: () => 
       <fieldset disabled={pending > 0}><Flex vertical gap={10}>
         <Flex gap={6} wrap="wrap" align="center" role="group" aria-label={stageCopy.professions}>
           <span>{stageCopy.professions}</span>
-          {chips.map(chip => <Button key={chip.id} size="small" shape="round" onClick={() => { setBrief(chip.brief); setRandom(false) }}>{chip.label[lang]}</Button>)}
+          {chips.map(chip => <Button key={chip.id} size="small" shape="round" onClick={() => { setBrief(chip.brief[lang]); setRandom(false) }}>{chip.label[lang]}</Button>)}
           <Button size="small" onClick={() => setChips(shuffleProfessions())}>{stageCopy.shuffle}</Button>
         </Flex>
         <label>{l('Generation mode','生成模式','生成モード')} <select value={style} onChange={e => setStyle(e.target.value)}>

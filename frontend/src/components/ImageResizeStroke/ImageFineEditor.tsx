@@ -14,6 +14,7 @@ import FineEditorActions from './fineEditor/FineEditorActions'
 import FineEditorLayersPanel from './fineEditor/FineEditorLayersPanel'
 import FineEditorOverlay from './fineEditor/FineEditorOverlay'
 import PaletteIndexModal from './fineEditor/PaletteIndexModal'
+import StylePaletteModal from './fineEditor/StylePaletteModal'
 import { fineEditorCopy } from './fineEditor/fineEditorCopy'
 import { useEditorDocument } from './fineEditor/useEditorDocument'
 import { useViewport } from './fineEditor/useViewport'
@@ -64,6 +65,7 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
   const selection = storedSelection && doc && fitsImage(storedSelection, doc) ? storedSelection : null
   const [grid, setGrid] = useState(false)
   const [bg, setBg] = useState<{ on: boolean; color: string }>({ on: false, color: '#22c55e' })
+  const [styleOpen, setStyleOpen] = useState(false)
   const patchSettings = useCallback((patch: Partial<ToolSettings>) => setSettings((s) => ({ ...s, ...patch })), [])
 
   const redraw = useCallback((live: LiveLayer | null) => {
@@ -130,6 +132,12 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
     const result = superErase(layer.pixels, p.x, p.y, { tolerance: settings.tolerance, wholeImage: settings.wholeImage })
     if (result) editor.apply((d) => (d.activeId === layer.id ? setActivePixels(d, result.image) : null))
   }
+  // The style palette matched a specific layer; apply only while that layer is still active, visible and the same size.
+  const applyStylePalette = (image: ImageData, layerId: string) => editor.apply((d) => {
+    const layer = activeLayer(d)
+    const fits = layer.id === layerId && layer.visible && layer.pixels.width === image.width && layer.pixels.height === image.height
+    return fits ? setActivePixels(d, image) : null
+  })
 
   const exportBlob = async (): Promise<Blob | null> => (doc ? encodePng(flatten(doc)) : null)
   const palette = actions.paletteOpen && doc ? actions.paletteOf(activeLayer(doc).pixels, PALETTE_LIMIT) : []
@@ -141,7 +149,7 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }} data-testid="fine-editor">
       <FineEditorToolbar tool={tool} onTool={setTool} settings={settings} onSettings={patchSettings} c={c} selection={actions.selectionActions} />
       <FineEditorActions editable={editable} grid={grid} onOp={actions.layerOp} onQuantize={actions.quantize} onPalette={actions.openPalette}
-        onStroke={actions.stroke} onZoom={(f) => zoomBy(f)} onFit={fit} onGrid={() => setGrid((g) => !g)}
+        onStylePalette={() => setStyleOpen(true)} onStroke={actions.stroke} onZoom={(f) => zoomBy(f)} onFit={fit} onGrid={() => setGrid((g) => !g)}
         onExpand={() => { setSelection(null); editor.apply((d) => expandCanvas(d)) }} onCrosshair={crosshairCutout} c={c} />
       <Space wrap>
         <Button size="small" icon={<UndoOutlined />} disabled={!editor.canUndo} onClick={undo}>{c.undo}</Button>
@@ -187,6 +195,8 @@ export default function ImageFineEditor({ imageUrl, onExport, onApply, applyLabe
       <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.5 }}>{c.shortcuts}</Text>
       <PaletteIndexModal open={actions.paletteOpen} palette={palette.slice(0, PALETTE_LIMIT)} overflow={palette.length > PALETTE_LIMIT}
         onReplace={actions.replaceColor} onClose={actions.closePalette} c={c} />
+      <StylePaletteModal open={styleOpen && editable} layer={doc ? activeLayer(doc) : null} lang={lang}
+        onApply={applyStylePalette} onClose={() => setStyleOpen(false)} />
     </div>
   )
 }

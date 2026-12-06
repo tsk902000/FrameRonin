@@ -1,0 +1,143 @@
+/*
+ * Site theme colours (see config/siteThemes.ts). <html data-site-theme> carries the variables so the page, the header
+ * and native controls in modals all follow the selected theme. Wasteland is the base style in App.css and index.css.
+ */
+:root[data-site-theme="forest"] {
+  --fr-page-base: #c8d9c9;
+  --fr-page-bg: linear-gradient(#e0eae1, #adc3af);
+  --fr-header-bg: linear-gradient(120deg, #152b21, #355647);
+  --fr-text: #3d3428;
+  --fr-line: #acac9e;
+}
+:root[data-site-theme="ocean"] {
+  --fr-page-base: #c4d7e4;
+  --fr-page-bg: linear-gradient(#dce8ee, #acc5d5);
+  --fr-header-bg: linear-gradient(120deg, #132b38, #325669);
+  --fr-text: #3d3428;
+  --fr-line: #acac9e;
+}
+/* The four newer themes also restyle the shell's cards, upload areas, steps and footer (wasteland colours in App.css). */
+:root[data-site-theme="midnight"] {
+  --fr-page-base: #0e1117;
+  --fr-page-bg: linear-gradient(#171b24, #0e1117);
+  --fr-header-bg: linear-gradient(120deg, #07090d, #1c2333);
+  --fr-text: #e4e7ef;
+  --fr-muted: #a3aabb;
+  --fr-line: #3a4152;
+  --fr-accent: #7c9cff;
+  --fr-card-bg: linear-gradient(180deg, #1b1f2a 0%, #171a24 100%);
+  --fr-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --fr-surface-alt: #222736;
+}
+:root[data-site-theme="paper"] {
+  --fr-page-base: #f3ead8;
+  --fr-page-bg: linear-gradient(#fbf6ea, #eadfc6);
+  --fr-header-bg: linear-gradient(120deg, #3a2f25, #5c4a38);
+  --fr-text: #2f2a22;
+  --fr-muted: #6b6152;
+  --fr-line: #cdbfa6;
+  --fr-accent: #7a4e2d;
+  --fr-card-bg: linear-gradient(180deg, #fffaf0 0%, #f8f0df 100%);
+  --fr-card-shadow: 0 2px 8px rgba(90, 70, 40, 0.12);
+  --fr-surface-alt: #f6eedc;
+}
+:root[data-site-theme="neutral"] {
+  --fr-page-base: #eef0f3;
+  --fr-page-bg: linear-gradient(#f7f8fa, #e3e6eb);
+  --fr-header-bg: linear-gradient(120deg, #1f2329, #3a414d);
+  --fr-text: #1f2329;
+  --fr-muted: #5b6270;
+  --fr-line: #cfd3da;
+  --fr-accent: #3d63dd;
+  --fr-card-bg: #ffffff;
+  --fr-card-shadow: 0 1px 4px rgba(20, 30, 50, 0.1);
+  --fr-surface-alt: #f4f5f7;
+}
+:root[data-site-theme="crimson"] {
+  --fr-page-base: #ecd6d3;
+  --fr-page-bg: linear-gradient(#f6e6e4, #e2bfbb);
+  --fr-header-bg: linear-gradient(120deg, #3a0d0b, #7a1d17);
+  --fr-text: #3a1f1d;
+  --fr-muted: #6e4a47;
+  --fr-line: #c9a3a0;
+  --fr-accent: #b3261e;
+  --fr-card-bg: linear-gradient(180deg, #fbf1f0 0%, #f4e1df 100%);
+  --fr-card-shadow: 0 2px 8px rgba(80, 20, 15, 0.14);
+  --fr-surface-alt: #f5e4e2;
+}
+
+:root[data-site-theme]:not([data-site-theme="wasteland"]) {
+  color: var(--fr-text);
+  background-color: var(--fr-page-base);
+}
+:root[data-site-theme]:not([data-site-theme="wasteland"]) .app-layout {
+  background: var(--fr-page-bg);
+  color: var(--fr-text);
+}
+:root[data-site-theme]:not([data-site-theme="wasteland"]) .app-header-bg {
+  background: var(--fr-header-bg);
+}
+:root[data-site-theme]:not([data-site-theme="wasteland"]) .feature-index-list li {
+  border-color: var(--fr-line);
+}
+:root[data-site-theme="midnight"] .feature-index-list button:disabled {
+  color: #8a91a1;
+}
+
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card {
+  background: var(--fr-card-bg);
+  border-color: var(--fr-line);
+  box-shadow: var(--fr-card-shadow);
+}
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-upload-drag {
+  background: var(--fr-surface-alt) !important;
+  border-color: var(--fr-line) !important;
+}
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-upload-drag:hover {
+  border-color: var(--fr-accent) !important;
+}
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-steps .ant-steps-item-finish .ant-steps-item-icon {
+  background-color: var(--fr-accent) !important;
+  border-color: var(--fr-accent) !important;
+}
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) :is(.app-footer-copyright, .app-footer-ronin-support, .app-footer-source, .app-footer-gem-token, .app-footer-copyright strong) {
+  color: var(--fr-muted);
+}
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-footer-source:hover {
+  color: var(--fr-accent);
+}
+/* Home tiles and nested cards carry inline wasteland backgrounds; the newer themes give them their own surface. */
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card .ant-card,
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content :has(> strong[data-module-title]) {
+  background: var(--fr-surface-alt) !important;
+  border-top-color: var(--fr-line) !important;
+  border-right-color: var(--fr-line) !important;
+  border-bottom-color: var(--fr-line) !important;
+}
+:root[data-site-theme="midnight"] .app-content .ant-card .ant-card {
+  border-left-color: var(--fr-line) !important;
+}
+:root[data-site-theme="midnight"] .home-quick-rail {
+  --rail-ink: #e4e7ef;
+  --rail-surface: rgba(34, 39, 54, 0.92);
+  --rail-border: rgba(163, 170, 187, 0.35);
+  --rail-accent: #7c9cff;
+}
+:root[data-site-theme="midnight"] .periodic-home {
+  --periodic-ink: #e4e7ef;
+  --periodic-muted: #a3aabb;
+  --periodic-surface: #222736;
+}
+:root[data-site-theme="midnight"] .periodic-home-tile {
+  background: linear-gradient(160deg, #2b3142 0%, var(--periodic-surface) 100%);
+  border-right-color: var(--fr-line);
+  border-bottom-color: var(--fr-line);
+  border-left-color: var(--fr-line);
+}
+:root[data-site-theme="midnight"] .periodic-home-state {
+  color: #ff9f7a;
+}
+:root[data-site-theme="midnight"] aside[aria-labelledby="home-shortcut-guide-title"] {
+  background: rgba(34, 39, 54, 0.85) !important;
+  border-color: var(--fr-line) !important;
+}

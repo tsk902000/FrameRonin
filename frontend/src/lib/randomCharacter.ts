@@ -1,14 +1,8 @@
 import type { Lang } from '../i18n/locales'
 import { choosePack, packOptions } from './randomCharacterPacks'
-import { FIELD_GROUPS, RAW_FIELDS, type FieldGroup, type RawField } from './randomCharacterPools'
+import { FIELD_GROUPS, parseOption, RAW_FIELDS, type CharacterOption, type FieldGroup, type RawField } from './randomCharacterPools'
 
-export { FIELD_GROUPS, type FieldGroup }
-
-export interface CharacterOption {
-  zh: string
-  en: string
-  exotic: boolean
-}
+export { FIELD_GROUPS, type CharacterOption, type FieldGroup }
 
 export interface CharacterField {
   key: string
@@ -41,11 +35,7 @@ function parseField(raw: RawField): CharacterField {
     key: raw.key,
     group: raw.group,
     label: { zh, en, ja },
-    options: raw.pool.map(entry => {
-      const exotic = entry.startsWith('*')
-      const [zhText, enText] = (exotic ? entry.slice(1) : entry).split('|')
-      return { zh: zhText, en: enText ?? zhText, exotic }
-    }),
+    options: raw.pool.map(parseOption),
   }
 }
 
@@ -60,7 +50,7 @@ export function emptyDesign(): CharacterDesign {
 }
 
 export function optionText(option: CharacterOption, lang: Lang): string {
-  return lang === 'zh' ? option.zh : option.en
+  return lang === 'zh' ? option.zh : lang === 'ja' ? option.ja : option.en
 }
 
 /** Options for a field; "regular" keeps humans and, for setting fields, the coherent wuxia / fantasy / modern packs. */
@@ -94,7 +84,7 @@ export function randomizeDesign(design: CharacterDesign, lang: Lang, keys: reado
 
 /** One readable description line built from the included, non-empty fields. */
 export function describeDesign(design: CharacterDesign, lang: Lang): string {
-  const [pair, separator] = lang === 'zh' ? ['：', '；'] : [': ', '; ']
+  const [pair, separator] = lang === 'en' ? [': ', '; '] : ['：', '；']
   return CHARACTER_FIELDS
     .filter(field => design.included.includes(field.key) && design.values[field.key]?.trim())
     .map(field => `${field.label[lang]}${pair}${design.values[field.key].trim()}`)
