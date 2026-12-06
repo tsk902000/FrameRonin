@@ -162,7 +162,8 @@ export default function StylePaletteModal({ open, layer, lang, onApply, onClose 
   const apply = () => {
     if (!layer) return
     try {
-      onApply(matchToStylePalette(layer.pixels, colors), layer.id)
+      // The preview already matched these pixels with these colours (Apply is disabled while it is out of date).
+      onApply(preview.image ?? matchToStylePalette(layer.pixels, colors), layer.id)
       close()
     } catch (error) {
       setApplyError(errorText(error, c))

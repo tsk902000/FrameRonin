@@ -17,6 +17,8 @@ const COPY = {
 } as const
 /** Local-only experiments that the published lab does not list. */
 const EXTRA_LABS = [58, 59, 61, 62]
+/** The cards keep their paper background in every site theme, so their text stays dark too. */
+const CARD_INK = '#3d3428'
 
 export default function PixelLabHub({ onBack, onOpen }: PixelLabHubProps) {
   const { lang } = useLanguage()
@@ -33,7 +35,7 @@ export default function PixelLabHub({ onBack, onOpen }: PixelLabHubProps) {
           <button type="button" disabled={!destination} onClick={() => destination && onOpen(destination)}
             style={{ width: '100%', height: '100%', textAlign: 'left', cursor: destination ? 'pointer' : 'not-allowed', padding: '12px 14px',
               border: '1px solid rgba(61,52,40,0.3)', borderLeft: '5px solid #b55233', borderRadius: 6,
-              background: 'linear-gradient(135deg, #f6f1e9 0%, #ede6dc 100%)', color: 'inherit', font: 'inherit' }}>
+              background: 'linear-gradient(135deg, #f6f1e9 0%, #ede6dc 100%)', color: CARD_INK, font: 'inherit' }}>
             <small style={{ opacity: 0.7 }}>{String(index + 1).padStart(2, '0')} · #{String(entry.periodic).padStart(2, '0')}</small>
             <strong style={{ display: 'block', fontSize: 15, margin: '2px 0 4px' }}>{entry.title[lang]}</strong>
             <span style={{ fontSize: 12, opacity: 0.85 }}>{entry.description[lang]}</span>

@@ -60,6 +60,23 @@ test('each new theme recolours the page through CSS variables and is remembered 
   if (shot) await page.screenshot({ path: shot, fullPage: false })
 })
 
+test('modules with their own paper surfaces stay readable under the dark theme', async ({ page }) => {
+  const WASTELAND_INK = 'rgb(61, 52, 40)'
+  await page.addInitScript(() => localStorage.setItem('frameronin-theme', 'midnight'))
+  await page.goto('/pixel-lab')
+  await expect(page.getByRole('list', { name: 'Pixel Lab' }).getByRole('button').first()).toHaveCSS('color', WASTELAND_INK)
+  await page.goto('/tool/mapStitch')
+  await expect(page.locator('.fr-light-scope')).toHaveCount(1)
+  await expect(page.locator('.map-stitch-fullscreen .ant-btn-default:not(:disabled)').first()).toHaveCSS('color', WASTELAND_INK)
+  await page.goto('/tool/uiIcons')
+  await expect(page.locator('.ui-icon-header h2')).toHaveCSS('color', 'rgb(228, 231, 239)')
+  // Init scripts run in order, so this one wins on the next load.
+  await page.addInitScript(() => localStorage.setItem('frameronin-theme', 'wasteland'))
+  await page.goto('/tool/mapStitch')
+  await expect(page.locator('.map-stitch-fullscreen')).toBeVisible()
+  await expect(page.locator('.fr-light-scope')).toHaveCount(0)
+})
+
 test('the original themes keep their look and unknown stored values fall back to wasteland', async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('seeded')) {

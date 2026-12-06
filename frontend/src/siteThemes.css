@@ -84,7 +84,7 @@
   color: #8a91a1;
 }
 
-:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card {
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card:not(.fr-light-scope *) {
   background: var(--fr-card-bg);
   border-color: var(--fr-line);
   box-shadow: var(--fr-card-shadow);
@@ -107,15 +107,29 @@
   color: var(--fr-accent);
 }
 /* Home tiles and nested cards carry inline wasteland backgrounds; the newer themes give them their own surface. */
-:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card .ant-card,
-:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content :has(> strong[data-module-title]) {
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card .ant-card:not(.fr-light-scope *),
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content :has(> strong[data-module-title]):not(.fr-light-scope *) {
   background: var(--fr-surface-alt) !important;
   border-top-color: var(--fr-line) !important;
   border-right-color: var(--fr-line) !important;
   border-bottom-color: var(--fr-line) !important;
 }
-:root[data-site-theme="midnight"] .app-content .ant-card .ant-card {
+:root[data-site-theme="midnight"] .app-content .ant-card .ant-card:not(.fr-light-scope *) {
   border-left-color: var(--fr-line) !important;
+}
+/*
+ * Modules with their own paper surfaces (Map Stitch, UI Icon Workshop, fanAIworld, the HD-2D preset hub) render in a
+ * light antd scope under the dark theme (components/LightThemeScope.tsx); their inherited text stays dark as well.
+ */
+.fr-light-scope {
+  display: contents;
+  color: #3d3428;
+  color-scheme: light;
+}
+/* The UI Icon Workshop heading sits on the page background rather than on its panels. */
+:root[data-site-theme="midnight"] .ui-icon-header {
+  color: var(--fr-text);
+  --ui-muted: var(--fr-muted);
 }
 :root[data-site-theme="midnight"] .home-quick-rail {
   --rail-ink: #e4e7ef;

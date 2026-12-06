@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { ArrowLeftOutlined, HistoryOutlined, PictureOutlined } from '@ant-design/icons'
 import { App as AntdApp, Button, Card, ConfigProvider, Layout, message, Modal, Spin, Steps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
@@ -13,7 +13,8 @@ import { useLanguage } from './i18n/context'
 import ImageStashPanel from './components/ImageStashPanel'
 import AgentImageHistory from './components/AgentImageHistory'
 import FeatureIndex from './components/FeatureIndex'
-import { applySiteTheme, readSiteTheme, siteThemeConfig, storeSiteTheme, type HomeTheme } from './config/siteThemes'
+import { applySiteTheme, isDarkSiteTheme, readSiteTheme, siteThemeConfig, storeSiteTheme, type HomeTheme } from './config/siteThemes'
+import LightThemeScope from './components/LightThemeScope'
 import { homeKeys } from './config/featureDestinations'
 import { useAppRoute } from './config/useAppRoute'
 import type { Terrain } from './lib/terrain'
@@ -153,7 +154,8 @@ function App() {
   const { lang, setLang, t } = useLanguage()
   const [gemToken, setGemToken] = useState(() => getGemToken())
   const [theme, setTheme] = useState<HomeTheme>(readSiteTheme)
-  useEffect(() => applySiteTheme(theme), [theme])
+  // Before paint, so a stored dark theme does not flash the default page colours first.
+  useLayoutEffect(() => applySiteTheme(theme), [theme])
   const stashPanel = useRef<{ open: () => void }>(null)
   const [sequenceReference, setSequenceReference] = useState<File>()
   const [controlAction, setControlAction] = useState<{ file: File; fps: number }>()
@@ -262,6 +264,8 @@ function App() {
   }, [mode, showMigrationNotice, openTool])
 
   const selectedTheme = siteThemeConfig(theme)
+  // Modules that paint their own paper surfaces keep light controls and text under a dark site theme.
+  const paperScope = isDarkSiteTheme(theme)
   return (
     <ConfigProvider locale={antdLocales[lang]} theme={selectedTheme}>
       <AuthProvider>
@@ -519,7 +523,7 @@ function App() {
               <ImageGeminiWatermark />
             </Card>
           ) : mode === 'nanobananaFullChar' ? (
-            <Card>
+            <LightThemeScope active={paperScope}><Card>
               <div style={{ marginBottom: 16 }}>
                 <Button
                   type="text"
@@ -530,7 +534,7 @@ function App() {
                 </Button>
               </div>
               <NanobananaFullChar />
-            </Card>
+            </Card></LightThemeScope>
           ) : mode === 'seedanceWatermark' ? (
             <Card>
               <div style={{ marginBottom: 16 }}>
@@ -579,13 +583,15 @@ function App() {
               />
             </Card>
           ) : mode === 'mapStitch' ? (
-            <MapStitch onBack={() => goHome()} />
+            <LightThemeScope active={paperScope}><MapStitch onBack={() => goHome()} /></LightThemeScope>
           ) : mode === 'mapLayers' ? (
             <Suspense fallback={<Spin />}><MapStitchLayers onBack={() => goHome()} /></Suspense>
           ) : mode === 'infiniteMap' ? (
             <InfiniteMapPlaceholder onBack={() => goHome()} />
           ) : mode === 'fanAIWorld' ? (
-            <Suspense fallback={<Spin />}><FanAIWorld onBack={() => goHome()} onOpenScenePlayground={() => setMode('scenePlayground')} /></Suspense>
+            <Suspense fallback={<Spin />}><LightThemeScope active={paperScope}>
+              <FanAIWorld onBack={() => goHome()} onOpenScenePlayground={() => setMode('scenePlayground')} />
+            </LightThemeScope></Suspense>
           ) : mode === 'aiPixelAnimals' ? (
             <AiPixelAnimalsHub onBack={() => goHome()} />
           ) : mode === 'gemPixelPotpourri' ? (
@@ -596,7 +602,7 @@ function App() {
             <Suspense fallback={<Spin />}><SceneCharacterDraw onBack={() => goHome()}
               onScene={file => { setTavernNpc(file); setMode('scenePlayground') }} /></Suspense>
           ) : mode === 'uiIcons' ? (
-            <Suspense fallback={<Spin />}><UiIconStudio onBack={() => goHome()} /></Suspense>
+            <Suspense fallback={<Spin />}><LightThemeScope active={paperScope}><UiIconStudio onBack={() => goHome()} /></LightThemeScope></Suspense>
           ) : mode === 'skill' ? (
             <Suspense fallback={<Spin />}><SkillPage onBack={goHome} /></Suspense>
           ) : mode === 'pixelLab' ? (
