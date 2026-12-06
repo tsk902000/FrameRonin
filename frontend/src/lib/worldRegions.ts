@@ -38,8 +38,23 @@ export function regionGrid(world: GeneratedWorld, plan: RegionPlan): RegionGrid 
   const colors = terrain.paint ? paintColors(terrain.paint) : surfaceColors(worldField(world), world.biomes)
   return {
     side: plan.side, span: terrain.span, relief: terrain.relief, heights, colors, colorSide: terrain.side,
-    ...(terrain.paint && !plan.detail ? { holes: terrain.paint.holes } : {}),
+    // A refined world on the detail grid: its holes are cut where TerrainData (terrain_layers.gd) will find them.
+    ...(terrain.paint ? { holes: resampleNearest(terrain.paint.holes, terrain.side, plan.side) } : {}),
   }
+}
+
+/**
+ * A from × from byte layer on a to × to grid, sampled like Godot's Image.resize with INTERPOLATE_NEAREST (source
+ * index floor(i · from / to)), which terrain_layers.gd uses to put the paint layers on the detail grid at load.
+ */
+export function resampleNearest(layer: Uint8Array, from: number, to: number): Uint8Array {
+  if (from === to) return layer
+  const out = new Uint8Array(to * to)
+  for (let z = 0; z < to; z++) {
+    const row = Math.floor(z * from / to) * from
+    for (let x = 0; x < to; x++) out[z * to + x] = layer[row + Math.floor(x * from / to)]
+  }
+  return out
 }
 
 /** HeightMapShape3D map_data of one region: heights in grid steps (the shape is scaled by the step). */

@@ -14,7 +14,8 @@ export const REGION_FAR_FILE = 'regions/far.glb'
 /** Mesh-grid heights (little-endian float32) TerrainData reads when the regions use the detail grid. */
 export const REGION_HEIGHTS_FILE = 'regions/heights.f32'
 
-export const TERRAIN_REGIONS_GD = `extends Node3D
+export const TERRAIN_REGIONS_GD = `@tool
+extends Node3D
 ## Region-tiled FrameRonin terrain described by regions/regions.json. Every region has a near scene (r_X_Z.tscn:
 ## LOD0 and LOD1 meshes from r_X_Z.glb and a HeightMapShape3D collision chunk), loaded on a worker thread while the
 ## focus (target_path, or the current camera) is within loadRadius of its centre and freed beyond unloadRadius. The
@@ -23,6 +24,8 @@ export const TERRAIN_REGIONS_GD = `extends Node3D
 ## Visibility ranges switch the levels; skirts under every region edge hide the cracks between them.
 ## TerrainData run-time edits (its regions_path points here) rebuild the meshes and collision of the regions they touch,
 ## and their skirts deepen or shorten with the new gaps between the levels.
+## In the Godot editor (editor_preview) the near regions around the editor camera stream in the same way, so the scene
+## shows its full-detail terrain while you edit; they are children without an owner, so they are never saved.
 
 signal region_loaded(coords: Vector2i)
 signal region_unloaded(coords: Vector2i)
@@ -49,6 +52,13 @@ const SKIRT_PAD := ${SKIRT_PAD.toFixed(2)}
 @export var load_all := false
 ## Seconds between streaming checks.
 @export var update_interval := 0.25
+## In the Godot editor, stream the near regions around the editor camera (load_all is ignored there).
+@export var editor_preview := true:
+\tset(value):
+\t\teditor_preview = value
+\t\tif Engine.is_editor_hint() and not value:
+\t\t\tfor coords in loaded.keys():
+\t\t\t\tunload_region(coords)
 
 var count := 0
 var cells := 0
@@ -72,13 +82,16 @@ func _ready() -> void:
 \tif not _read_manifest():
 \t\treturn
 \t_prepare_far()
-\tif load_all:
+\tif Engine.is_editor_hint():
+\t\tif editor_preview:
+\t\t\tupdate_regions(true)
+\telif load_all:
 \t\tload_all_regions()
 \telse:
 \t\tupdate_regions(true)
 
 func _process(delta: float) -> void:
-\tif load_all or count == 0:
+\tif count == 0 or (not editor_preview if Engine.is_editor_hint() else load_all):
 \t\treturn
 \t_finish_pending()
 \t_timer -= delta
@@ -113,14 +126,24 @@ func _centre(coords: Vector2i) -> Vector2:
 \tvar size := span / count
 \treturn Vector2((coords.x + 0.5) * size - span / 2.0, (coords.y + 0.5) * size - span / 2.0)
 
-## The streaming focus in this node's space: target_path, else the current camera, else the map centre.
+## The streaming focus in this node's space: target_path, else the current camera, else the map centre. In the editor:
+## the camera of the first 3D editor viewport.
 func focus() -> Vector3:
 \tvar target: Node3D = null
-\tif not target_path.is_empty():
+\tif Engine.is_editor_hint():
+\t\ttarget = _editor_camera()
+\telif not target_path.is_empty():
 \t\ttarget = get_node_or_null(target_path) as Node3D
 \tif target == null and is_inside_tree():
 \t\ttarget = get_viewport().get_camera_3d()
 \treturn to_local(target.global_position) if target else Vector3.ZERO
+
+## The camera of the first 3D editor viewport, looked up by name so exported games never need the editor classes.
+func _editor_camera() -> Camera3D:
+\tif not Engine.has_singleton("EditorInterface"):
+\t\treturn null
+\tvar viewport: Variant = Engine.get_singleton("EditorInterface").call("get_editor_viewport_3d", 0)
+\treturn (viewport as Viewport).get_camera_3d() if viewport is Viewport else null
 
 ## Loads the regions within loadRadius of the focus and frees those beyond unloadRadius (now: on this thread).
 func update_regions(now := false) -> void:

@@ -293,8 +293,8 @@ test('region tiling turns on for large exports, picks the grid and the count, an
   expect(at4096!.megabytes).toBeLessThan(MAX_REGION_EXPORT_MB)
   expect(planRegions({ options: readWorldOptions({ heightmapSize: 4096, regionDetail: false }), side: 129, detailSide: 1025, painted: false }),
     'without the detail grid a 1024 m world stays one mesh').toBeNull()
-  expect(planRegions({ options: readWorldOptions({ heightmapSize: 2048 }), side: 129, detailSide: 513, painted: true }), 'painted worlds keep their grid')
-    .toBeNull()
+  expect(planRegions({ options: readWorldOptions({ heightmapSize: 2048 }), side: 129, detailSide: 513 }), 'refined (painted) worlds tile on the detail grid too')
+    .toMatchObject({ count: 8, cells: 64, side: 513, detail: true })
   expect(regionPlanForOptions(readWorldOptions({ span: 1024, exportScale: 4, side: 129 }))).toMatchObject({ count: 2, cells: 64, side: 129, detail: false })
   expect(regionPlanForOptions(readWorldOptions({ side: 65, regionTiles: 16 })), 'at most 8 cells a region').toMatchObject({ count: 8, cells: 8 })
   expect(regionPlanForOptions(readWorldOptions({ span: 1024, exportScale: 16, regionTiles: 'off' }))).toBeNull()

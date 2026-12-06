@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Flex } from 'antd'
 import type { TerrainCopy } from './terrainEditorCopy'
 import { plantAssetCopy } from './plantAssetCopy'
+import { worldLargeCopy } from './worldLargeCopy'
 import { useLanguage } from '../i18n/context'
 import { godotAddonZip, godotAddonZipName } from '../lib/godotAddons'
 import { loadGodotAddon } from '../lib/godotAddonSources'
@@ -35,9 +36,11 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
   const [withAddon, setWithAddon] = useState(false)
   const [farShadows, setFarShadows] = useState(true)
   const [shadowProxies, setShadowProxies] = useState(false)
+  const [shadowImpostors, setShadowImpostors] = useState(false)
   const [status, setStatus] = useState('')
   const { lang } = useLanguage()
   const pc = plantAssetCopy[lang]
+  const lc = worldLargeCopy[lang]
   const loadLabel = l('Load project', '载入工程', 'プロジェクトを開く')
 
   function loadProject(file: File) {
@@ -60,7 +63,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
     setStatus('')
     void run(async () => {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
-      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows, shadowProxies })
+      const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows, shadowProxies, shadowImpostors })
       download(blob, 'frameronin-terrain.zip')
       setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
@@ -92,6 +95,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
       <Checkbox checked={withAddon} onChange={e => setWithAddon(e.target.checked)} title={c.addonHint}>{c.includeAddon}</Checkbox>
       <Checkbox checked={farShadows} onChange={e => setFarShadows(e.target.checked)} title={pc.farShadowsHint}>{pc.farShadows}</Checkbox>
       <Checkbox checked={shadowProxies} onChange={e => setShadowProxies(e.target.checked)} title={pc.shadowProxiesHint}>{pc.shadowProxies}</Checkbox>
+      <Checkbox checked={shadowImpostors && farShadows} disabled={!farShadows} onChange={e => setShadowImpostors(e.target.checked)} title={lc.impostorsHint}>{lc.impostors}</Checkbox>
       <Button type="primary" onClick={exportGodot}>{c.exportGodot}</Button>
       <Button onClick={exportAddon}>{c.addonOnly}</Button>
     </Flex>

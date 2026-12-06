@@ -48,13 +48,18 @@ export interface WorldOptions {
   regionTiles: RegionTiles
   /** Tiled regions take their meshes and collision from the 513/1025 detail grid of 2048/4096 heightmaps. */
   regionDetail: boolean
+  /**
+   * Large output: with a 2048/4096 heightmap, rivers, roads, town pads, climate and vegetation are generated on the
+   * 513/1025 detail grid instead of the `side` grid (which then only shapes the landform). Ignored for refined terrains.
+   */
+  detailGenerator: boolean
 }
 
 export const defaultWorld: WorldOptions = {
   seed: 'Jade Coast', shape: 'island', climate: 'temperate', side: 129, span: 384, water: 28, siteCount: 4,
   density: 50, ridges: 45, terraces: 25, erosion: 40, rivers: 50,
   padRadius: 14, padShape: 'circle', padAspect: 0.65, weather: 'clear', exportScale: 1, heightmapSize: 0,
-  regionTiles: 'auto', regionDetail: true,
+  regionTiles: 'auto', regionDetail: true, detailGenerator: false,
 }
 
 export const BIOMES = ['sea', 'coast', 'grassland', 'forest', 'plateau', 'desert', 'snowfield', 'volcano'] as const
@@ -225,7 +230,7 @@ export function readWorldOptions(input: unknown): WorldOptions {
   if (typeof raw.seed !== 'string' || raw.seed.length > 128) throw new Error('Invalid world parameter: seed')
   if (!oneOf(WORLD_SHAPES, raw.shape) || !oneOf(WORLD_CLIMATES, raw.climate) || !oneOf(WORLD_WEATHER, raw.weather) ||
     !oneOf(WORLD_SIDES, raw.side) || !oneOf(HEIGHTMAP_SIZES, raw.heightmapSize) || !oneOf(PAD_SHAPES, raw.padShape) ||
-    !oneOf(REGION_TILES, raw.regionTiles) || typeof raw.regionDetail !== 'boolean') {
+    !oneOf(REGION_TILES, raw.regionTiles) || typeof raw.regionDetail !== 'boolean' || typeof raw.detailGenerator !== 'boolean') {
     throw new Error('Invalid world parameters')
   }
   if (raw.padRadius * 2 > raw.span * 0.4) throw new Error('Invalid world parameter: padRadius')

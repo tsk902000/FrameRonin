@@ -1,31 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createWorldGeneratorClient, type WorldGeneratorClient } from '../lib/worldGeneratorClient'
+import { createWorldGeneratorClient, WorldSupersededError, type WorldGeneratorClient } from '../lib/worldGeneratorClient'
+import type { WorldProgress } from '../lib/worldLargeGrid'
 import type { GeneratedWorld, TerrainOverride, WorldOptions } from '../lib/worldTypes'
 
 /** Quiet time after the last option change before a world is generated, so typing or dragging queues one world. */
 const SETTLE_MS = 150
 
-interface Generated { world: GeneratedWorld | null; options: WorldOptions | null; terrain: TerrainOverride | undefined; failed: boolean }
+interface Generated { world: GeneratedWorld | null; options: WorldOptions | null; terrain: TerrainOverride | undefined; error: Error | null }
 interface Request { options: WorldOptions; terrain: TerrainOverride | undefined; promise: Promise<GeneratedWorld> }
 
 export interface WorldGeneration {
   /** Latest finished world; it may lag behind the options while the next one is generated. */
   world: GeneratedWorld | null
   failed: boolean
+  /** Why the latest world failed (WorldTimeoutError and WorldMemoryError explain large-output guards). */
+  error: Error | null
   /** True while the shown world was made from older options. */
   pending: boolean
+  /** Stage of the world being generated (reported as each stage starts), or null when none is running. */
+  progress: WorldProgress | null
   /** The world for exactly these options (and the refined terrain): the shown one when it matches, otherwise generated in the worker. */
   worldFor(options: WorldOptions): Promise<GeneratedWorld>
 }
 
+const asError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error))
+
 /**
  * Generates worlds in a Web Worker after the options settle, so the page stays responsive. With a refined `terrain`
- * the worlds are generated on it instead of a new landform.
+ * the worlds are generated on it instead of a new landform. A newer preview replaces one that has not started yet.
  */
 export function useWorldGeneration(options: WorldOptions, terrain?: TerrainOverride): WorldGeneration {
   const client = useRef<WorldGeneratorClient | null>(null)
   const latest = useRef<Request | null>(null)
-  const [generated, setGenerated] = useState<Generated>({ world: null, options: null, terrain: undefined, failed: false })
+  const [generated, setGenerated] = useState<Generated>({ world: null, options: null, terrain: undefined, error: null })
+  const [progress, setProgress] = useState<WorldProgress | null>(null)
 
   useEffect(() => {
     const created = createWorldGeneratorClient()
@@ -33,28 +41,42 @@ export function useWorldGeneration(options: WorldOptions, terrain?: TerrainOverr
     return () => { created.dispose(); client.current = null; latest.current = null }
   }, [])
 
-  const request = useCallback((target: WorldOptions, ground: TerrainOverride | undefined): Promise<GeneratedWorld> => {
+  const request = useCallback((target: WorldOptions, ground: TerrainOverride | undefined, preview: boolean): Promise<GeneratedWorld> => {
     if (latest.current?.options === target && latest.current.terrain === ground) return latest.current.promise
     if (!client.current) return Promise.reject(new Error('World generator closed'))
-    const promise = client.current.generate(target, ground)
-    latest.current = { options: target, terrain: ground, promise }
+    let entry: Request | null = null
+    const onProgress = (step: WorldProgress) => { if (latest.current === entry) setProgress(step) }
+    const promise = client.current.generate(target, ground, { replaceable: preview, onProgress })
+    entry = { options: target, terrain: ground, promise }
+    latest.current = entry
+    const done = () => { if (latest.current === entry) setProgress(null) }
+    promise.then(done, done)
     return promise
   }, [])
 
   useEffect(() => {
     let current = true
     const timer = setTimeout(() => {
-      request(options, terrain).then(
-        world => { if (current) setGenerated({ world, options, terrain, failed: false }) },
-        () => { if (current) setGenerated({ world: null, options, terrain, failed: true }) },
+      request(options, terrain, true).then(
+        world => { if (current) setGenerated({ world, options, terrain, error: null }) },
+        error => { if (current && !(error instanceof WorldSupersededError)) setGenerated({ world: null, options, terrain, error: asError(error) }) },
       )
     }, SETTLE_MS)
     return () => { current = false; clearTimeout(timer) }
   }, [options, terrain, request])
 
-  const worldFor = useCallback((target: WorldOptions) =>
-    generated.options === target && generated.terrain === terrain && generated.world ? Promise.resolve(generated.world) : request(target, terrain),
-  [generated, request, terrain])
+  const worldFor = useCallback((target: WorldOptions) => {
+    if (generated.options === target && generated.terrain === terrain && generated.world) return Promise.resolve(generated.world)
+    // An export must not be dropped for a newer preview, so a replaced request is asked for again.
+    return request(target, terrain, false).catch((error: unknown) => {
+      if (!(error instanceof WorldSupersededError)) throw error
+      latest.current = null
+      return request(target, terrain, false)
+    })
+  }, [generated, request, terrain])
 
-  return { world: generated.world, failed: generated.failed, pending: generated.options !== options || generated.terrain !== terrain, worldFor }
+  return {
+    world: generated.world, failed: generated.error !== null, error: generated.error, progress,
+    pending: generated.options !== options || generated.terrain !== terrain, worldFor,
+  }
 }

@@ -5,6 +5,7 @@ import {
   HEIGHTMAP_SIZES, PAD_SHAPES, WORLD_CLIMATES, WORLD_SHAPES, WORLD_SIDES, WORLD_WEATHER, type WorldOptions,
 } from '../lib/worldTypes'
 import { randomSeed, worldCopy } from './worldGeneratorCopy'
+import WorldLargeOutput from './WorldLargeOutput'
 import WorldRegionSettings from './WorldRegionSettings'
 
 type NumberKey = 'span' | 'water' | 'siteCount' | 'density' | 'ridges' | 'terraces' | 'erosion' | 'rivers' | 'padRadius' | 'padAspect' | 'exportScale'
@@ -79,6 +80,8 @@ export default function WorldSettings({ options, copy: c, onChange, hidden = [],
       {choice('heightmapSize', c.heightmapSize, HEIGHTMAP_SIZES, v => v ? `${v} × ${v}` : c.nativeGrid)}
       {!hidden.includes('heightmapSize') && options.heightmapSize >= LARGE_HEIGHTMAP &&
         <Alert type="warning" showIcon title={c.largeHeightmap(heightmapMegabytes(options.heightmapSize))} />}
+      {!hidden.includes('heightmapSize') && !hidden.includes('detailGenerator') &&
+        <WorldLargeOutput options={options} onChange={value => onChange('detailGenerator', value)} refined={refined} editable={editable} />}
       {!hidden.includes('regionTiles') && <WorldRegionSettings options={options} copy={c} onChange={onChange} refined={refined} editable={editable} />}
     </Section>
   </Flex>

@@ -24,8 +24,13 @@ extends Node
 const HEIGHT_TOLERANCE := 0.05
 const SEAM_TOLERANCE := 0.001
 const NAV_FRAMES := 1200
-## Built nodes of vegetation.gd: metadata frameronin_level is the detail level, or -1 for the shadow proxy.
+## Built nodes of vegetation.gd: metadata frameronin_level is the detail level, -1 for the shadow proxy or -2 for the
+## shadow impostor; frameronin_part marks the second and later mesh nodes of a multi-node asset level.
 const LEVEL_META := "frameronin_level"
+const PART_META := "frameronin_part"
+const IMPOSTOR_LEVEL := -2
+## Triangles of vegetation.gd's impostor spindle (two rings of six).
+const IMPOSTOR_TRIANGLES := 12
 ## Narrowest distance band (metres) a detail level must be visible over (vegetation.gd's hand-over margin).
 const MIN_LEVEL_BAND := 8.0
 
@@ -94,6 +99,10 @@ func _ray(origin: Vector3) -> Dictionary:
 
 
 func _check_navigation(terrain: Node3D, expect: Dictionary) -> void:
+	var tiled := terrain.get_node_or_null("Navigation")
+	if tiled != null and tiled.has_method("tile_count"):
+		await _check_navigation_tiles(terrain, tiled, expect)
+		return
 	var region := terrain.get_node_or_null("Navigation") as NavigationRegion3D
 	_expect(region != null and region.navigation_mesh != null, "no NavigationRegion3D with a NavigationMesh")
 	if region == null:
@@ -525,7 +534,8 @@ func _imported_layers(source: String) -> Array[Image]:
 func _check_levels(terrain: Node3D, levels: Dictionary) -> void:
 	var assets: Dictionary = levels.get("asset_levels", {})
 	var proxies_wanted := bool(levels.get("shadow_proxy", false))
-	var seen := {"tree": false, "sprite": not bool(levels.get("sprite", false)), "shadow proxy": not proxies_wanted}
+	var impostors_wanted := bool(levels.get("impostor", false))
+	var seen := {"tree": false, "sprite": not bool(levels.get("sprite", false)), "shadow proxy": not proxies_wanted, "shadow impostor": not impostors_wanted}
 	for kind in assets:
 		seen["%s asset" % kind] = false
 	for child in terrain.get_node("Vegetation").get_children():
@@ -534,13 +544,21 @@ func _check_levels(terrain: Node3D, levels: Dictionary) -> void:
 			continue
 		var built: Array[MultiMeshInstance3D] = []
 		var proxies: Array[MultiMeshInstance3D] = []
+		var impostors: Array[MultiMeshInstance3D] = []
 		for node in source.get_children(true):
 			if not node.has_meta(LEVEL_META):
 				continue
-			if int(node.get_meta(LEVEL_META)) < 0:
+			if int(node.get_meta(LEVEL_META)) == IMPOSTOR_LEVEL:
+				impostors.append(node as MultiMeshInstance3D)
+			elif int(node.get_meta(LEVEL_META)) < 0:
 				proxies.append(node as MultiMeshInstance3D)
 			else:
 				built.append(node as MultiMeshInstance3D)
+		_check_impostors(source, built, impostors, impostors_wanted and bool(levels["far_shadows"]))
+		if not impostors.is_empty():
+			seen["shadow impostor"] = true
+		if bool(levels.get("asset_lods", false)) and source.has_meta("asset"):
+			_check_asset_lods(source, built)
 		for level in built:
 			_expect(level.visibility_range_end > 0.0 and level.multimesh.instance_count == source.multimesh.instance_count, "%s/%s is never culled or lost instances" % [source.name, level.name])
 			if not bool(levels["far_shadows"]) and int(level.get_meta(LEVEL_META)) > 0:
@@ -566,7 +584,12 @@ func _check_levels(terrain: Node3D, levels: Dictionary) -> void:
 		_expect(seen[key], "no %s vegetation found" % key)
 
 
-func _check_asset_levels(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3D], wanted: int) -> void:
+func _check_asset_levels(source: MultiMeshInstance3D, nodes: Array[MultiMeshInstance3D], wanted: int) -> void:
+	# One node per level (the first mesh node of a multi-node level).
+	var built: Array[MultiMeshInstance3D] = []
+	for node in nodes:
+		if not node.has_meta(PART_META):
+			built.append(node)
 	_expect(source.multimesh.mesh == null, "%s keeps a stand-in mesh next to its asset" % source.name)
 	_expect(built.size() >= wanted, "%s has %d asset levels, expected %d" % [source.name, built.size(), wanted])
 	if built.size() >= 2:
@@ -602,3 +625,136 @@ func _check_proxies(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3
 	for level in built:
 		_expect(level.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s/%s casts its own shadow next to the proxy" % [source.name, level.name])
 	_expect(source.multimesh.mesh == null or source.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s level 0 casts its own shadow next to the proxy" % source.name)
+
+
+# ---------- shadow impostors and imported mesh LODs ----------
+
+## With impostors a plant with two or more detail levels has one ShadowImpostor: shadow-only, a 12-triangle spindle,
+## from the end of level 0 to the last level's end; level 0 keeps its shadow and the farther levels cast none.
+func _check_impostors(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3D], impostors: Array[MultiMeshInstance3D], wanted: bool) -> void:
+	var level_count := (1 if source.multimesh.mesh != null else 0)
+	var last_end := source.visibility_range_end
+	var first_end := source.visibility_range_end if source.multimesh.mesh != null else INF
+	for level in built:
+		if not level.has_meta(PART_META):
+			level_count += 1
+		last_end = maxf(last_end, level.visibility_range_end)
+		if int(level.get_meta(LEVEL_META)) == 0:
+			first_end = minf(first_end, level.visibility_range_end)
+	var expected := 1 if wanted and level_count >= 2 else 0
+	_expect(impostors.size() == expected, "%s has %d shadow impostors, expected %d" % [source.name, impostors.size(), expected])
+	if impostors.size() != 1:
+		return
+	var impostor := impostors[0]
+	_expect(impostor.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "%s impostor is not shadow-only" % source.name)
+	_expect(impostor.multimesh.instance_count == source.multimesh.instance_count, "%s impostor lost instances" % source.name)
+	_expect(impostor.multimesh.mesh.get_faces().size() == IMPOSTOR_TRIANGLES * 3, "%s impostor is not the low-poly spindle" % source.name)
+	_expect(is_equal_approx(impostor.visibility_range_begin, first_end) and is_equal_approx(impostor.visibility_range_end, last_end),
+		"%s impostor covers %.1f-%.1f m, expected %.1f-%.1f m" % [source.name, impostor.visibility_range_begin, impostor.visibility_range_end, first_end, last_end])
+	for level in built:
+		var near := int(level.get_meta(LEVEL_META)) == 0
+		var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_expect(level.cast_shadow == shadow, "%s/%s casts the wrong shadow next to the impostor" % [source.name, level.name])
+	_expect(source.multimesh.mesh == null or source.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "%s level 0 lost its shadow" % source.name)
+
+
+## A GLB asset's levels use the imported meshes unchanged, so they keep the LODs Godot generated on import.
+func _check_asset_lods(source: MultiMeshInstance3D, built: Array[MultiMeshInstance3D]) -> void:
+	for level in built:
+		var mesh := level.multimesh.mesh
+		var lods: Array = RenderingServer.mesh_get_surface(mesh.get_rid(), 0).get("lods", []) if mesh else []
+		_expect(not lods.is_empty(), "%s/%s lost the automatic mesh LODs of its GLB" % [source.name, level.name])
+
+
+# ---------- tiled navigation (navigation_tiles.gd) ----------
+
+## Every loaded region gets a baked tile that ends on the region edges; paths cross tiles; a tile leaves with its
+## region and comes back with it; an edit bakes only the tiles around it again.
+func _check_navigation_tiles(terrain: Node3D, tiles: Node, expect: Dictionary) -> void:
+	var loader := terrain.get_node("Terrain")
+	_expect(await _tiles_ready(loader, tiles), "%d navigation tiles for %d loaded regions" % [tiles.tile_count(), loader.loaded.size()])
+	_check_tile_bounds(loader, tiles)
+	var map := (tiles as Node3D).get_world_3d().navigation_map
+	_expect(not (await _path(terrain, map, expect["nav"]["from"], expect["nav"]["to"])).is_empty(), "no navigation path from %s to %s" % [expect["nav"]["from"], expect["nav"]["to"]])
+	if expect.has("nav_tiles"):
+		var cross: Dictionary = expect["nav_tiles"]
+		_expect(not (await _path(terrain, map, cross["from"], cross["to"])).is_empty(), "no navigation path across the tiles from %s to %s" % [cross["from"], cross["to"]])
+	var coords: Vector2i = loader.loaded.keys()[0]
+	loader.unload_region(coords)
+	_expect(not tiles.tiles.has(coords), "the tile of an unloaded region stayed")
+	loader.load_region(coords)
+	_expect(await _tiles_ready(loader, tiles) and tiles.tiles.has(coords), "a region loaded again got no navigation tile")
+	await _check_tile_rebake(terrain, loader, tiles, expect["nav"]["from"])
+
+
+func _tiles_ready(loader: Node, tiles: Node) -> bool:
+	for i in NAV_FRAMES:
+		if int(tiles.tile_count()) == loader.loaded.size() and not tiles.is_baking():
+			for k in 3:
+				await get_tree().physics_frame
+			return true
+		await get_tree().physics_frame
+	return false
+
+
+## Each tile's polygons lie inside its region (border_size cuts the border it baked with); a tile all under the sea
+## has none, but the land tiles together have plenty.
+func _check_tile_bounds(loader: Node, tiles: Node) -> void:
+	var size: float = loader.span / int(loader.count)
+	var polygons := 0
+	for coords in tiles.tiles.keys():
+		var mesh: NavigationMesh = (tiles.tiles[coords] as NavigationRegion3D).navigation_mesh
+		var x0: float = -loader.span / 2.0 + coords.x * size
+		var z0: float = -loader.span / 2.0 + coords.y * size
+		var slack := mesh.cell_size + 0.01
+		var inside := true
+		for v in mesh.get_vertices():
+			inside = inside and v.x >= x0 - slack and v.x <= x0 + size + slack and v.z >= z0 - slack and v.z <= z0 + size + slack
+		_expect(inside, "navigation tile %s reaches outside its region" % coords)
+		polygons += mesh.get_polygon_count()
+	_expect(polygons > tiles.tiles.size(), "the navigation tiles baked only %d polygons" % polygons)
+
+
+## A path between two map points, or an empty array when there is none that reaches its target.
+func _path(terrain: Node3D, map: RID, from_point: Dictionary, to_point: Dictionary) -> PackedVector3Array:
+	var data := terrain.get_node("TerrainData")
+	var from := _at(terrain, from_point)
+	var to := _at(terrain, to_point)
+	from.y = data.get_height(from)
+	to.y = data.get_height(to)
+	# The map takes new tiles in on its own iterations: wait until both ends lie on the navigation mesh.
+	for i in NAV_FRAMES:
+		if _on_map(map, from) and _on_map(map, to):
+			break
+		await get_tree().physics_frame
+	var path := NavigationServer3D.map_get_path(map, from, to, true)
+	if path.size() < 2 or path[path.size() - 1].distance_to(NavigationServer3D.map_get_closest_point(map, to)) >= 1.5:
+		printerr("Path from %s to %s: %s" % [from, to, path])
+		return PackedVector3Array()
+	return path
+
+
+func _on_map(map: RID, point: Vector3) -> bool:
+	var closest := NavigationServer3D.map_get_closest_point(map, point)
+	return closest != Vector3.ZERO and Vector2(closest.x - point.x, closest.z - point.z).length() < 4.0
+
+
+## A small deform bakes the tile under it (and at most its neighbours) again, not the whole map.
+func _check_tile_rebake(terrain: Node3D, loader: Node, tiles: Node, point: Dictionary) -> void:
+	var baked: Array[Vector2i] = []
+	var record := func(coords: Vector2i) -> void: baked.append(coords)
+	tiles.tile_baked.connect(record)
+	var data := terrain.get_node("TerrainData")
+	var at := _at(terrain, point)
+	data.deform(at, 2.0, 0.25)
+	data.commit_edits()
+	for i in NAV_FRAMES:
+		await get_tree().physics_frame
+		if not baked.is_empty() and not tiles.is_baking():
+			break
+	tiles.tile_baked.disconnect(record)
+	var local: Vector3 = loader.to_local(at)
+	var count := int(loader.count)
+	var home := Vector2i(clampi(floori((local.x / loader.span + 0.5) * count), 0, count - 1), clampi(floori((local.z / loader.span + 0.5) * count), 0, count - 1))
+	_expect(baked.has(home), "the tile under an edit was not baked again")
+	_expect(baked.all(func(c: Vector2i) -> bool: return absi(c.x - home.x) <= 1 and absi(c.y - home.y) <= 1), "an edit re-baked tiles far from it: %s" % [baked])

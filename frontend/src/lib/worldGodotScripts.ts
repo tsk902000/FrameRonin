@@ -210,6 +210,12 @@ function regionLines(regions: NonNullable<WorldReadmeInfo['regions']>): string[]
     'regions/regions.json Region list, LOD visibility distances, load and unload radii. Skirts under every region edge',
     '                    hide cracks between levels (run-time edits resize them); regions with holes collide with a trimesh',
     '                    of their LOD0 mesh.',
+    '                    In the Godot editor the loader streams the near regions around the editor camera too, so the',
+    '                    terrain shows at full detail while you edit (they are not saved; untick editor_preview to stop it).',
+    'navigation_tiles.gd Tiled navigation (Godot 4.3+): every loaded region gets its own NavigationRegion3D (Tile_X_Z),',
+    '                    baked on a worker thread from its ground, trunks and rocks when it loads and freed when it unloads;',
+    '                    run-time edits bake only the tiles they touch. Add static colliders to the group',
+    '                    frameronin_navigation_obstacles to bake them into the tiles.',
   ]
 }
 
@@ -254,9 +260,11 @@ export function worldReadme(sizes: WorldReadmeInfo): string {
     '                    (the mesh and the HeightMapShape3D follow, and terrain_changed(rect) is emitted).',
     'terrain_layers.gd   $World/TerrainData with the paint layers: is_hole, get_material, get_wetness, get_region, and at run time',
     '                    paint_material(pos, radius, slot) and set_hole(pos, radius, cut) (the mesh and collision follow).',
-    'navigation.gd       NavigationRegion3D baked at start from the ground, buildings, trunks and rocks above the sea; it re-bakes after edits.',
-    'vegetation.gd       Detail levels (trees are culled beyond the last), imported plant assets, and static collision for',
-    '                    tree trunks and rocks from the vegetation MultiMesh metadata.',
+    sizes.regions ? 'navigation_tiles.gd Navigation in tiles that follow the terrain regions (see below).'
+      : 'navigation.gd       NavigationRegion3D baked at start from the ground, buildings, trunks and rocks above the sea; it re-bakes after edits.',
+    'vegetation.gd       Detail levels (trees are culled beyond the last), optional shadow proxies or shadow-only impostors,',
+    '                    imported plant assets (GLB meshes keep Godot\'s automatic mesh LODs: vegetation/*.glb.import sets',
+    '                    meshes/generate_lods), and static collision for tree trunks and rocks from the MultiMesh metadata.',
     ...(sizes.assets ? ['vegetation/         ' + sizes.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs).'] : []),
     'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres, and paint layers'
       + (sizes.painted ? '.' : ' seeded from the biomes (materials: the strongest slot of the control maps; the biome colour as tint;'

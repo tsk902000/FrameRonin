@@ -37,11 +37,13 @@ export interface TerrainGodotOptions extends Partial<TerrainEnvironmentOptions> 
   farShadows?: boolean
   /** True: vegetation with detail levels casts shadows from a low-detail shadow proxy. Default false. */
   shadowProxies?: boolean
+  /** True: far vegetation detail levels cast shadows from shadow-only impostors (needs farShadows). Default false. */
+  shadowImpostors?: boolean
 }
 
 /** writeGodotTerrain settings: the environment, whether terrain.tscn is the add-on's FrameRoninTerrain, vegetation shadows. */
 export interface TerrainWriteOptions extends Partial<TerrainEnvironmentOptions> {
-  editable?: boolean; farShadows?: boolean; shadowProxies?: boolean
+  editable?: boolean; farShadows?: boolean; shadowProxies?: boolean; shadowImpostors?: boolean
 }
 
 const environmentOf = (o: Partial<TerrainEnvironmentOptions>): TerrainEnvironmentOptions => ({
@@ -232,7 +234,7 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   const water = waterHeight(t, env) > 0
   if (water) zip.file('terrain/water.gdshader', WATER_SHADER)
   writeEnvironmentFiles(zip, settings)
-  const vegetation = { farShadows: options.farShadows, shadowProxies: options.shadowProxies }
+  const vegetation = { farShadows: options.farShadows, shadowProxies: options.shadowProxies, shadowImpostors: options.shadowImpostors }
   zip.file('terrain/terrain.tscn', options.editable ? editableTerrainScene(t, paint, env, vegetation) : terrainScene(t, paint, env, vegetation))
   const summary: TerrainExportSummary = {
     ...splat, regions: paint.regions.length, holes: countHoles(paint), heightmap: heightmap.size, plants: paint.plants.length, assets,

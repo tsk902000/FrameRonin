@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Flex, Tabs, Typography } from 'antd'
+import { Alert, Button, Flex, Progress, Tabs, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { defaultWorld, type GeneratedWorld, type WorldOptions } from '../lib/godotWorld'
 import type { PlantAssets } from '../lib/plantAssets'
 import type { Refinement, RefineSession } from '../lib/worldRefine'
 import PlantAssetDock from './PlantAssetDock'
 import { BIOMES, BIOME_COLORS, HOTSPOT_TYPES, type TerrainOverride } from '../lib/worldTypes'
+import { isLargeOutput, WorldMemoryError, WorldTimeoutError } from '../lib/worldLargeGrid'
+import { worldLargeCopy } from './worldLargeCopy'
 import TerrainPluginSwitch, { type TerrainPluginView } from './TerrainPluginSwitch'
 import { useWorldGeneration } from './useWorldGeneration'
 import WorldExportPanel from './WorldExportPanel'
@@ -96,7 +98,8 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
   /** The Godot export includes the Terrain add-on (an editable, never region-tiled terrain). */
   const [withAddon, setWithAddon] = useState(false)
   const [view, setView] = useState<'map' | '3d'>('map')
-  const { world, failed, pending, worldFor } = useWorldGeneration(options, terrain)
+  const { world, failed, error, pending, progress, worldFor } = useWorldGeneration(options, terrain)
+  const large = worldLargeCopy[lang]
 
   function change<K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) {
     setOptions(previous => {
@@ -115,7 +118,12 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
     <Flex gap={28} wrap align="start">
       <div style={{ flex: '2 1 360px', minWidth: 0 }} aria-busy={pending}>
         <Tabs activeKey={view} onChange={key => setView(key as 'map' | '3d')} items={[{ key: 'map', label: c.overview }, { key: '3d', label: c.preview3d }]} />
-        {failed && <Alert type="warning" title={c.generateError} />}
+        {progress && isLargeOutput(options, Boolean(terrain)) && <div aria-live="polite" data-testid="large-progress">
+          {large.progress(large.stages[progress.stage], progress.done, progress.total)}
+          <Progress percent={Math.round(progress.done / progress.total * 100)} size="small" />
+        </div>}
+        {failed && <Alert type="warning" title={error instanceof WorldTimeoutError ? large.timeout(error.seconds)
+          : error instanceof WorldMemoryError ? large.memory(error.megabytes, error.limit) : c.generateError} />}
         {world && (view === 'map' ? <WorldMap world={world} c={c} /> : <WorldPreview3D world={world} label={c.preview3dLabel} unavailable={c.webgl} />)}
         {world && <p role="status" style={{ marginTop: 10 }}>{summarize(world, c)}</p>}
         {world && <HotspotList world={world} c={c} />}
@@ -123,7 +131,7 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
         <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} refined={Boolean(terrain)} editable={withAddon} />
         <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)}
-          assets={assets} withAddon={withAddon} onWithAddonChange={setWithAddon} />
+          assets={assets} withAddon={withAddon} onWithAddonChange={value => { setWithAddon(value); if (value) change('detailGenerator', false) }} />
       </Flex>
     </Flex>
     <div style={{ marginTop: 18 }}><PlantAssetDock assets={assets} onChange={setAssets} /></div>

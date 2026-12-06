@@ -2,6 +2,7 @@
 // use (the generator grid, or the 513/1025 detail grid behind 2048/4096 heightmaps), the level-of-detail and streaming
 // distances, and a memory estimate that is checked before an export starts.
 import { detailSide } from './worldDetail'
+import { generatorSide, isLargeOutput, STANDARD_MAX_SIDE } from './worldLargeGrid'
 import { heightmapMegabytes } from './worldRasters'
 import type { WorldOptions } from './worldTypes'
 
@@ -28,10 +29,11 @@ export interface RegionPlanInput {
   options: WorldOptions
   /** Generator grid side. */
   side: number
-  /** Detail grid side of the export heightmap (0 without one). */
+  /**
+   * Detail grid side of the export heightmap (0 without one). Refined (painted) worlds may use it too: their paint
+   * layers and holes are resampled onto it.
+   */
   detailSide: number
-  /** Painted (refined) worlds tile on their own grid, where the paint layers and holes line up. */
-  painted: boolean
 }
 
 export interface RegionPlan {
@@ -58,13 +60,14 @@ export function regionCount(options: WorldOptions, meshSide: number, detail: boo
   const most = Math.floor(cells / MIN_REGION_CELLS)
   if (options.regionTiles === 'off' || most < 2) return 0
   if (options.regionTiles !== 'auto') return Math.min(options.regionTiles, most)
-  const large = options.span * options.exportScale >= REGION_AUTO_SPAN || detail
+  // Wide exports, the detail grid and large-output generator grids (above 257 samples) are tiled.
+  const large = options.span * options.exportScale >= REGION_AUTO_SPAN || detail || meshSide > STANDARD_MAX_SIDE
   return large ? Math.min(16, most, Math.max(2, cells / AUTO_REGION_CELLS)) : 0
 }
 
 /** The region layout of an export, or null when the terrain is written as one terrain.glb. */
-export function planRegions({ options, side, detailSide: fine, painted }: RegionPlanInput): RegionPlan | null {
-  const detail = options.regionDetail && fine > 0 && !painted
+export function planRegions({ options, side, detailSide: fine }: RegionPlanInput): RegionPlan | null {
+  const detail = options.regionDetail && fine > side
   const meshSide = detail ? fine : side
   const count = regionCount(options, meshSide, detail)
   if (count < 2) return null
@@ -78,9 +81,13 @@ export function planRegions({ options, side, detailSide: fine, painted }: Region
   return { count, side: meshSide, cells, detail, vertices, megabytes }
 }
 
-/** The plan the World Generator settings will export (before the world exists; generated worlds are never painted). */
-export function regionPlanForOptions(options: WorldOptions): RegionPlan | null {
-  return planRegions({ options, side: options.side, detailSide: detailSide(options.heightmapSize), painted: false })
+/**
+ * The plan the World Generator settings will export (before the world exists). `refined`: the world is generated on a
+ * refined terrain, which keeps its own generator grid. Large output generates on the detail grid itself.
+ */
+export function regionPlanForOptions(options: WorldOptions, refined = false): RegionPlan | null {
+  const side = generatorSide(options, refined)
+  return planRegions({ options, side, detailSide: isLargeOutput(options, refined) ? 0 : detailSide(options.heightmapSize) })
 }
 
 /** LOD switch, margin and streaming distances for regions of `span / count` metres. */

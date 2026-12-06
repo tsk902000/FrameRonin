@@ -118,7 +118,15 @@ const onGrid = (value: number, voxel: number): number => Math.ceil(value / voxel
 /** Adds a Navigation (NavigationRegion3D) node with its NavigationMesh to a scene. */
 export function addNavigation(scene: SceneText, s: NavigationSettings): void {
   const script = scene.ext('Script', `res://${s.dir}/${NAVIGATION_SCRIPT}`)
-  const cell = navigationCellSize(s.span)
+  const mesh = scene.sub('NavigationMesh', 'NavigationMesh', navigationMeshProps(s))
+  scene.node('Navigation', { type: 'NavigationRegion3D' }, s.parent, ['navigation_mesh = ' + mesh, 'script = ' + script])
+}
+
+/**
+ * NavigationMesh properties for a map: voxel sizes, agent size, slope and climb, and filter_baking_aabb over the whole
+ * map from just above the water line up to the highest ground plus headroom (tiled navigation keeps its height band).
+ */
+export function navigationMeshProps(s: Pick<NavigationSettings, 'span' | 'relief' | 'waterLevel'>, cell: number = navigationCellSize(s.span)): string[] {
   const floor = s.waterLevel > 0 ? s.waterLevel + 0.15 : -1
   const range = s.relief + NAVIGATION_HEADROOM - floor
   const layer = navigationCellHeight(range)
@@ -126,11 +134,10 @@ export function addNavigation(scene: SceneText, s: NavigationSettings): void {
   // about 26 degrees connected when large maps need cells over a metre wide.
   const climb = onGrid(Math.max(AGENT_CLIMB, cell / 2), layer)
   const half = bakeWidth(s.span) / 2
-  const mesh = scene.sub('NavigationMesh', 'NavigationMesh', [
+  return [
     'geometry_parsed_geometry_type = 1', 'geometry_source_geometry_mode = 1', `geometry_source_group_name = &"${NAVIGATION_GROUP}"`,
     `cell_size = ${num(cell)}`, `cell_height = ${num(layer)}`, `agent_height = ${num(onGrid(AGENT_HEIGHT, layer))}`,
     `agent_radius = ${num(onGrid(AGENT_RADIUS, cell))}`, `agent_max_climb = ${num(climb)}`, 'agent_max_slope = 40.0',
     `filter_baking_aabb = AABB(${num(-half)}, ${num(floor)}, ${num(-half)}, ${num(half * 2)}, ${num(range)}, ${num(half * 2)})`,
-  ])
-  scene.node('Navigation', { type: 'NavigationRegion3D' }, s.parent, ['navigation_mesh = ' + mesh, 'script = ' + script])
+  ]
 }
