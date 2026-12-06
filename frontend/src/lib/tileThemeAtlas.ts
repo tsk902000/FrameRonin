@@ -3,6 +3,7 @@ import { borderAnchors, type BorderKind } from './tileBorders'
 import { projectAtlasFile } from './tileIsometric'
 import { createProp, type TileProp } from './tileProps'
 import { TILE_MAP_MAX_IMAGE_PIXELS, TILE_MAP_MAX_IMAGE_SIDE } from './tileMapLimits'
+import { aspectFits, locateReference, paddedFrame, THEME_PADDING_COLOUR, type ThemeFit, type ThemeFrame } from './tileThemeFrame'
 import {
   drawThemeReference, THEME_CELL, THEME_FEATURES, THEME_GROUPS, THEME_LAYOUTS, themeReferenceSize, wangPictureMask,
   type ThemeCell, type ThemeLayoutId, type ThemeNames,
@@ -10,7 +11,8 @@ import {
 
 /**
  * Themed terrain atlas (lab "tile 16/47"): a local image agent restyles an original layout reference (see
- * tileThemeLayouts); the result is hard-scaled back to the reference size and split into its groups:
+ * tileThemeLayouts), padded onto the agents' 3:2 canvas (see tileThemeFrame); the padding is cropped off the result,
+ * which is hard-scaled back to the reference size and split into its groups:
  * - four flat transition sets: Blob 47 (plus the pure border tile) composed from nine-grid islands by quarter
  *   tiles, or Wang 16 cut straight from the continuous Wang pictures;
  * - mountain/cliff: a Blob 47 plateau-top set over the ground and a 3 × 3 cliff face piece (for the faces tool);
@@ -103,14 +105,35 @@ export function themeTileProps(plan: ThemePlan, first: number): TileProp[] {
     spec.background === undefined ? undefined : spec.background + first))
 }
 
-/** The reference as a PNG file (sent to the image agent and offered for download). */
-export async function themeReferenceFile(id: ThemeLayoutId): Promise<File> {
+/** The padded canvas a layout's reference is sent on (the agents' 3:2 shape). */
+export function themeFrame(id: ThemeLayoutId): ThemeFrame {
+  return paddedFrame(themeReferenceSize(id))
+}
+
+function padded(reference: OffscreenCanvas, frame: ThemeFrame): OffscreenCanvas {
+  const canvas = new OffscreenCanvas(frame.width, frame.height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
+  ctx.fillStyle = THEME_PADDING_COLOUR
+  ctx.fillRect(0, 0, frame.width, frame.height)
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(reference, frame.inner.x, frame.inner.y, frame.inner.width, frame.inner.height)
+  return canvas
+}
+
+/**
+ * The reference as a PNG file (sent to the image agent and offered for download). `pad` scales it by a whole factor
+ * onto the agents' 3:2 canvas between flat padding bands, so the agent keeps the layout instead of re-framing it.
+ */
+export async function themeReferenceFile(id: ThemeLayoutId, pad = false): Promise<File> {
   const { width, height } = themeReferenceSize(id)
   const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
   drawThemeReference(ctx, id)
-  return new File([await canvas.convertToBlob({ type: 'image/png' })], `terrain-layout-${id}.png`, { type: 'image/png' })
+  const output = pad ? padded(canvas, themeFrame(id)) : canvas
+  const name = `terrain-layout-${id}${pad ? '-3x2' : ''}.png`
+  return new File([await output.convertToBlob({ type: 'image/png' })], name, { type: 'image/png' })
 }
 
 type Nine = readonly ImageData[]
@@ -211,42 +234,39 @@ export interface ThemeSheetOptions {
   isometric: boolean
   layout: ThemeLayoutId
   scope: ThemeScope
+  /** The reference was sent on the padded 3:2 canvas (`themeReferenceFile(id, true)`). */
+  padded?: boolean
 }
 
-/**
- * The restyled image does not keep the reference's aspect ratio (an agent cropped, padded or re-composed it), so its
- * 16 px grid would not line up with the reference's once scaled back.
- */
-export class ThemeAspectError extends Error {
-  readonly width: number
-  readonly height: number
-  constructor(width: number, height: number) {
-    super('THEME_ASPECT_MISMATCH')
-    this.name = 'ThemeAspectError'
-    this.width = width
-    this.height = height
-  }
-}
+/** Largest restyled image read back, in pixels (agent results are far smaller). */
+const MAX_RESULT_PIXELS = 64 * 1024 * 1024
 
 /** Whether an image of this size keeps the layout reference's aspect ratio, within THEME_ASPECT_TOLERANCE. */
 export function themeAspectFits(size: { width: number; height: number }, id: ThemeLayoutId): boolean {
-  const reference = themeReferenceSize(id)
-  const ratio = (size.width * reference.height) / (size.height * reference.width)
-  return ratio <= 1 + THEME_ASPECT_TOLERANCE && ratio >= 1 / (1 + THEME_ASPECT_TOLERANCE)
+  return aspectFits(size, themeReferenceSize(id), THEME_ASPECT_TOLERANCE)
 }
 
-/** Hard-scale an image to the layout's reference size (nearest neighbour) and read its pixels; refuses another aspect ratio. */
-async function referencePixels(image: Blob, id: ThemeLayoutId): Promise<ImageData> {
+/**
+ * Find the layout on a restyled image (dropping the agent padding or letterbox bands; see `locateReference`) and
+ * hard-scale it to the reference size (nearest neighbour). Another shape is read approximately, never refused.
+ */
+async function referencePixels(image: Blob, id: ThemeLayoutId, pad: boolean): Promise<Omit<ThemeSheetBuild, 'file'> & { pixels: ImageData }> {
   const { width, height } = themeReferenceSize(id)
   const bitmap = await createImageBitmap(image)
   try {
-    if (!themeAspectFits(bitmap, id)) throw new ThemeAspectError(bitmap.width, bitmap.height)
+    if (bitmap.width * bitmap.height > MAX_RESULT_PIXELS) throw new Error('THEME_IMAGE_TOO_LARGE')
+    const full = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const fullCtx = full.getContext('2d', { willReadFrequently: true })
+    if (!fullCtx) throw new Error('CANVAS_UNAVAILABLE')
+    fullCtx.drawImage(bitmap, 0, 0)
+    const located = locateReference(fullCtx.getImageData(0, 0, full.width, full.height), { width, height }, pad ? themeFrame(id) : null)
+    const { x, y, width: w, height: h } = located.rect
     const canvas = new OffscreenCanvas(width, height)
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(bitmap, 0, 0, width, height)
-    return ctx.getImageData(0, 0, width, height)
+    ctx.drawImage(full, x, y, w, h, 0, 0, width, height)
+    return { pixels: ctx.getImageData(0, 0, width, height), fit: located.fit, size: { width: full.width, height: full.height } }
   } finally {
     bitmap.close()
   }
@@ -263,9 +283,18 @@ export function themeSheetColumns(size: { tileWidth: number; tileHeight: number 
   })
 }
 
+/** A composed themed sheet and how the restyled image was read back. */
+export interface ThemeSheetBuild {
+  file: File
+  fit: ThemeFit
+  /** Pixel size of the restyled image. */
+  size: { width: number; height: number }
+}
+
 /** Turn a restyled reference into one sheet at the project's tile size, `themeSheetColumns` wide, in plan order. */
-export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): Promise<File> {
-  const tiles = themeTiles(await referencePixels(image, options.layout), options.layout, options.scope)
+export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): Promise<ThemeSheetBuild> {
+  const { pixels, fit, size } = await referencePixels(image, options.layout, !!options.padded)
+  const tiles = themeTiles(pixels, options.layout, options.scope)
   const columns = themeSheetColumns(options, tiles.length)
   if (!columns) throw new Error('THEME_SHEET_TOO_LARGE')
   const sets = new OffscreenCanvas(columns * THEME_CELL, Math.ceil(tiles.length / columns) * THEME_CELL)
@@ -280,5 +309,5 @@ export async function buildThemeSheet(image: Blob, options: ThemeSheetOptions): 
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(sets, 0, 0, scaled.width, scaled.height)
   const file = new File([await scaled.convertToBlob({ type: 'image/png' })], 'themed-terrain.png', { type: 'image/png' })
-  return side ? projectAtlasFile(file, side, { tileWidth: options.tileWidth, tileHeight: options.tileHeight }) : file
+  return { file: side ? await projectAtlasFile(file, side, { tileWidth: options.tileWidth, tileHeight: options.tileHeight }) : file, fit, size }
 }

@@ -271,3 +271,103 @@ test('complex mode keeps the supplied views and fills only the selected diagonal
   const values = await pixels(page, full, [[cell * 1.5, cell * 3 - 4], [cell / 2, cell * 2 - 4], [cell * 2.5, cell * 2 - 4], [cell / 2, cell - 4]])
   expect(values.values).toEqual([[10, 10, 200, 255], [200, 200, 10, 255], [0, 0, 0, 0], [...cellColor(0), 255]])
 })
+
+test('a fixed 128 px cell and an attached weapon with its own reference image', async ({ page }) => {
+  const source = await png(page, { width: 8, height: 8, boxes: [{ x: 2, y: 1, w: 4, h: 6, color: SOURCE }] })
+  await page.getByLabel('Choose character image').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: source })
+  await expect(page.getByText('hero.png', { exact: true })).toBeVisible()
+  // Auto stays the default; 128 px fixes the cell side.
+  await expect(page.getByRole('radio', { name: 'Auto' })).toBeChecked()
+  await page.getByText('128 px', { exact: true }).click()
+  await expect(page.getByRole('radio', { name: '128 px' })).toBeChecked()
+  await expect(page.getByText(/same square cell/)).toBeVisible()
+
+  await page.getByLabel('Attach a weapon').check()
+  await page.getByLabel('Weapon description').fill('a short bronze sword')
+  await page.getByLabel('Choose weapon image (optional)').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not an image') })
+  await expect(page.getByText('Could not read the weapon image.', { exact: false })).toBeVisible()
+  const weapon = await png(page, { width: 6, height: 12, boxes: [{ x: 2, y: 0, w: 2, h: 12, color: [180, 120, 40] }] })
+  await page.getByLabel('Choose weapon image (optional)').setInputFiles({ name: 'sword.png', mimeType: 'image/png', buffer: weapon })
+  await expect(page.getByRole('img', { name: 'Attach a weapon' })).toBeVisible()
+  await expect(page.getByText('Could not read the weapon image.', { exact: false })).toHaveCount(0)
+
+  const generated = await png(page, sheet(3, 3, [0, 1, 2, 3, 5, 6, 7, 8]))
+  let text = ''
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const body = route.request().postDataBuffer()!
+    expect(body.includes(source)).toBe(true)
+    expect(body.includes(weapon)).toBe(true)
+    text = body.toString('latin1')
+    await route.fulfill({ contentType: 'image/png', body: generated })
+  })
+  await page.getByRole('button', { name: 'Generate directions', exact: true }).click()
+  await acceptGenerated(page)
+  expect(text).toContain('filename="hero.png"')
+  expect(text).toContain('filename="sword.png"')
+  expect(text).toContain('Attached weapon: in every view the character carries a short bronze sword, in the same hand with the same grip, size and colours.')
+  expect(text).toContain('Reference 2 shows only the weapon')
+  expect(text).toContain('partly hidden behind the body in the back views')
+
+  // Three 128 px cells; 6 px figures keep their pixels and stand on the cell floor above the 8 px padding.
+  const grid = await download(page, 'Download grid PNG')
+  const decoded = await pixels(page, grid.bytes, [[192, 128 + 128 - 8 - 3], [64, 128 - 8 - 3], [64, 128 - 8 + 1], [0, 0]])
+  expect([decoded.width, decoded.height]).toEqual([384, 384])
+  expect(decoded.values).toEqual([[...SOURCE, 255], [...cellColor(0), 255], [0, 0, 0, 0], [0, 0, 0, 0]])
+
+  // Unticking the weapon sends neither the weapon lines nor its image.
+  await page.getByLabel('Attach a weapon').uncheck()
+  let plain = ''
+  await page.unroute('**/api/image-agents/generate-with-reference')
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const body = route.request().postDataBuffer()!
+    expect(body.includes(weapon)).toBe(false)
+    plain = body.toString('latin1')
+    await route.fulfill({ contentType: 'image/png', body: generated })
+  })
+  await page.getByRole('button', { name: 'Generate directions', exact: true }).click()
+  await acceptGenerated(page)
+  expect(plain).not.toContain('Attached weapon')
+})
+
+test('fixed cells scale oversized views down together and set the complex-mode preview cell', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const path = '/src/lib/perfectDirections.ts'
+    const directions: typeof import('../../src/lib/perfectDirections') = await import(path)
+    const block = (width: number, height: number) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#c82828'
+      ctx.fillRect(0, 0, width, height)
+      return canvas
+    }
+    const pieces = [{ slot: 'front' as const, canvas: block(100, 300), group: 0, fixed: true }, { slot: 'back' as const, canvas: block(50, 150), group: 0, fixed: true }]
+    const layout = directions.GRID_SLOTS
+    const fixed = directions.assembleGrid(pieces, layout, 3, { pixel: true, cellSide: 128 })
+    const auto = directions.assembleGrid(pieces, layout, 3, { pixel: true })
+    const small = directions.assembleGrid([{ slot: 'front' as const, canvas: block(10, 20), group: 0, fixed: true }], layout, 3, { pixel: true, cellSide: 256 })
+    const bounds = (canvas: HTMLCanvasElement) => {
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+      let top = canvas.height, bottom = -1
+      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (data[(y * canvas.width + x) * 4 + 3]) { top = Math.min(top, y); bottom = Math.max(bottom, y) }
+      return bottom - top + 1
+    }
+    return {
+      fixed: [fixed.cellSide, fixed.canvas.width], auto: auto.cellSide, height: bounds(directions.directionCell(fixed, 'front')!),
+      smallHeight: bounds(directions.directionCell(small, 'front')!), smallSide: small.cellSide,
+    }
+  })
+  // 128 px cells keep 8 px padding, so the 300 px view is scaled to 112 px; automatic cells grow to 336 px instead.
+  expect(result).toEqual({ fixed: [128, 384], auto: 336, height: 112, smallHeight: 20, smallSide: 256 })
+
+  await page.getByText('Complex mode (fill 45° diagonals only)').click()
+  const view = (color: Rgb) => png(page, { width: 16, height: 16, boxes: [{ x: 5, y: 4, w: 6, h: 12, color }] })
+  await page.getByLabel('Front ↓').setInputFiles({ name: 'front.png', mimeType: 'image/png', buffer: await view([10, 10, 200]) })
+  await page.getByLabel('Back ↑').setInputFiles({ name: 'back.png', mimeType: 'image/png', buffer: await view([10, 200, 10]) })
+  await page.getByLabel('Left ←').setInputFiles({ name: 'left.png', mimeType: 'image/png', buffer: await view([200, 200, 10]) })
+  await expect(page.getByLabel('Attach a weapon')).toHaveCount(0)
+  await page.getByText('256 px', { exact: true }).click()
+  await page.getByRole('button', { name: 'Preview alignment' }).click()
+  await expect(page.getByText(/^Each cell is 256×256\./)).toBeVisible()
+})

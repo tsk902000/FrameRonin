@@ -260,7 +260,7 @@ test('converts a batch of materials to the sample height and zips the results', 
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await page.getByRole('button', { name: 'Convert 3 materials' }).click()
   // Leaving the template or the page mid-run would abort the batch and drop its results.
-  await expect(page.getByRole('button', { name: 'Stop after current material' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop after the running materials' })).toBeVisible()
   await expect(page.getByLabel('Template', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Back to home' })).toBeDisabled()
   release()
@@ -278,4 +278,55 @@ test('converts a batch of materials to the sample height and zips the results', 
     return [bitmap.width, bitmap.height]
   }, [...bytes])
   expect(size).toEqual([11, 32])
+})
+
+test('converts materials through the bridge limit, waits out a busy bridge, keeps going past a failure and stops cleanly', async ({ page }) => {
+  test.setTimeout(90_000)
+  await chooseTemplate(page, 'Batch material conversion')
+  const names = ['a', 'b', 'c', 'd', 'e']
+  await page.getByLabel('Material images').setInputFiles(await Promise.all(names.map(async (name, index) => ({
+    name: `${name}.png`, mimeType: 'image/png', buffer: await png(page, 40, 40, [{ x: 10, y: 5 + index, w: 12, h: 30, color: INK }]),
+  }))))
+  await page.route('**/api/image-agents/concurrency', route => route.fulfill({ json: { limit: 2 } }))
+  const gates = new Map<string, () => void>()
+  const held = (name: string) => new Promise<void>(resolve => gates.set(name, resolve))
+  const calls: string[] = []
+  const flight = { now: 0, max: 0 }
+  const result = await png(page, 64, 64, [{ x: 16, y: 8, w: 16, h: 48, color: INK }], WHITE)
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const name = /filename="(\w)\.png"/.exec(route.request().postDataBuffer()!.toString('latin1'))![1]
+    calls.push(name)
+    // b first finds the bridge full (nothing ran); c fails for real the first time.
+    if (name === 'b' && calls.filter(call => call === 'b').length === 1) return route.fulfill({ status: 409, json: { detail: 'busy' } })
+    if (name === 'c' && calls.filter(call => call === 'c').length === 1) return route.fulfill({ status: 500, json: { detail: 'Agent crashed.' } })
+    flight.max = Math.max(flight.max, ++flight.now)
+    if (name === 'a' || name === 'd') await held(name)
+    flight.now--
+    await route.fulfill({ contentType: 'image/png', body: result })
+  })
+  await page.getByLabel('Local connection token').fill('starter-fixture-token-0123456789')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByText('Up to 2 materials convert at once', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Convert 5 materials' }).click()
+
+  const item = (name: string) => page.getByRole('listitem').filter({ hasText: `${name}.png ·` })
+  // a waits while b (after its busy retry) finishes, c fails and d starts: never more than two at once.
+  await expect(item('b')).toContainText('Done')
+  await expect(item('c')).toContainText('Agent crashed.')
+  await expect.poll(() => gates.has('d')).toBe(true)
+  await page.getByRole('button', { name: 'Stop after the running materials' }).click()
+  gates.get('a')!()
+  gates.get('d')!()
+  await expect(item('a')).toContainText('Done')
+  await expect(item('d')).toContainText('Done')
+  await expect(page.getByRole('button', { name: 'Convert 1 materials' })).toBeEnabled()
+  await expect(item('e')).toContainText('Waiting')
+  expect(flight.max).toBe(2)
+  expect(calls.filter(call => call === 'e')).toEqual([])
+
+  // Retry runs just the failed material; the waiting one is untouched.
+  await item('c').getByRole('button', { name: 'Retry' }).click()
+  await expect(item('c')).toContainText('Done')
+  await expect(item('e')).toContainText('Waiting')
+  expect(calls.filter(call => call === 'c')).toHaveLength(2)
 })

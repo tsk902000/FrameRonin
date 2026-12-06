@@ -98,29 +98,49 @@ test('diamond projection works at any allowed ratio, matches the 2:1 path and un
       for (let y = 0; y < side; y++) tile.data.set(projected.data.subarray(y * projected.width * 4, (y * projected.width + size.tileWidth) * 4), y * size.tileWidth * 4)
       const back = iso.unprojectIsoTile(tile, side)
       let same = 0
+      const sourceColours = new Set<string>()
+      for (let i = 0; i < tile.data.length; i += 4) sourceColours.add(tile.data.slice(i, i + 4).join())
+      let newColours = 0
       for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
         const a = (v * side + u) * 4, b = (v * side * 2 + u) * 4
         if ([0, 1, 2, 3].every(c => back.data[a + c] === blocks.data[b + c])) same++
+        if (!sourceColours.has(back.data.slice(a, a + 4).join())) newColours++
       }
       return {
         size: [projected.width, projected.height],
         corners: [at(0, 0), at(size.tileWidth - 1, 0), at(0, side - 1)],
         centre: at(size.tileWidth / 2, side / 2),
         roundTrip: same / (side * side),
+        newColours,
       }
     })
+    // A one-pixel anti-diagonal line on a 3:1 diamond: one nearest sample per texel kept 2 of its 16 pixels and drew 14
+    // stray ones; the inverse of the projection keeps the line exactly.
+    const lined = new ImageData(side, side)
+    for (let i = 0; i < lined.data.length; i += 4) lined.data.set([40, 40, 40, 255], i)
+    for (let u = 0; u < side; u++) lined.data.set([250, 250, 0, 255], (u * side + side - 1 - u) * 4)
+    const back = iso.unprojectIsoTile(iso.projectSquaresToIso(lined, side, { tileWidth: side * 3, tileHeight: side }), side)
+    const line = { kept: 0, stray: 0 }
+    for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
+      if (back.data[(v * side + u) * 4] !== 250) continue
+      if (u + v === side - 1) line.kept++
+      else line.stray++
+    }
     let refused = ''
     try { iso.projectSquaresToIso(square, side, { tileWidth: 40, tileHeight: 16 }) } catch (error) { refused = String(error) }
-    return { sameAsLegacy, shapes, refused }
+    return { sameAsLegacy, shapes, refused, line }
   })
   expect(result.sameAsLegacy).toBe(true)
   expect(result.shapes.map(shape => shape.size)).toEqual([[64, 16], [96, 16], [128, 16]])
   for (const shape of result.shapes) {
     expect(shape.corners).toEqual([0, 0, 0])
     expect(shape.centre).toBe(255)
-    // Nearest-neighbour diamonds skip some square pixels, so only most of them survive a round trip (about 90% at 2:1 and 4:1).
-    expect(shape.roundTrip).toBeGreaterThan(0.8)
+    // Each texel takes the majority colour of the diamond pixels it owns (or, when the projection skipped it, of its
+    // neighbours), so every block pixel survives a round trip (one nearest sample kept 81-91%) and no colour is blended.
+    expect(shape.roundTrip).toBe(1)
+    expect(shape.newColours).toBe(0)
   }
+  expect(result.line).toEqual({ kept: 16, stray: 0 })
   expect(result.refused).toContain('isoGrid')
 })
 

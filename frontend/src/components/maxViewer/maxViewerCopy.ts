@@ -33,6 +33,7 @@ const en = {
   fineFailed: 'Could not save the fine-processed sheet',
   unsupported: 'This image size does not support sequence playback.',
   durations: 'Timed by the result animation data',
+  historyFailed: 'The undo history could not be kept in this browser; it still works until the page is reloaded.',
 }
 
 export type MaxViewerCopy = typeof en
@@ -70,6 +71,7 @@ const zh: MaxViewerCopy = {
   fineFailed: '无法保存精细处理后的图集',
   unsupported: '此图片尺寸不支持序列播放。',
   durations: '按成果的动作数据计时',
+  historyFailed: '无法在本浏览器中保存撤销记录；在刷新页面之前仍可撤销。',
 }
 
 const ja: MaxViewerCopy = {
@@ -105,6 +107,7 @@ const ja: MaxViewerCopy = {
   fineFailed: '詳細編集したシートを保存できません',
   unsupported: 'この画像サイズはシーケンス再生に対応していません。',
   durations: '成果のアニメーションデータの表示時間で再生',
+  historyFailed: '取り消し履歴をこのブラウザーに保存できません。ページを再読み込みするまでは取り消せます。',
 }
 
 export const maxViewerCopy: Record<Lang, MaxViewerCopy> = { en, zh, ja }

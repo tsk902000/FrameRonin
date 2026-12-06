@@ -120,17 +120,75 @@ function opaqueNear(source: ImageData, x: number, y: number): number {
   return best
 }
 
+/** Sub-samples per side of a square texel that has no diamond pixel of its own: its area is read at SUBSAMPLES² points. */
+const SUBSAMPLES = 4
+
+/** Diamond pixel (byte offset) under square-texture point (u, v), the inverse of `squareAt`. */
+function diamondOffset(source: ImageData, side: number, u: number, v: number): number {
+  const { width: w, height: h } = source
+  const x = Math.min(w - 1, Math.max(0, Math.floor(w * (side + u - v) / (2 * side))))
+  const y = Math.min(h - 1, Math.max(0, Math.floor(h * (u + v) / (2 * side))))
+  return (y * w + x) * 4
+}
+
+/**
+ * The most common colour among diamond pixels (byte offsets), each vote weighted by its alpha, or -1 when the winner is
+ * not fully opaque. Picking the winning colour rather than averaging keeps pixel-art edges hard and adds no colours.
+ */
+function majority(data: Uint8ClampedArray, offsets: Iterable<number>): number {
+  const votes = new Map<number, { offset: number; weight: number }>()
+  for (const offset of offsets) {
+    if (data[offset + 3] === 0) continue
+    const key = ((data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3]) >>> 0
+    const entry = votes.get(key)
+    if (entry) entry.weight += data[offset + 3]
+    else votes.set(key, { offset, weight: data[offset + 3] })
+  }
+  let best: { offset: number; weight: number } | undefined
+  for (const entry of votes.values()) if (!best || entry.weight > best.weight) best = entry
+  return best && data[best.offset + 3] === 255 ? best.offset : -1
+}
+
+/** Diamond pixels (byte offsets) grouped by the square texel their centre maps to: the exact inverse of the projection. */
+function pixelsByTexel(source: ImageData, side: number): number[][] {
+  const groups: number[][] = Array.from({ length: side * side }, () => [])
+  const size = { tileWidth: source.width, tileHeight: source.height }
+  for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
+    const { u, v } = squareAt(x, y, side, size)
+    if (u >= 0 && v >= 0 && u < side && v < side) groups[Math.floor(v) * side + Math.floor(u)].push((y * source.width + x) * 4)
+  }
+  return groups
+}
+
+/** Sub-sample offsets spread over the diamond area of texel (u, v). */
+function areaSamples(source: ImageData, side: number, u: number, v: number): number[] {
+  return Array.from({ length: SUBSAMPLES * SUBSAMPLES }, (_, i) =>
+    diamondOffset(source, side, u + (i % SUBSAMPLES + 0.5) / SUBSAMPLES, v + (Math.floor(i / SUBSAMPLES) + 0.5) / SUBSAMPLES))
+}
+
 /**
  * Un-project one isometric diamond tile (its whole W × H image) back into a square texture (side × side), the
- * inverse of `projectSquaresToIso`, so tiles already drawn as diamonds can feed square-based generators.
+ * inverse of `projectSquaresToIso`, so tiles already drawn as diamonds can feed square-based generators. Edge-preserving
+ * and area-based instead of one nearest sample per texel: a texel takes the majority colour of the diamond pixels whose
+ * centres fall inside it (so every texel a projection kept comes back exactly), a texel with no pixel of its own (skipped
+ * by the projection's sampling) the colour its neighbours agree on, else the majority colour of its diamond area, and only
+ * at soft (anti-aliased) diamond edges a more opaque pixel near its centre. No colours are blended or invented.
  */
 export function unprojectIsoTile(source: ImageData, side: number): ImageData {
-  const w = source.width, h = source.height
   const output = new ImageData(side, side)
+  const groups = pixelsByTexel(source, side)
+  const own = groups.map(group => group.length ? majority(source.data, group) : -1)
+  const neighbours = (u: number, v: number) => [[u - 1, v], [u + 1, v], [u, v - 1], [u, v + 1]]
+    .filter(([x, y]) => x >= 0 && y >= 0 && x < side && y < side).map(([x, y]) => own[y * side + x]).filter(offset => offset >= 0)
   for (let v = 0; v < side; v++) for (let u = 0; u < side; u++) {
-    const x = Math.min(w - 1, Math.max(0, Math.floor(w * (side + u - v) / (2 * side))))
-    const y = Math.min(h - 1, Math.max(0, Math.floor(h * (u + v + 1) / (2 * side))))
-    const from = opaqueNear(source, x, y)
+    let from = own[v * side + u]
+    // A texel the projection skipped takes the colour its neighbours agree on, so a block's corner is not lost.
+    if (from < 0 && !groups[v * side + u].length) from = majority(source.data, neighbours(u, v))
+    if (from < 0) from = majority(source.data, areaSamples(source, side, u, v))
+    if (from < 0) {
+      const centre = diamondOffset(source, side, u + 0.5, v + 0.5) / 4
+      from = opaqueNear(source, centre % source.width, Math.floor(centre / source.width))
+    }
     output.data.set(source.data.subarray(from, from + 4), (v * side + u) * 4)
   }
   return output

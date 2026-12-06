@@ -10,6 +10,7 @@ import { MaxSequencePlayer } from './MaxSequencePlayer'
 import { useMaxEyes } from './useMaxEyes'
 import { useViewerZoom } from './useViewerZoom'
 import { useEditableImage, type MaxResultItem, type ReplaceItem } from './useEditableImage'
+import { useEraseHistory } from './useEraseHistory'
 import { BackgroundPicker, EraserToolbar, ViewerCanvas, ViewerNav, type EraserSettings } from './ViewerParts'
 
 export type { MaxResultItem } from './useEditableImage'
@@ -25,10 +26,12 @@ export interface MaxResultViewerProps<T extends MaxResultItem> {
   onFineEdit?: (item: T, file: File) => void | Promise<void>
   /** Timed clips (e.g. Full Action 2000 animation data) instead of the standard Max map. */
   clips?: readonly ViewerClip[]
+  /** Keeps the erase / edit undo history in browser storage so it survives a reload (the single One Image Max result). */
+  persistUndo?: boolean
 }
 
 /** One Image Max result viewer: browse results, zoom / pan, preview background, action playback, super eraser and eyes. */
-export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin, onFineEdit, clips }: MaxResultViewerProps<T>) {
+export default function MaxResultViewer<T extends MaxResultItem>({ items, onReplace, disabled, onReskin, onFineEdit, clips, persistUndo }: MaxResultViewerProps<T>) {
   const { lang } = useLanguage()
   const copy = maxViewerCopy[lang]
   const [index, setIndex] = useState(0)
@@ -39,7 +42,8 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
   const canvas = useRef<HTMLCanvasElement>(null)
   const position = Math.max(0, Math.min(index, items.length - 1))
   const current = items[position]
-  const edit = useEditableImage(current, onReplace, copy.failed)
+  const history = useEraseHistory(!!persistUndo && !!onReplace)
+  const edit = useEditableImage(current, onReplace, copy.failed, history.store)
   const eyes = useMaxEyes(edit.image, current?.file)
   const zoom = useViewerZoom(area, canvas, edit.image?.width ?? 0, edit.image?.height ?? 0)
   const image = eyes.preview ?? edit.image
@@ -82,5 +86,6 @@ export default function MaxResultViewer<T extends MaxResultItem>({ items, onRepl
       }} />
     {image && <MaxSequencePlayer image={image} background={background} copy={copy} clips={clips} />}
     {edit.error && <Alert type="error" title={edit.error} />}
+    {history.failed && <Typography.Text type="warning" role="alert">{copy.historyFailed}</Typography.Text>}
   </Flex>
 }

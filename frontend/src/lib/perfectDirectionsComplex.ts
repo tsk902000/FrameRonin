@@ -1,5 +1,5 @@
 import {
-  assembleGrid, DIAGONALS, GRID_SLOTS, type AssembledGrid, type DirectionName, type DirectionOptions, type GridPiece,
+  assembleGrid, DIAGONALS, fitPieces, fixedCellSide, GRID_SLOTS, type AssembledGrid, type DirectionName, type DirectionOptions, type GridPiece,
 } from './perfectDirections'
 import {
   alphaBounds, context2d, cropCanvas, cutoutBackdrop, flipCanvas, newCanvas, scaleCanvas, splitGrid,
@@ -48,8 +48,35 @@ function trimmed(canvas: HTMLCanvasElement): HTMLCanvasElement {
   return cropCanvas(cut, bounds)
 }
 
-/** Pads every view onto a shared square cell with one foot line; optionally scales copies to the front height. */
-export function alignViews(sources: Partial<Record<ComplexView, HTMLCanvasElement>>, settings: ComplexSettings): AlignedViews {
+/** A fixed preview cell: the cell side and whether views are pixel art (scaled down without smoothing). */
+export interface PreviewCell {
+  side?: number
+  pixel: boolean
+}
+
+/** Pads crops onto square cells of one side (fixed, or fitted to the largest crop) with a shared foot line. */
+function padCells(crops: Partial<Record<ComplexView, HTMLCanvasElement>>, cell: PreviewCell) {
+  const entries = (Object.entries(crops) as [ComplexView, HTMLCanvasElement][]).map(([view, canvas]) => ({ view, canvas }))
+  const largest = Math.max(...entries.map(({ canvas }) => Math.max(canvas.width, canvas.height)))
+  const padding = Math.max(2, Math.round((cell.side ?? largest) * 0.06))
+  const fitted = cell.side ? fitPieces(entries, cell.side - padding * 2, cell.pixel) : entries
+  const cellSide = cell.side ?? largest + padding * 2
+  const cells: Partial<Record<ComplexView, HTMLCanvasElement>> = {}
+  for (const { view, canvas: crop } of fitted) {
+    const target = newCanvas(cellSide, cellSide)
+    context2d(target).drawImage(crop, Math.floor((cellSide - crop.width) / 2), cellSide - padding - crop.height)
+    cells[view] = target
+  }
+  const factor = fitted.length && fitted[0].canvas !== entries[0].canvas ? fitted[0].canvas.height / entries[0].canvas.height : 1
+  return { cellSide, cells, factor }
+}
+
+/**
+ * Pads every view onto a shared square cell with one foot line; optionally scales copies to the front height. A fixed
+ * `cell.side` (128, 256 or 512) scales all views down together when they would not fit.
+ */
+export function alignViews(sources: Partial<Record<ComplexView, HTMLCanvasElement>>, settings: ComplexSettings,
+  cell: PreviewCell = { pixel: true }): AlignedViews {
   const views = requiredViews(settings.side)
   const crops: Partial<Record<ComplexView, HTMLCanvasElement>> = {}
   for (const view of views) {
@@ -72,17 +99,11 @@ export function alignViews(sources: Partial<Record<ComplexView, HTMLCanvasElemen
     mirrored = settings.side === 'left' ? 'right' : 'left'
     crops[mirrored] = flipCanvas(crops[settings.side]!)
   }
-  const present = Object.values(crops) as HTMLCanvasElement[]
-  const largest = Math.max(...present.map(canvas => Math.max(canvas.width, canvas.height)))
-  const padding = Math.max(2, Math.round(largest * 0.06))
-  const cellSide = largest + padding * 2
-  const cells: Partial<Record<ComplexView, HTMLCanvasElement>> = {}
-  for (const [view, crop] of Object.entries(crops) as [ComplexView, HTMLCanvasElement][]) {
-    const cell = newCanvas(cellSide, cellSide)
-    context2d(cell).drawImage(crop, Math.floor((cellSide - crop.width) / 2), cellSide - padding - crop.height)
-    cells[view] = cell
-  }
-  return { cellSide, cells, heights, heightMismatch, mirrored }
+  const { cellSide, cells, factor } = padCells(crops, cell)
+  // Heights describe the views as sent: scaled down with them when a fixed cell is smaller.
+  const sent = factor === 1 ? heights
+    : Object.fromEntries(Object.entries(heights).map(([view, height]) => [view, Math.round(height * factor)])) as Partial<Record<ComplexView, number>>
+  return { cellSide, cells, heights: sent, heightMismatch, mirrored }
 }
 
 const VIEW_SLOTS: Record<ComplexView, DirectionName> = { front: 'front', back: 'back', left: 'left', right: 'right' }
@@ -148,7 +169,7 @@ export function assembleComplex(diagonalSheet: HTMLCanvasElement, aligned: Align
   const front = aligned.cells.front!
   const pieces = [...existing, ...generated, { slot: 'center' as const, canvas: front, group: 0, fixed: true }]
   const background = options.keepBackground ? options.backgroundColor : undefined
-  const full = assembleGrid(pieces, GRID_SLOTS, 3, { pixel: !options.nonPixel, background })
+  const full = assembleGrid(pieces, GRID_SLOTS, 3, { pixel: !options.nonPixel, background, cellSide: fixedCellSide(options.cellSize) })
   const diagonal = newCanvas(full.cellSide * 2, full.cellSide * 2)
   const context = context2d(diagonal)
   DIAGONAL_LAYOUT.forEach((direction, index) => {

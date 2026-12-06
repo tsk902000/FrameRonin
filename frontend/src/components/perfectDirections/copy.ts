@@ -81,6 +81,16 @@ const en = {
   downloadDiagonalZip: 'Download individual PNGs (ZIP)',
   downloadFull: 'Download complete grid',
   incomplete: 'The complete grid needs all four diagonals and both side views.',
+  cellSize: 'Preview cell size',
+  cellAuto: 'Auto',
+  cellHint: 'A fixed size gives every direction the same square cell; views too large for it are scaled down together, smaller ones keep their pixels.',
+  attachWeapon: 'Attach a weapon',
+  weaponPrompt: 'Weapon description',
+  weaponPlaceholder: 'e.g. a short bronze sword with a red grip',
+  weaponChoose: 'Choose weapon image (optional)',
+  weaponRemove: 'Remove weapon image',
+  weaponHint: 'Every view shows the character holding this weapon in the same hand. Without a description or image the agent picks one that suits the character.',
+  weaponReadError: 'Could not read the weapon image. Choose a PNG, JPEG or WebP image up to 10 MB.',
 }
 
 export type PerfectCopy = typeof en
@@ -164,6 +174,16 @@ const zh: PerfectCopy = {
   downloadDiagonalZip: '下载独立 PNG 压缩包',
   downloadFull: '下载完整九宫格',
   incomplete: '完整九宫格需要四个斜方向及左右两侧全部齐全。',
+  cellSize: '预览格尺寸',
+  cellAuto: '自动',
+  cellHint: '固定尺寸会让每个方向占用同样大小的方格；放不下的视图会一起等比缩小，较小的视图保留原像素。',
+  attachWeapon: '附加武器',
+  weaponPrompt: '武器描述',
+  weaponPlaceholder: '例如：红色握柄的青铜短剑',
+  weaponChoose: '选择武器图片（可选）',
+  weaponRemove: '移除武器图片',
+  weaponHint: '每个方向的角色都会用同一只手拿着这把武器。不填描述也不选图片时，由代理挑选适合角色的武器。',
+  weaponReadError: '无法读取武器图片，请选择 10 MB 以内的 PNG、JPEG 或 WebP 图片。',
 }
 
 const ja: PerfectCopy = {
@@ -245,6 +265,16 @@ const ja: PerfectCopy = {
   downloadDiagonalZip: '個別 PNG を保存（ZIP）',
   downloadFull: '完全なグリッドを保存',
   incomplete: '完全なグリッドには斜め 4 方向と左右両方の側面が必要です。',
+  cellSize: 'プレビューのセルサイズ',
+  cellAuto: '自動',
+  cellHint: '固定サイズにすると全方向が同じ大きさの正方形セルになります。収まらない場合は全ビューをまとめて縮小し、小さいビューは元のピクセルのままです。',
+  attachWeapon: '武器を持たせる',
+  weaponPrompt: '武器の説明',
+  weaponPlaceholder: '例：赤い柄の青銅の短剣',
+  weaponChoose: '武器の画像を選ぶ（任意）',
+  weaponRemove: '武器の画像を外す',
+  weaponHint: 'すべての方向でキャラクターが同じ手にこの武器を持ちます。説明も画像もない場合は、エージェントがキャラクターに合う武器を選びます。',
+  weaponReadError: '武器の画像を読み込めません。10 MB 以内の PNG・JPEG・WebP を選んでください。',
 }
 
 export const PERFECT_COPY: Readonly<Record<Lang, PerfectCopy>> = { en, zh, ja }

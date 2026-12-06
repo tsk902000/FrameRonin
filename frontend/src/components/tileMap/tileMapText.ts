@@ -120,7 +120,7 @@ const en = {
   relationLimit: 'A project can hold at most {max} terrain sets. Remove one first.',
   pasteSetsSkipped: 'Some copied terrain sets were pasted as plain tiles: a map with a whole-atlas rule takes none, and a project holds at most {max}.',
   propBackground: 'Background tile',
-  propBackgroundHint: 'Cells under a placed prop count as this tile for autotiles, show it through transparent pixels and get it back when the prop is painted over. A Blob 47 terrain tile is also painted around a newly stamped prop. 1 × 1 props need one.',
+  propBackgroundHint: 'Cells under a placed prop count as this tile for autotiles, show it through transparent pixels and get it back when the prop is painted over. A terrain-set tile (Blob 47 or Wang 16) is also painted in the ring around a newly stamped prop. 1 × 1 props need one.',
   propNeedsBackground: 'A single-tile prop needs a background tile.',
   propBackgroundOf: 'on #{n}',
 }
@@ -246,7 +246,7 @@ const zh: TileText = {
   relationLimit: '每个项目最多 {max} 个地形组，请先移除一个。',
   pasteSetsSkipped: '部分复制的地形组已作为普通图块粘贴：使用整图集规则的地图不接受地形组，且每个项目最多 {max} 个。',
   propBackground: '背景图块',
-  propBackgroundHint: '放置的物件下方格子在自动拼接时视为此图块，透明像素处会显示它，物件被覆盖时会恢复为它。若它是 Blob 47 地形图块，盖印物件时还会在物件周围一圈铺上该地形。1 × 1 物件必须设置。',
+  propBackgroundHint: '放置的物件下方格子在自动拼接时视为此图块，透明像素处会显示它，物件被覆盖时会恢复为它。若它是地形组图块（Blob 47 或 Wang 16），盖印物件时还会在物件周围一圈铺上该地形。1 × 1 物件必须设置。',
   propNeedsBackground: '单格物件需要背景图块。',
   propBackgroundOf: '背景 #{n}',
 }
@@ -370,7 +370,7 @@ const ja: TileText = {
   relationLimit: '1 つのプロジェクトに置ける地形セットは最大 {max} 個です。先に 1 つ削除してください。',
   pasteSetsSkipped: 'コピーした地形セットの一部は通常のタイルとして貼り付けました。アトラス全体のルールを使うマップには地形セットを置けず、1 つのプロジェクトには最大 {max} 個までです。',
   propBackground: '背景タイル',
-  propBackgroundHint: '配置したオブジェクトの下のセルはオートタイルでこのタイルとして扱われ、透明部分にはこのタイルが表示され、上書きされるとこのタイルに戻ります。Blob 47 の地形タイルなら、配置したオブジェクトの周囲 1 マスにもその地形が塗られます。1 × 1 のオブジェクトには必須です。',
+  propBackgroundHint: '配置したオブジェクトの下のセルはオートタイルでこのタイルとして扱われ、透明部分にはこのタイルが表示され、上書きされるとこのタイルに戻ります。地形セットのタイル（Blob 47 または Wang 16）なら、配置したオブジェクトの周囲 1 マスにもその地形が塗られます。1 × 1 のオブジェクトには必須です。',
   propNeedsBackground: '1 マスのオブジェクトには背景タイルが必要です。',
   propBackgroundOf: '背景 #{n}',
 }

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   alignViews, DEFAULT_COMPLEX, requiredViews, viewSizeValid, VIEWS_LIMIT_BYTES,
-  type AlignedViews, type ComplexSettings, type ComplexView,
+  type AlignedViews, type ComplexSettings, type ComplexView, type PreviewCell,
 } from '../../lib/perfectDirectionsComplex'
+import { SOURCE_LIMIT_BYTES } from '../../lib/perfectDirections'
 import { readDirectionSource, type DirectionSource } from '../../lib/perfectDirectionsSource'
 import { IMAGE_TYPES, loadCanvas } from '../../lib/spriteCanvas'
 import type { PerfectCopy } from './copy'
+
+/** Largest weapon image accepted (pixels); the agent bridge resizes references anyway. */
+const WEAPON_MAX_PIXELS = 16_000_000
 
 /** Runs an action while the page is locked and shows its failure. */
 export type BusyRun = (action: () => Promise<void>) => Promise<void>
@@ -30,6 +34,27 @@ export function useDirectionSource(initialReference: File | undefined, run: Busy
   return { source, select, remove: () => setSource(null) }
 }
 
+export interface WeaponImageState {
+  image: File | null
+  /** Validates and keeps a weapon image (PNG, JPEG or WebP, up to 10 MB), or clears it with null. */
+  choose: (file: File | null) => Promise<void>
+}
+
+/** The optional weapon reference image of the attached-weapon option. */
+export function useWeaponImage(readError: string, setError: (message: string) => void): WeaponImageState {
+  const [image, setImage] = useState<File | null>(null)
+  const choose = useCallback(async (file: File | null) => {
+    setError('')
+    if (!file) { setImage(null); return }
+    try {
+      if (!IMAGE_TYPES.includes(file.type) || !file.size || file.size > SOURCE_LIMIT_BYTES) throw new Error('invalid-weapon')
+      await loadCanvas(file, SOURCE_LIMIT_BYTES, WEAPON_MAX_PIXELS)
+      setImage(file)
+    } catch { setError(readError) }
+  }, [readError, setError])
+  return { image, choose }
+}
+
 export interface ComplexViewsState {
   settings: ComplexSettings
   changeSettings: (next: ComplexSettings) => void
@@ -37,7 +62,8 @@ export interface ComplexViewsState {
   preview: AlignedViews | null
   setPreview: (preview: AlignedViews | null) => void
   upload: (view: ComplexView, file: File) => Promise<void>
-  align: () => Promise<AlignedViews>
+  /** Aligns the uploaded views, on cells of a fixed side when `cell.side` is set. */
+  align: (cell?: PreviewCell) => Promise<AlignedViews>
 }
 
 /** The existing front, back and side sheets of complex mode, their limits and the local alignment preview. */
@@ -59,10 +85,10 @@ export function useComplexViews(copy: PerfectCopy, setError: (message: string) =
     } catch (cause) { setError(cause instanceof Error && cause.message === copy.limits ? copy.limits : copy.readError) }
   }
 
-  async function align(): Promise<AlignedViews> {
+  async function align(cell?: PreviewCell): Promise<AlignedViews> {
     const needed = requiredViews(settings.side)
     const canvases = Object.fromEntries(await Promise.all(needed.map(async view => [view, await loadCanvas(views[view]!)] as const)))
-    return alignViews(canvases, settings)
+    return alignViews(canvases, settings, cell)
   }
 
   return { settings, views, preview, setPreview, upload, align, changeSettings: next => { setSettings(next); setPreview(null) } }

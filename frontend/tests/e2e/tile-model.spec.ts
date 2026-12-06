@@ -3,7 +3,7 @@ import {
   addSource, appendTiles, clearProxy, copyTileSource, identityTileSet, maxTileCount, normalizedLayer, pasteTileSource, removeSource,
   replaceSource, setProxy, sourceLayer, updateTileLayer, usedTileCount, type TileSetModel,
 } from '../../src/lib/tileDefinitions'
-import { buildFaceCells } from '../../src/lib/tileFaces'
+import { buildFaceCells, companionNotches, notchColumns, notchProps } from '../../src/lib/tileFaces'
 import { dedupeCells, parseSyncRegions, placeCells, sliceTilePixels } from '../../src/lib/tileImageImport'
 import { parseStoredSources, parseTileSetModel, storedTileSet } from '../../src/lib/tileSetFile'
 import {
@@ -127,6 +127,35 @@ test('faces hang below southern edges with end pieces and the chosen height, sto
   expect(faces.slice(20, 25)).toEqual([-1, -1, 31, 32, -1])
   const single = buildFaceCells([0, -1], { columns: 1, rows: 2, piece, height: 1, solid: cell => cell >= 0 })
   expect(single).toEqual([-1, 31])
+})
+
+test('notches are set into the middle of face runs in turn, and a themed face piece finds its own notches', () => {
+  expect([1, 2, 3, 5, 6, 10, 14].map(notchColumns)).toEqual([[], [], [1], [2], [3], [3, 7], [3, 7, 11]])
+  // A 10-wide plateau edge and a lone raised cell on row 0 of a 12 × 4 map.
+  const source = Array.from({ length: 48 }, (_, index) => index < 10 || index === 11 ? 0 : -1)
+  const piece = [10, 11, 12, 20, 21, 22, 30, 31, 32]
+  const cave = [40, 41, 42], stairs = [50, 51, 52]
+  const faces = buildFaceCells(source, { columns: 12, rows: 4, piece, height: 3, solid: cell => cell >= 0, notches: [cave, stairs] })
+  expect(faces.slice(12, 24)).toEqual([10, 11, 11, 40, 11, 11, 11, 50, 11, 12, -1, 11])
+  expect(faces.slice(24, 36)).toEqual([20, 21, 21, 41, 21, 21, 21, 51, 21, 22, -1, 21])
+  expect(faces.slice(36, 48)).toEqual([30, 31, 31, 42, 31, 31, 31, 52, 31, 32, -1, 31])
+  // A notch tile of -1 keeps the face tile; at height 1 only the notch's bottom tile is used.
+  const low = buildFaceCells(source, { columns: 12, rows: 4, piece, height: 1, solid: cell => cell >= 0, notches: [[40, 41, -1]] })
+  expect(low.slice(12, 24)).toEqual([30, 31, 31, 31, 31, 31, 31, 31, 31, 32, -1, 31])
+  expect(buildFaceCells(source, { columns: 12, rows: 4, piece, height: 2, solid: cell => cell >= 0, notches: [[40, 41, 42]] }).slice(12, 24))
+    .toEqual([10, 11, 11, 40, 11, 11, 11, 40, 11, 12, -1, 11])
+
+  const props = [
+    { id: 'face', name: 'Cliff face', columns: 3, rows: 3, tiles: [100, 101, 102, 103, 104, 105, 106, 107, 108] },
+    { id: 'other', name: 'Other', columns: 1, rows: 3, tiles: [1, 2, 3] },
+    { id: 'cave', name: 'Cave notch', columns: 1, rows: 3, tiles: [109, 110, 111] },
+    { id: 'up', name: 'Uphill notch', columns: 1, rows: 3, tiles: [112, 113, 114] },
+    { id: 'wall', name: 'Wall face', columns: 3, rows: 3, tiles: [115, 116, 117, 118, 119, 120, 121, 122, 123] },
+  ]
+  expect(notchProps(props).map(prop => prop.id)).toEqual(['other', 'cave', 'up'])
+  expect(companionNotches(props[0].tiles, props).map(prop => prop.id)).toEqual(['cave', 'up'])
+  expect(companionNotches(props[4].tiles, props)).toEqual([])
+  expect(companionNotches(undefined, props)).toEqual([])
 })
 
 const at = (picture: RgbaImage, x: number, y: number) => Array.from(picture.data.subarray((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4))

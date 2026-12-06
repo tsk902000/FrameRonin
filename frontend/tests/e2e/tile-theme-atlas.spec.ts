@@ -26,9 +26,12 @@ async function download(page: Page, name: string): Promise<Buffer> {
   return readFile(await (await pending).path())
 }
 
-/** The "restyled" agent result: the reference upscaled 4× with red and blue swapped (a recolour that keeps the layout). */
-async function restyled(page: Page, reference: Buffer): Promise<Buffer> {
-  const data = await page.evaluate(async (b64) => {
+/**
+ * The "restyled" agent result: the reference upscaled with red and blue swapped (a recolour that keeps the layout). The
+ * padded 768 × 512 reference at 2× is Codex's 1536 × 1024 canvas.
+ */
+async function restyled(page: Page, reference: Buffer, scale = 2): Promise<Buffer> {
+  const data = await page.evaluate(async ([b64, factor]) => {
     const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob())
     const small = new OffscreenCanvas(bitmap.width, bitmap.height)
     const ctx = small.getContext('2d')!
@@ -37,15 +40,18 @@ async function restyled(page: Page, reference: Buffer): Promise<Buffer> {
     for (let i = 0; i < pixels.data.length; i += 4) [pixels.data[i], pixels.data[i + 2]] = [pixels.data[i + 2], pixels.data[i]]
     ctx.putImageData(pixels, 0, 0)
     const canvas = document.createElement('canvas')
-    canvas.width = bitmap.width * 4
-    canvas.height = bitmap.height * 4
+    canvas.width = bitmap.width * factor
+    canvas.height = bitmap.height * factor
     const big = canvas.getContext('2d')!
     big.imageSmoothingEnabled = false
     big.drawImage(small, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL().split(',')[1]
-  }, reference.toString('base64'))
+  }, [reference.toString('base64'), scale] as const)
   return Buffer.from(data, 'base64')
 }
+
+/** Pixel size of a PNG from its IHDR chunk. */
+const pngSize = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)]
 
 /** Redraw a PNG onto a `width` × `height` canvas (white behind it) at `place`: a letterbox or a stretch, as some agents return. */
 async function reshaped(page: Page, image: Buffer, width: number, height: number, place: [number, number, number, number]): Promise<Buffer> {
@@ -83,14 +89,17 @@ test('one agent run restyles the nine-grid reference into terrain sets, mountain
   test.setTimeout(180_000)
   await openEditor(page)
   const lab = await openLab(page)
+  // The 256 × 128 reference goes to the agent 3× larger, centred on a 768 × 512 (3:2) canvas between padding bands.
   const preview = lab.getByRole('img', { name: 'Layout reference' })
-  await expect(preview).toHaveJSProperty('naturalWidth', 256)
-  await expect(preview).toHaveJSProperty('naturalHeight', 128)
+  await expect(preview).toHaveJSProperty('naturalWidth', 768)
+  await expect(preview).toHaveJSProperty('naturalHeight', 512)
   await lab.getByLabel('Theme').fill('snowfield')
   await lab.getByLabel('Group 3 inside terrain').fill('Ice')
   await lab.getByLabel('Mountain top terrain').fill('Mesa')
   const reference = await download(page, 'Download reference')
+  expect(pngSize(reference)).toEqual([768, 512])
   const result = await restyled(page, reference)
+  expect(pngSize(result)).toEqual([1536, 1024])
 
   let sent: Request | undefined
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true } }))
@@ -111,7 +120,10 @@ test('one agent run restyles the nine-grid reference into terrain sets, mountain
   expect(prompt).toContain('Group 3 (bottom-left): Ice inside, Grass around it.')
   expect(prompt).toContain('a raised plateau of Mesa and a wall whose top is Wall top')
   expect(prompt).toContain('a stairway notch climbing up')
+  expect(prompt).toContain('The canvas is 768 × 512 pixels (3:2). The layout is the 768 × 384 band across its middle, on a 48-pixel grid (16 × 8 cells).')
+  expect(prompt).toContain('keep them flat grey and keep the output at this 3:2 shape')
   expect(form.getAll('reference')).toHaveLength(1)
+  expect(pngSize(Buffer.from(await (form.get('reference') as File).arrayBuffer()))).toEqual([768, 512])
 
   // 316 tiles; the palette shows whole rows of the 8-wide tile set.
   await expect(page.getByRole('group', { name: 'Tile palette' }).getByRole('button')).toHaveCount(320)
@@ -161,8 +173,8 @@ test('the Tile16 reference becomes Wang 16 sets, and a themed cliff face prop dr
   const lab = await openLab(page)
   await lab.getByText('Tile16, 144 cells (Wang sets)').click()
   const preview = lab.getByRole('img', { name: 'Layout reference' })
-  await expect(preview).toHaveJSProperty('naturalWidth', 256)
-  await expect(preview).toHaveJSProperty('naturalHeight', 144)
+  await expect(preview).toHaveJSProperty('naturalWidth', 768)
+  await expect(preview).toHaveJSProperty('naturalHeight', 512)
   const reference = await download(page, 'Download reference')
   await lab.getByLabel('Restyled reference image').setInputFiles({ name: 'restyled.png', mimeType: 'image/png', buffer: await restyled(page, reference) })
   await expect(page.getByText('Added 6 terrain sets and 8 props.')).toBeVisible()
@@ -217,38 +229,135 @@ test('Wang pictures of the Tile16 reference hold every corner mask once and the 
     // Any scale of the reference's shape passes; fixed 1:1, 3:2 or 7:4 agent outputs of the 2:1 nine-grid do not.
     const nine = [[1024, 512], [1034, 512], [1024, 1024], [1536, 1024], [1792, 1024]].map(([width, height]) => atlas.themeAspectFits({ width, height }, 'nine'))
     const tile16 = [[1024, 576], [1024, 1024], [1536, 1024]].map(([width, height]) => atlas.themeAspectFits({ width, height }, 'tile16'))
-    return { masks, counts, nine, tile16 }
+    const frames = layouts.THEME_LAYOUT_IDS.map(id => atlas.themeFrame(id))
+    return { masks, counts, nine, tile16, frames }
   })
   expect(result.masks).toEqual(Array.from({ length: 16 }, (_, i) => i))
   const flatRoles = ['flat', 'flat', 'flat', 'flat']
   expect(result.counts).toEqual([['nine', 128, 316, 316, 6, 8, 192, 192, flatRoles, 0], ['tile16', 144, 188, 188, 6, 8, 64, 64, flatRoles, 0]])
   expect(result.nine).toEqual([true, true, false, false, false])
   expect(result.tile16).toEqual([true, false, false])
+  // Both references go out 3× on an exact 768 × 512 (3:2) canvas with whole-pixel padding above and below.
+  expect(result.frames).toEqual([
+    { width: 768, height: 512, scale: 3, inner: { x: 0, y: 64, width: 768, height: 384 } },
+    { width: 768, height: 512, scale: 3, inner: { x: 0, y: 40, width: 768, height: 432 } },
+  ])
 })
 
-test('flat sets only on request, and a result that lost the reference shape is refused', async ({ page }) => {
-  test.setTimeout(120_000)
-  await openEditor(page)
-  const lab = await openLab(page)
-  const reference = await download(page, 'Download reference')
-  const result = await restyled(page, reference)
-  await lab.getByLabel(FLAT_ONLY).check()
-  const local = lab.getByLabel('Restyled reference image')
+test('a restyled image is located by shape: as is, inside the agent padding, inside letterbox bands or approximately', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const path = '/src/lib/tileThemeFrame.ts'
+    const frame: typeof import('../../src/lib/tileThemeFrame') = await import(path)
+    const reference = { width: 256, height: 128 }
+    const padded = frame.paddedFrame(reference)
+    /** An image of `width` × `height`: white bands around a busy (never flat) block where the layout is. */
+    const image = (width: number, height: number, block: { x: number; y: number; width: number; height: number }) => {
+      const data = new ImageData(width, height)
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const inside = x >= block.x && y >= block.y && x < block.x + block.width && y < block.y + block.height
+        data.data.set(inside ? [(x * 37 + y * 11) % 256, (x * 5 + y * 71) % 256, (x + y) % 2 ? 200 : 20, 255] : [255, 255, 255, 255], (y * width + x) * 4)
+      }
+      return data
+    }
+    const whole = (width: number, height: number) => image(width, height, { x: 0, y: 0, width, height })
+    return {
+      plain: frame.locateReference(whole(512, 256), reference, padded),
+      codex: frame.locateReference(whole(1536, 1024), reference, padded),
+      boxed: frame.locateReference(image(300, 300, { x: 0, y: 75, width: 300, height: 150 }), reference, null),
+      boxedPadded: frame.locateReference(image(1536, 1536, { x: 0, y: 256, width: 1536, height: 1024 }), reference, padded),
+      square: frame.locateReference(whole(1000, 1000), reference, padded),
+      squarePlain: frame.locateReference(whole(1000, 1000), reference, null),
+    }
+  })
+  expect(result.plain).toEqual({ rect: { x: 0, y: 0, width: 512, height: 256 }, fit: 'whole' })
+  expect(result.codex).toEqual({ rect: { x: 0, y: 128, width: 1536, height: 768 }, fit: 'padding' })
+  expect(result.boxed).toEqual({ rect: { x: 0, y: 75, width: 300, height: 150 }, fit: 'letterbox' })
+  expect(result.boxedPadded).toEqual({ rect: { x: 0, y: 384, width: 1536, height: 768 }, fit: 'letterbox' })
+  expect(result.square).toEqual({ rect: { x: 0, y: 125, width: 1000, height: 750 }, fit: 'approximate' })
+  expect(result.squarePlain).toEqual({ rect: { x: 0, y: 0, width: 1000, height: 1000 }, fit: 'approximate' })
+})
 
-  // A fixed 1:1 agent output that letterboxes the 2:1 layout would cut every tile off the grid: nothing is added.
-  await local.setInputFiles({ name: 'square.png', mimeType: 'image/png', buffer: await reshaped(page, result, 1024, 1024, [0, 256, 1024, 512]) })
-  await expect(page.getByText("The image (1024 × 1024 px) does not keep the reference's 256 × 128 shape", { exact: false })).toBeVisible()
-  await expect(page.getByText('No terrain sets yet. Build Borders adds one to the tile set.')).toBeVisible()
+const NO_SETS = 'No terrain sets yet. Build Borders adds one to the tile set.'
 
-  // A stretch of about 1 % is within tolerance; only the four flat sets (the old 192-tile sheet) are added.
-  await local.setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await reshaped(page, result, 1034, 512, [0, 0, 1034, 512]) })
-  await expect(page.getByText('Added 4 terrain sets.', { exact: true })).toBeVisible()
+/**
+ * Load a restyled image as the lab's local result and check that the four flat nine-grid sets line up, then undo them.
+ * `notice` is the message that must come with it.
+ */
+async function expectFlatSets(page: Page, image: Buffer, name: string, notice?: string) {
+  await page.getByLabel('Restyled reference image').setInputFiles({ name, mimeType: 'image/png', buffer: image })
+  if (notice) await expect(page.getByText(notice, { exact: false })).toBeVisible()
+  await expect(page.getByText(NO_SETS)).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Tile palette' }).getByRole('button')).toHaveCount(192)
   await expect(page.getByRole('button', { name: /^Stamp prop / })).toHaveCount(0)
   await expect.poll(async () => near(await pixel(page, 8, 8), PATH)).toBe(true)
   const project = JSON.parse((await download(page, 'Save project')).toString())
   expect(relationRows(project)).toEqual(NINE_FLAT_RELATIONS)
   expect(project.props ?? []).toEqual([])
+  await page.keyboard.press('Control+z')
+  await expect(page.getByText(NO_SETS)).toBeVisible()
+}
+
+test('flat sets only on request; letterboxed, stretched and unpadded results are read back instead of refused', async ({ page }) => {
+  test.setTimeout(180_000)
+  await openEditor(page)
+  const lab = await openLab(page)
+  const result = await restyled(page, await download(page, 'Download reference'))
+  await lab.getByLabel(FLAT_ONLY).check()
+
+  // A 1:1 canvas that letterboxes the 3:2 result between white bands: the bands are trimmed, then the padding cropped.
+  await expectFlatSets(page, await reshaped(page, result, 1536, 1536, [0, 256, 1536, 1024]), 'square.png',
+    'Flat bands around the 1536 × 1536 px image were trimmed before reading the layout.')
+  // The same result stretched to 1:1 matches no shape: it is read from the same relative area, with a warning.
+  await expectFlatSets(page, await reshaped(page, result, 1024, 1024, [0, 0, 1024, 1024]), 'stretched.png',
+    "The image (1024 × 1024 px) has neither the reference's 256 × 128 shape nor the 3:2 canvas shape")
+
+  // Without padding the plain 2:1 reference is shown and downloaded; a restyle within 1 % of its shape is read whole.
+  await lab.getByLabel("Pad the reference to the agents' 3:2 canvas (the padding is cropped off the result)").uncheck()
+  await expect(lab.getByRole('img', { name: 'Layout reference' })).toHaveJSProperty('naturalWidth', 256)
+  const plain = await restyled(page, await download(page, 'Download reference'), 4)
+  expect(pngSize(plain)).toEqual([1024, 512])
+  await expectFlatSets(page, await reshaped(page, plain, 1034, 512, [0, 0, 1034, 512]), 'wide.png')
+  // A 1:1 letterbox of the plain 2:1 restyle (refused before) is trimmed back to its shape.
+  await expectFlatSets(page, await reshaped(page, plain, 1024, 1024, [0, 256, 1024, 512]), 'boxed.png',
+    'Flat bands around the 1024 × 1024 px image were trimmed before reading the layout.')
+})
+
+test('generated cliff faces get the themed cave and uphill notches set into their runs automatically', async ({ page }) => {
+  test.setTimeout(180_000)
+  await openEditor(page)
+  const lab = await openLab(page)
+  await page.getByLabel('Map columns').fill('12')
+  const reference = await download(page, 'Download reference')
+  await lab.getByLabel('Restyled reference image').setInputFiles({ name: 'restyled.png', mimeType: 'image/png', buffer: await restyled(page, reference) })
+  await expect(page.getByText('Added 6 terrain sets and 8 props.')).toBeVisible()
+
+  // A ten-cell plateau edge on its own layer at (1..10, 1).
+  const canvas = page.getByLabel('Tile map canvas')
+  await page.getByRole('button', { name: 'New layer' }).click()
+  await page.locator('[data-relation]').nth(4).getByRole('button', { name: 'Paint Cliff top' }).click()
+  await page.getByRole('button', { name: 'Rectangle' }).click()
+  for (const key of ['ArrowRight', 'ArrowDown', 'Space']) await canvas.press(key)
+  for (let step = 0; step < 9; step++) await canvas.press('ArrowRight')
+  await canvas.press('Space')
+  await page.getByRole('button', { name: 'Rectangle' }).click()
+
+  await page.getByRole('button', { name: 'Stamp prop Cliff face', exact: true }).click()
+  await page.getByRole('button', { name: 'collapsed Cliff & wall faces', exact: true }).click()
+  const faces = page.getByRole('region', { name: 'Cliff & wall faces' })
+  // The cliff face prop brings its own two notches.
+  await expect(faces.getByText('Cave notch', { exact: true })).toBeVisible()
+  await expect(faces.getByText('Uphill notch', { exact: true })).toBeVisible()
+  await faces.getByRole('button', { name: 'Generate faces' }).click()
+
+  const project = JSON.parse((await download(page, 'Save project')).toString())
+  const [face, cave, uphill] = project.props.slice(0, 3).map((prop: { tiles: number[] }) => prop.tiles)
+  const facesLayer = project.layers[2]
+  expect(facesLayer.name).toBe('Faces Layer 2 h2')
+  const row = (y: number) => facesLayer.cells.slice(y * 12, y * 12 + 12)
+  // Runs of ten get a notch at offsets 3 and 7: the cave notch, then the uphill notch (top tiles, then bottom tiles).
+  expect(row(2)).toEqual([-1, face[0], face[1], face[1], cave[0], face[1], face[1], face[1], uphill[0], face[1], face[2], -1])
+  expect(row(3)).toEqual([-1, face[6], face[7], face[7], cave[2], face[7], face[7], face[7], uphill[2], face[7], face[8], -1])
 })
 
 /** Where the full nine-grid sheet (316 tiles) is over the image limits, the lab falls back to its four flat sets (192 tiles). */

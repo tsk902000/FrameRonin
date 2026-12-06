@@ -469,7 +469,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
             if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(file) }
           }} />
           {sheet.rowNames[0] === 'row_01' && <MaxResultViewer key={`viewer-${sheet.version}`} items={[{ name: displayed.file.name, file: displayed.file }]}
-            onReplace={(_, file) => showEdited(file)} onFineEdit={(_, file) => showEdited(file)} />}
+            onReplace={(_, file) => showEdited(file)} onFineEdit={(_, file) => showEdited(file)} persistUndo />}
           {sheet.rowNames[0] === 'row_01'
             ? <MaxMotionExport key={sheet.version} file={displayed.file} url={displayed.url} columns={sheet.columns} rows={sheet.rowNames} />
             : <Hd2dGodotExport key={sheet.version} file={displayed.file} columns={sheet.columns} rows={sheet.rowNames} manifest />}

@@ -114,6 +114,71 @@ test('One Image Max: fine processing keeps a new result, and the edited result i
   expect(await alphaAt(page, (await atlas(page)).bytes, 200, 400)).toBe(255)
 })
 
+/** Steps in the saved erase history and the session's edited alpha at (200, 400) and (15, 15), read from IndexedDB. */
+function savedHistory(page: Page) {
+  return page.evaluate(async () => {
+    const paths = ['/src/lib/maxEraseHistory.ts', '/src/lib/maxSession.ts']
+    const { readEraseHistory } = await import(paths[0])
+    const { readMaxSession } = await import(paths[1])
+    const [history, session] = await Promise.all([readEraseHistory(), readMaxSession()])
+    if (!history || !session?.edited) return null
+    const bitmap = await createImageBitmap(session.edited)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    return [history.steps.length, ctx.getImageData(200, 400, 1, 1).data[3], ctx.getImageData(15, 15, 1, 1).data[3]]
+  })
+}
+
+test('One Image Max: the erase undo history survives a reload with Restore last result and goes with Discard', async ({ page }) => {
+  test.setTimeout(90_000)
+  await home(page)
+  await layout(page, 'Max+1 (384×832)')
+  await page.getByRole('button', { name: 'Import completed Max+1 PNG' }).locator('..').locator('input')
+    .setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: await maxSheet(page) })
+  const viewer = page.getByTestId('max-result-viewer')
+  await expect(viewer.getByTestId('max-viewer-position')).toHaveText('1 / 1 · hero.png')
+  // Two whole-image erases: the green screen, then the red block.
+  await eraseAt(page, viewer, 'hero.png', 200, 400)
+  await expect(viewer.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
+  const box = (await viewer.getByLabel('hero.png', { exact: true }).boundingBox())!
+  await page.mouse.click(box.x + 15.5, box.y + 15.5)
+  await expect(viewer.getByRole('button', { name: 'Undo erase (2)' })).toBeEnabled()
+  await expect.poll(() => savedHistory(page)).toEqual([2, 0, 0])
+
+  await home(page)
+  await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
+  await page.getByRole('button', { name: 'Restore last result' }).click()
+  const restored = page.getByTestId('max-result-viewer')
+  await expect(restored.getByTestId('max-viewer-position')).toHaveText('1 / 1 · hero.png')
+  await restored.getByText('Super eraser', { exact: true }).click()
+  // Both steps came back with the restored result: undo brings back the red block, then the green screen.
+  const shown = async () => {
+    const bytes = (await atlas(page)).bytes
+    return [await alphaAt(page, bytes, 200, 400), await alphaAt(page, bytes, 15, 15)]
+  }
+  expect(await shown()).toEqual([0, 0])
+  await restored.getByRole('button', { name: 'Undo erase (2)' }).click()
+  await expect(restored.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
+  await expect.poll(shown).toEqual([0, 255])
+  await restored.getByRole('button', { name: 'Undo erase (1)' }).click()
+  await expect(restored.getByRole('button', { name: 'Undo erase (0)' })).toBeDisabled()
+  await expect.poll(shown).toEqual([255, 255])
+  await expect.poll(() => savedHistory(page)).toEqual([0, 255, 255])
+
+  // Discarding the offered result drops its undo history too.
+  await home(page)
+  await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard' }).click()
+  await expect.poll(() => page.evaluate(async () => {
+    const path = '/src/lib/maxEraseHistory.ts'
+    const { readEraseHistory } = await import(path)
+    return readEraseHistory()
+  })).toBeNull()
+})
+
 test('Max batch: fine processing adds a new finished entry and keeps the original job', async ({ page }) => {
   await home(page)
   await layout(page, 'Max+1 (384×832)')

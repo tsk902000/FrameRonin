@@ -2,6 +2,7 @@ import { ruleLayout, type AutoRule } from '../autotiles'
 import type { TileMapShape } from '../tileIsometric'
 import { resolvedCells, type TileLayer, type TileVariations, type TileVariationWeights } from '../tileLayers'
 import type { TileMapGrid } from '../tileMapProject'
+import { coveredCells, type TileProp } from '../tileProps'
 import { terrainIndex, type TerrainProxies, type TerrainRelation } from '../tileTerrain'
 
 /** Everything an engine exporter needs. `atlas` is the PNG tileset, row-major with `layout.columns` tiles per row. */
@@ -19,6 +20,8 @@ export interface TileExportInput {
   relations?: readonly TerrainRelation[]
   /** Proxy tiles: exported with the terrain of the tile they stand for. */
   proxies?: TerrainProxies
+  /** Props of the placed stamps: a prop's background tile is exported on its own layer right under the prop's layer. */
+  props?: readonly TileProp[]
 }
 
 export interface ExportLayer {
@@ -26,14 +29,38 @@ export interface ExportLayer {
   visible: boolean
   /** Atlas tile per cell (-1 empty) with variations resolved. */
   cells: number[]
+  /** The extra layer holding the background tiles under the placed props of the layer above it. */
+  background?: boolean
 }
 
+/** Name suffix of the extra layer that carries a layer's prop backgrounds. */
+export const PROP_BACKGROUND_SUFFIX = ' background'
+
+/**
+ * Background tile per cell under the placed props of a layer (-1 elsewhere, and where the prop cell already is that
+ * tile), the same tiles the editor and the PNG export draw under a prop's transparent pixels; null when there are none.
+ */
+export function propBackgroundCells(layer: TileLayer, cells: readonly number[], input: Pick<TileExportInput, 'props' | 'grid'>): number[] | null {
+  if (!input.props?.length || !layer.placements?.length) return null
+  const covered = coveredCells(layer.placements, input.props, input.grid)
+  let found = false
+  const under = cells.map((cell, position) => {
+    const background = covered.get(position)
+    if (background === undefined || background === cell) return -1
+    found = true
+    return background
+  })
+  return found ? under : null
+}
+
+/** Export layers bottom-up: every map layer, preceded by a background layer when its placed props have backgrounds. */
 export function exportLayers(input: TileExportInput): ExportLayer[] {
-  return input.layers.map(layer => ({
-    name: layer.name,
-    visible: layer.visible,
-    cells: resolvedCells(layer, input.grid.columns, input.variations, input.variationWeights),
-  }))
+  return input.layers.flatMap(layer => {
+    const cells = resolvedCells(layer, input.grid.columns, input.variations, input.variationWeights)
+    const own: ExportLayer = { name: layer.name, visible: layer.visible, cells }
+    const under = propBackgroundCells(layer, cells, input)
+    return under ? [{ name: layer.name + PROP_BACKGROUND_SUFFIX, visible: layer.visible, cells: under, background: true }, own] : [own]
+  })
 }
 
 /** Terrain meaning of an atlas tile: a rule mask, the pure border tile ('fill') or none. */
@@ -74,6 +101,7 @@ export function declaredTiles(input: TileExportInput): number[] {
   if (!input.rule) return Array.from({ length: total }, (_, index) => index)
   const tiles = new Set(terrainKeys(input).keys())
   for (const layer of input.layers) for (const cell of layer.cells) if (cell >= 0) tiles.add(cell)
+  for (const prop of input.props ?? []) if (prop.background !== undefined && prop.background >= 0) tiles.add(prop.background)
   for (const [base, list] of Object.entries(input.variations)) [Number(base), ...list].forEach(tile => tiles.add(tile))
   return [...tiles].filter(tile => tile < total).sort((a, b) => a - b)
 }

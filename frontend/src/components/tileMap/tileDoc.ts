@@ -77,8 +77,8 @@ export interface StampedProp {
 }
 
 /**
- * A newly stamped prop whose background is a Blob terrain tile gets that terrain painted in the ring around it,
- * on terrain-set layers only; cells of placed props are never painted.
+ * A newly stamped prop whose background is a terrain-set tile (Blob 47 or Wang 16) gets that terrain painted in the
+ * ring around it, on terrain-set layers only; cells of placed props are never painted.
  */
 function withPropRing(doc: TileDoc, cells: number[], placements: readonly PropPlacement[], stamped: StampedProp): number[] {
   const prop = doc.props.find(entry => entry.id === stamped.placement.prop)
