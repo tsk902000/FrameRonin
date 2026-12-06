@@ -6,7 +6,7 @@ import { useLanguage } from '../i18n/context'
 import { sequenceAtlas, type SequenceFrame } from '../lib/sequenceFrames'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { useImageStash } from '../stash/context'
-import { handOffToSheetPro } from '../lib/sheetProHandoff'
+import { SheetProDrawer, type SheetProSheet } from './sequenceEditor/SheetProDrawer'
 import { downloadBlob } from '../lib/imageFileInput'
 import type { LoopRange } from '../lib/sequenceSelection'
 import { fill, sequenceEditorCopy } from './sequenceEditor/sequenceEditorCopy'
@@ -102,6 +102,7 @@ function useHandoff(frames: SequenceFrame[], columns: number, { name, gifLoopCou
   const { message } = App.useApp()
   const { addImage } = useImageStash()
   const [notice, setNotice] = useState('')
+  const [sheetPro, setSheetPro] = useState<SheetProSheet | null>(null)
   const base = name.replace(/\.[^.]+$/, '')
   const sheetFile = async () => new File([await sequenceAtlas(frames, columns)], base + '-sequence.png', { type: 'image/png' })
   async function download(format: SequenceDownload) {
@@ -116,7 +117,12 @@ function useHandoff(frames: SequenceFrame[], columns: number, { name, gifLoopCou
   return {
     notice,
     download: (format: SequenceDownload) => void download(format),
-    sheetPro: onOpenSheetPro && (() => task.run(async () => { handOffToSheetPro(await sheetFile()); onOpenSheetPro() })),
+    // Sheet Pro opens inside the page with the exported grid; its drawer can still hand off to the full page.
+    sheetPro: onOpenSheetPro && (() => task.run(async () => {
+      setSheetPro({ file: await sheetFile(), grid: { columns, rows: Math.ceil(frames.length / columns) } })
+    })),
+    sheetProSheet: sheetPro,
+    closeSheetPro: () => setSheetPro(null),
     stash: stash ? () => task.run(async () => { addImage(URL.createObjectURL(await sheetFile()), base + '-sequence.png'); message.success(stashed) }) : undefined,
   }
 }
@@ -172,5 +178,6 @@ export function SequenceFrameEditor({ frames, change, name, initialColumns, init
     {changeOutput && <ResultAdjustments frames={frames} cursor={index} busy={locked} apply={next => { selection.carryOver(frames, next); history.commit(next) }} run={run} copy={copy}
       source={source} exportFrames={exportFrames} columns={columns} selectedIndices={selection.indices} loop={activeLoop} onLoop={setLoop} name={name} />}
     {error && <Alert type="error" title={error} />}
+    {onOpenSheetPro && <SheetProDrawer sheet={handoff.sheetProSheet} onClose={handoff.closeSheetPro} onOpenPage={onOpenSheetPro} />}
   </Flex>
 }

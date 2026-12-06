@@ -3,6 +3,8 @@ import { useLanguage } from '../i18n/context'
 import { sequenceCopy } from '../i18n/sequenceFrames'
 import { MOTION_FRAME_CAP, MotionReferenceError, readMotionReference, type MotionReference } from '../lib/sequenceMotionGif'
 import { SequenceFrameEditor } from './SequenceFrameEditor'
+import SequenceGifCanvasTools from './SequenceGifCanvasTools'
+import type { EndpointOptions } from '../lib/sequencePoseLayout'
 
 const COPY = {
   en: { title: 'GIF reference mode', hint: `Use the image for character appearance and the GIF for motion. The frame count follows the GIF: longer or larger GIFs are sampled evenly to at most ${MOTION_FRAME_CAP} frames, rounded down to a count that fits a balanced grid.`, imageSize: 'Image size', imageSizeHint: 'Use the character image canvas size when checked; otherwise use the GIF size.', invalid: 'Use an animated GIF: up to 8 MB, 2–240 frames and 1024 pixels per side.', matched: (source: number, frames: number) => source === frames ? `GIF: ${source} frames. Frame count set to ${frames}; you can change it below.` : `GIF: ${source} frames, sampled evenly to ${frames} (at most ${MOTION_FRAME_CAP}, rounded down to fit a balanced grid). Frame count set to ${frames}; you can change it below.` },
@@ -20,9 +22,13 @@ interface Props {
   /** True keeps the endpoint canvas at the character image size. */
   imageSize: boolean
   setImageSize: (value: boolean) => void
+  /** Main (or first-frame) reference placed on the GIF canvas; checked against the canvas size. */
+  subject?: File
+  /** Scale and pre-processing applied to `subject` before it is placed. */
+  subjectOptions?: EndpointOptions
 }
 
-export default function SequenceMotionReference({ motion, setMotion, working, setWorking, onError, setFrameCount, imageSize, setImageSize }: Props) {
+export default function SequenceMotionReference({ motion, setMotion, working, setWorking, onError, setFrameCount, imageSize, setImageSize, subject, subjectOptions }: Props) {
   const { lang } = useLanguage()
   const c = COPY[lang]
   const copy = sequenceCopy[lang]
@@ -50,6 +56,7 @@ export default function SequenceMotionReference({ motion, setMotion, working, se
       <Typography.Text type="secondary" role="status">{c.matched(motion.sourceCount, motion.matchedCount)}</Typography.Text>
       <Checkbox checked={imageSize} onChange={(e) => setImageSize(e.target.checked)}>{c.imageSize}</Checkbox>
       <Typography.Text type="secondary">{c.imageSizeHint}</Typography.Text>
+      <SequenceGifCanvasTools motion={motion} setMotion={setMotion} disabled={working} gifCanvas={!imageSize} subject={subject} subjectOptions={subjectOptions} />
       <SequenceFrameEditor frames={motion.frames} name={motion.name} change={(frames) => setMotion({ ...motion, frames })} />
     </>}
   </Flex>

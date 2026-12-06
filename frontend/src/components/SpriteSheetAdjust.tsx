@@ -28,7 +28,7 @@ import { useLanguage } from '../i18n/context'
 import StashDropZone from './StashDropZone'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_MAX_MB, normalizeImageFile } from '../config/imageUpload'
 import CropPreview from './CropPreview'
-import { clearSheetProHandoff, peekSheetProHandoff } from '../lib/sheetProHandoff'
+import { clearSheetProHandoff, peekSheetProGrid, peekSheetProHandoff, validSheetProGrid, type SheetProGrid } from '../lib/sheetProHandoff'
 import SheetProGridDetect from './sheetPro/SheetProGridDetect'
 import SheetProFrameCleanup from './sheetPro/SheetProFrameCleanup'
 import SheetProRecombinedOutput from './sheetPro/SheetProRecombinedOutput'
@@ -280,12 +280,19 @@ export interface SpriteSheetAdjustProps {
    * RoninPro「单图调整 Pro」：整图均分 / 透明拆分（单图网格拆分见 SHEET_PRO_GRID_SPLIT_VISIBLE）→ 格内偏移与边缘裁剪、合成分辨率
    */
   integratedSplit?: boolean
+  /** Sheet handed over directly (embedded Sheet Pro) with the frame grid to split it by. */
+  initialSheet?: { file: File; grid?: SheetProGrid | null }
 }
 
-export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteSheetAdjustProps = {}) {
+export default function SpriteSheetAdjust({ integratedSplit = false, initialSheet }: SpriteSheetAdjustProps = {}) {
   const { t, lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
-  const [file, setFile] = useState<File | null>(() => (integratedSplit ? peekSheetProHandoff() : null))
+  const [file, setFile] = useState<File | null>(() => (integratedSplit ? initialSheet?.file ?? peekSheetProHandoff() : null))
+  /** The handed-over sheet and its grid; the split starts from that grid instead of 8 × 4. */
+  const [handedOver] = useState(() => (integratedSplit ? {
+    file: initialSheet?.file ?? peekSheetProHandoff(),
+    grid: initialSheet ? validSheetProGrid(initialSheet.grid) : peekSheetProGrid(),
+  } : null))
   useEffect(() => { if (integratedSplit) clearSheetProHandoff() }, [integratedSplit])
   const [originalUrl, setOriginalUrl] = useState<string | null>(null)
   const [cols, setCols] = useState(8)
@@ -399,12 +406,13 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
       const url = URL.createObjectURL(file)
       setOriginalUrl(url)
       if (integratedSplit) {
+        const grid = handedOver?.file === file ? handedOver.grid : null
         setSheetInputMode('whole')
         setIntegratedEdgeCrop(emptyCrop())
-        setSplitCols(8)
-        setSplitRows(4)
-        setLayoutCols(8)
-        setLayoutRows(4)
+        setSplitCols(grid?.columns ?? 8)
+        setSplitRows(grid?.rows ?? 4)
+        setLayoutCols(grid?.columns ?? 8)
+        setLayoutRows(grid?.rows ?? 4)
       }
       lastIntegratedWholeSplitKeyRef.current = ''
       return () => URL.revokeObjectURL(url)
@@ -413,7 +421,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
     setFrameUrls([])
     setSelected([])
     lastIntegratedWholeSplitKeyRef.current = ''
-  }, [file, integratedSplit])
+  }, [file, integratedSplit, handedOver])
 
   useEffect(() => {
     if (integratedSplit && !SHEET_PRO_GRID_SPLIT_VISIBLE && sheetInputMode === 'grid') {
@@ -1688,6 +1696,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
               <Space wrap align="center">
                 <Text type="secondary">{t('spriteColumns')} N:</Text>
                 <InputNumber
+                  aria-label={`${t('spriteColumns')} N`}
                   min={1}
                   max={64}
                   value={integratedSplit ? splitCols : cols}
@@ -1698,6 +1707,7 @@ export default function SpriteSheetAdjust({ integratedSplit = false }: SpriteShe
                 />
                 <Text type="secondary">{t('spriteRows')} M:</Text>
                 <InputNumber
+                  aria-label={`${t('spriteRows')} M`}
                   min={1}
                   max={64}
                   value={integratedSplit ? splitRows : rows}

@@ -39,6 +39,13 @@ import SpriteSheetTool from './SpriteSheetTool'
 import PerfectDirections from './PerfectDirections'
 import type { CharacterHandoff } from '../lib/characterHandoff'
 import { editedSheetFile } from '../lib/sequenceFrameOps'
+import SequenceAutoProcessOption from './SequenceAutoProcessOption'
+import { useAutoProcessSetting } from '../lib/useAutoProcessSetting'
+import { defaultOneClick, oneClickSheet } from '../lib/sequenceOneClick'
+import { useDualResult } from './sequenceResult/useDualResult'
+import { SequenceVersionSwitch } from './sequenceResult/SequenceVersionSwitch'
+import { useSequenceSession } from './sequenceSession/useSequenceSession'
+import { SequenceSessionBar } from './sequenceSession/SequenceSessionBar'
 
 export type ImageSequenceMode = 'turnaround' | 'freeSequence' | 'reskin' | 'effects'
 
@@ -182,6 +189,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
   const [traditional, setTraditional] = useState(false)
   const [colorKey, setColorKey] = useState(defaultSequenceColorKey)
   const [aiMatte, setAiMatte] = useState(false)
+  const [autoProcess, setAutoProcess] = useAutoProcessSetting()
   const activeMatte = useRef<AbortController | null>(null)
   useEffect(() => () => activeMatte.current?.abort(), [])
   const [rawUrl, setRawUrl] = useState('')
@@ -249,7 +257,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     activeMatte.current?.abort()
     const controller = new AbortController()
     activeMatte.current = controller
-    setProcessingMatte(!restore?.processed && mode === 'freeSequence' && (aiMatte || traditional))
+    setProcessingMatte(!restore?.processed && mode === 'freeSequence' && (aiMatte || traditional || autoProcess))
     let processed = file
     let frames: SequenceFrame[] = []
     let pixels = 0
@@ -271,6 +279,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
       if (restore?.processed) processed = restore.processed
       else if (mode === 'freeSequence' && aiMatte) processed = await matteSheet(file, layout.columns, layout.rows, controller.signal)
       else if (mode === 'freeSequence' && traditional) processed = await keySequenceSheet(file, layout.columns, layout.rows, colorKey, controller.signal)
+      // Automatic post-processing: the one-click chain on every accepted result; the original stays as sheet.original.
+      if (mode === 'freeSequence' && autoProcess && !restore?.processed) processed = (await oneClickSheet(processed, layout.columns, layout.rows, defaultOneClick, () => undefined, controller.signal)).file
       if (mode === 'freeSequence' && retainedBytes + file.size + (processed === file ? 0 : processed.size) > 128 * 1024 ** 2) throw Error(capacityError)
       if (mode === 'freeSequence' || mode === 'effects') frames = await readSequenceSheet(processed, layout.columns, layout.rows)
     } catch (cause) {
@@ -393,6 +403,22 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     document.getElementById(`${id}-reference-notice`)?.scrollIntoView({ block: 'center' })
   }
 
+  // Result side: cutout / original-background versions and the automatic session cache.
+  const dual = useDualResult(sheet, resultFrames, frames => {
+    setResultFrames(frames)
+    setVariants(previous => previous.map(v => v.sheet.version === sheet?.version ? { ...v, frames } : v))
+  })
+  const session = useSequenceSession({
+    enabled: mode === 'freeSequence' && !template, restoreDraft: !initialReference && !initialMotion,
+    variants, activeVersion: sheet?.version, activeView: () => archiveView.current, currentVersion: () => resultVersion.current,
+    draft: { description, character, frameCount, preferredColumns, resultCount, canvasSettings, poseLayout, outputSettings, colorKey, aiMatte, traditional },
+    setters: { description: setDescription, character: setCharacter, frameCount: setFrameCount, preferredColumns: setPreferredColumns, resultCount: setResultCount,
+      canvasSettings: setCanvasSettings, poseLayout: setPoseLayout, outputSettings: setOutputSettings, colorKey: setColorKey, aiMatte: setAiMatte, traditional: setTraditional },
+    references, auxiliary, restoreReferences: (slots, extra) => { setReferences(slots); setAuxiliary(extra) },
+    restoreResult: entry => acceptSheet(entry.original, { columns: entry.columns, rows: entry.rows },
+      { frames: entry.frames, view: entry.view, processed: entry.processed ?? entry.original }),
+  })
+
   return (
     <Card>
       <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack} style={{ marginBottom: 16 }}>
@@ -487,7 +513,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           <SequenceCanvasSettings start={references.start ?? references.primary} end={references.end} layout={poseLayout} setLayout={setPoseLayout}
             settings={canvasSettings} change={setCanvasSettings} options={poseOptions} />
           <SequenceMotionReference motion={motion} setMotion={setMotion} working={working} setWorking={setWorking} onError={setReferenceError}
-            setFrameCount={setFrameCount} imageSize={!canvasSettings.gifCanvas} setImageSize={value => setCanvasSettings({ ...canvasSettings, gifCanvas: !value })} />
+            setFrameCount={setFrameCount} imageSize={!canvasSettings.gifCanvas} setImageSize={value => setCanvasSettings({ ...canvasSettings, gifCanvas: !value })}
+            subject={references.start ?? references.primary} subjectOptions={poseOptions} />
         </Flex>}
         {mode !== 'effects' && !template && (
           <Flex vertical gap={6}>
@@ -575,6 +602,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           <SequenceMatteOption enabled={aiMatte} change={value => { setAiMatte(value); if (value) setTraditional(false) }}/>
           <SequenceColorKeyOption enabled={traditional} settings={colorKey} change={setColorKey}
             toggle={value => { setTraditional(value); if (value) setAiMatte(false) }} />
+          <SequenceAutoProcessOption enabled={autoProcess} change={setAutoProcess} />
           {sheet?.original && <Button disabled={processingMatte} onClick={() => {
             void acceptSheet(sheet.original!, { columns: sheet.columns, rows: sheet.rows }, {
               view: { ...archiveView.current },
@@ -620,6 +648,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           }}>
             {variants.map((v, i) => <option key={v.sheet.version} value={v.sheet.version}>{i + 1}. {v.sheet.original?.name}</option>)}
           </select></label>}
+          {mode === 'freeSequence' && <SequenceVersionSwitch dual={dual} disabled={processingMatte || working} onSelect={version => dual.select(version, { ...archiveView.current })} />}
           {mode === 'freeSequence' && <Button onClick={() => {
             ++batchVersion.current
             ++resultVersion.current
@@ -634,16 +663,14 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             setReferenceError('')
           }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
-          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceResultActions sheet={sheet} frames={resultFrames} currentIndex={() => archiveView.current.index}
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceResultActions sheet={sheet} frames={dual.frames} currentIndex={() => archiveView.current.index}
+            sources={dual.sources(variants)} activeId={sheet.version} activeVersion={dual.shown}
             disabled={processingMatte || working} canReference={!template} sendFrame={continueFromFrame} reskin={reskinFromResult}
             applyProcessed={async processed => { await acceptSheet(sheet.original ?? sheet.file, { columns: sheet.columns, rows: sheet.rows }, {
               processed, view: { ...archiveView.current }, frames: resultFrames.map(({ sourceIndex, delay }) => ({ sourceIndex: sourceIndex!, delay })) }) }} />}
           {mode === 'effects' && resultFrames.length > 0 && <EffectExports key={`effects-${sheet.version}`} frames={resultFrames} name={sheet.file.name} initialColumns={sheet.columns} change={setResultFrames} />}
-          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={sheet.archiveView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${sheet.version}`} initialColumns={sheet.columns} frames={resultFrames} name={sheet.file.name}
-            source={sheet.original ? { file: sheet.original, columns: sheet.columns, rows: sheet.rows } : undefined} onOpenSheetPro={onOpenSheetPro} selectionTools change={frames => {
-            setResultFrames(frames)
-            setVariants(previous => previous.map(v => v.sheet.version === sheet.version ? { ...v, frames } : v))
-          }} />}
+          {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceFrameEditor onViewChange={rememberView} initialView={dual.initialView} outputSettings={outputSettings} changeOutput={setOutputSettings} key={`frames-${dual.editorKey}`} initialColumns={sheet.columns} frames={dual.frames} name={dual.name}
+            source={sheet.original ? { file: sheet.original, columns: sheet.columns, rows: sheet.rows } : undefined} onOpenSheetPro={onOpenSheetPro} selectionTools change={dual.change} />}
           {mode === 'freeSequence' && <Typography.Title level={5}>{{en:'Source sheet tools', zh:'源图集工具', ja:'元シートのツール'}[lang]}</Typography.Title>}
           <SpriteSheetTool key={`sheet-${sheet.version}`} initialSheet={sheet} />
         </section>
@@ -670,6 +697,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             }
           }
         }} />}
+      {mode === 'freeSequence' && !template && <SequenceSessionBar session={session} />}
       {mode === 'freeSequence' && <SequenceArchive ready={!!sheet && resultFrames.length > 0 && !processingMatte}
         capture={async () => sheet && ({
           original: sheet.original ?? sheet.file,

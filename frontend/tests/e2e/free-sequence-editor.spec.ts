@@ -209,7 +209,13 @@ test('quantizes to a shared palette, shifts hue, resizes with a size preview and
   await saved
   const json = JSON.parse(files.get('walk_cycle.json')!.toString())
   expect(json).toMatchObject({ action: 'walk_cycle', image: 'walk_cycle.png', columns: 4, rows: 2, frameWidth: 4, frameHeight: 4 })
-  expect(json.frames[5]).toEqual({ index: 5, x: 4, y: 4, w: 4, h: 4, durationMs: 100 })
+  expect(json.cells[5]).toEqual({ index: 5, x: 4, y: 4, w: 4, h: 4, durationMs: 100 })
+  // TexturePacker / Aseprite hash schema read by engine importers.
+  expect(Object.keys(json.frames)).toEqual(Array.from({ length: 8 }, (_, i) => `walk_cycle_00${i}`))
+  expect(json.frames.walk_cycle_005).toEqual({ frame: { x: 4, y: 4, w: 4, h: 4 }, rotated: false, trimmed: false,
+    spriteSourceSize: { x: 0, y: 0, w: 4, h: 4 }, sourceSize: { w: 4, h: 4 }, duration: 100 })
+  expect(json.meta).toEqual({ app: 'FrameRonin', version: '1.0', image: 'walk_cycle.png', format: 'RGBA8888', size: { w: 16, h: 8 }, scale: '1',
+    frameTags: [{ name: 'walk_cycle', from: 0, to: 7, direction: 'forward' }] })
   const named = await decode(page, files.get('walk_cycle.png')!)
   expect([named.width, named.height]).toEqual([16, 8])
   expect(pixel(named, 1, 1)).toEqual([0, 255, 0, 255])
@@ -302,13 +308,22 @@ test('rebuilds frames with the translucent effect cutout and keeps edits in the 
   expect(pixel(reopened, 4, 7)[3]).toBe(halo)
 })
 
-test('hands the sheet to Sheet Pro and the stash', async ({ page }) => {
+test('hands the sheet to Sheet Pro (embedded, with its grid) and the stash', async ({ page }) => {
   await enter(page)
   await importSheet(page, await solidSheet(page), 'walk.png')
   await page.getByRole('button', { name: 'Send to stash' }).click()
   await expect(page.getByText('The sequence sheet was sent to the stash.')).toBeVisible()
   await page.getByRole('button', { name: 'Send to Sheet Pro' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Sheet Pro' })
+  await expect(drawer.getByText('Sent with a 4 × 2 grid.')).toBeVisible()
+  await expect(drawer.getByText('walk-sequence.png').first()).toBeVisible()
+  await expect(drawer.getByLabel('Columns N')).toHaveValue('4')
+  await expect(drawer.getByLabel('Rows M')).toHaveValue('2')
+  // The free-sequence page stays open behind the drawer; the full page receives the same grid.
+  await drawer.getByRole('button', { name: 'Open the full Sheet Pro page' }).click()
   await expect(page.getByText('walk-sequence.png').first()).toBeVisible()
+  await expect(page.getByLabel('Columns N')).toHaveValue('4')
+  await expect(page.getByLabel('Rows M')).toHaveValue('2')
 })
 
 // ---------- loop range + Godot example (set FRAMERONIN_GODOT to a Godot 4 console binary to run it) ----------
