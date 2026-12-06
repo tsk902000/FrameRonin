@@ -44,6 +44,10 @@ function useCanvasSink(projectRef: ProjectRef, setProject: SetProject) {
       addGenerated: async (file, meta) => {
         const parent = meta.parent && projectRef.current.cards.some(card => card.id === meta.parent) ? meta.parent : null
         const card: ImageCard = { ...(await importCard(file, parent)), prompt: meta.prompt.slice(0, 4000) }
+        if (meta.cardId) {
+          if (projectRef.current.cards.some(existing => existing.id === meta.cardId)) return
+          card.id = meta.cardId
+        }
         const cards = [...projectRef.current.cards, card]
         checkCapacity(cards)
         projectRef.current = { ...projectRef.current, cards }

@@ -155,6 +155,22 @@ class HostedResultsTest(unittest.TestCase):
             {"frames": 5},
         )
 
+    def test_retained_sequence_recovery_uses_history_when_queue_no_longer_has_job(self):
+        history = "/partner/v1/pixel-create/paid-history"
+        def handler(req):
+            record = {"id": "task01", "status": "succeeded"}
+            if req.url.path == history:
+                return httpx.Response(200, json={"data": [record]})
+            self.assertEqual(req.url.path, history + "/task01/result")
+            record["result"] = {"image": asset(self.png, "png"), "animation": asset(self.gif, "gif")}
+            return httpx.Response(200, json={"data": record})
+        self.handler = handler
+        endpoint = self.endpoint("sequence")
+        self.assertEqual(self.client.get(endpoint + "?retained=true").json()["status"], "succeeded")
+        response = self.client.post(endpoint + "/recover?retained=true")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(Path(response.json()["directory"], "sequence.png").read_bytes(), self.png)
+
     def test_sequence_legacy_and_redirect(self):
         sheet, gif = io.BytesIO(), io.BytesIO()
         Image.new("RGB", (4, 2)).save(sheet, format="PNG")

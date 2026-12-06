@@ -1,3 +1,4 @@
+import { browserImageModels, type BrowserImageModel } from './browserImage'
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button, Modal } from 'antd'
 import type { ImageAgent } from '../api'
@@ -90,6 +91,8 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
   useEffect(() => { dialogRef.current = dialog }, [dialog])
   const [provider, setProviderState] = useState<ImageAgent>(() => loadEngineSettings().provider)
   const [connection, setConnection] = useState<AgentImageConnection>({ token: '', agents: null })
+  const [browserKeys, setBrowserKeys] = useState({ gemini: '', hiai: '' })
+  const [model, setModel] = useState<BrowserImageModel>(browserImageModels[0])
   const [runner] = useState(() => new ImageJobRunner())
   useEffect(() => () => runner.dispose(), [runner])
 
@@ -105,7 +108,7 @@ export default function AgentImageProvider({ children }: { children: ReactNode }
     return !open || (!!options.replace && !open.busy)
   }, [])
   const launcher = useMemo(() => ({ openGenerator }), [openGenerator])
-  const session = useMemo(() => ({ provider, setProvider, connection, setConnection }), [provider, setProvider, connection])
+  const session = useMemo(() => ({ provider, setProvider, connection, setConnection, browserKeys, setBrowserKeys, model, setModel }), [provider, setProvider, connection, browserKeys, model])
 
   return (
     <AgentImageLauncherContext.Provider value={launcher}>

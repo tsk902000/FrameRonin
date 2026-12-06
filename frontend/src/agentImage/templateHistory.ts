@@ -1,4 +1,4 @@
-import type { ImageAgent } from '../api'
+import type { GeneratedImageProvider } from './history'
 import type { TemplateSettings } from '../lib/templateSettings'
 
 export interface TemplateHistoryAsset {
@@ -12,7 +12,7 @@ export interface TemplateHistoryEntry {
   createdAt: number
   templateId: string
   title: string
-  provider: ImageAgent | 'import'
+  provider: GeneratedImageProvider | 'import' | 'publisher-template'
   prompt: string
   description: string
   settings: TemplateSettings

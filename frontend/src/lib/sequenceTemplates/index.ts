@@ -89,7 +89,7 @@ export function invalidFields(template: SequenceTemplate, values: TemplateValues
 }
 
 /** The motion block a template inserts: title line, body, branch text and one "Label · value" line per filled field. */
-export function composeTemplate(template: SequenceTemplate, values: TemplateValues, lang: Lang): string {
+export function composeTemplate(template: SequenceTemplate, values: TemplateValues, lang: Lang, importedBody = ''): string {
   const mode = template.modes?.find(entry => entry.id === templateMode(template, values))
   const lines = visibleFields(template, values).flatMap(field => {
     const shown = fieldText(field, values[field.id], lang)
@@ -97,7 +97,8 @@ export function composeTemplate(template: SequenceTemplate, values: TemplateValu
   })
   return [
     `${templateToken(template)} ${template.title[lang]}`,
-    template.body[lang] + (mode ? ' ' + mode.body[lang] : ''),
+    importedBody || template.body[lang] + (mode ? ' ' + mode.body[lang] : ''),
+    ...(importedBody && mode ? [mode.label[lang]] : []),
     ...lines,
   ].join('\n')
 }

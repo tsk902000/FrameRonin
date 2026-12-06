@@ -22,7 +22,8 @@ function HistoryItem({ entry }: { entry: GeneratedImageEntry }) {
     return () => URL.revokeObjectURL(preview)
   }, [entry.png])
 
-  const providerName = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' }[entry.provider]
+  const localNames: Partial<Record<GeneratedImageEntry['provider'], string>> = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' }
+  const providerName = localNames[entry.provider] ?? entry.provider
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
       <img ref={imageRef} alt={entry.filename} width={72} height={72} style={{ objectFit: 'contain', imageRendering: 'pixelated' }} />

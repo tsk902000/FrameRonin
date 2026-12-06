@@ -11,6 +11,7 @@ import type { CardHandoff } from './freeImage/CardTile'
 import FolderArchives from './freeImage/FolderArchives'
 import GenerationForm from './freeImage/GenerationForm'
 import HistoryPanel from './freeImage/HistoryPanel'
+import RechargeImage from './freeImage/RechargeImage'
 import ReferenceTray from './freeImage/ReferenceTray'
 import { useCanvasRequests } from './freeImage/useCanvasRequests'
 import { useCanvasTask } from './freeImage/useCanvasTask'
@@ -60,6 +61,7 @@ export default function FreeImageCanvas({ onBack, onHandoff }: FreeImageCanvasPr
           onGenerate={requests.generate} onQueue={requests.queue} onImport={() => importInput.current?.click()}
           onSave={() => downloadText(serializeProject(project), 'free-image-canvas.json')}
           onLoad={() => projectInput.current?.click()} onNew={store.newCanvas} />
+        <RechargeImage project={project} />
         <ReferenceTray project={project} setProject={setProject} busy={busy} onError={setError} />
         {store.cacheNotice && <Typography.Text type={store.cacheNotice === 'failed' || store.cacheNotice === 'unrestored' ? 'warning' : 'secondary'} role="status" data-testid="canvas-cache">
           {ct(CACHE_NOTICE_KEYS[store.cacheNotice])}</Typography.Text>}

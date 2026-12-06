@@ -292,3 +292,70 @@ test('region repaint stays available in the template dialog and does not add a r
   expect(pixels).toEqual([[255, 0, 0, 255], [0, 0, 255, 255]])
   await expect(dialog.locator('[data-template-result]')).toHaveCount(1)
 })
+
+test('imports an authorized Studio prompt for one template and restores its local recipe', async ({ page }) => {
+  const dialog = await openCatalogueTemplate(page, 'RPG N')
+  await dialog.getByLabel('Character description').fill('Pine knight')
+  const upload = dialog.getByLabel('Import authorized prompt (.txt)')
+  await upload.setInputFiles({ name: 'licensed.txt', mimeType: 'text/plain', buffer: Buffer.from('Render this authorized layout.') })
+  await expect(dialog.getByLabel('Image description')).toHaveValue('Render this authorized layout.\nPine knight')
+  await upload.setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) })
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Choose a UTF-8 text file' })).toBeVisible()
+  await expect(dialog.getByLabel('Image description')).toHaveValue('Render this authorized layout.\nPine knight')
+  await dialog.getByRole('button', { name: 'Use local recipe' }).click()
+  await expect(dialog.getByLabel('Image description')).toHaveValue(/Template: RPG N/)
+})
+
+test('hosted cavalry uses one reviewed publisher ticket and retrieves the same job', async ({ page }) => {
+  const submit: Record<string, unknown>[] = []
+  const png = await page.goto('/').then(() => makePng(page, 32, 32, '#ffffff', []))
+  await page.route('**/api/studio/protected-templates/**', route => {
+    const req = route.request()
+    expect(req.headers()['x-frameronin-hosted-key']).toBe('fixture-studio')
+    const path = new URL(req.url()).pathname.split('/').pop()
+    if (path === 'prepare') {
+      expect(req.postDataJSON()).toMatchObject({ template: 'three-kingdoms-cavalry', description: 'Blue cavalry', account: 'studio' })
+      return route.fulfill({ json: { ticket: 'prepared', count: 1, price: null } })
+    }
+    if (path === 'submit') {
+      submit.push(req.postDataJSON())
+      return route.fulfill({ json: { id: 'same-job', status: 'pending' } })
+    }
+    expect(path).toBe('same-job')
+    return route.fulfill({ json: { id: 'same-job', status: 'completed', source: 'data:image/png;base64,' + png.toString('base64') } })
+  })
+  const dialog = await openCatalogueTemplate(page, 'Three Kingdoms cavalry')
+  await dialog.getByLabel('Character description').fill('Blue cavalry')
+  await dialog.getByText('Publisher template', { exact: true }).click()
+  const form = dialog.locator('details').filter({ has: dialog.page().getByText('Publisher template', { exact: true }) })
+  await form.getByLabel('Publisher API key').fill('fixture-studio')
+  await form.getByLabel('Local token for publisher requests').fill(token)
+  await form.getByRole('button', { name: 'Prepare one hosted image' }).click()
+  await expect(form.getByText(/no price quote or spending cap/)).toBeVisible()
+  expect(submit).toEqual([])
+  await form.getByRole('button', { name: 'Approve one image at unknown cost' }).click()
+  await expect(form.getByLabel('Task ID')).toHaveValue('same-job')
+  await expect(form.getByRole('status')).toHaveText('Completed', { timeout: 15000 })
+  expect(submit).toEqual([{ ticket: 'prepared', acceptUnknownCharge: true }])
+})
+
+test('publisher credentials stay unavailable on a non-loopback deployment', async ({ page, baseURL }) => {
+  const forwarded: string[] = []
+  await page.route('https://frameronin.example/**', async route => {
+    const target = new URL(route.request().url())
+    if (target.pathname.startsWith('/api/studio/protected-templates/')) {
+      forwarded.push(target.pathname)
+      return route.abort()
+    }
+    const response = await route.fetch({ url: baseURL + target.pathname + target.search })
+    return route.fulfill({ response })
+  })
+  await page.goto('https://frameronin.example/api-image')
+  await page.getByRole('button', { name: 'Three Kingdoms cavalry', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Three Kingdoms cavalry', exact: true })
+  await dialog.getByText('Publisher template', { exact: true }).click()
+  await expect(dialog.getByText('Open the local FrameRonin app to use publisher credentials.')).toBeVisible()
+  await expect(dialog.getByLabel('Publisher API key')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Prepare one hosted image' })).toHaveCount(0)
+  expect(forwarded).toEqual([])
+})

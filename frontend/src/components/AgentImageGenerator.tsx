@@ -5,6 +5,8 @@ import { Alert, App, Button, Checkbox, Flex, Input, Select, Tabs, Typography } f
 import { useAgentImageJobs, useAgentImageSession, type AgentImageDraw, type AgentImageGeneratorOptions, type UseAgentImage } from '../agentImage/context'
 import { buildBackgroundRequests } from '../agentImage/backgroundRequests'
 import { retryWhileBusy, runDrawPool, useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
+import BrowserImageSettings from '../agentImage/BrowserImageSettings'
+import { browserKeyOwner, generateBrowserImage } from '../agentImage/browserImage'
 import EngineSettingsButtons from '../agentImage/EngineSettingsButtons'
 import { generateAgentImage, getImageAgentConcurrency, getImageAgents, type ImageAgent } from '../api'
 import { useLanguage } from '../i18n/context'
@@ -91,7 +93,7 @@ export default function AgentImageGenerator({
   const [area, setArea] = useState<RepaintArea | null>(null)
   const { message } = App.useApp()
   const { addImage } = useImageStash()
-  const { provider, setProvider, connection, setConnection } = useAgentImageSession()
+  const { provider, setProvider, connection, setConnection, browserKeys, model } = useAgentImageSession()
   const { runner } = useAgentImageJobs()
   const { token, agents } = connection
   const id = useId()
@@ -142,7 +144,10 @@ export default function AgentImageGenerator({
   ].filter(Boolean).join('\n\n')
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
-  const bridgeLimit = useBridgeConcurrency(token, !!batch?.parallel && !!agents?.[provider])
+  const [route, setRoute] = useState(localAgentHost ? 'local' : 'desktop')
+  const browser = route === 'browser'
+  const outputName = browser ? model : provider
+  const bridgeLimit = useBridgeConcurrency(token, !browser && !!batch?.parallel && !!agents?.[provider])
 
   useEffect(() => () => requestRef.current?.abort(), [])
   useEffect(() => () => {
@@ -190,11 +195,13 @@ export default function AgentImageGenerator({
     if (!batch) return
     const drawRequest = batch.promptForDraw?.(index)
     const drawPrompt = drawRequest?.prompt ?? description
-    const generate = () => generateAgentImage(provider, drawPrompt, requestToken, signal, references)
+    const generate = () => browser
+      ? generateBrowserImage(model, browserKeys, drawPrompt, references, signal)
+      : generateAgentImage(provider, drawPrompt, requestToken, signal, references)
     const image = retryBusy ? await retryWhileBusy(generate, signal) : await generate()
     signal.throwIfAborted()
-    const file = new File([image], `frameronin-${provider}-${index + 1}.png`, { type: image.type })
-    const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: 'agent' }
+    const file = new File([image], `frameronin-${outputName}-${index + 1}.png`, { type: image.type })
+    const draw: AgentImageDraw = { index, prompt: drawPrompt, description: drawRequest?.description, source: browser ? 'browser' : 'agent', provider: outputName }
     try {
       await batch.onImage(file, draw)
     } catch (error) {
@@ -212,8 +219,8 @@ export default function AgentImageGenerator({
     stopAfterDraw.current = false
     setStopping(false)
     const todo = Array.from({ length: batch.count }, (_, index) => index).filter(index => !finishedDraws.current.has(index))
-    const limit = batch.parallel ? bridgeLimit ?? await getImageAgentConcurrency(requestToken, signal) : 1
-    await runDrawPool(todo, limit, index => runDraw(index, requestToken, signal, !!batch.parallel),
+    const limit = batch.parallel && !browser ? bridgeLimit ?? await getImageAgentConcurrency(requestToken, signal) : 1
+    await runDrawPool(todo, limit, index => runDraw(index, requestToken, signal, !!batch.parallel && !browser),
       () => stopAfterDraw.current || signal.aborted)
   }
 
@@ -230,8 +237,8 @@ export default function AgentImageGenerator({
     setPreview({ blob, filename, url: URL.createObjectURL(blob), ready: false })
   }
 
-  async function runLocalAction(action: 'connect' | 'generate') {
-    if (!localAgentHost || requestRef.current || using || (action === 'generate' && pending)) return
+  async function runGenerationAction(action: 'connect' | 'generate') {
+    if ((!browser && !localAgentHost) || requestRef.current || using || (action === 'generate' && pending)) return
     const request = new AbortController()
     const requestToken = token.trim()
     requestRef.current = request
@@ -254,8 +261,10 @@ export default function AgentImageGenerator({
       } else if (batch) {
         await runBatch(requestToken, request.signal)
       } else {
-        const png = await generateAgentImage(provider, description, requestToken, request.signal, references)
-        if (!request.signal.aborted) showImage(png, `frameronin-${provider}.png`)
+        const png = browser
+          ? await generateBrowserImage(model, browserKeys, description, references, request.signal)
+          : await generateAgentImage(provider, description, requestToken, request.signal, references)
+        if (!request.signal.aborted) showImage(png, `frameronin-${outputName}.png`)
       }
     } catch (error) {
       if (!request.signal.aborted) {
@@ -328,7 +337,7 @@ export default function AgentImageGenerator({
       )}
 
       <Flex vertical gap={12}>
-        <Flex vertical gap={4} style={{ maxWidth: 256 }}>
+        {!browser && <Flex vertical gap={4} style={{ maxWidth: 256 }}>
           <Text strong><label htmlFor={`${id}-provider`}>{t('agentImageProvider')}</label></Text>
           <Select
             id={`${id}-provider`}
@@ -340,8 +349,8 @@ export default function AgentImageGenerator({
               setLocalError('')
             }}
           />
-        </Flex>
-        {(engineSettings || onBackground) && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
+        </Flex>}
+        {!browser && (engineSettings || onBackground) && <EngineSettingsButtons disabled={busy === 'generate' || using || completed > 0 || !!pending} />}
 
         <Flex vertical gap={4}>
           <Text strong><label htmlFor={`${id}-prompt`}>{t('agentImagePrompt')}</label></Text>
@@ -377,7 +386,12 @@ export default function AgentImageGenerator({
       </Flex>
 
       <Tabs
-        defaultActiveKey={localAgentHost ? 'local' : 'desktop'}
+        activeKey={route}
+        onChange={next => {
+          setRoute(next)
+          if (repaint) toggleRepaint(false)
+          setLocalError('')
+        }}
         items={[
           {
             key: 'local',
@@ -401,7 +415,7 @@ export default function AgentImageGenerator({
                     <Button
                       loading={busy === 'connect'}
                       disabled={!token.trim() || busy === 'generate' || using}
-                      onClick={() => void runLocalAction('connect')}
+                      onClick={() => void runGenerationAction('connect')}
                     >
                       {t('agentImageConnect')}
                     </Button>
@@ -423,7 +437,7 @@ export default function AgentImageGenerator({
                     type="primary"
                     loading={busy === 'generate'}
                     disabled={!!pending || (batchRun && batchFull) || !agents?.[provider] || !description || (!repaint && invalidReferences) || (repaint && (!area || description.length + REPAINT_PREFIX.length > 4000)) || busy === 'connect' || using}
-                    onClick={() => void runLocalAction('generate')}
+                    onClick={() => void runGenerationAction('generate')}
                   >
                     {busy === 'generate' ? t('agentImageGenerating') : repaint ? repaintLabels[lang].run : t('agentImageGenerate')}{batchRun && ` (${completed}/${batch.count})`}
                   </Button>
@@ -444,6 +458,20 @@ export default function AgentImageGenerator({
                   {parallelLabels[lang](bridgeLimit, batch.count)}</Text>}
               </Flex>
             ),
+          },
+          {
+            key: 'browser',
+            label: { en: 'Browser API', zh: '浏览器 API', ja: 'ブラウザ API' }[lang],
+            children: <Flex vertical gap={10} style={{ maxWidth: 440 }}>
+              <BrowserImageSettings disabled={busy !== null || using} lockModel={completed > 0} />
+              <Button type="primary" loading={busy === 'generate'}
+                disabled={!browserKeys[browserKeyOwner(model)].trim() || !description || invalidReferences || !!pending || batchFull || busy !== null || using}
+                onClick={() => void runGenerationAction('generate')}>{t('agentImageGenerate')}{batch && ` (${completed}/${batch.count})`}</Button>
+              {batch && busy === 'generate' && <Button disabled={stopping} onClick={() => {
+                stopAfterDraw.current = true
+                setStopping(true)
+              }}>{stopLabel}</Button>}
+            </Flex>,
           },
           {
             key: 'desktop',
@@ -494,7 +522,7 @@ export default function AgentImageGenerator({
               </Flex>
             ),
           },
-        ].filter(({ key }) => localAgentHost || key === 'desktop')}
+        ].filter(({ key }) => localAgentHost || key !== 'local').map(item => ({ ...item, disabled: busy !== null || using }))}
       />
 
       {localError && <Alert type="error" title={localError} showIcon />}

@@ -531,3 +531,16 @@ test('inspects a local Lite project ZIP and exports one sheet row as a playable 
   const zip = await JSZip.loadAsync(await readFile(await (await downloading).path()))
   expect(await zip.file('Preview.tscn')!.async('string')).toContain('region = Rect2(0, 32, 24, 32)')
 })
+
+test('opens a standalone publisher add-on without a demo project', async ({ page }) => {
+  const zip = new JSZip()
+  zip.file('addons/npc_plus/plugin.cfg', '[plugin]\nname="Fixture NPC Plus"\nversion="2.0"\n')
+  zip.file('addons/npc_plus/actors/merchant.png', sheetPng(48, 64, [22, 33, 44]))
+  await openStudio(page)
+  await page.getByRole('tab', { name: 'Publisher Lite plugin', exact: true }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Open local ZIP' }).click()
+  await (await chooser).setFiles({ name: 'npc-plus.zip', mimeType: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) })
+  await expect(page.getByText('Fixture NPC Plus · Godot — · NPC plugin 2.0')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Animated sprite preview' })).toBeVisible()
+})

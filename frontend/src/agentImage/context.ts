@@ -1,3 +1,4 @@
+import type { BrowserImageModel, BrowserKeys } from './browserImage'
 import { createContext, useContext, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import type { ImageAgent } from '../api'
 import type { ImageJobRunner } from './jobRunner'
@@ -17,7 +18,8 @@ export interface AgentImageDrawRequest {
 /** Which draw of a batch produced an image, and the exact request text sent for it. */
 export interface AgentImageDraw extends AgentImageDrawRequest {
   index: number
-  source: 'agent' | 'import'
+  source: 'agent' | 'browser' | 'import'
+  provider?: ImageAgent | BrowserImageModel
 }
 
 /** How one background job of a batch delivers its image and what the dock offers afterwards. */
@@ -76,6 +78,10 @@ interface AgentImageLauncher {
 }
 
 interface AgentImageSession {
+  browserKeys: BrowserKeys
+  setBrowserKeys: Dispatch<SetStateAction<BrowserKeys>>
+  model: BrowserImageModel
+  setModel: (model: BrowserImageModel) => void
   provider: ImageAgent
   setProvider: (provider: ImageAgent) => void
   connection: AgentImageConnection

@@ -9,6 +9,7 @@ import { saveNpcRecords } from '../../lib/npcLibraryStore'
 import { prepareNpcSheet, toPngFile, type PreparedSheet } from '../../lib/npcSheetProcessing'
 import { errorText, npcCopy, type NpcCopy } from './npcCopy'
 import NpcClipPreview from './NpcClipPreview'
+import { PublisherAssetPicker } from '../PublisherAssets'
 import { useSpriteImage } from './useSpriteImage'
 
 const STYLES = ['pixel-hd2d', 'chibi', 'retro-16bit', 'ink-wuxia'] as const
@@ -223,6 +224,7 @@ export default function NpcCreate({ records, onSaved }: { records: readonly NpcR
     <Flex gap={8} wrap="wrap" align="center">
       <Button type="primary" onClick={generate}>{copy.generate}</Button>
       <OpenSheetInput label={copy.openSheet} onFile={file => void accept(file).catch(error => setNotice(errorText(error)))} />
+      <PublisherAssetPicker kinds={['npc', 'character']} onChoose={accept} />
     </Flex>
     {notice && <Alert type="warning" title={notice} />}
     {opened.sheet && <SheetPane sheet={opened.sheet} form={form} rows={rows} prepared={opened.prepared} clips={opened.clips} error={opened.error}

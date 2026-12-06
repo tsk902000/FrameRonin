@@ -3,6 +3,7 @@ import { Button, Flex, InputNumber, Select, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
 import { exportNpcAnimation, fetchNpcLite, inspectNpcProject, type NpcProject, type NpcSheet } from '../../lib/npcPluginProject'
 import { downloadBlob } from './npcCopy'
+import { PublisherAssetPicker, PublisherTutorials } from '../PublisherAssets'
 
 type Localize = (en: string, zh: string, ja: string) => string
 interface LiteGrid { cols: number; rows: number; row: number; fps: number }
@@ -101,6 +102,8 @@ export default function NpcLitePlugin({ intro = false }: { intro?: boolean }) {
     <Flex gap={8} wrap="wrap"><Button type="primary" loading={busy} onClick={() => void open()}>{l('Load official Lite ZIP', '加载官方青春版 ZIP', '公式 Lite ZIP を読み込む')}</Button>
       <Button onClick={() => input.current?.click()}>{l('Open local ZIP', '打开本地 ZIP', 'ローカル ZIP を開く')}</Button>
       <input ref={input} type="file" accept=".zip" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void open(file) }} /></Flex>
+    <PublisherAssetPicker kinds={['plugin']} disabled={busy} onChoose={open} />
+    <PublisherTutorials />
     <details open={intro || undefined}><summary>{l('Install the publisher’s plugin', '安装官方插件', '公式プラグインの導入')}</summary>
       <p>{l('Download Lite from the publisher. Extract the entire ZIP into a new folder. In Godot 4.5 Project Manager, import project.godot. Lite includes an enabled editor plugin. Review its scripts before opening the project. Open rpgmaker.tscn to inspect the four directional animations in SpriteFrames.', '从官方页面下载青春版并完整解压至新目录。在 Godot 4.5 项目管理器中导入 project.godot。工程已启用编辑器插件，打开工程前请检查脚本。打开 rpgmaker.tscn 可在 SpriteFrames 中查看四个方向的动画。', '公式 Lite ZIP を新しいフォルダーに展開し、Godot 4.5 のプロジェクトマネージャーで project.godot をインポートします。エディタープラグインは有効です。開く前にスクリプトを確認してください。rpgmaker.tscn の SpriteFrames に4方向のアニメーションがあります。')}</p>
     </details>

@@ -1,3 +1,5 @@
+import BrowserImageSettings from '../agentImage/BrowserImageSettings'
+import { browserKeyOwner, generateBrowserImage } from '../agentImage/browserImage'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Flex, Input } from 'antd'
 import { generateAgentImage, getImageAgents, type ImageAgent } from '../api'
@@ -7,6 +9,7 @@ import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { applyChromaKeyContiguousFromTopLeft } from './ParamsStep/utils'
 import { downloadPublicFile } from '../lib/downloadPublicFile'
 import OfficialWeaponPicker from './OfficialWeaponPicker'
+import { PublisherAssetPicker } from './PublisherAssets'
 
 interface Props {
   onBack: () => void
@@ -57,7 +60,8 @@ async function fitReplacement(image: Blob, width: number, height: number, backgr
 export default function SpriteEquipment({onBack, onContinue, initialOperation = 'hold', initialCharacter}: Props) {
   const {lang, t} = useLanguage()
   const l = (en: string, zh: string, ja: string) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
-  const {provider, setProvider, connection, setConnection} = useAgentImageSession()
+  const {provider, setProvider, connection, setConnection, browserKeys, model} = useAgentImageSession()
+  const [browser, setBrowser] = useState(false)
   const [character, setCharacter] = useState<File | undefined>(initialCharacter)
   const [operation,setOperation]=useState<'hold'|'wear'|'stow'|'pose'|'replace'>(initialOperation)
   const [portrait, setPortrait] = useState<File>()
@@ -80,7 +84,7 @@ export default function SpriteEquipment({onBack, onContinue, initialOperation = 
   const controller = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => controller.current?.abort(), [])
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-  const connected = connection.agents?.[provider]
+  const connected = browser ? Boolean(browserKeys[browserKeyOwner(model)].trim()) : local && connection.agents?.[provider]
   const equipped = operation === 'hold' || operation === 'wear' || operation === 'stow'
   const itemRef = operation === 'hold' && weapon ? weapon.file : item
   const hasItem = equipped ? Boolean(itemRef || preset || description.trim()) : operation === 'replace' ? !!portrait : !!(poseRef || poseNote.trim())
@@ -130,7 +134,8 @@ export default function SpriteEquipment({onBack, onContinue, initialOperation = 
         'Use one flat solid ' + background + ' background, edge to edge, without lettering, shadows or a grid.',
         'Variation ' + i + ' of ' + variants + ': make a subtle variation within the requested edit.',
       ].filter(Boolean).join('\n')
-      const raw = await generateAgentImage(provider, prompt, connection.token.trim(), signal, refs)
+      const raw = browser ? await generateBrowserImage(model, browserKeys, prompt, refs, signal)
+        : await generateAgentImage(provider, prompt, connection.token.trim(), signal, refs)
       let output = raw
       if (matte) {
         const url = URL.createObjectURL(raw)
@@ -176,6 +181,7 @@ export default function SpriteEquipment({onBack, onContinue, initialOperation = 
     </> : <><label>{l('Pose reference (optional)','姿势参考图（可选）','ポーズ参考（任意）')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>setPoseRef(e.target.files?.[0])}/></label>
     <label>{l('Pose instructions','姿势描述','ポーズ指示')} <Input value={poseNote} maxLength={1200} disabled={busy} onChange={e=>setPoseNote(e.target.value)}/></label></>}
     {equipped && <><label>{l('Item image','道具参考图','アイテム画像')} <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => { setItem(e.target.files?.[0]); setWeapon(undefined) }}/></label>
+    <PublisherAssetPicker kinds={['weapon']} disabled={busy} onChoose={file => { setItem(file); setWeapon(undefined); setPreset('') }} />
     {itemRef && <Preview file={itemRef} label={itemRef.name}/>}
     {operation === 'hold' && <OfficialWeaponPicker disabled={busy} selected={weapon?.id} choose={(id, url) => void work(async signal => {
       const file = await downloadPublicFile(url, signal, 1024 * 1024, `weapon-${id}.png`, 'image/png')
@@ -201,21 +207,25 @@ export default function SpriteEquipment({onBack, onContinue, initialOperation = 
     <label>{l('Variations','生成数量','生成数')} <select aria-label={l('Variations','生成数量','生成数')} value={operation === 'replace' ? 1 : count} disabled={busy || operation === 'replace'} onChange={e => setCount(Number(e.target.value))}>
       {[1,2,3,4].map(n => <option key={n}>{n}</option>)}
     </select></label>
-    <label>{t('agentImageProvider')} <select aria-label={t('agentImageProvider')} value={provider} disabled={busy} onChange={e => setProvider(e.target.value as ImageAgent)}>
+    <label>{t('agentImageProvider')} <select aria-label={t('agentImageProvider')} value={browser ? 'browser' : provider} disabled={busy} onChange={e => {
+      setBrowser(e.target.value === 'browser')
+      if (e.target.value !== 'browser') setProvider(e.target.value as ImageAgent)
+    }}>
+      <option value="browser">Browser API (Gemini / HiAi)</option>
       {['codex','antigravity','claude'].map(p => <option key={p}>{p}</option>)}
     </select></label>
-    <label>{t('agentImageToken')} <Input.Password autoComplete="off" disabled={busy} value={connection.token} onChange={e => setConnection({token:e.target.value, agents:null})}/></label>
+    {browser ? <BrowserImageSettings disabled={busy} /> : <label>{t('agentImageToken')} <Input.Password autoComplete="off" disabled={busy} value={connection.token} onChange={e => setConnection({token:e.target.value, agents:null})}/></label>}
     <Flex wrap gap={8}>
-      <Button disabled={!local || busy || !connection.token.trim()} onClick={() => void work(async signal => {
+      {!browser && <Button disabled={!local || busy || !connection.token.trim()} onClick={() => void work(async signal => {
         const agents = await getImageAgents(connection.token.trim(),signal)
         setConnection({...connection, agents})
-      })}>{t('agentImageConnect')}</Button>
-      <Button type="primary" disabled={!local || busy || !connected || !character || !hasItem} onClick={() => void work(generate)}>{l('Generate variations','生成方案','バリエーションを生成')}</Button>
+      })}>{t('agentImageConnect')}</Button>}
+      <Button type="primary" disabled={busy || !connected || !character || !hasItem} onClick={() => void work(generate)}>{l('Generate variations','生成方案','バリエーションを生成')}</Button>
       {busy && <Button onClick={() => controller.current?.abort()}>{l('Cancel','取消','キャンセル')}</Button>}
       {progress && <span role="status">{progress}</span>}
     </Flex>
-    {!local && <Alert type="info" title={l('Open FrameRonin on localhost to connect to your CLI.','请在 localhost 打开 FrameRonin 以连接本地 CLI。','CLI に接続するには localhost で FrameRonin を開いてください。')}/>}
-    {connection.agents && !connected && <Alert type="warning" title={l('Selected CLI is unavailable.','所选 CLI 不可用。','選択した CLI は使用できません。')}/>}
+    {!browser && !local && <Alert type="info" title={l('Open FrameRonin on localhost to connect to your CLI.','请在 localhost 打开 FrameRonin 以连接本地 CLI。','CLI に接続するには localhost で FrameRonin を開いてください。')}/>}
+    {!browser && connection.agents && !connected && <Alert type="warning" title={l('Selected CLI is unavailable.','所选 CLI 不可用。','選択した CLI は使用できません。')}/>}
     {error && <Alert type="error" title={error}/>}
     {results.length > 0 && <Flex wrap gap={8}>{results.map((file,index) => <label key={file.name}>
       <input type="radio" name="equipment-result" checked={file === selected} onChange={() => setSelected(file)}/>

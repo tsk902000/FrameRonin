@@ -5,9 +5,10 @@ import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { ASPECT_RATIOS, type ApiTemplate, templatePublisherSamples } from '../lib/templateCatalog'
 import {
   BACKGROUNDS, LAYOUT_SOURCES, MAX_DESCRIPTION_LENGTH, MAX_TEMPLATE_COUNT, RENDER_STYLES, RESOLUTIONS,
-  type TemplateSettings,
+  type LayoutSource, type TemplateSettings,
 } from '../lib/templateSettings'
 import { templateText, type TemplateText } from './templateUiText'
+import { PublisherAssetPicker } from './PublisherAssets'
 
 const ROLE_MAX_BYTES = 16 * 1024 * 1024
 const ROLE_MAX_PIXELS = 16 * 1024 * 1024
@@ -19,6 +20,8 @@ interface TemplateSettingsPanelProps {
   onChange: (next: TemplateSettings) => void
   disabled: boolean
   role?: File
+  layoutFile?: File
+  onLayoutSource: (value: LayoutSource) => void
   onRole: (file: File | undefined) => void
   onOpenDesigner: () => void
 }
@@ -54,6 +57,7 @@ function RoleImageInput({ text, role, onRole, disabled }: { text: TemplateText; 
         event.currentTarget.value = ''
         void accept(file)
       }} /></label>
+      <PublisherAssetPicker kinds={['character', 'npc']} disabled={disabled} onChoose={accept} />
       {role && <Button size="small" disabled={disabled} onClick={() => onRole(undefined)}>{text.roleRemove}: {role.name}</Button>}
       {error && <Typography.Text type="danger" role="alert">{error}</Typography.Text>}
     </Flex>
@@ -80,19 +84,20 @@ function CompositionFields({ settings, update, disabled, text, promptOnly }: {
   )
 }
 
-function LayoutSourceField({ template, settings, update, disabled, text }: {
-  template: ApiTemplate; settings: TemplateSettings; update: (patch: Partial<TemplateSettings>) => void; disabled: boolean; text: TemplateText
+function LayoutSourceField({ template, settings, layoutFile, onLayoutSource, disabled, text }: {
+  template: ApiTemplate; settings: TemplateSettings; layoutFile?: File; onLayoutSource: (value: LayoutSource) => void; disabled: boolean; text: TemplateText
 }) {
   const hasSamples = templatePublisherSamples(template, settings.variant).length > 0
   const sources = LAYOUT_SOURCES.filter(source => source === 'none' || (source === 'publisher' ? hasSamples : Boolean(template.guide)))
   return (
-    <Field label={text.layoutSource}>{id => <select id={id} value={settings.layoutSource} disabled={disabled}
-      onChange={e => update({ layoutSource: e.target.value as TemplateSettings['layoutSource'] })}>
+    <Field label={text.layoutSource}>{id => <select id={id} value={layoutFile ? 'imported' : settings.layoutSource} disabled={disabled}
+      onChange={e => onLayoutSource(e.target.value as LayoutSource)}>
+      {layoutFile && <option value="imported" disabled>{layoutFile.name}</option>}
       {sources.map(source => <option key={source} value={source}>{text[`layout_${source}`]}</option>)}</select>}</Field>
   )
 }
 
-export default function TemplateSettingsPanel({ template, settings, onChange, disabled, role, onRole, onOpenDesigner }: TemplateSettingsPanelProps) {
+export default function TemplateSettingsPanel({ template, settings, onChange, disabled, role, onRole, layoutFile, onLayoutSource, onOpenDesigner }: TemplateSettingsPanelProps) {
   const { lang } = useLanguage()
   const text = templateText(lang)
   const update = (patch: Partial<TemplateSettings>) => onChange({ ...settings, ...patch })
@@ -122,7 +127,7 @@ export default function TemplateSettingsPanel({ template, settings, onChange, di
         ? <Typography.Text type="secondary">{text.heldFixed}</Typography.Text>
         : template.kind !== 'portrait' && template.kind !== 'illustration' &&
           <Checkbox checked={settings.hasItems} disabled={disabled} onChange={e => update({ hasItems: e.target.checked })}>{text.hasItems}</Checkbox>)}
-      {!promptOnly && <LayoutSourceField template={template} settings={settings} update={update} disabled={disabled} text={text} />}
+      {!promptOnly && <LayoutSourceField template={template} settings={settings} layoutFile={layoutFile} onLayoutSource={onLayoutSource} disabled={disabled} text={text} />}
       {!promptOnly && !template.noRoleImage && <RoleImageInput text={text} role={role} onRole={onRole} disabled={disabled} />}
       {template.workflow && <Checkbox checked={settings.autoProcess} disabled={disabled} onChange={e => update({ autoProcess: e.target.checked })}>{text.autoProcess}</Checkbox>}
     </Flex>

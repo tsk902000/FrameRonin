@@ -1,3 +1,5 @@
+import TemplateBodyImport from '../TemplateBodyImport'
+import { MOTION_PROMPT_LIMIT } from '../../lib/sequenceModularPrompt'
 import { useState } from 'react'
 import { Button, Flex, Input, InputNumber, Tag, Typography } from 'antd'
 import { useLanguage } from '../../i18n/context'
@@ -69,7 +71,11 @@ export default function TemplateForm({ template, onInsert }: Props) {
   const [values, setValues] = useState(() => initialValues(template, lang))
   const set = (id: string, value: string) => setValues(previous => ({ ...previous, [id]: value }))
   const invalid = invalidFields(template, values)
-  const preview = composeTemplate(template, values, lang)
+  const storageKey = 'frameronin.sequenceTemplateBody.' + template.id
+  const [body, setBody] = useState(() => {
+    try { return sessionStorage.getItem(storageKey) ?? '' } catch { return '' }
+  })
+  const preview = composeTemplate(template, values, lang, body)
   return <Flex vertical gap={8}>
     <Typography.Title level={5} style={{ margin: 0 }}>{template.id} · {template.title[lang]}</Typography.Title>
     <Flex gap={4} wrap="wrap">
@@ -77,7 +83,14 @@ export default function TemplateForm({ template, onInsert }: Props) {
       <Tag color="gold">{frameWords(template.frames, lang)}</Tag>
       {template.tags.map(tag => <Tag key={tag.en}>{tag[lang]}</Tag>)}
     </Flex>
-    <Typography.Text type="secondary">{template.body[lang]}</Typography.Text>
+    <TemplateBodyImport body={body} limit={MOTION_PROMPT_LIMIT} onChange={next => {
+      setBody(next)
+      try {
+        if (next) sessionStorage.setItem(storageKey, next)
+        else sessionStorage.removeItem(storageKey)
+      } catch { /* The imported body remains available in this form. */ }
+    }} />
+    <Typography.Text type="secondary">{body || template.body[lang]}</Typography.Text>
     {template.modes && <label>{TEXT.branch[lang]}{' '}
       <select aria-label={TEXT.branch[lang]} value={templateMode(template, values)} onChange={event => set('mode', event.target.value)}>
         {template.modes.map(mode => <option key={mode.id} value={mode.id}>{mode.label[lang]}</option>)}
@@ -89,6 +102,7 @@ export default function TemplateForm({ template, onInsert }: Props) {
       <Input.TextArea aria-label={TEXT.preview[lang]} readOnly autoSize={{ minRows: 3, maxRows: 12 }} value={preview} />
     </label>
     {invalid.length > 0 && <Typography.Text type="danger">{TEXT.invalid[lang]}</Typography.Text>}
-    <div><Button type="primary" disabled={invalid.length > 0} onClick={() => onInsert(preview)}>{TEXT.insert[lang]}</Button></div>
+    {preview.length > MOTION_PROMPT_LIMIT && <Typography.Text type="danger">{preview.length} / {MOTION_PROMPT_LIMIT}</Typography.Text>}
+    <div><Button type="primary" disabled={invalid.length > 0 || preview.length > MOTION_PROMPT_LIMIT} onClick={() => onInsert(preview)}>{TEXT.insert[lang]}</Button></div>
   </Flex>
 }

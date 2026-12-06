@@ -7,6 +7,8 @@ export interface CanvasSink {
 }
 
 export interface GeneratedMeta {
+  /** Stable ID when a provider task can be recovered more than once. */
+  cardId?: string
   parent: string | null
   prompt: string
 }
@@ -38,6 +40,7 @@ export async function returnToCanvas(file: File, meta: GeneratedMeta): Promise<v
     await activeSink.addGenerated(file, meta)
     return
   }
+  if (meta.cardId && waitingReturns.some(item => item.meta.cardId === meta.cardId)) return
   if (waitingReturns.length >= MAX_WAITING_RETURNS) throw new AgentImageImportError('Too many results are waiting for Free Image Canvas.')
   waitingReturns.push({ file, meta })
 }

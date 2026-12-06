@@ -1,3 +1,6 @@
+import ProtectedTemplateJob from './ProtectedTemplateJob'
+import { protectedAccounts } from '../lib/protectedTemplate'
+import TemplateBodyImport from './TemplateBodyImport'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Divider, Flex, Spin, Typography } from 'antd'
 import { useAgentImageSession } from '../agentImage/context'
@@ -7,17 +10,19 @@ import { PRO_TEMPLATE_ID } from '../lib/battleContinuation'
 import { findTemplate, type ApiTemplate } from '../lib/templateCatalog'
 import { findProcessor } from '../lib/templateWorkflows'
 import {
-  MAX_DESCRIPTION_LENGTH, composeTemplatePrompt, loadTemplateSettings, sanitizeTemplateSettings, saveTemplateSettings,
+  IMPORTED_BODY_LIMIT, MAX_DESCRIPTION_LENGTH, composeTemplatePrompt, loadTemplateSettings, sanitizeTemplateSettings, saveTemplateSettings,
   type ReferencePlan, type TemplateSettings,
 } from '../lib/templateSettings'
 import AgentImageGenerator from './AgentImageGenerator'
 import ContinueBattle from './ContinueBattle'
 import RandomCharacterDialog, { type DescriptionMode } from './RandomCharacterDialog'
 import TemplatePublisherPreview from './TemplatePublisherPreview'
+import { PublisherAssetPicker } from './PublisherAssets'
+import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import TemplateResultList from './TemplateResultList'
 import TemplateSettingsPanel from './TemplateSettingsPanel'
 import {
-  useCharacterDesigner, useTemplateDraws, useTemplateReferences, useTemplateResults, type ReferenceState, type TemplateDraws,
+  createTemplateEntry, useCharacterDesigner, useTemplateDraws, useTemplateReferences, useTemplateResults, type ReferenceState, type TemplateDraws,
 } from './templateJobHooks'
 import { templateBackgroundDelivery } from './templateJobBackground'
 import { templateText, type TemplateText } from './templateUiText'
@@ -117,10 +122,11 @@ function TemplateJob({ template, restore, role: initialRole, onBusyChange, onBac
   const { provider } = useAgentImageSession()
   const [settings, setSettings] = useState<TemplateSettings>(() => restore ? sanitizeTemplateSettings(template, restore.settings) : loadTemplateSettings(template))
   const [role, setRole] = useState<File | undefined>(initialRole)
+  const [layoutFile, setLayoutFile] = useState<File>()
   const [busy, setBusy] = useState(false)
   const [editedPrompt, setEditedPrompt] = useState<string | null>(null)
   const designer = useCharacterDesigner()
-  const refs = useTemplateReferences(template, settings.variant, settings.layoutSource, role)
+  const refs = useTemplateReferences(template, settings.variant, settings.layoutSource, role, layoutFile)
   const { results, add, processById, retrySave } = useTemplateResults(restore)
   const plan = refs?.prepared?.plan ?? EMPTY_PLAN
   const composed = composeTemplatePrompt(template, settings, plan)
@@ -144,8 +150,27 @@ function TemplateJob({ template, restore, role: initialRole, onBusyChange, onBac
   return (
     <Flex vertical gap={12} data-template-job={template.id}>
       {restore && <Alert type="info" showIcon title={text.restored} />}
-      <TemplateSettingsPanel template={template} settings={settings} onChange={setSettings} disabled={busy}
+      {protectedAccounts[template.id] && <ProtectedTemplateJob key={template.id} id={template.id} settings={settings} role={role}
+        disabled={busy} onBusy={changeBusy} onImage={file => add(createTemplateEntry({ template, lang,
+          provider: 'publisher-template', prompt: settings.description, description: settings.description, settings, file, drawIndex: 0,
+        }), settings.autoProcess ? template.workflow?.presetId : undefined)} />}
+      <TemplateBodyImport body={settings.importedBody ?? ''} limit={IMPORTED_BODY_LIMIT} disabled={busy} onChange={importedBody => {
+        setEditedPrompt(null)
+        setSettings(current => ({ ...current, importedBody }))
+      }} />
+      <TemplateSettingsPanel template={template} settings={settings} onChange={next => {
+        if (next.layoutSource !== settings.layoutSource || next.variant !== settings.variant) setLayoutFile(undefined)
+        setSettings(next)
+      }} disabled={busy} layoutFile={layoutFile} onLayoutSource={layoutSource => {
+        setLayoutFile(undefined)
+        setSettings(current => ({ ...current, layoutSource }))
+      }}
         role={role} onRole={setRole} onOpenDesigner={() => designer.setOpen(true)} />
+      {!template.promptOnly && <PublisherAssetPicker kinds={['preset']} disabled={busy} onChoose={async file => {
+        const image = await decodeBoundedRaster(file, 16 * 1024 * 1024, 16 * 1024 * 1024)
+        image.close()
+        setLayoutFile(file)
+      }} />}
       {template.publisherPreview && <TemplatePublisherPreview path={template.publisherPreview} title={template.title[lang]} />}
       <ReferenceSummary refs={refs} text={text} />
       <Divider style={{ margin: '4px 0' }} />

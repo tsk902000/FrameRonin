@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Flex } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { PublisherAssetPicker } from './PublisherAssets'
 import { downloadCharacterPack, extractCharacterRow, readCharacterPack, type ImportedCharacter } from '../lib/characterPack'
 
 const officialZip = 'https://frameronin.com/free-character-library/free-character-pack.zip'
 const copy = {
-  en: ['Import a local character pack', 'Choose a catalogue ZIP or a 384 × 832 PNG with 64-pixel frames.', 'Choose a pack or sheet', 'Character file', 'Action row', 'Run down', 'Run left', 'Run up', 'Download action PNG', 'Open in sheet editor', 'Could not read this pack. Use the catalogue ZIP or a 384 × 832 PNG.', 'Pause', 'Play', 'Load official free pack', 'Download official ZIP', 'Could not reach the official download. You can select a previously downloaded pack.'],
-  zh: ['导入本地角色包', '选择官方角色 ZIP 或 384 × 832 PNG，单帧为 64 像素。', '选择角色包或序列图', '角色文件', '动作行', '向下跑', '向左跑', '向上跑', '下载动作 PNG', '打开序列图编辑器', '无法读取角色包。请使用官网 ZIP 或 384 × 832 PNG。', '暂停', '播放', '载入官方免费角色包', '下载官方 ZIP', '无法连接官网下载。可选择已下载的角色包。'],
-  ja: ['ローカルのキャラクターパックを読み込む', '公式 ZIP または 64px フレームの 384 × 832 PNG を選択してください。', 'パックまたはシートを選択', 'キャラクターファイル', 'アクション行', '下に走る', '左に走る', '上に走る', 'アクション PNG を保存', 'シートエディターで開く', '読み込みに失敗しました。公式 ZIP または 384 × 832 PNG を選択してください。', '一時停止', '再生', '公式無料パックを読み込む', '公式 ZIP を保存', '公式サイトに接続できません。保存済みのファイルを選択できます。'],
+  en: ['Import a local character pack', 'Choose a catalogue ZIP or a 384 × 832 PNG, JPEG or WebP sheet with 64-pixel frames.', 'Choose a pack or sheet', 'Character file', 'Action row', 'Run down', 'Run left', 'Run up', 'Download action PNG', 'Open in sheet editor', 'Could not read this pack. Use the catalogue ZIP or a 384 × 832 PNG, JPEG or WebP sheet.', 'Pause', 'Play', 'Load official free pack', 'Download official ZIP', 'Could not reach the official download. You can select a previously downloaded pack.'],
+  zh: ['导入本地角色包', '选择官方角色 ZIP 或 384 × 832 PNG、JPEG 或 WebP 图像，单帧为 64 像素。', '选择角色包或序列图', '角色文件', '动作行', '向下跑', '向左跑', '向上跑', '下载动作 PNG', '打开序列图编辑器', '无法读取角色包。请使用官网 ZIP 或 384 × 832 PNG、JPEG 或 WebP 图像。', '暂停', '播放', '载入官方免费角色包', '下载官方 ZIP', '无法连接官网下载。可选择已下载的角色包。'],
+  ja: ['ローカルのキャラクターパックを読み込む', '公式 ZIP または 64px フレームの 384 × 832 の PNG、JPEG、WebP を選択してください。', 'パックまたはシートを選択', 'キャラクターファイル', 'アクション行', '下に走る', '左に走る', '上に走る', 'アクション PNG を保存', 'シートエディターで開く', '読み込みに失敗しました。公式 ZIP または 384 × 832 の PNG、JPEG、WebP を選択してください。', '一時停止', '再生', '公式無料パックを読み込む', '公式 ZIP を保存', '公式サイトに接続できません。保存済みのファイルを選択できます。'],
 }
 export default function CharacterPackImport({ onEdit, onControl }: { onControl: (file: File, fps: number) => void; onEdit: (sheet: { file: File; columns: number; rows: number }) => void }) {
   const { lang } = useLanguage()
@@ -74,7 +75,8 @@ export default function CharacterPackImport({ onEdit, onControl }: { onControl: 
       <a href={officialZip} target="_blank" rel="noreferrer">{l[14]}</a>
     </Flex>
     {remoteError && <p role="alert">{l[15]}</p>}
-    <input disabled={loadingOfficial} type="file" aria-label={l[2]} accept=".zip,.png" onChange={event => {
+    <PublisherAssetPicker kinds={['character']} disabled={loadingOfficial} onChoose={selectFile} />
+    <input disabled={loadingOfficial} type="file" aria-label={l[2]} accept=".zip,.png,.jpg,.jpeg,.webp" onChange={event => {
       const file = event.currentTarget.files?.[0]
       if (!file) return
       selectFile(file)

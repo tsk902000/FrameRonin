@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Flex } from 'antd'
+import { HostedPaidSequence } from './HostedPaidSequence'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 
@@ -123,6 +124,9 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
   const [id, setId] = useState('')
   const [key, setKey] = useState('')
   const [token, setToken] = useState(connection.token)
+  const [retained, setRetained] = useState(false)
+  const [paidBusy, setPaidBusy] = useState(false)
+  const [accountVersion, setAccountVersion] = useState(0)
   const [job, setJob] = useState<Job>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -140,7 +144,8 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
     setError('')
     try {
       async function fetchResult(path: string, method = 'GET') {
-        const response = await fetch(base + path, {
+        const query = retained && !filename ? '?retained=true' : ''
+        const response = await fetch(base + path + query, {
           method, signal: controller.signal, redirect: 'error', cache: 'no-store', credentials: 'omit',
           headers: { 'X-FrameRonin-Hosted-Key': key.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim() },
         })
@@ -181,20 +186,21 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
       if (!controller.signal.aborted) setBusy(false)
     }
   }
-  function reset() { setJob(undefined); setError('') }
+  function reset() { setRetained(false); setJob(undefined); setError('') }
   if (!native) return <p>{labels.requiresLocal}</p>
   return <Flex vertical gap={8}>
     <p>{labels.purpose}</p>
-    {!fixedKind && <label>{labels.type} <select value={kind} disabled={busy} onChange={event => { reset(); setKind(event.target.value as Kind) }}>
+    {!fixedKind && <label>{labels.type} <select value={kind} disabled={busy || paidBusy} onChange={event => { reset(); setKind(event.target.value as Kind) }}>
       {kinds.map(item => <option key={item} value={item}>{labels[item]}</option>)}
     </select></label>}
-    <label>{labels.jobId} <input value={id} maxLength={kind === 'starter' ? 143 : 100} disabled={busy} onChange={e => { reset(); setId(e.target.value) }} /></label>
-    <label>{labels.hostedKey} <input type="password" maxLength={4096} autoComplete="off" value={key} disabled={busy} onChange={e => { reset(); setKey(e.target.value) }} /></label>
-    <label>{labels.localToken} <input type="password" maxLength={4096} autoComplete="off" value={token} disabled={busy} onChange={e => { reset(); setToken(e.target.value) }} /></label>
+    <label>{labels.jobId} <input value={id} maxLength={kind === 'starter' ? 143 : 100} disabled={busy || paidBusy} onChange={e => { reset(); setId(e.target.value) }} /></label>
+    <label>{labels.hostedKey} <input type="password" maxLength={4096} autoComplete="off" value={key} disabled={busy || paidBusy} onChange={e => { reset(); setAccountVersion(v => v + 1); setKey(e.target.value) }} /></label>
+    <label>{labels.localToken} <input type="password" maxLength={4096} autoComplete="off" value={token} disabled={busy || paidBusy} onChange={e => { reset(); setAccountVersion(v => v + 1); setToken(e.target.value) }} /></label>
     <Flex gap={8} wrap="wrap">
-      <Button disabled={!ready || busy} onClick={() => void request('check')}>{labels.check}</Button>
-      <Button disabled={!ready || busy} onClick={() => void request('recover')}>{labels.recover}</Button>
+      <Button disabled={!ready || busy || paidBusy} onClick={() => void request('check')}>{labels.check}</Button>
+      <Button disabled={!ready || busy || paidBusy} onClick={() => void request('recover')}>{labels.recover}</Button>
     </Flex>
+    {kind === 'sequence' && <HostedPaidSequence key={accountVersion} recoveryBusy={busy} onBusyChange={setPaidBusy} hostedKey={key} token={token} onSubmit={(submitted, fromHistory) => { reset(); setRetained(!!fromHistory); setId(submitted) }} />}
     {error && <Alert type="error" title={error} role="alert" />}
     {job && <div role="status">
       <div>{job.id} · {job.status}{job.queueAhead != null && ` · ${labels.ahead} ${job.queueAhead}`}</div>
@@ -203,8 +209,8 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
       {job.status === 'unconfirmed' && <p>{labels.unconfirmed}</p>}
       {job.files?.map(file => <Flex gap={8} key={file} align="center" wrap="wrap">
         <span>{file}</span>
-        <Button size="small" disabled={busy} onClick={() => void request('download', file)}>{labels.download}</Button>
-        {onOpenImage && (!canOpen || canOpen(fileJob(job, file), kind, file)) && /\.(png|jpg|jpeg)$/i.test(file) && <Button size="small" disabled={busy} onClick={() => void request('open', file)}>{openLabel ?? labels.open}</Button>}
+        <Button size="small" disabled={busy || paidBusy} onClick={() => void request('download', file)}>{labels.download}</Button>
+        {onOpenImage && (!canOpen || canOpen(fileJob(job, file), kind, file)) && /\.(png|jpg|jpeg)$/i.test(file) && <Button size="small" disabled={busy || paidBusy} onClick={() => void request('open', file)}>{openLabel ?? labels.open}</Button>}
       </Flex>)}
     </div>}
   </Flex>

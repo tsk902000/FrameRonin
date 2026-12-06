@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Flex, Input, Typography } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
+import { PublisherAssetPicker } from './PublisherAssets'
 import { useLanguage } from '../i18n/context'
 import Hd2dCutout from './Hd2dCutout'
 import NpcMotionEditor, { type MetadataSource } from './NpcMotionEditor'
@@ -154,6 +155,7 @@ export default function Npc2000({ references, checking, onReskin }: Npc2000Props
         else void accept(selected).catch(err => setError(String(err)))
       }
     }} /></label>
+    <PublisherAssetPicker kinds={['character', 'npc', 'preset']} onChoose={file => accept(file)} />
     {error && <Alert type="error" title={error} />}
     {result && active && <>
       <Typography.Text>{result.width} × {result.height} px</Typography.Text>

@@ -22,7 +22,10 @@ export const MAX_DESCRIPTION_LENGTH = 1200
 const MAX_PROMPT_LENGTH = 4000
 const STORAGE_PREFIX = 'frameronin.templateSettings.'
 
+export const IMPORTED_BODY_LIMIT = MAX_PROMPT_LENGTH - MAX_DESCRIPTION_LENGTH - 1
+
 export interface TemplateSettings {
+  importedBody?: string
   description: string
   aspectRatio: AspectRatio
   resolution: Resolution
@@ -39,7 +42,7 @@ export interface TemplateSettings {
 /** What the reference list actually carries, so the prompt can describe it in order. */
 export interface ReferencePlan {
   layoutCount: number
-  layoutKind: 'publisher' | 'local' | 'none'
+  layoutKind: 'publisher' | 'imported' | 'local' | 'none'
   packed: boolean
   hasRole: boolean
 }
@@ -73,6 +76,7 @@ export function sanitizeTemplateSettings(template: ApiTemplate, raw: unknown): T
   const count = typeof value.count === 'number' && Number.isFinite(value.count) ? Math.round(value.count) : base.count
   const variants = template.variants?.options.map(option => option.id) ?? []
   return {
+    importedBody: typeof value.importedBody === 'string' && value.importedBody.length <= IMPORTED_BODY_LIMIT ? value.importedBody.trim() : undefined,
     description: typeof value.description === 'string' ? value.description.slice(0, MAX_DESCRIPTION_LENGTH) : base.description,
     aspectRatio: pick(value.aspectRatio, ASPECT_RATIOS, base.aspectRatio),
     resolution: pick(value.resolution, RESOLUTIONS, base.resolution),
@@ -105,6 +109,7 @@ export function saveTemplateSettings(template: ApiTemplate, settings: TemplateSe
 }
 
 function layoutClause(template: ApiTemplate, plan: ReferencePlan): string {
+  if (plan.layoutKind === 'imported') return 'Use the first attached preset sheet for the grid, poses, facing, scale and spacing. Replace its subject with the requested character.'
   if (plan.layoutKind === 'publisher') {
     const images = plan.packed ? 'The first attached image combines the official template samples side by side'
       : plan.layoutCount > 1 ? `The first ${plan.layoutCount} attached images are official template samples from one preset family`
@@ -159,6 +164,7 @@ function characterLines(template: ApiTemplate, settings: TemplateSettings, plan:
 /** Builds the original FrameRonin request text for one draw. */
 export function composeTemplatePrompt(template: ApiTemplate, settings: TemplateSettings, plan: ReferencePlan, description = settings.description): string {
   const text = description.trim().slice(0, MAX_DESCRIPTION_LENGTH)
+  if (settings.importedBody) return [settings.importedBody, text].filter(Boolean).join('\n')
   const lines = template.promptOnly ? sceneLines(template, settings, text) : characterLines(template, settings, plan, text)
   return lines.filter(Boolean).join('\n').slice(0, MAX_PROMPT_LENGTH)
 }

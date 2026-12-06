@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Card, Flex, Modal, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { Lang } from '../i18n/locales'
+import PublisherAssets from './PublisherAssets'
 
 const catalogue = 'https://frameronin.com/recharge-resources'
 const origin = catalogue + '/'
@@ -61,6 +62,7 @@ export default function ResourceLibrary({ onBack }: { onBack: () => void }) {
     <Flex justify="space-between" align="center"><Button onClick={onBack}>{l('Back', '返回', '戻る')}</Button>
       {externalLink(catalogue, l('Official resource centre', '官方资源中心', '公式リソースセンター'))}</Flex>
     <Typography.Title level={2}>{l('Free assets', '免费素材', '無料素材')}</Typography.Title>
+    <PublisherAssets />
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(270px, 100%), 1fr))', gap: 12 }}>
       {resources.map(item => <article key={item.cover}><Card style={{ height: '100%' }}>
         <h3>{item.name[lang]}</h3><p>{item.description[lang]}</p><p>{item.spec}</p>

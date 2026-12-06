@@ -6,6 +6,7 @@ import { sheetGrid } from '../../lib/layerComposer/geometry'
 import { MAX_IMAGE_MB } from '../../lib/layerComposer/render'
 import type { FrameMode, LayerKind, SheetAsset } from '../../lib/layerComposer/types'
 import OfficialWeaponPicker from '../OfficialWeaponPicker'
+import { PublisherAssetPicker } from '../PublisherAssets'
 import StashDropZone from '../StashDropZone'
 import type { ComposerCopy } from './composerCopy'
 import { PANEL_STYLE } from './panelStyle'
@@ -136,6 +137,7 @@ export function AssetPanel({ c, copy, kind }: { c: LayerComposerController; copy
         <Typography.Text strong>{title}</Typography.Text>
         <DropArea copy={copy} label={kind === 'weapon' ? copy.weaponUpload : copy.effectUpload} multiple onFiles={files => void c.sources.addAssets(kind, files)} />
         {kind === 'weapon' && <PublisherWeapons c={c} copy={copy} />}
+        {kind === 'weapon' && <PublisherAssetPicker kinds={['weapon']} onChoose={async file => { await c.sources.addAssets('weapon', [file]) }} />}
         {assets.map(asset => <AssetCard key={asset.id} c={c} copy={copy} kind={kind} asset={asset} />)}
         {kind === 'weapon' && (
           <Upload accept={JSON_ACCEPT} showUploadList={false} disabled={jsonDisabled} beforeUpload={file => { void c.loadWeaponJson(file); return false }}>

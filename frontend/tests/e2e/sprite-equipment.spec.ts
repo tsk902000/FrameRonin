@@ -73,6 +73,8 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
     }
     await page.getByRole('button',{name:destination,exact:true}).click()
     await expect(page.getByText('hero-equipped-1.png',{exact:true})).toBeVisible()
+    // Exercise the one-time handoff independently of Free Sequence's draft restore.
+    if (destination === 'Free Sequence') await page.getByLabel('Cache results automatically').uncheck()
     await page.getByRole('button',{name:'Back to home'}).click()
     await page.getByRole('button',{name:destination,exact:true}).click()
     await expect(page.getByRole('heading',{name:destination})).toBeVisible()
@@ -102,4 +104,28 @@ test('pose-only editing sends the character and pose guide without an item',asyn
   await page.getByRole('button',{name:'Connect',exact:true}).click()
   await page.getByRole('button',{name:'Generate variations'}).click()
   await expect(page.getByRole('button',{name:'Download PNG'})).toBeVisible()
+})
+
+test('Sprite Equipment can use Gemini without contacting the local bridge', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.goto('/')
+  await page.locator('.migration-notice-secondary').click()
+  await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
+  const data = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  const file = {name:'sprite.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')}
+  await page.getByLabel('Character frame').setInputFiles(file)
+  await page.getByLabel('Item image').setInputFiles(file)
+  let bridgeCalls = 0
+  await page.route('**/api/image-agents**', route => { bridgeCalls++; return route.abort() })
+  await page.getByLabel('Agent',{exact:true}).selectOption('browser')
+  await page.getByLabel('Gemini API Key').fill('fixture-direct-key')
+  await page.route('https://generativelanguage.googleapis.com/v1beta/interactions', route => {
+    expect(route.request().headers()['x-goog-api-key']).toBe('fixture-direct-key')
+    expect(route.request().postDataJSON().input.slice(1)).toEqual(
+      Array(2).fill({type:'image', mime_type:'image/png', data}))
+    return route.fulfill({json:{steps:[{type:'model_output', content:[{type:'image', mime_type:'image/png',data}]}]}})
+  })
+  await page.getByRole('button',{name:'Generate variations'}).click()
+  await expect(page.getByRole('img',{name:'sprite-equipped-1.png'})).toBeVisible()
+  expect(bridgeCalls).toBe(0)
 })

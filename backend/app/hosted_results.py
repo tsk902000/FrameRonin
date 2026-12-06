@@ -75,7 +75,7 @@ def require(condition):
         raise HTTPException(502, "Invalid hosted result. Retry the same task.")
 
 
-def credentials(request: Request, kind: Kind, id: str):
+def hosted_key(request: Request):
     key = request.headers.get("X-FrameRonin-Hosted-Key", "")
     if not re.fullmatch(r"[!-~]{1,4096}", key):
         raise HTTPException(400, "Provide a hosted API key.")
@@ -85,6 +85,11 @@ def credentials(request: Request, kind: Kind, id: str):
         raise HTTPException(
             400, "The local bridge token cannot be used as a hosted API key."
         )
+    return key
+
+
+def credentials(request: Request, kind: Kind, id: str):
+    key = hosted_key(request)
     valid = STARTER_ID.fullmatch(id) if kind == "starter" else re.fullmatch(r"[A-Za-z0-9_-]{1,100}", id)
     if not valid:
         raise HTTPException(400, "Invalid task ID.")
@@ -136,6 +141,20 @@ def connection(key):
     )
 
 
+def retained_sequence(client, id, *, include_result=False):
+    entries = payload(client, "/partner/v1/pixel-create/paid-history", limit=4 * MIB).get("data")
+    require(isinstance(entries, list))
+    entry = next((item for item in entries if isinstance(item, dict) and item.get("id") == id), None)
+    if entry is None:
+        raise HTTPException(404, "This task is no longer in hosted paid history.")
+    require(entry.get("status") in STATES | {"cancelled"})
+    if include_result and entry["status"] == "succeeded" and entry.get("resultDelivery") != "files-v1":
+        entry = payload(client, f"/partner/v1/pixel-create/paid-history/{id}/result").get("data")
+        require(isinstance(entry, dict) and entry.get("id") == id and entry.get("status") == "succeeded"
+                and isinstance(entry.get("result"), dict))
+    return entry
+
+
 def status_data(client, key, kind, id):
     if kind == "max":
         data = payload(client, f"/api/perfect-cut/jobs/{id}", limit=MIB)
@@ -167,10 +186,10 @@ def status_data(client, key, kind, id):
 
 
 @router.get("/{kind}/{id}")
-def status(kind: Kind, id: str, request: Request):
+def status(kind: Kind, id: str, request: Request, retained: bool = False):
     key, _ = credentials(request, kind, id)
     with connection(key) as client:
-        data = status_data(client, key, kind, id)
+        data = retained_sequence(client, id) if retained and kind == "sequence" else status_data(client, key, kind, id)
     result = {"id": id, "status": data["status"]}
     if type(data.get("queueAhead")) is int and data["queueAhead"] >= 0:
         result["queueAhead"] = data["queueAhead"]
@@ -604,7 +623,7 @@ def sequence_layouts(directory, files):
 
 
 @router.post("/{kind}/{id}/recover")
-def recover(kind: Kind, id: str, request: Request):
+def recover(kind: Kind, id: str, request: Request, retained: bool = False):
     key, directory = credentials(request, kind, id)
     try:
         with writer(directory), connection(key) as client:
@@ -622,6 +641,8 @@ def recover(kind: Kind, id: str, request: Request):
             if not files or missing or state.get("status") in ("queued", "processing"):
                 if "manifest" in state:
                     data = {"status": "succeeded", "resultDelivery": "files-v1"}
+                elif retained and kind == "sequence":
+                    data = retained_sequence(client, id, include_result=True)
                 else:
                     data = status_data(client, key, kind, id)
                 outcome = data["status"]

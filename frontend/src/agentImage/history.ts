@@ -1,9 +1,12 @@
 import type { ImageAgent } from '../api'
+import type { BrowserImageModel } from './browserImage'
+
+export type GeneratedImageProvider = ImageAgent | BrowserImageModel
 
 export interface GeneratedImageEntry {
   id: string
   createdAt: number
-  provider: ImageAgent
+  provider: GeneratedImageProvider
   filename: string
   png: Blob
 }
@@ -46,7 +49,7 @@ async function withStore(mode: IDBTransactionMode, run: (store: IDBObjectStore) 
   }
 }
 
-export async function recordGeneratedImage(provider: ImageAgent, png: Blob): Promise<boolean> {
+export async function recordGeneratedImage(provider: GeneratedImageProvider, png: Blob): Promise<boolean> {
   if (!png.size || png.size > MAX_BYTES) return false
   try {
     const id = crypto.randomUUID()

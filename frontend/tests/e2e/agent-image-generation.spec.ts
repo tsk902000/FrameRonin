@@ -244,3 +244,116 @@ test('exports a starter sprite at the selected character height', async ({ page 
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   await expect(historyImage).toHaveAttribute('alt', savedName ?? '')
 })
+
+test('browser Gemini sends ordered references directly and clears the key on reload', async ({ page }) => {
+  await openImageGeneration(page)
+  await page.getByRole('tab', {name: 'Browser API'}).click()
+  await page.getByLabel('Image description').fill(description)
+  await page.getByLabel('Gemini API Key').fill('fixture-browser-key')
+  await page.getByLabel(/Appearance references/).setInputFiles({name: 'front.png', mimeType: 'image/png', buffer: spriteSheetPng})
+  await page.route('https://generativelanguage.googleapis.com/v1beta/interactions', async route => {
+    expect(await route.request().headerValue('x-goog-api-key')).toBe('fixture-browser-key')
+    expect(route.request().postDataJSON()).toMatchObject({
+      model: 'gemini-nano-banana-2.1', input: [{type: 'text', text: description},
+        {type: 'image', mime_type: 'image/png', data: spriteSheetPng.toString('base64')}],
+    })
+    await route.fulfill({json: {steps: [{type: 'model_output', content: [
+      {type: 'image', mime_type: 'image/png', data: spriteSheetPng.toString('base64')},
+    ]}]}})
+  })
+  await page.getByRole('button', {name: 'Generate image', exact: true}).click()
+  await expect(page.getByRole('img', {name: 'Generated image preview'})).toBeVisible()
+  await page.reload()
+  if (await page.getByRole('button', {name: '继续使用'}).isVisible()) await page.getByRole('button', {name: '继续使用'}).click()
+  await openImageGeneration(page)
+  await page.getByRole('tab', {name: 'Browser API'}).click()
+  await expect(page.getByLabel('Gemini API Key')).toBeEmpty()
+})
+
+test('HiAi Seedream polls its own task and isolates provider keys', async ({page}) => {
+  await openImageGeneration(page)
+  await page.getByRole('tab', { name: 'Browser API' }).click()
+  await page.getByLabel('Image description').fill(description)
+  await page.getByLabel('Gemini API Key').fill('fixture-google-only')
+  await page.getByLabel('Browser model').click()
+  await page.getByText('HiAi · Seedream 5.5', {exact:true}).click()
+  const generate = page.getByRole('button', {name:'Generate image', exact:true})
+  await expect(page.getByLabel('HiAi API Key')).toBeEmpty()
+  await expect(generate).toBeDisabled()
+  await page.getByLabel('HiAi API Key').fill('fixture-hiai-only')
+  await page.getByLabel(/Appearance references/).setInputFiles({name:'source.png',mimeType:'image/png',buffer:spriteSheetPng})
+  await page.route('https://hiai1.com/api/v3/**', async route => {
+    const request = route.request()
+    expect(await request.headerValue('Authorization')).toBe('Bearer fixture-hiai-only')
+    expect(await request.headerValue('x-goog-api-key')).toBeNull()
+    if (request.method() === 'POST') {
+      expect(request.url()).toBe('https://hiai1.com/api/v3/images/generations')
+      expect(request.postDataJSON()).toMatchObject({model:'doubao-seedream-5-5-261028', prompt:description,
+        image:['data:image/png;base64,' + spriteSheetPng.toString('base64')]})
+      await route.fulfill({status:504, json:{task_id:'fixture-task'}})
+    } else {
+      expect(request.url()).toBe('https://hiai1.com/api/v3/tasks/fixture-task')
+      await route.fulfill({json:{status:'succeeded',result:{images:[{url:'https://fixture.invalid/output.png'}]}}})
+    }
+  })
+  await page.route('https://fixture.invalid/output.png', async route => {
+    expect(await route.request().headerValue('Authorization')).toBeNull()
+    expect(await route.request().headerValue('x-goog-api-key')).toBeNull()
+    await route.fulfill({contentType:'image/png', body:spriteSheetPng})
+  })
+  await generate.click()
+  await expect(page.getByRole('img', {name:'Generated image preview'})).toBeVisible({timeout:15000})
+  await page.getByLabel('Browser model').click()
+  await page.getByText('gemini-3-pro-image', {exact:true}).last().click()
+  await expect(page.getByLabel('Gemini API Key')).toHaveValue('fixture-google-only')
+  await page.route('https://generativelanguage.googleapis.com/v1beta/interactions', async route => {
+    expect(await route.request().headerValue('x-goog-api-key')).toBe('fixture-google-only')
+    expect(await route.request().headerValue('Authorization')).toBeNull()
+    await route.fulfill({json:{steps:[{type:'model_output',content:[{type:'image',data:spriteSheetPng.toString('base64')}]}]}})
+  })
+  const sent = page.waitForResponse('https://generativelanguage.googleapis.com/v1beta/interactions')
+  await generate.click()
+  expect((await sent).ok()).toBe(true)
+})
+
+test('recovers an interrupted HiAi result by ID after reloading without resubmitting', async ({page}) => {
+  await openImageGeneration(page)
+  async function selectHiAi() {
+    await page.getByRole('tab', {name:'Browser API'}).click()
+    await page.getByLabel('Browser model').click()
+    await page.getByText('HiAi · Seedream 5.5', {exact:true}).last().click()
+  }
+  await selectHiAi()
+  await page.getByLabel('HiAi API Key').fill('fixture-hiai')
+  await page.getByLabel('Image description').fill(description)
+  let submissions = 0
+  let lookups = 0
+  await page.route('https://hiai1.com/api/v3/images/generations', route => {
+    submissions++
+    return route.fulfill({json:{task_id:'saved-fixture-id', data:[{url:'https://fixture.invalid/lost.png'}]}})
+  })
+  await page.route('https://fixture.invalid/lost.png', route => route.abort())
+  await page.getByRole('button', {name:'Generate image', exact:true}).click()
+  await expect(page.getByText('Recover a HiAi task · saved-fixture-id')).toBeVisible()
+  await page.reload()
+  if (await page.getByRole('button', {name:'继续使用'}).isVisible()) await page.getByRole('button', {name:'继续使用'}).click()
+  await openImageGeneration(page)
+  await selectHiAi()
+  await expect(page.getByLabel('HiAi API Key')).toBeEmpty()
+  await page.getByLabel('HiAi API Key').fill('fixture-hiai')
+  await page.getByText('Recover a HiAi task · saved-fixture-id').click()
+  await expect(page.getByLabel('HiAi task ID')).toHaveValue('saved-fixture-id')
+  await page.route('https://hiai1.com/api/v3/tasks/saved-fixture-id', route => {
+    lookups++
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({json:{status:'succeeded',result:{images:[{b64_json:spriteSheetPng.toString('base64')}]}}})
+  })
+  await page.getByRole('button', {name:'Retrieve result'}).click()
+  await expect(page.getByRole('link', {name:'Download PNG'})).toHaveAttribute('download','saved-fixture-id.png')
+  expect([submissions, lookups]).toEqual([1,1])
+  await page.unroute('https://hiai1.com/api/v3/images/generations')
+  await page.route('https://hiai1.com/api/v3/images/generations', route => route.abort())
+  await page.getByLabel('Image description').fill(description)
+  await page.getByRole('button', {name:'Generate image',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText('submission outcome is unknown')
+})

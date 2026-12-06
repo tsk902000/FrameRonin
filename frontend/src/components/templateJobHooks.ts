@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ImageAgent } from '../api'
 import { useAgentImageSession, type AgentImageBatch, type AgentImageDraw } from '../agentImage/context'
 import { saveTemplateHistory, type TemplateHistoryEntry } from '../agentImage/templateHistory'
 import type { Lang } from '../i18n/locales'
@@ -20,16 +19,16 @@ function errorText(error: unknown): string {
 }
 
 /** Prepares layout references (publisher sample, local guide or none) plus the character image. Undefined while loading. */
-export function useTemplateReferences(template: ApiTemplate, variant: string, source: LayoutSource, role: File | undefined): ReferenceState | undefined {
-  const key = [template.id, variant, source, role ? `${role.name}:${role.size}:${role.lastModified}` : ''].join('|')
+export function useTemplateReferences(template: ApiTemplate, variant: string, source: LayoutSource, role: File | undefined, layout?: File): ReferenceState | undefined {
+  const key = [template.id, variant, source, ...[role, layout].map(file => file && `${file.name}:${file.size}:${file.lastModified}`)].join('|')
   const [result, setResult] = useState<ReferenceState & { key: string }>()
   useEffect(() => {
     const controller = new AbortController()
-    prepareTemplateReferences(template, variant, source, role, controller.signal)
+    prepareTemplateReferences(template, variant, source, role, controller.signal, layout)
       .then(prepared => { if (!controller.signal.aborted) setResult({ key, prepared }) })
       .catch(error => { if (!controller.signal.aborted) setResult({ key, error: errorText(error) }) })
     return () => controller.abort()
-  }, [key, template, variant, source, role])
+  }, [key, template, variant, source, role, layout])
   return result?.key === key ? result : undefined
 }
 
@@ -94,7 +93,7 @@ function timestamp(ms: number): string {
 export interface TemplateEntryInput {
   template: ApiTemplate
   lang: Lang
-  provider: ImageAgent | 'import'
+  provider: TemplateHistoryEntry['provider']
   prompt: string
   description: string
   settings: TemplateSettings
@@ -161,7 +160,7 @@ export function useTemplateDraws({ template, lang, settings, plan, prompt, desig
   const onImage = async (file: File, draw?: AgentImageDraw) => {
     const entry = createTemplateEntry({
       template, lang, settings, file, drawIndex: draw?.index ?? 0,
-      provider: draw?.source === 'import' ? 'import' : provider, prompt: draw?.prompt ?? prompt,
+      provider: draw?.source === 'import' ? 'import' : draw?.provider ?? provider, prompt: draw?.prompt ?? prompt,
       description: draw?.description ?? settings.description,
     })
     onEntry(entry, settings.autoProcess ? template.workflow?.presetId : undefined)

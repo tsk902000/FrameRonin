@@ -159,10 +159,11 @@ async function layoutFiles(template: ApiTemplate, variant: string, source: Layou
  * three-image limit would be exceeded, the layout images are packed into one atlas.
  */
 export async function prepareTemplateReferences(
-  template: ApiTemplate, variant: string, source: LayoutSource, role: File | undefined, signal: AbortSignal,
+  template: ApiTemplate, variant: string, source: LayoutSource, role: File | undefined, signal: AbortSignal, importedLayout?: File,
 ): Promise<PreparedReferences> {
   if (template.promptOnly) return { files: [], plan: { layoutCount: 0, layoutKind: 'none', packed: false, hasRole: false }, fallback: false }
-  const layout = await layoutFiles(template, variant, source, signal)
+  const layout = importedLayout ? { files: [importedLayout], kind: 'imported' as const, fallback: false }
+    : await layoutFiles(template, variant, source, signal)
   const roleFile = template.noRoleImage ? undefined : role
   const slots = MAX_AGENT_REFERENCES - (roleFile ? 1 : 0)
   const packed = layout.files.length > slots

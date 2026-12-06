@@ -340,3 +340,16 @@ test('shows the Chinese guide and labels', async ({ page }) => {
   await expect(page.getByRole('button', { name: '提示样板目录 (50)' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '像素人物' })).toBeChecked()
 })
+
+test('imports an authorized sequence body with the selected token and fields', async ({ page }) => {
+  await page.getByRole('button', { name: 'Template catalogue (50)' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Free Sequence template catalogue' })
+  await dialog.getByLabel('Import authorized prompt (.txt)').setInputFiles({
+    name: 'sequence.txt', mimeType: 'text/plain', buffer: Buffer.from('Licensed sequence body.'),
+  })
+  const preview = dialog.getByLabel('Template preview')
+  await expect(preview).toHaveValue(/^##T01 [^\n]+\nLicensed sequence body\./)
+  const motion = await preview.inputValue()
+  await dialog.getByRole('button', { name: 'Insert template' }).click()
+  await expect(page.getByLabel('Motion', { exact: true })).toHaveValue(motion)
+})

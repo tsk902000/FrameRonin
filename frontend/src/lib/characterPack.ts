@@ -1,5 +1,6 @@
 import { downloadPublicFile } from './downloadPublicFile'
-import JSZip from 'jszip'
+import { decodeBoundedRaster } from './rasterDimensions'
+import { zipSource } from './npcLibraryArchive'
 
 export type ImportedCharacter = { name: string; load: () => Promise<Blob> }
 const packLimit = 64 * 1024 * 1024
@@ -16,39 +17,24 @@ function pngSheet(bytes: Uint8Array<ArrayBuffer>): Blob {
   return new Blob([bytes], { type: 'image/png' })
 }
 
-async function archiveSheet(entry: JSZip.JSZipObject) {
-  // JSZip exposes per-entry streaming at runtime but omits it from JSZipObject's declaration.
-  const streamable = entry as JSZip.JSZipObject & { internalStream(type: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array> }
-  const stream = streamable.internalStream('uint8array')
-  const bytes = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
-    const chunks: Uint8Array[] = []
-    let length = 0
-    stream.on('data', chunk => {
-      length += chunk.length
-      if (length > sheetLimit) { stream.pause(); reject(new Error('size')); return }
-      chunks.push(chunk)
-    }).on('error', reject).on('end', () => {
-      const result = new Uint8Array(length)
-      let offset = 0
-      for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length }
-      resolve(result)
-    }).resume()
-  })
-  return pngSheet(bytes)
-}
-
 export async function readCharacterPack(file: File): Promise<ImportedCharacter[]> {
+  if (/\.(?:jpe?g|webp)$/i.test(file.name)) {
+    const image = await decodeBoundedRaster(file, sheetLimit, 384 * 832)
+    try {
+      if (image.width !== 384 || image.height !== 832) throw new Error('layout')
+      return [{ name: file.name, load: async () => file }]
+    } finally { image.close() }
+  }
   if (/\.png$/i.test(file.name)) {
     if (file.size > sheetLimit) throw new Error('size')
     const sheet = pngSheet(new Uint8Array(await file.arrayBuffer()))
     return [{ name: file.name, load: async () => sheet }]
   }
-  if (file.size > packLimit) throw new Error('size')
-  const zip = await JSZip.loadAsync(file)
-  const entries = Object.values(zip.files).filter(entry => !entry.dir && !entry.name.startsWith('__MACOSX/') && /-frames64\.png$/i.test(entry.name))
-  if (!entries.length || entries.length > 512) throw new Error('layout')
-  return entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(entry => ({
-    name: entry.name, load: () => archiveSheet(entry),
+  const zip = await zipSource(file)
+  const entries = zip.paths.filter(name => !name.startsWith('__MACOSX/') && /-frames64\.png$/i.test(name))
+  if (!entries.length) throw new Error('layout')
+  return entries.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(name => ({
+    name, load: async () => pngSheet(new Uint8Array(await (await zip.read(name, sheetLimit)).arrayBuffer())),
   }))
 }
 
@@ -64,6 +50,6 @@ export async function extractCharacterRow(sheet: Blob, row: number, name: string
     ctx.drawImage(image, 0, row * 64, 384, 64, 0, 0, 384, 64)
   } finally { image.close() }
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('png')), 'image/png'))
-  const basename = name.split('/').pop()!.replace(/\.png$/i, '')
+  const basename = name.split('/').pop()!.replace(/\.(?:png|jpe?g|webp)$/i, '')
   return new File([blob], `${basename}-row-${row + 1}.png`, { type: 'image/png' })
 }
