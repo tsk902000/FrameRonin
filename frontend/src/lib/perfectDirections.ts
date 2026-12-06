@@ -13,6 +13,11 @@ export const EIGHT_DIRECTIONS: readonly DirectionName[] = ['backLeft', 'back', '
 export const FOUR_DIRECTIONS: readonly DirectionName[] = ['back', 'left', 'right', 'front']
 export const DIAGONALS: readonly DirectionName[] = ['backLeft', 'backRight', 'frontLeft', 'frontRight']
 
+/** Fixed preview cell sizes; 'auto' sizes cells to the largest view (the original behaviour). */
+export const DIRECTION_CELL_SIZES = [128, 256, 512] as const
+export type DirectionCellSize = 'auto' | typeof DIRECTION_CELL_SIZES[number]
+export const WEAPON_PROMPT_LIMIT = 300
+
 /** Generation settings shared by the simple and complex modes. */
 export interface DirectionOptions {
   count: 4 | 8
@@ -24,11 +29,22 @@ export interface DirectionOptions {
   finishedStyle: boolean
   characterPrompt: string
   randomEachDraw: boolean
+  /** Square cell side of the result grid and the complex-mode alignment preview. */
+  cellSize: DirectionCellSize
+  /** Simple mode: every view carries a weapon (described here and/or shown in a weapon reference image). */
+  attachWeapon: boolean
+  weaponPrompt: string
 }
 
 export const DEFAULT_DIRECTION_OPTIONS: DirectionOptions = {
   count: 8, backgroundColor: '#ffffff', nonPixel: false, keepBackground: false, pureSide: true,
   cameraPitch: 30, finishedStyle: false, characterPrompt: '', randomEachDraw: false,
+  cellSize: 'auto', attachWeapon: false, weaponPrompt: '',
+}
+
+/** The fixed cell side, or undefined for automatic cells. */
+export function fixedCellSide(size: DirectionCellSize): number | undefined {
+  return size === 'auto' ? undefined : size
 }
 
 /** One agent request: which directions it draws and the grid it returns. */
@@ -94,9 +110,23 @@ export interface DirectionPromptInput {
   hasReference: boolean
   passIndex?: number
   passCount?: number
+  /** 1-based number of the attached reference image that shows only the weapon. */
+  weaponReference?: number
 }
 
-export function directionPrompt({ options, pass, hasReference, passIndex = 0, passCount = 1 }: DirectionPromptInput): string {
+/** The attached-weapon request (simple mode), or nothing when no weapon is attached. */
+export function weaponLines(options: DirectionOptions, weaponReference?: number): string[] {
+  if (!options.attachWeapon) return []
+  const described = options.weaponPrompt.trim().slice(0, WEAPON_PROMPT_LIMIT)
+  const what = described || (weaponReference ? `the weapon shown in reference ${weaponReference}` : 'one weapon that suits the character')
+  return [
+    `Attached weapon: in every view the character carries ${what}, in the same hand with the same grip, size and colours.`,
+    ...(weaponReference ? [`Reference ${weaponReference} shows only the weapon: copy its shape, length and colours, ignore its background and scale it to the character's hand.`] : []),
+    'Turn the weapon with the body: in profile in the side views, foreshortened in the 45-degree views and partly hidden behind the body in the back views; it never crosses a cell edge.',
+  ]
+}
+
+export function directionPrompt({ options, pass, hasReference, passIndex = 0, passCount = 1, weaponReference }: DirectionPromptInput): string {
   const subject = options.finishedStyle
     ? [HOUSE_STYLE, `Character: ${options.characterPrompt.trim() || BASE_CHARACTER}`,
       hasReference ? 'The attached image only supplies the character appearance; follow the house style for proportions and pose.' : '']
@@ -111,6 +141,7 @@ export function directionPrompt({ options, pass, hasReference, passIndex = 0, pa
     `Use exactly ${pass.columns} columns and ${pass.rows} rows of equal cells. One full-body character per filled cell, centered, never crossing a cell edge.`,
     ...cells,
     'Every view shows the same neutral standing pose at the same height, with the feet on one shared baseline.',
+    ...weaponLines(options, weaponReference),
     ...styleLines(options),
     'No text, labels, borders, arrows or visible grid lines.',
   ].filter(Boolean).join('\n')
@@ -162,14 +193,39 @@ function normalisePieces(pieces: readonly GridPiece[], pixel: boolean, keepCanva
   })
 }
 
+const CELL_PADDING = 0.06
+
+function largestSide(placed: readonly { canvas: HTMLCanvasElement }[]): number {
+  return Math.max(...placed.map(entry => Math.max(entry.canvas.width, entry.canvas.height)))
+}
+
+/** Scales every piece by one shared factor so the largest fits within `inner` pixels; smaller sets keep their pixels. */
+export function fitPieces<T extends { canvas: HTMLCanvasElement }>(placed: readonly T[], inner: number, pixel: boolean): T[] {
+  const largest = largestSide(placed)
+  if (largest <= inner) return [...placed]
+  const factor = inner / largest
+  return placed.map(entry => ({
+    ...entry,
+    canvas: scaleCanvas(entry.canvas, Math.max(1, Math.round(entry.canvas.width * factor)), Math.max(1, Math.round(entry.canvas.height * factor)), !pixel),
+  }))
+}
+
+export interface GridLayoutOptions {
+  pixel: boolean
+  background?: string
+  keepCanvas?: boolean
+  /** A fixed square cell side (128, 256, 512); views larger than the cell are scaled down together. */
+  cellSide?: number
+}
+
 /** Places pieces bottom-centred on a shared baseline in equal square cells. */
 export function assembleGrid(pieces: readonly GridPiece[], layout: readonly (GridSlot | null)[], columns: number,
-  { pixel, background, keepCanvas = false }: { pixel: boolean; background?: string; keepCanvas?: boolean }): AssembledGrid {
-  const placed = normalisePieces(pieces.filter(piece => layout.includes(piece.slot)), pixel, keepCanvas)
-  if (!placed.length) throw new Error('No direction views were found in the generated image.')
-  const largest = Math.max(...placed.map(entry => Math.max(entry.canvas.width, entry.canvas.height)))
-  const padding = Math.max(2, Math.round(largest * 0.06))
-  const cellSide = largest + padding * 2
+  { pixel, background, keepCanvas = false, cellSide: fixed }: GridLayoutOptions): AssembledGrid {
+  const normalised = normalisePieces(pieces.filter(piece => layout.includes(piece.slot)), pixel, keepCanvas)
+  if (!normalised.length) throw new Error('No direction views were found in the generated image.')
+  const padding = Math.max(2, Math.round((fixed ?? largestSide(normalised)) * CELL_PADDING))
+  const placed = fixed ? fitPieces(normalised, fixed - padding * 2, pixel) : normalised
+  const cellSide = fixed ?? largestSide(placed) + padding * 2
   const rows = Math.ceil(layout.length / columns)
   const canvas = newCanvas(cellSide * columns, cellSide * rows)
   const context = context2d(canvas)
@@ -223,6 +279,7 @@ export function buildBasicGrid(sheets: readonly HTMLCanvasElement[], passes: rea
   const layout = GRID_SLOTS.map(slot => (slot === 'center' && center) || wanted.includes(slot) ? slot : null)
   return assembleGrid([...pieces, ...centerPieces], layout, 3, {
     pixel: !options.nonPixel, background: options.keepBackground ? options.backgroundColor : undefined, keepCanvas: options.keepBackground,
+    cellSide: fixedCellSide(options.cellSize),
   })
 }
 

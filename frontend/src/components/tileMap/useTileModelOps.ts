@@ -185,7 +185,7 @@ export function useTileModelOps(options: TileModelOpsOptions) {
     else setTerrainProxy(pending.tile, target)
   }
 
-  function generateFaces(layerId: string, height: number, piece?: readonly number[]) {
+  function generateFaces(layerId: string, height: number, piece?: readonly number[], notches: readonly (readonly number[])[] = []) {
     const source = doc.layers.find(layer => layer.id === layerId)
     if (!piece || piece.length !== FACE_PIECE_SIDE * FACE_PIECE_SIDE || !source) {
       void message.warning(text('facePiece'))
@@ -195,7 +195,9 @@ export function useTileModelOps(options: TileModelOpsOptions) {
     // A placed prop counts as its background tile here too, as it does for autotile neighbours.
     const covered = coveredCells(source.placements, doc.props, doc.grid)
     const resolved = covered.size ? source.cells.map((cell, position) => covered.get(position) ?? cell) : source.cells
-    const cells = buildFaceCells(resolved, { columns: doc.grid.columns, rows: doc.grid.rows, piece, height, solid: cell => options.solid(source, cell) })
+    const cells = buildFaceCells(resolved, {
+      columns: doc.grid.columns, rows: doc.grid.rows, piece, height, notches, solid: cell => options.solid(source, cell),
+    })
     if (cells.every(cell => cell < 0)) {
       void message.warning(text('noFaces'))
       return

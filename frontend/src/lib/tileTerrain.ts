@@ -237,23 +237,30 @@ export function paintTerrain(cells: number[], positions: readonly number[], pain
   return next.every((cell, index) => cell === cells[index]) ? cells : next
 }
 
+/** Wang mask of a cell painted fully with the base terrain (every corner). */
+const WANG_FULL = 15
+
 /**
  * Paint a prop's background terrain into the ring of cells around the stamped prop, so the prop sits on a patch of
- * its own ground with autotiled edges (hosted "blob background"). Only a background that belongs to a Blob 47 set
- * does this, and only ring cells showing that set's other terrain change: empty cells, plain tiles, other sets and
- * `locked` cells (placed props) are left alone. Returns the same array when nothing changed.
+ * its own ground with autotiled edges (hosted "blob background"), as if the ring had been brushed with that terrain.
+ * A Blob 47 background repaints ring cells showing the set's other terrain; a Wang 16 background repaints ring cells
+ * of its set that are not already wholly that terrain (their corners then join the prop, and the next cells out take
+ * the transition). Empty cells, plain tiles, other sets and `locked` cells (placed props) are left alone.
+ * Returns the same array when nothing changed.
  */
 export function paintPropRing(cells: number[], ring: readonly number[], background: number, columns: number,
   context: TerrainContext, locked: ReadonlySet<number>): number[] {
   const index = terrainIndex(context.relations, context.proxies)
   const member = index.get(background)
-  if (!member || member.relation.kind !== 'blob') return cells
+  if (!member) return cells
   const { relation } = member
+  const border = member.fill
+  const differs = (other: TerrainMember) => relation.kind === 'blob' ? other.fill !== border : other.mask !== (border ? 0 : WANG_FULL)
   const positions = ring.filter(position => {
     const other = index.get(cells[position])
-    return !locked.has(position) && other?.relation === relation && other.fill !== member.fill
+    return !locked.has(position) && other?.relation === relation && differs(other)
   })
-  return paintTerrain(cells, positions, { kind: member.fill ? 'border' : 'base', relation }, columns, context)
+  return paintTerrain(cells, positions, { kind: border ? 'border' : 'base', relation }, columns, context)
 }
 
 /** The relation a palette tile belongs to (for border painting), if any. */

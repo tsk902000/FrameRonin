@@ -55,12 +55,18 @@ export function useDirectionGeneration({ title, lang, copy, onResult }: Generati
     } catch (cause) { fail(cause) }
   }, [fail, onResult])
 
-  const generateBasic = useCallback(async (options: DirectionOptions, source: DirectionSource | null) => {
+  const generateBasic = useCallback(async (options: DirectionOptions, source: DirectionSource | null, weapon?: File | null) => {
     const passes = planPasses(options.count, !options.finishedStyle && !!source?.wide, options.finishedStyle)
     const reference = source ? await preparedSourceFile(source, options.nonPixel) : undefined
     const center = source && !options.finishedStyle ? preparedSourceCanvas(source, options.nonPixel) : null
-    const prompts = passes.map((pass, passIndex) => directionPrompt({ options, pass, hasReference: !!reference, passIndex, passCount: passes.length }))
-    const referenceImages = reference ? [reference] : undefined
+    // The weapon image follows the character reference; it is only sent while a weapon is attached.
+    const weaponImage = options.attachWeapon && weapon ? weapon : undefined
+    const referenceList = [...(reference ? [reference] : []), ...(weaponImage ? [weaponImage] : [])]
+    const weaponReference = weaponImage ? referenceList.length : undefined
+    const prompts = passes.map((pass, passIndex) => directionPrompt({
+      options, pass, hasReference: !!reference, passIndex, passCount: passes.length, weaponReference,
+    }))
+    const referenceImages = referenceList.length ? referenceList : undefined
     if (passes.length === 1) {
       openGenerator({ title, initialPrompt: prompts[0], referenceImages, onUseImage: file => finishBasic([file], passes, options, center) })
       return

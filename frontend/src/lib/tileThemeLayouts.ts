@@ -229,9 +229,30 @@ export interface ThemeNames {
 
 const PLACES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
-/** The agent request: restyle the reference without moving anything. */
-export function themePrompt(theme: string, names: ThemeNames, id: ThemeLayoutId): string {
+/** The padded canvas the reference was sent on: its size and the whole-number scale of the layout band inside it. */
+export interface ThemePromptFrame {
+  width: number
+  height: number
+  scale: number
+}
+
+/** How the canvas is described: the plain reference, or the layout band on the padded agent canvas. */
+function canvasLines(id: ThemeLayoutId, frame?: ThemePromptFrame): string[] {
   const { width, height } = themeReferenceSize(id)
+  const layout = THEME_LAYOUTS[id]
+  const cells = `${layout.columns} × ${layout.rows} cells`
+  if (!frame || frame.scale < 1) {
+    return [`It is ${width} × ${height} pixels on a 16-pixel grid (${cells}). Keep the layout exactly; empty checkerboard cells stay empty.`]
+  }
+  const band = `${width * frame.scale} × ${height * frame.scale}`
+  return [
+    `The canvas is ${frame.width} × ${frame.height} pixels (3:2). The layout is the ${band} band across its middle, on a ${THEME_CELL * frame.scale}-pixel grid (${cells}).`,
+    'The flat grey bands outside the layout are only padding: keep them flat grey and keep the output at this 3:2 shape. Keep the layout exactly where it is; empty checkerboard cells stay empty.',
+  ]
+}
+
+/** The agent request: restyle the reference without moving anything. */
+export function themePrompt(theme: string, names: ThemeNames, id: ThemeLayoutId, frame?: ThemePromptFrame): string {
   const layout = THEME_LAYOUTS[id]
   const ground = names.groups[0]?.base ?? 'ground'
   const flat = layout.flat === 'blob'
@@ -239,7 +260,7 @@ export function themePrompt(theme: string, names: ThemeNames, id: ThemeLayoutId)
     : 'Left half: four 4 × 4 groups, each one continuous picture of two terrains meeting along smooth curves; keep every curve where it is.'
   return [
     `Restyle the attached tile layout reference into a ${theme.trim() || 'fantasy'} pixel-art terrain set.`,
-    `It is ${width} × ${height} pixels on a 16-pixel grid (${layout.columns} × ${layout.rows} cells). Keep the layout exactly; empty checkerboard cells stay empty.`,
+    ...canvasLines(id, frame),
     flat,
     ...names.groups.map((group, index) => `Group ${index + 1} (${PLACES[index]}): ${group.base} inside, ${group.border} around it.`),
     `Right half: a raised plateau of ${names.cliff} and a wall whose top is ${names.wall}, both ringed by ${ground}; under the plateau its vertical cliff face`

@@ -3,7 +3,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { CharacterHandoff } from '../lib/characterHandoff'
-import { DEFAULT_DIRECTION_OPTIONS, planPasses, type DirectionOptions } from '../lib/perfectDirections'
+import { DEFAULT_DIRECTION_OPTIONS, fixedCellSide, planPasses, type DirectionOptions } from '../lib/perfectDirections'
 import {
   fromDirectionRecord, hostedDirectionResult, hostedDirectionSheet, opensHostedDirections, type DirectionResult, type HostedDirectionSheet,
 } from '../lib/perfectDirectionsHistory'
@@ -18,7 +18,7 @@ import DirectionOptionsPanel from './perfectDirections/DirectionOptionsPanel'
 import DirectionTabs from './perfectDirections/DirectionTabs'
 import SourcePanel from './perfectDirections/SourcePanel'
 import { useDirectionGeneration } from './perfectDirections/useDirectionGeneration'
-import { useComplexViews, useDirectionSource, type BusyRun } from './perfectDirections/useDirectionInputs'
+import { useComplexViews, useDirectionSource, useWeaponImage, type BusyRun } from './perfectDirections/useDirectionInputs'
 import { useDirectionResults } from './perfectDirections/useDirectionResults'
 
 interface PerfectDirectionsProps {
@@ -56,6 +56,7 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
   const [notice, setNotice] = useState('')
   const { busy, error, setError, run } = useBusyRun()
   const { source, select, remove } = useDirectionSource(initialReference, run, copy.readError)
+  const weapon = useWeaponImage(copy.weaponReadError, setError)
   const views = useComplexViews(copy, setError)
   const results = useDirectionResults(useCallback(kind => setNotice(PERFECT_COPY[lang][STORAGE_NOTICE[kind]]), [lang]))
   const { add } = results
@@ -68,15 +69,16 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
     void run(async () => onResult(await hostedDirectionResult(initialGrid)))
   }, [initialGrid, onResult, run])
 
+  const previewCell = { side: fixedCellSide(options.cellSize), pixel: !options.nonPixel }
   const generate = () => void run(async () => {
     if (complex) {
-      const aligned = views.preview ?? await views.align()
+      const aligned = views.preview ?? await views.align(previewCell)
       views.setPreview(aligned)
       return generateComplex(aligned, views.settings, options)
     }
     const next = options.finishedStyle && options.randomEachDraw ? { ...options, characterPrompt: drawRandomDescription(designer.design, lang) } : options
     setOptions(next)
-    await generateBasic(next, source)
+    await generateBasic(next, source, weapon.image)
   })
   const passes = planPasses(options.count, !options.finishedStyle && !!source?.wide, options.finishedStyle)
   const canGenerate = complex ? !!views.preview && views.settings.targets.length > 0 : !!source || options.finishedStyle
@@ -93,13 +95,14 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
         <Card size="small" title={finished ? copy.appearance : copy.upload}>
           {complex ? <ComplexPanel lang={lang} copy={copy} settings={views.settings} disabled={busy} views={views.views} preview={views.preview}
             onSettings={views.changeSettings} onUpload={(view, file) => void views.upload(view, file)}
-            onPreview={() => void run(async () => views.setPreview(await views.align()))} />
+            onPreview={() => void run(async () => views.setPreview(await views.align(previewCell)))} />
             : <SourcePanel copy={copy} source={source} finishedStyle={options.finishedStyle} disabled={busy} onSelect={file => void select(file)} onRemove={remove} />}
         </Card>
         <Card size="small" title={copy.settings}>
           <Flex vertical gap={12}>
             <DirectionOptionsPanel value={options} onChange={next => { setOptions(next); if (complex) views.setPreview(null) }} copy={copy}
-              disabled={busy} complexMode={complex} onOpenRandom={() => designer.setOpen(true)} />
+              disabled={busy} complexMode={complex} onOpenRandom={() => designer.setOpen(true)}
+              weaponImage={weapon.image} onWeaponImage={file => void weapon.choose(file)} />
             <Button type="primary" block disabled={busy || !canGenerate} onClick={generate}>{generateLabel}</Button>
           </Flex>
         </Card>

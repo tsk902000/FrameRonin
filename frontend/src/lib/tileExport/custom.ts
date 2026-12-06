@@ -39,7 +39,7 @@ export interface ExportFormat {
 }
 
 const CELL: TemplateSchema = { fields: ['x', 'y', 'tile', 'gid', 'empty'] }
-const LAYER: TemplateSchema = { fields: ['id', 'name', 'visible', 'uid'], lists: { rows: { fields: ['y'], lists: { cells: CELL } }, cells: CELL } }
+const LAYER: TemplateSchema = { fields: ['id', 'name', 'visible', 'background', 'uid'], lists: { rows: { fields: ['y'], lists: { cells: CELL } }, cells: CELL } }
 const TILE: TemplateSchema = { fields: ['id', 'gid', 'column', 'row', 'px', 'py', 'width', 'height', 'terrain', 'uid'] }
 const RELATION: TemplateSchema = { fields: ['kind', 'base', 'border', 'offset', 'fill', 'full'] }
 const ROOT: TemplateSchema = {
@@ -138,7 +138,7 @@ function layerData(input: TileExportInput, guid: RenderLimits['guid']): Template
   return exportLayers(input).map((layer, id) => {
     const cells = layer.cells.map((tile, index) => ({ x: index % columns, y: Math.floor(index / columns), tile, gid: tile < 0 ? 0 : tile + 1, empty: tile < 0 }))
     const rowData = Array.from({ length: rows }, (_, y) => ({ y, cells: cells.slice(y * columns, (y + 1) * columns) }))
-    return { id, name: layer.name, visible: layer.visible, uid: guid(`layer-${id}`), cells, rows: rowData }
+    return { id, name: layer.name, visible: layer.visible, background: !!layer.background, uid: guid(`layer-${id}`), cells, rows: rowData }
   })
 }
 

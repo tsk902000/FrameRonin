@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { superErase, type SuperEraseOptions } from '../../lib/superEraser'
 import { MAX_ERASE_UNDO } from './maxViewerUtils'
+import type { EraseHistoryStore } from './useEraseHistory'
 
 export interface MaxResultItem {
   name: string
@@ -62,23 +63,31 @@ async function encode(image: ImageData, name: string): Promise<File> {
   return new File([blob], name, { type: 'image/png' })
 }
 
-/** Decodes `file` whenever it is set and the pixels on hand are not valid for it; a newer file cancels an older decode. */
-function useDecode(file: File | undefined, valid: boolean, setLoaded: (loaded: Loaded) => void, setProblem: (problem: Problem | null) => void) {
+/**
+ * Decodes `file` whenever it is set and the pixels on hand are not valid for it; a newer file cancels an older decode.
+ * With a history store, undo steps saved for exactly these pixels (before a reload) come back with them.
+ */
+function useDecode(file: File | undefined, valid: boolean, setLoaded: (loaded: Loaded) => void, setProblem: (problem: Problem | null) => void,
+  history: EraseHistoryStore | undefined) {
   useEffect(() => {
     if (!file || valid) return
     let cancelled = false
-    decode(file).then(image => { if (!cancelled) { setLoaded({ file, image, undo: [] }); setProblem(null) } },
-      cause => { if (!cancelled) setProblem({ file, text: String(cause) }) })
+    decode(file).then(async image => {
+      const undo = history ? await history.restore(file, image) : []
+      if (!cancelled) { setLoaded({ file, image, undo }); setProblem(null) }
+    }, cause => { if (!cancelled) setProblem({ file, text: String(cause) }) })
     return () => { cancelled = true }
-  }, [file, valid, setLoaded, setProblem])
+  }, [file, valid, setLoaded, setProblem, history])
 }
 
 /**
  * Decoded pixels and erase / undo for the item on screen. Edits are only accepted for the file they
  * were decoded from, and any outside change of that file (another item, a new cutout, a restore)
- * drops the erase history instead of letting an undo write older pixels over it.
+ * drops the erase history instead of letting an undo write older pixels over it. With `history`, every saved
+ * edit also keeps its undo steps in browser storage, and they come back when the same pixels are shown again.
  */
-export function useEditableImage<T extends MaxResultItem>(item: T | undefined, onReplace: ReplaceItem<T> | undefined, failed: string): EditableImage {
+export function useEditableImage<T extends MaxResultItem>(item: T | undefined, onReplace: ReplaceItem<T> | undefined, failed: string,
+  history?: EraseHistoryStore): EditableImage {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -86,7 +95,7 @@ export function useEditableImage<T extends MaxResultItem>(item: T | undefined, o
   const valid = !!loaded && !!file && (loaded.file === file || loaded.pendingFrom === file)
   const latestFile = useRef(file)
   useEffect(() => { latestFile.current = file }, [file])
-  useDecode(file, valid, setLoaded, setProblem)
+  useDecode(file, valid, setLoaded, setProblem, history)
   async function save(target: T, before: Loaded, next: Loaded) {
     setLoaded(next)
     setSaving(true)
@@ -102,6 +111,8 @@ export function useEditableImage<T extends MaxResultItem>(item: T | undefined, o
       setLoaded(current => current === next ? pending : current)
       await onReplace?.(target, written)
       setLoaded(current => current === pending ? { ...pending, pendingFrom: undefined } : current)
+      // Only the item still on screen keeps its history; another item shown meanwhile has its own.
+      if (latestFile.current === target.file || latestFile.current === written) history?.persist(written, next.image, next.undo)
     } catch (cause) {
       setLoaded(current => current?.image === next.image ? before : current)
       setProblem({ file: target.file, text: failed + ': ' + String(cause) })

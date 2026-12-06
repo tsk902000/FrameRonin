@@ -1,10 +1,12 @@
+import { MAX_ERASE_HISTORY_STEPS } from '../../lib/maxEraseHistory'
 import { maxMotionData } from '../../lib/maxMotion'
 import type { MotionData } from '../../lib/npcMotion'
 
 export const VIEWER_ZOOMS = [0.25, 0.5, 1, 2, 3, 4, 6, 8] as const
 export const FPS_PRESETS = [4, 6, 8, 12, 16] as const
 export const BACKGROUND_PRESETS = ['#000000', '#ffffff', '#808080', '#22c55e', '#60a5fa', '#f472b6'] as const
-export const MAX_ERASE_UNDO = 20
+/** Undo steps the viewer keeps (and, for the single Max result, saves in browser storage). */
+export const MAX_ERASE_UNDO = MAX_ERASE_HISTORY_STEPS
 export const CELL = 64
 
 const BACKGROUND_KEY = 'frameronin-max-viewer-background'

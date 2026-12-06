@@ -296,7 +296,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   // Every exporter receives the atlas baked from the tile definitions; exports wait while a bake is running.
   const exportInput: TileExportInput | undefined = atlas && layout ? {
     atlas: atlas.file, layout, grid, shape, layers, variations: doc.variations, variationWeights: doc.variationWeights,
-    rule: autoRule, relations: doc.relations, proxies: doc.terrainProxies,
+    rule: autoRule, relations: doc.relations, proxies: doc.terrainProxies, props,
   } : undefined
   const busy = loading || !atlas
   const atlasSource = atlas ? { id: ATLAS_SOURCE_ID, name: atlas.file.name, width: atlas.bitmap.width, height: atlas.bitmap.height } : undefined
@@ -377,7 +377,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               onSelect={target => { setActivePropId(target); setPropAnchor(undefined); setAction('paint'); setTool('brush') }} />
           </>}
           <TileModelTools tileSets={tileSets} ops={ops} grid={grid} layers={layers} activeLayer={activeLayer} selectedTile={selectedTile}
-            palette={paletteAtlas} atlasSource={atlasSource} facePiece={facePiece} cursor={cursor} importBlocked={importBlocked}
+            palette={paletteAtlas} atlasSource={atlasSource} facePiece={facePiece} tileProps={props} cursor={cursor} importBlocked={importBlocked}
             proxyTarget={doc.terrainProxies[selectedTile]} disabled={loading} onDownload={download}
             onUseAtlas={(file, tileWidth, tileHeight) => void project.importAtlas(file, { tileSize: { tileWidth, tileHeight } })} />
           <TileLayersPanel layers={layers} activeId={activeLayer.id} disabled={loading} onSelect={setActiveId} onAdd={addLayer} onAddDecor={ops.addDecorLayer}

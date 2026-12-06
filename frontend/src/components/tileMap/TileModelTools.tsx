@@ -2,6 +2,7 @@ import { Collapse, Typography } from 'antd'
 import type { TileSourceMeta } from '../../lib/tileDefinitions'
 import type { TileLayer } from '../../lib/tileLayers'
 import type { TileMapGrid } from '../../lib/tileMapProject'
+import type { TileProp } from '../../lib/tileProps'
 import TileDefinitionPanel from './TileDefinitionPanel'
 import TileFacesPanel from './TileFacesPanel'
 import TileImageImportPanel from './TileImageImportPanel'
@@ -24,6 +25,8 @@ interface TileModelToolsProps {
   atlasSource?: TileSourceMeta
   /** 3 × 3 palette selection for cliff and wall faces. */
   facePiece?: readonly number[]
+  /** The project's props (1 × 3 props can be set into faces as notches). */
+  tileProps: readonly TileProp[]
   cursor: { x: number; y: number }
   /** Why images cannot be placed on the active layer right now. */
   importBlocked?: string
@@ -68,8 +71,8 @@ export default function TileModelTools(props: TileModelToolsProps) {
     },
     ...(palette ? [{
       key: 'faces', label: text('faces'), children: (
-        <TileFacesPanel layers={layers} activeId={activeLayer.id} piece={props.facePiece} palette={palette} disabled={busy}
-          onGenerate={(layerId, height) => ops.generateFaces(layerId, height, props.facePiece)} />
+        <TileFacesPanel layers={layers} activeId={activeLayer.id} piece={props.facePiece} props={props.tileProps} palette={palette} disabled={busy}
+          onGenerate={(layerId, height, notches) => ops.generateFaces(layerId, height, props.facePiece, notches)} />
       ),
     }] : []),
     {

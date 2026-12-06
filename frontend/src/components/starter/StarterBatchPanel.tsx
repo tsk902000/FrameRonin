@@ -103,6 +103,7 @@ export default function StarterBatchPanel({ copy, background, onRunningChange }:
       <Radio.Group aria-label={copy.scale} value={scale} disabled={running} onChange={event => setScale(event.target.value)}
         options={[{ value: 'sample', label: copy.scaleSample, disabled: !sample }, { value: 'grid', label: copy.scaleGrid }]} /></Flex>
     {local ? <AgentBar disabled={running} /> : <Alert type="info" showIcon title={copy.notLocal} />}
+    {local && batch.limit !== null && <Typography.Text type="secondary">{fill(copy.parallel, { count: batch.limit })}</Typography.Text>}
     <Flex gap={8} wrap="wrap">
       {running ? <Button disabled={batch.stopping} onClick={batch.stop}>{copy.stop}</Button>
         : <Button type="primary" disabled={!ready || !pending} onClick={() => run()}>{fill(copy.run, { count: pending })}</Button>}
