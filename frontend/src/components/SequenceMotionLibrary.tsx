@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Flex, Input, Segmented, Typography } from 'antd'
+import { Button, Flex, Input, Segmented, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
+import { FACING_CHOICES, facingLine, facingName, type FacingChoice } from '../lib/sequenceDirections'
 import {
-  insertMotionTemplate,
   MOTION_CATEGORIES,
   searchMotionPresets,
   SEQUENCE_MOTION_PRESETS,
@@ -12,7 +12,6 @@ import {
 
 type Words = [string, string, string]
 
-const directions: Words[] = [['Left','左','左'], ['Right','右','右'], ['Toward the camera','朝向镜头','カメラ正面'], ['Away from the camera','背向镜头','カメラに背を向ける']]
 const elements: Words[] = [['Lightning','雷电','雷'], ['Fire','火焰','火'], ['Ice','冰冻','氷']]
 const swings: Words[] = [['Horizontal','横斩','横斬り'], ['Forward','前斩','前方斬り']]
 const categoryWords: Record<MotionCategory | 'all', Words> = {
@@ -31,23 +30,20 @@ const text = {
 } satisfies Record<string, Words>
 
 interface Props {
-  description: string
-  apply: (prompt: string) => void
-  frameCount: number
-  setFrameCount: (frames: number) => void
+  /** Inserts the composed block, replacing the previously inserted one, and remembers its recommended frames. */
+  onInsert: (block: string, frames: number) => void
 }
 
-export default function SequenceMotionLibrary({ description, apply, frameCount, setFrameCount }: Props) {
+export default function SequenceMotionLibrary({ onInsert }: Props) {
   const { lang } = useLanguage()
   const index = { en: 0, zh: 1, ja: 2 }[lang]
   const word = (words: Words) => words[index]
   const [category, setCategory] = useState<MotionCategory | 'all'>('all')
   const [query, setQuery] = useState('')
   const [id, setId] = useState(SEQUENCE_MOTION_PRESETS[0].id)
-  const [direction, setDirection] = useState(0)
+  const [direction, setDirection] = useState<FacingChoice>('unspecified')
   const [element, setElement] = useState(0)
   const [swing, setSwing] = useState(0)
-  const [inserted, setInserted] = useState<{ text: string; preset: SequenceMotionPreset } | null>(null)
   const visible = searchMotionPresets(category, query)
   const motion = visible.find(entry => entry.id === id) ?? visible[0]
   const suggested = (frames: number) => ({ en: `${frames} frames suggested`, zh: `推荐 ${frames} 帧`, ja: `推奨 ${frames} コマ` })[lang]
@@ -58,14 +54,12 @@ export default function SequenceMotionLibrary({ description, apply, frameCount, 
   function insert(preset: SequenceMotionPreset) {
     const block = [
       preset.prompt[lang],
-      preset.direction && word(text.facing) + ' · ' + word(directions[direction]),
+      preset.direction && facingLine(direction, lang),
       preset.id === 'combo' && word(text.element) + ' · ' + word(elements[element]),
       preset.id === 'slash' && word(text.slash) + ' · ' + word(swings[swing]),
     ].filter(Boolean).join('\n')
-    apply(insertMotionTemplate(description, inserted?.text ?? '', block))
-    setInserted({ text: block, preset })
+    onInsert(block, preset.frames)
   }
-  const mismatch = inserted && inserted.preset.frames !== frameCount ? inserted.preset.frames : 0
   return <details><summary>{word(text.title)} ({SEQUENCE_MOTION_PRESETS.length})</summary>
     <Flex vertical gap={8}>
       <Typography.Text type="secondary">{word(text.help)}</Typography.Text>
@@ -79,16 +73,14 @@ export default function SequenceMotionLibrary({ description, apply, frameCount, 
         <label>{word(text.template)} <select aria-label={word(text.template)} value={motion.id} onChange={e => setId(e.target.value)}>
           {visible.map(entry => <option key={entry.id} value={entry.id}>{entry.name[lang]} · {suggested(entry.frames)}</option>)}
         </select></label>
-        {motion.direction && choices(text.facing, directions, direction, setDirection)}
+        {motion.direction && <label>{word(text.facing)} <select aria-label={word(text.facing)} value={direction}
+          onChange={e => setDirection(e.target.value as FacingChoice)}>
+          {FACING_CHOICES.map(choice => <option key={choice} value={choice}>{facingName(choice, lang)}</option>)}
+        </select></label>}
         {motion.id === 'slash' && choices(text.slash, swings, swing, setSwing)}
         {motion.id === 'combo' && choices(text.element, elements, element, setElement)}
         <Button onClick={() => insert(motion)}>{word(text.apply)}</Button>
       </Flex> : <Typography.Text type="secondary">{word(text.none)}</Typography.Text>}
-      {mismatch > 0 && <Alert type="warning" showIcon
-        title={({ en: `This template recommends ${mismatch} frames. Check the frame count below.`, zh: `此样板推荐 ${mismatch} 帧，请检查下方帧数。`, ja: `このテンプレートの推奨は ${mismatch} コマです。下のコマ数を確認してください。` })[lang]}
-        action={<Button size="small" onClick={() => setFrameCount(mismatch)}>
-          {({ en: `Use ${mismatch} frames`, zh: `改为 ${mismatch} 帧`, ja: `${mismatch} コマにする` })[lang]}
-        </Button>} />}
     </Flex>
   </details>
 }

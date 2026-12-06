@@ -29,11 +29,11 @@ test('applies editable motion templates with their direction, swing and element'
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
-  await page.getByText('Motion prompt library (12)').click()
+  await page.getByText('Motion prompt library (23)').click()
   const preset = page.getByLabel('Motion template', { exact: true })
   const apply = page.getByRole('button', { name: 'Use motion prompt' })
   const description = page.locator('textarea').first()
-  await expect(preset.locator('option')).toHaveCount(12)
+  await expect(preset.locator('option')).toHaveCount(23)
   const ids = await preset.locator('option').evaluateAll(nodes => nodes.map(n => (n as HTMLOptionElement).value))
   const descriptions = new Set<string>()
   for (const id of ids) {
@@ -41,7 +41,7 @@ test('applies editable motion templates with their direction, swing and element'
     await apply.click()
     descriptions.add(await description.inputValue())
   }
-  expect(descriptions.size).toBe(12)
+  expect(descriptions.size).toBe(23)
   await preset.selectOption('slash')
   await page.getByLabel('Facing', { exact: true }).selectOption({ label: 'Right' })
   await page.getByLabel('Slash type').selectOption({ label: 'Forward' })

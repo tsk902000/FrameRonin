@@ -19,21 +19,27 @@ import { rasterDimensions } from '../lib/rasterDimensions'
 import { checkCanvasSize, readSequenceSheet, type SequenceFrame } from '../lib/sequenceFrames'
 import { defaultPoseLayout, prepareEndpoints } from '../lib/sequencePoseLayout'
 import { assembleReferences, motionGuideReference, referenceNotes as notesFor, type AgentReference, type AuxiliaryReference } from '../lib/sequenceReferencePack'
-import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, readCanvasSettings, resolvedBackground } from '../lib/sequenceCanvasSettings'
+import { canvasSettingsNote, defaultCanvasSettings, endpointOptions, readCanvasSettings, resolvedBackground, withPixelStyle } from '../lib/sequenceCanvasSettings'
 import { archivedReferences, restoredReferences } from '../lib/sequenceArchiveRefs'
 import { adoptMotionFrames, type MotionReference } from '../lib/sequenceMotionGif'
 import { balancedColumns, columnChoices } from '../lib/sequenceGrid'
 import SequenceCanvasSettings from './SequenceCanvasSettings'
 import SequenceMotionReference from './SequenceMotionReference'
 import SequenceAuxiliaryRefs from './SequenceAuxiliaryRefs'
-import SequencePromptLibrary from './SequencePromptLibrary'
 import SequenceResultActions, { type ContinueSlot } from './SequenceResultActions'
+import SequencePromptTools from './sequencePrompt/SequencePromptTools'
+import SequencePromptEditor from './sequencePrompt/SequencePromptEditor'
+import FreeSequenceGuide from './sequencePrompt/FreeSequenceGuide'
+import ReferenceSizeAdvice from './sequencePrompt/ReferenceSizeAdvice'
+import CopyPromptButton from './sequencePrompt/CopyPromptButton'
+import { usePromptOptimizer } from './sequencePrompt/usePromptOptimizer'
+import { useResultPrompts } from './sequencePrompt/useResultPrompts'
+import { expandModularPrompt } from '../lib/sequenceModularPrompt'
 import QuickReskin from './QuickReskin'
 import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 import type { PresetId } from '../lib/reskinPresets/presets'
 import GatheringMotions from './GatheringMotions'
 import { motions } from '../lib/gatheringMotions'
-import SequenceMotionLibrary from './SequenceMotionLibrary'
 import { EffectsLibrary, EffectExports } from './EffectsLibrary'
 import SpriteSheetTool from './SpriteSheetTool'
 import PerfectDirections from './PerfectDirections'
@@ -125,14 +131,17 @@ function sequencePrompt(
   description: string,
   referenceNotes: string,
   backdrop = 'a truly transparent background',
+  pixel = true,
 ) {
   const layout = gridDescription(grid)
   const canvas = `Return one PNG with ${backdrop}. No captions, borders, checkerboard, or visible grid lines.`
+  const art = pixel ? 'original pixel art' : 'original 2D game art'
   const subject = mode === 'effects'
-    ? 'Create a sprite sheet for an original pixel art effect.'
-    : 'Create a game sprite sheet showing an original pixel art motion sequence.'
+    ? `Create a sprite sheet for an ${art} effect.`
+    : `Create a game sprite sheet showing an ${art} motion sequence.`
   return [
     subject,
+    pixel ? '' : 'Keep the rendering style of the reference images (line work, shading, colour depth and resolution); do not convert it to pixel art.',
     `${mode === 'effects' ? 'Effect description' : 'Motion'}: ${description}`,
     referenceNotes,
     mode === 'freeSequence' ? 'Keep the same subject, scale and palette throughout the sequence.' : '',
@@ -202,6 +211,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
   const [effectDescription, setEffectDescription] = useState<string>(EFFECTS[0].prompt)
   const [frameCount, setFrameCount] = useState(template?.delays.length ?? (preset ? preset.columns * preset.rows : 8))
   const [preferredColumns, setPreferredColumns] = useState(template?.columns ?? preset?.columns ?? 4)
+  const optimizer = usePromptOptimizer({ description, setDescription, pixel: canvasSettings.pixelStyle, frames: frameCount, character, lang })
+  const resultPrompts = useResultPrompts()
   const [sheet, setSheet] = useState<AcceptedSheet | null>(null)
   const [variants, setVariants] = useState<{ sheet: AcceptedSheet; frames: SequenceFrame[] }[]>([])
   const batchVersion = useRef(0)
@@ -249,7 +260,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     return true
   }
 
-  const canGenerate = Boolean(activeDescription)
+  const canGenerate = Boolean(expandModularPrompt(activeDescription).trim())
     && (mode !== 'freeSequence' || resultCount + variants.length <= 20)
 
   async function acceptSheet(file: File, layout: SheetGrid, restore?: Pick<SequenceResultArchive, 'frames' | 'view' | 'processed'>) {
@@ -319,13 +330,17 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
 
   async function generateSheet() {
     if (!canGenerate) return
+    // Optional "optimise once before generating"; null means it failed or was stopped.
+    const motionText = mode === 'freeSequence' && !template ? await optimizer.beforeGenerate(activeDescription) : activeDescription
+    if (motionText === null) return
     if (mode === 'freeSequence') {
-      try { rememberSequencePrompt(activeDescription) }
+      try { rememberSequencePrompt(motionText) }
       catch (e) { setReferenceError(String(e)) }
     }
     const batch = mode === 'freeSequence' && resultCount > 1 ? {
       count: resultCount,
       onImage: async (file: File) => {
+        resultPrompts.remember(file, motionText)
         if (!await acceptSheet(file, grid)) throw Error(copy.failure)
       },
     } : undefined
@@ -376,11 +391,12 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
     if (mode === 'freeSequence' && character.trim()) referenceNotes.push('Target character: ' + character.trim())
     openGenerator({
       batch,
-      initialPrompt: sequencePrompt(mode, grid, activeDescription, referenceNotes.join(' '),
-        mode === 'freeSequence' && traditional ? `a flat solid ${colorKey.color} background edge to edge, including the spaces between frames` : undefined),
+      initialPrompt: sequencePrompt(mode, grid, expandModularPrompt(motionText), referenceNotes.join(' '),
+        mode === 'freeSequence' && traditional ? `a flat solid ${colorKey.color} background edge to edge, including the spaces between frames` : undefined,
+        mode !== 'freeSequence' || canvasSettings.pixelStyle),
       title: t(title),
       referenceImages: selected.map(({ file }) => file),
-      onUseImage: file => acceptSheet(file, grid),
+      onUseImage: file => { resultPrompts.remember(file, motionText); return acceptSheet(file, grid) },
     })
   }
 
@@ -424,7 +440,10 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
       <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack} style={{ marginBottom: 16 }}>
         {backLabel ?? t('backToHome')}
       </Button>
-      <Typography.Title level={4} style={{ marginTop: 0 }}>{t(title)}</Typography.Title>
+      <Flex gap={8} align="baseline" wrap="wrap">
+        <Typography.Title level={4} style={{ marginTop: 0 }}>{t(title)}</Typography.Title>
+        {mode === 'freeSequence' && <FreeSequenceGuide />}
+      </Flex>
       <Typography.Paragraph type="secondary">{t(intro)}</Typography.Paragraph>
 
       <Flex vertical gap={16} style={{ maxWidth: 640 }}>
@@ -452,13 +471,15 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             setPreferredColumns(columns)
             setFrameCount(columns * rows)
           }} />
-          <SequenceMotionLibrary description={description} apply={setDescription} frameCount={frameCount}
-            setFrameCount={frames => setFrameCount(Math.max(2, Math.min(maxFrames, frames)))} />
+          <SequencePromptTools description={description} apply={setDescription} frameCount={frameCount}
+            setFrameCount={frames => setFrameCount(Math.max(2, Math.min(maxFrames, frames)))}
+            pixel={canvasSettings.pixelStyle} setPixel={value => setCanvasSettings(withPixelStyle(canvasSettings, value))} />
           <label>{{ en: 'Target character', zh: '目标角色', ja: '対象キャラクター' }[lang]}
             <Input value={character} maxLength={1200} onChange={e => setCharacter(e.target.value)} />
           </label>
         </>}
-        {(
+        {mode === 'freeSequence' && !template ? <SequencePromptEditor id={`${id}-description`} label={t('sequenceMotion')}
+          placeholder={t('sequenceMotionPlaceholder')} value={description} change={setDescription} optimizer={optimizer} /> : (
           <Flex vertical gap={4}>
             <label htmlFor={`${id}-description`}>
               {t(mode === 'effects' ? 'sequenceEffectDescription' : 'sequenceMotion')}
@@ -474,7 +495,6 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
                 else setDescription(event.currentTarget.value)
               }}
             />
-            {mode === 'freeSequence' && !template && <SequencePromptLibrary prompt={description} applyPrompt={setDescription} />}
           </Flex>
         )}
 
@@ -546,6 +566,8 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
                 )}
               </Flex>
             ))}
+            {mode === 'freeSequence' && <ReferenceSizeAdvice references={references} pixel={canvasSettings.pixelStyle} onError={setReferenceError}
+              replace={(slot, file) => { selectReference(file, slot) }} />}
             {mode === 'freeSequence' && <SequenceAuxiliaryRefs items={auxiliary} change={setAuxiliary} onError={setReferenceError} disabled={working} />}
             <input
               ref={referenceInput}
@@ -629,7 +651,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           onChange={value => setResultCount(Math.max(1, Math.min(20, value ?? 1)))} /></label>}
         {mode === 'freeSequence' && resultCount + variants.length > 20 && <Alert type="warning" title={capacityError} />}
         <div>
-          <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working}>{t('hd2dGenerateSheet')}</Button>
+          <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working || optimizer.busy}>{t('hd2dGenerateSheet')}</Button>
         </div>
       </Flex>
 
@@ -663,6 +685,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
             setReferenceError('')
           }}>{{en:'Remove result variant', zh:'移除结果候选', ja:'結果の候補を削除'}[lang]}</Button>}
           {mode === 'freeSequence' && rawUrl && <Button href={rawUrl} download={(sheet.original ?? sheet.file).name}>{words[11]}</Button>}
+          {mode === 'freeSequence' && <CopyPromptButton text={resultPrompts.promptOf(sheet.original ?? sheet.file) ?? description} />}
           {mode === 'freeSequence' && resultFrames.length > 0 && <SequenceResultActions sheet={sheet} frames={dual.frames} currentIndex={() => archiveView.current.index}
             sources={dual.sources(variants)} activeId={sheet.version} activeVersion={dual.shown}
             disabled={processingMatte || working} canReference={!template} sendFrame={continueFromFrame} reskin={reskinFromResult}
@@ -712,6 +735,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           if (!await acceptSheet(entry.original, { columns: entry.columns, rows: entry.rows }, {
             ...entry, processed: entry.processed ?? entry.original,
           })) return
+          resultPrompts.remember(entry.original, entry.description)
           setDescription(entry.description)
           setCharacter(entry.character)
           setFrameCount(entry.columns * entry.rows)

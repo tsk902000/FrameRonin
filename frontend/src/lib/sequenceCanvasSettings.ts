@@ -17,13 +17,22 @@ export interface SequenceCanvasSettings {
   exactCanvas: boolean
   /** Last-frame subject position relative to the first frame. */
   endOffset: Offset
+  /** Draw the sheet as pixel art; off keeps the references' own style. Saves without the flag stay pixel art. */
+  pixelStyle: boolean
 }
 
 export const SOLID_SIZE_LIMIT = 1024
 
 export const defaultCanvasSettings: SequenceCanvasSettings = {
   background: 'auto', customColor: '#00ff00', scale: 1, solid: false, solidWidth: 64, solidHeight: 64,
-  preprocess: defaultPreprocess, gifCanvas: false, exactCanvas: false, endOffset: { x: 0, y: 0 },
+  preprocess: defaultPreprocess, gifCanvas: false, exactCanvas: false, endOffset: { x: 0, y: 0 }, pixelStyle: true,
+}
+
+/** Switching pixel art on also sets strong edge protection; switching it off undoes only that. */
+export function withPixelStyle(settings: SequenceCanvasSettings, pixelStyle: boolean): SequenceCanvasSettings {
+  const current = settings.preprocess.edgeProtection
+  const edgeProtection = pixelStyle ? 'strong' : current === 'strong' ? defaultPreprocess.edgeProtection : current
+  return { ...settings, pixelStyle, preprocess: { ...settings.preprocess, edgeProtection } }
 }
 
 export function resolvedBackground(settings: SequenceCanvasSettings): string {
@@ -92,5 +101,6 @@ export function readCanvasSettings(value: unknown): SequenceCanvasSettings {
     gifCanvas: flag(value.gifCanvas) ? value.gifCanvas : d.gifCanvas,
     exactCanvas: flag(value.exactCanvas) ? value.exactCanvas : d.exactCanvas,
     endOffset: isRecord(offset) && whole(offset.x, -4096, 4096) && whole(offset.y, -4096, 4096) ? { x: offset.x, y: offset.y } : d.endOffset,
+    pixelStyle: flag(value.pixelStyle) ? value.pixelStyle : d.pixelStyle,
   }
 }

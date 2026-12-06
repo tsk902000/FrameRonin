@@ -117,7 +117,7 @@ test('packs reordered auxiliary references with their roles into one labelled sh
 })
 
 test('filters presets by category and search, keeps one template and reminds the recommended frames', async ({ page }) => {
-  await page.getByText('Motion prompt library (12)').click()
+  await page.getByText('Motion prompt library (23)').click()
   const template = page.getByLabel('Motion template', { exact: true })
   const categories = page.getByLabel('Preset category')
   await categories.getByText('Turn', { exact: true }).click()

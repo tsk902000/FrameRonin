@@ -17,10 +17,14 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
 class SequencePresetCatalogTests(unittest.TestCase):
     def test_catalog_lists_every_preset_with_recommended_frames(self):
         rows = sequence_presets.preset_rows("zh")
-        self.assertEqual(len(rows), 12)
+        # The 12 original presets plus the 11 quick presets added for hosted parity.
+        self.assertEqual(len(rows), 23)
         spin = next(row for row in rows if row["token"] == "##自转多向8")
         self.assertEqual((spin["frames"], spin["duration"], spin["category"]), (54, "two-seconds", "turn"))
         self.assertEqual({row["category"] for row in rows}, {"turn", "move", "attack", "idle"})
+        flag = next(row for row in rows if row["token"] == "##旗帜微动")
+        self.assertEqual((flag["frames"], flag["duration"], flag["category"]), (24, "one-second", "idle"))
+        self.assertEqual(len({row["token"] for row in rows}), 23)
 
     def test_presets_command_prints_json_through_production_entry_point(self):
         result = subprocess.run(
