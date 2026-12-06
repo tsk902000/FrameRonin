@@ -28,7 +28,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
     fields: [
       select('f1', l('Release', '释放起手', '放ち方'), [o('push', 'step and push it out', '踏步推出', '踏み込んで押し出す'), o('raise', 'raise it, open it, then send it', '抬起展开后送出', '持ち上げて開いてから送り出す'), o('toss', 'toss it upward', '向上抛出', '上へ放り上げる')]),
       select('f2', l('Item', '御器类型', '操る物'), [o('sword', 'sword', '剑', '剣'), o('umbrella', 'mechanical umbrella', '机关伞', 'からくり傘'), o('shield', 'shield', '盾', '盾'), o('talisman', 'paper talisman', '符纸', '護符')]),
-      select('f3', l('Path', '御器轨迹', '軌道'), [o('loop', 'fly forward, curve round and return', '向前飞出→弧形转向→返回', '前へ飛び→弧を描いて向きを変え→戻る'), o('hover', 'rise and hover overhead', '升空→悬停头顶', '上昇→頭上で静止'), o('orbit', 'orbit the body once', '环绕身体一周', '体の周りを一周')]),
+      select('f3', l('Path', '御器轨迹', '軌道'), [o('loop', 'fly forward, curve round and return', '前飞，绕弧回转，再飞回手中', '前へ飛び、弧を描いて回り込み、手元へ戻る'), o('hover', 'rise and hover overhead', '升空→悬停头顶', '上昇→頭上で静止'), o('orbit', 'orbit the body once', '环绕身体一周', '体の周りを一周')]),
     ],
   },
   {
@@ -74,7 +74,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
       text('f1', l('Heavy weapon', '重武器', '重い武器'), { initial: l('the heavy weapon in the reference', '参考图中的重武器', '参照画像の重い武器') }),
       text('f2', l('High point', '指定高位', '最高点'), { placeholder: example('above the head', '头顶上方', '頭上') }),
       effect('f3', l('Effect material', '特效材质', 'エフェクトの質感')),
-      text('f4', l('Expansion order', '领域展开顺序', '展開の順序'), { initial: l('first ring along the ground → low ripples → final domain shape', '第一圈沿地面扩散 → 低位波纹 → 最终领域形状', '地面に沿った最初の輪 → 低い波紋 → 最終的な領域の形') }),
+      text('f4', l('Expansion order', '领域展开顺序', '展開の順序'), { initial: l('a ring rolls out across the ground → shallow ripples follow → the domain settles into its final outline', '地面先荡开一道环 → 贴地的浅浅涟漪 → 收拢成领域的最终轮廓', '地面に輪が広がる → 浅いさざ波が続く → 領域が最終の輪郭に落ち着く') }),
     ],
   },
   {
@@ -87,7 +87,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
       { ...o('entrance', 'Summon entrance', '召唤物登场', '召喚物の登場'), body: l('Show the summoned creature or construct forming and taking its ready pose.', '表现召唤出的生物或造物成形并摆出待命姿态。', '召喚された生き物や造物が形を成し、構えを取るまでを描く。') },
     ],
     fields: [
-      text('f1', l('Summoning steps', '召唤操作', '召喚の手順'), { when: ['caster'], initial: l('step → spin the tool → stop → tap the ground → lift upward → step back', '踏步 → 旋动器具 → 停住 → 点地定位 → 向上引动 → 退半步收势', '踏み出す → 道具を回す → 止める → 地面を突く → 上へ引き上げる → 半歩下がる') }),
+      text('f1', l('Summoning steps', '召唤操作', '召喚の手順'), { when: ['caster'], initial: l('step forward → swirl the focus item → mark the summoning spot on the ground → raise both hands to draw the summon up → settle back', '上前一步 → 挥转施法器具 → 在地面点出召唤位置 → 双手上扬把召唤物引出 → 退回站姿', '一歩前へ → 術具を振り回す → 地面に召喚位置を示す → 両手を上げて召喚物を引き出す → 元の立ち姿へ戻る') }),
       text('f2', l('Summon', '召唤物', '召喚物'), { when: ['entrance'], placeholder: example('a wooden mechanical wolf', '木制机关狼', '木製のからくり狼') }),
       select('f3', l('Entrance style', '登场方式', '登場の仕方'), [o('rise', 'rises from the ground', '从地面升起', '地面からせり上がる'), o('assemble', 'assembles from parts', '由零件拼合', '部品が組み上がる'), o('drop', 'drops from above', '从天而降', '上から降りてくる')], { when: ['entrance'] }),
     ],
@@ -101,7 +101,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
       '剛体の仕掛けの状態変化。各部品は自分のレールや蝶番に沿って動き、曲がったり溶けたりせず、最後はしっかりロックされる。'),
     fields: [
       text('f1', l('Starting state', '初始机关状态', '最初の状態'), { placeholder: example('a closed floor panel', '闭合的地板机关', '閉じた床板') }),
-      text('f2', l('Deploy order', '机关展开顺序', '展開の順序'), { initial: l('trigger presses down → latch releases → panels slide apart → spikes or turret rise → moving parts unfold → lock', '触发部件下沉 → 锁扣释放 → 面板沿轨道分开 → 尖刺弹出或炮塔升起 → 活动部件展开 → 锁定', 'スイッチが沈む → 留め金が外れる → パネルがレールで開く → 棘か砲台がせり上がる → 可動部が展開 → ロック') }),
+      text('f2', l('Deploy order', '机关展开顺序', '展開の順序'), { initial: l('the switch is tripped → hidden covers open → the business end (spikes, turret) rises into place → it clicks and holds', '机关被触发 → 隐藏的盖板打开 → 尖刺、炮塔等攻击部件升到位 → 咔嗒一声卡死', 'スイッチが入る → 隠し蓋が開く → 棘や砲台などの攻撃部が所定位置へ上がる → カチッと固定される') }),
       select('f3', l('End state', '机关终态', '最終状態'), [o('triggered', 'triggered', '触发完成', '作動済み'), o('deployed', 'fully deployed', '完全展开', '完全に展開'), o('reset', 'reset to closed', '复位闭合', '閉じた状態に戻る')]),
     ],
   },
@@ -116,7 +116,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
     ],
     fields: [
       text('f1', l('Material', '机关材质', '材質'), { when: ['explode'], placeholder: example('wood and brass', '木头与黄铜', '木と真鍮') }),
-      select('f2', l('Ending', '销毁收尾', '終わり方'), [o('debris', 'leave debris behind', '保留残骸', '残骸を残す'), o('clear', 'everything fades away', '特效与残骸完全消散', 'すべて消え去る')], { when: ['explode'] }),
+      select('f2', l('Ending', '销毁收尾', '終わり方'), [o('debris', 'leave debris behind', '保留残骸', '残骸を残す'), o('clear', 'everything fades away', '火光与碎片全部散尽', 'すべて消え去る')], { when: ['explode'] }),
     ],
   },
   {
@@ -128,7 +128,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
       'キャラクターなしの単独エフェクト素材。発生・ピーク・減衰または移動をはっきり描き、各コマで安定した原点を中心にする。'),
     fields: [
       select('f1', l('Asset', '素材类型', '素材の種類'), [o('heal', 'healing sparkles', '治疗光点', '回復の光の粒'), o('aura', 'protective aura', '护体气息', '守りのオーラ'), o('flash', 'muzzle flash', '发射闪光', '発射の閃光'), o('sparks', 'hit sparks', '命中火花', 'ヒットの火花'), o('arrow', 'flying arrow', '飞行箭矢', '飛ぶ矢'), o('orb', 'magic orb', '法术光球', '魔法の光球')]),
-      text('f2', l('Lifecycle', '特效生命周期', 'ライフサイクル'), { initial: l('appear → peak → spread or shrink → vanish', '出现 → 峰值 → 扩散或收缩 → 消散', '出現 → ピーク → 広がるか縮む → 消える') }),
+      text('f2', l('Lifecycle', '特效生命周期', 'ライフサイクル'), { initial: l('sparks into being → grows to full size → swells outward or pulls inward → fades out', '萌生 → 涨到最大 → 向外膨胀或向内收拢 → 淡出', '生まれる → 最大まで育つ → 外へ膨らむか内へ縮む → 薄れて消える') }),
       text('f3', l('Look and size', '特效外观与范围', '見た目と大きさ'), { placeholder: example('cyan, about a third of the cell', '青色，约占画格三分之一', 'シアン、コマの約3分の1') }),
     ],
   },
@@ -219,7 +219,7 @@ export const TEMPLATES_T16_T30: readonly SequenceTemplate[] = [
       { ...o('continue', 'Continue the action', '动作续接', '動作の続き'), body: l('Start exactly from the end pose of the previous clip, perform the next strike and finish in the target pose.', '从上一段的结束姿态精确开始，完成下一击并停在目标终态。', '前のクリップの終わりの姿勢から正確に始め、次の攻撃を行い、目標の姿勢で終える。') },
     ],
     fields: [
-      select('f1', l('Process', '过渡过程', '過程'), [o('ink', 'ink streams gather, rise and coil into shape', '墨流汇聚 → 上升 → 盘旋成形', '墨の流れが集まり、昇り、渦を巻いて形になる'), o('direct', 'direct smooth in-between', '直接平滑过渡', 'そのまま滑らかに補間'), o('dissolve', 'dissolve and re-form', '溶解后重组', '溶けてから再び形を成す')], { when: ['bridge'] }),
+      select('f1', l('Process', '过渡过程', '過程'), [o('ink', 'ink wells up and swirls together into the new shape', '墨色涌起，旋绕聚拢成新的形态', '墨が湧き上がり、渦を巻いて新しい形にまとまる'), o('direct', 'direct smooth in-between', '直接平滑过渡', 'そのまま滑らかに補間'), o('dissolve', 'dissolve and re-form', '溶解后重组', '溶けてから再び形を成す')], { when: ['bridge'] }),
       text('f2', l('Next strike', '下一击', '次の攻撃'), { when: ['continue'], placeholder: example('a rising slash', '上撩斩', '斬り上げ') }),
       text('f3', l('Target end pose', '目标终态', '最後の姿勢'), { when: ['continue'], placeholder: example('blade raised overhead', '剑举过头顶', '剣を頭上に掲げる') }),
     ],

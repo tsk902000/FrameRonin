@@ -201,7 +201,7 @@ export const TEMPLATES_U01_U20: readonly SequenceTemplate[] = [
       '溜めだけを描く。構えを固め、拳を引き、体に見える緊張を高めるが、打撃は放たない。'),
     fields: [
       ...fighter('none'),
-      select('f4', l('End', '蓄力终态', '終わり'), [o('hold', 'hold the charge for the next clip', '保持蓄势等待下一段', '次のクリップに向けて溜めを保つ'), o('release', 'relax slowly back to guard', '逐渐放松回到戒备', 'ゆっくり力を抜いて構えに戻る')]),
+      select('f4', l('End', '蓄力终态', '終わり'), [o('hold', 'hold the charge for the next clip', '蓄满后定住，留给下一段', '次のクリップに向けて溜めを保つ'), o('release', 'relax slowly back to guard', '慢慢卸力，回到防守姿态', 'ゆっくり力を抜いて構えに戻る')]),
     ],
   },
   {
@@ -267,7 +267,7 @@ export const TEMPLATES_U01_U20: readonly SequenceTemplate[] = [
       '動物らしい重さのある獣の攻撃。後ろ脚に溜め、爪か顎で攻撃し、四つ足に戻って落ち着く。'),
     fields: [
       ...fighter('none'),
-      select('f4', l('Attack', '兽类攻击', '攻撃'), [o('bear', 'bear rears up, swipes and roars', '熊后肢站起、前爪挥击并咆哮', 'クマが立ち上がり前脚で払い咆哮する'), o('wolf', 'wolf crouches, lunges and bites', '狼压低身体后蹬扑咬', 'オオカミが身を低くして飛びかかり噛みつく'), o('cat', 'big cat pounces with both paws', '大型猫科双爪扑击', '大型ネコ科が両前脚で飛びかかる')]),
+      select('f4', l('Attack', '兽类攻击', '攻撃'), [o('bear', 'bear stands tall, swats and roars', '熊人立而起，挥掌后怒吼', 'クマが後ろ脚で立ち、前脚を振るって吠える'), o('wolf', 'wolf crouches, lunges and bites', '狼压低身体后蹬扑咬', 'オオカミが身を低くして飛びかかり噛みつく'), o('cat', 'big cat pounces with both paws', '大型猫科双爪扑击', '大型ネコ科が両前脚で飛びかかる')]),
     ],
   },
   {

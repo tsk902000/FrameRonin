@@ -49,6 +49,8 @@ export default function SequencePromptEditor({ id, label, placeholder, value, ch
   const view: View = isModularPrompt(value) ? 'modular' : 'free'
   const fields = editing?.text === value ? editing.fields : parseModular(value) ?? EMPTY_MODULAR
   const busy = optimizer.busy
+  // An empty four-field skeleton is not a prompt: keep it out of the library and the optimiser.
+  const hasPrompt = !!expandModularPrompt(value).trim()
   function editField(index: number, text: string) {
     const next = replaceModularField(fields, index, text)
     const serialized = serializeModular(next)
@@ -81,7 +83,7 @@ export default function SequencePromptEditor({ id, label, placeholder, value, ch
             onChange={event => editField(index, event.currentTarget.value)} />
         </label>)}
       </Flex>}
-    <SequencePromptLibrary prompt={value} applyPrompt={change} />
-    <PromptOptimizerPanel optimizer={optimizer} modular={view === 'modular'} hasPrompt={!!value.trim()} />
+    <SequencePromptLibrary prompt={hasPrompt ? value : ''} applyPrompt={change} />
+    <PromptOptimizerPanel optimizer={optimizer} modular={view === 'modular'} hasPrompt={hasPrompt} />
   </Flex>
 }

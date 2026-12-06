@@ -51,9 +51,9 @@ export const TEMPLATES_T01_T15: readonly SequenceTemplate[] = [
     id: 'T03', group: 'basic', frames: 36,
     title: l('Biped or quadruped run cycle', '双足或四足跑步循环', '二足・四足の走りループ'),
     tags: [l('run', '跑步', '走り'), l('quadruped', '四足', '四足'), l('loop', '循环', 'ループ')],
-    body: l('A looping run kept in the centre of the canvas: alternate push-offs, a short airborne phase and a cushioned landing, with arms or forelegs moving opposite the legs.',
-      '在画布中心持续的原地跑步循环：交替蹬地、短暂腾空、缓冲落地，手臂或前肢与腿反向摆动。',
-      'キャンバス中央で続く走りのループ。交互の蹴り出し、短い滞空、衝撃を吸収する着地。腕や前脚は脚と逆に動く。'),
+    body: l('A run cycle that stays on the spot in the middle of the canvas: each foot drives off in turn, both feet leave the ground for a beat, the landing soaks up the weight, and the arms or front legs counter-swing against the stride.',
+      '角色停在画布正中原地跑动并循环：两脚轮流发力，有一拍双脚离地，落地时接住体重，手臂或前腿与步伐反向摆动。',
+      'キャンバスの真ん中に留まって走り続けるループ。足が交互に地面を押し、一拍だけ両足が浮き、着地で体重を受け止め、腕や前脚は歩幅と逆に振れる。'),
     fields: [
       text('f1', l('View and facing', '视角与朝向', '視点と向き'), { initial: l('the view and facing in the reference', '参考图中的视角与朝向', '参照画像の視点と向き') }),
       select('f2', l('Body plan', '身体结构', '体の構造'), [o('biped', 'two legs', '双足', '二足'), o('quad', 'four legs', '四足', '四足')]),
@@ -198,9 +198,9 @@ export const TEMPLATES_T01_T15: readonly SequenceTemplate[] = [
     ],
     fields: [
       text('f1', l('Starting pose', '初始姿态', '最初の姿勢'), { placeholder: example('relaxed standing', '放松站立', '楽な立ち姿') }),
-      text('f2', l('Drawing steps', '拔武器过程', '抜く手順'), { when: ['draw'], initial: l('grab the hilt behind the back → pull it free → bring it to the side', '握住背后剑柄 → 顺势拔出 → 带至身体一侧', '背中の柄を握る → 引き抜く → 体の横へ運ぶ') }),
+      text('f2', l('Drawing steps', '拔武器过程', '抜く手順'), { when: ['draw'], initial: l('reach back for the grip → slide the blade clear → lower it beside the body', '反手摸到剑柄 → 抽刃出鞘 → 垂到身侧', '背の柄へ手を回す → 刃を抜き放つ → 体の脇へ下ろす') }),
       select('f3', l('Target pose', '目标姿态', '目標の姿勢'), [o('guard', 'blade raised on guard', '举剑镇守', '剣を掲げて守る'), o('level', 'heavy blade held level', '平举重剑', '大剣を水平に構える'), o('shoulder', 'blade resting on the shoulder', '扛剑于肩', '剣を肩に担ぐ')], { when: ['draw'] }),
-      text('f4', l('Stance steps', '站桩过程', '型の手順'), { when: ['stance'], initial: l('side step → bend the knees → hands into position', '侧步开立 → 屈膝沉胯 → 双手到位', '横に踏み出す → 膝を曲げて腰を落とす → 手を所定の位置へ') }),
+      text('f4', l('Stance steps', '站桩过程', '型の手順'), { when: ['stance'], initial: l('widen the feet → drop the hips low → set the hands', '两脚分开 → 压低重心 → 摆好双手', '足幅を広げる → 重心を低くする → 両手を構える') }),
       select('f5', l('Ending', '姿态收尾', '締めくくり'), [o('hold', 'hold the new pose', '保持新姿态', '新しい姿勢を保つ'), o('rise', 'rise and relax', '起身收势', '起き上がって力を抜く')]),
       select('f6', l('Temperament', '动作气质', '動きの気質'), [o('calm', 'calm', '沉稳', '落ち着き'), o('cold', 'cold', '冷峻', '冷徹'), o('nimble', 'nimble', '轻灵', '軽やか')]),
     ],
@@ -245,7 +245,7 @@ export const TEMPLATES_T01_T15: readonly SequenceTemplate[] = [
       '瞬移：短暂准备后角色消失，中间帧只显示残留痕迹，随后在目标位置再现并落入戒备姿态。',
       'テレポート。短い準備のあとキャラクターが消え、間のコマには残り香だけを描き、目標位置に再出現して構えに収まる。'),
     fields: [
-      select('f1', l('Wind-up', '瞬身起手', '予備動作'), [o('subtle', 'almost none, a slight turn', '几乎无前摇的微侧身', 'ほぼなし、わずかに体をひねる'), o('focus', 'two fingers to the forehead', '双指抵额凝神', '二本指を額に当てて集中'), o('crouch', 'crouch and gather', '下蹲蓄势', 'しゃがんで力を溜める')]),
+      select('f1', l('Wind-up', '瞬身起手', '予備動作'), [o('subtle', 'almost none, a slight turn', '几乎不蓄势，只稍稍侧身', 'ほぼなし、わずかに体をひねる'), o('focus', 'two fingers to the forehead', '双指抵额凝神', '二本指を額に当てて集中'), o('crouch', 'crouch and gather', '下蹲蓄势', 'しゃがんで力を溜める')]),
       select('f2', l('Vanish', '消失方式', '消え方'), [o('cut', 'instant cut', '瞬间切换', '瞬時に切り替わる'), o('trail', 'fading afterimages', '残影消散', '残像が消えていく'), o('shatter', 'breaks into particles', '碎成粒子', '粒子に砕ける')]),
       select('f3', l('What is left', '瞬身残留', '残るもの'), [o('ink', 'a few ink drops', '少量墨滴', '少しの墨のしずく'), o('wisp', 'grey wisps', '灰白气流', '灰白色の気流'), o('spark', 'sparks', '火花', '火花'), o('none', 'nothing', '无残留', '何も残らない')], { effect: true }),
       select('f4', l('Reappear at', '再现位置', '再出現の位置'), [o('same', 'the same spot', '原位置', '同じ位置'), o('side', 'a spot to the side', '侧方位置', '横の位置'), o('behind', 'behind the start spot', '原位后方', '元の位置の後ろ')]),
@@ -260,7 +260,7 @@ export const TEMPLATES_T01_T15: readonly SequenceTemplate[] = [
       'はっきりしたポーズで術や妙技を描く。力を集め、道具を回すか形作り、頂点で一拍止め、前へ放ち、元に戻る。'),
     fields: [
       select('f1', l('Medium', '施术方式', '媒体'), [o('weapon', 'weapon', '武器', '武器'), o('hands', 'hand signs', '手势', '印を結ぶ手'), o('staff', 'staff', '法杖', '杖'), o('fan', 'fan or umbrella', '扇或伞', '扇か傘')]),
-      text('f2', l('Steps', '施术过程', '手順'), { initial: l('half step → raise the item → turn the wrist → stop → push forward → withdraw', '轻踏半步 → 抬起器物 → 翻腕转动 → 停住 → 向前轻送 → 收回', '半歩踏む → 道具を上げる → 手首を返して回す → 止める → 前へ送る → 引き戻す') }),
+      text('f2', l('Steps', '施术过程', '手順'), { initial: l('small step in → bring the item up to the chest → twirl it with the wrist → pause on a pose → offer it forward → return to rest', '小步上前 → 把器物举到胸前 → 手腕带动旋转 → 定格亮相 → 轻轻前递 → 回到起势', '小さく踏み込む → 道具を胸の前へ上げる → 手首で回す → ポーズで一瞬止める → そっと前へ差し出す → 構えに戻る') }),
       select('f3', l('Open and close order', '开合顺序', '開閉の順序'), [o('closedFirst', 'spin closed, then open', '闭合旋转后展开', '閉じて回してから開く'), o('openFirst', 'open, then spin', '展开后旋转', '開いてから回す'), o('same', 'shape stays the same', '形态不变', '形は変えない')]),
       effect('f4', l('Colour and material', '色彩与材质', '色と質感')),
     ],

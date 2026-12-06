@@ -141,6 +141,17 @@ test('the template catalogue lists 50 templates with groups, search, branches an
   await expect(description).not.toHaveValue(/##U02/)
 })
 
+test('an empty four-field prompt is not a prompt: it cannot be saved to the library or generated', async ({ page }) => {
+  await page.getByLabel('Prompt format').getByText('Four fields').click()
+  await expect(page.getByLabel('Appearance', { exact: true })).toHaveValue('')
+  await page.getByText(/^Prompt library \(\d+\)$/).click()
+  await expect(page.getByRole('button', { name: 'Save current prompt' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeDisabled()
+  await page.getByLabel('Notes', { exact: true }).fill('Loop cleanly')
+  await expect(page.getByRole('button', { name: 'Save current prompt' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeEnabled()
+})
+
 test('four-field prompts expand into labelled sections and the pixel toggle switches the art style', async ({ page }) => {
   const description = page.getByLabel('Motion', { exact: true })
   await description.fill('Swing the lantern once')
@@ -219,7 +230,10 @@ test('optimises free and four-field prompts through a local text model with stop
   let release = () => {}
   reply = () => new Promise(resolve => { release = () => resolve({ json: { text: '##T01 late reply' } }) })
   await optimise.click()
+  // Generating mid-optimisation would use the stale prompt, so it waits for the optimiser.
+  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeDisabled()
   await page.getByRole('button', { name: 'Stop optimising' }).click()
+  await expect(page.getByRole('button', { name: 'Generate sheet' })).toBeEnabled()
   await expect(page.getByText('Optimisation stopped; the prompt was not changed.')).toBeVisible()
   release()
   await expect(description).toHaveValue('##T01 idle\nBreathe slowly')

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '../../i18n/locales'
 import { useAgentImageSession } from '../../agentImage/context'
 import { canConnect, studioModels, studioRequest, studioSettings, useStudioCredentials, type StudioCredentials, type StudioService } from '../../lib/modelStudio'
-import { isModularPrompt } from '../../lib/sequenceModularPrompt'
+import { expandModularPrompt, isModularPrompt } from '../../lib/sequenceModularPrompt'
 import { optimizerInstruction, readOptimizedReply, type OptimizeMode, type OptimizeResult } from '../../lib/sequencePromptOptimizer'
 import { OPTIMIZER_COPY, type OptimizerCopy } from './optimizerCopy'
 
@@ -37,9 +37,10 @@ function loadRoute(): OptimizerRoute {
   }
 }
 
-function saveRoute(route: OptimizerRoute): void {
+function saveRoute({ provider, model, beforeGenerate }: OptimizerRoute): void {
   try {
-    localStorage.setItem(OPTIMIZER_ROUTE_KEY, JSON.stringify(route))
+    // Only these three fields are ever written, whatever else the object carries.
+    localStorage.setItem(OPTIMIZER_ROUTE_KEY, JSON.stringify({ provider, model, beforeGenerate }))
   } catch {
     // Storage can be unavailable (private mode); the route still applies for this session.
   }
@@ -112,7 +113,7 @@ export function usePromptOptimizer({ description, setDescription, pixel, frames,
   }
 
   async function run(text: string, mode: OptimizeMode): Promise<string | null> {
-    if (active.current || blocked || !text.trim()) return null
+    if (active.current || blocked || !expandModularPrompt(text).trim()) return null
     const controller = new AbortController()
     active.current = controller
     setBusy(true)

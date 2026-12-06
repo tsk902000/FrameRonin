@@ -623,7 +623,7 @@ function SequenceStudio({ mode, onBack, backLabel, initialMotion, initialReferen
           onChange={value => setResultCount(Math.max(1, Math.min(20, value ?? 1)))} /></label>}
         {mode === 'freeSequence' && resultCount + variants.length > 20 && <Alert type="warning" title={capacityError} />}
         <div>
-          <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working}>{t('hd2dGenerateSheet')}</Button>
+          <Button type="primary" onClick={generateSheet} disabled={!canGenerate || working || optimizer.busy}>{t('hd2dGenerateSheet')}</Button>
         </div>
       </Flex>
 
