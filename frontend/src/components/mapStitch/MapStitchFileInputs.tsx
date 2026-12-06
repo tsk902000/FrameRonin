@@ -61,7 +61,14 @@ function selectionKey(file: File): string {
   return `${file.webkitRelativePath || file.name}:${file.size}`
 }
 
+/** A ZIP or a manifest starts a new restore; only extra images (or a folder without one) add to the waiting selection. */
+function startsNewSelection(files: readonly File[]): boolean {
+  // map_stitch_godot.json and the hosted <name>_godot.json both end in "_godot.json".
+  return files.some(file => /(\.zip|_godot\.json)$/i.test(file.name))
+}
+
 function mergeSelections(previous: readonly File[], next: readonly File[]): File[] {
+  if (startsNewSelection(next)) return [...next]
   const seen = new Set(previous.map(selectionKey))
   return [...previous, ...next.filter(file => !seen.has(selectionKey(file)))]
 }

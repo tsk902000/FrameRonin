@@ -162,6 +162,29 @@ test('a hosted manifest picked alone asks for the export folder and then restore
   expect(await regionCount(page, RIGHT)).toBe(1)
 })
 
+test('the Godot image loader stops at the import pixel budget before decoding', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async ([wide, small]) => {
+    const path = '/src/lib/mapStitchGodotFiles.ts'
+    const lib: typeof import('../../src/lib/mapStitchGodotFiles') = await import(path)
+    const source = (name: string, base64: string) => ({
+      path: `images/${name}`,
+      read: async () => new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], { type: 'image/png' }),
+    })
+    const outcome = (task: Promise<unknown>) => task.then(() => 'loaded', (error: Error) => error.message)
+    const tight = new lib.GodotImageLoader(150)
+    const shared = new lib.GodotImageLoader(250)
+    return {
+      tooBig: await outcome(tight.load(source('wide.png', wide))),
+      first: await outcome(shared.load(source('wide.png', wide))),
+      second: await outcome(shared.load(source('small.png', small))),
+    }
+  }, [solidPng(20, 10, [0, 0, 0, 255]).toString('base64'), solidPng(10, 10, [0, 0, 0, 255]).toString('base64')] as const)
+  expect(result.tooBig).toContain('20 × 10')
+  expect(result.first).toBe('loaded')
+  expect(result.second).toContain('10 × 10')
+})
+
 test('loose FrameRonin manifest and image files restore without a ZIP', async ({ page }) => {
   const manifest = {
     version: 1, format: 'frameronin-map-stitch-godot', view: 'topdown', overlap: { horizontal_percent: 10, vertical_percent: 10 }, expand_split: 4,

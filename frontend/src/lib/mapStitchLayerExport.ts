@@ -21,6 +21,11 @@ import { stitchLayers, type StitchLayer } from './mapTileLayers'
 export const PSD_MAX_SIDE = 30000
 /** Largest PSD this exporter writes. */
 export const PSD_MAX_BYTES = 2 * 1024 * 1024 * 1024
+/**
+ * Most RGBA canvas bytes (tile layers, their masks and the composite) held while the PSD is written. ag-psd keeps
+ * every compressed channel and a doubling output buffer on top of them, so the peak is a few times this.
+ */
+export const PSD_CANVAS_BUDGET = 1024 * 1024 * 1024
 const PSD_MIME = 'image/vnd.adobe.photoshop'
 
 export type PsdFailure = 'empty' | 'tooWide' | 'tooLarge' | 'memory'
@@ -83,12 +88,15 @@ function placementOf(model: StitchModel, tile: Tile, bounds: ExportBounds): Plac
   }
 }
 
-/** Uncompressed pixel bytes of the document: composite plus every tile layer and mask. RLE output is close to this. */
-function rawBytes(model: StitchModel, places: readonly Placement[], bounds: ExportBounds): number {
+/**
+ * Canvas bytes held while writing: the composite plus every tile layer, each a 4-byte RGBA canvas, and every mask,
+ * which is an RGBA canvas too. The uncompressed PSD (masks stored as one channel) is never larger than this.
+ */
+function canvasBytes(model: StitchModel, places: readonly Placement[], bounds: ExportBounds): number {
   let bytes = bounds.width * bounds.height * 4
   for (const layer of stitchLayers) {
     for (const place of places) {
-      if (layerImageFor(model, place.key, layer)) bytes += place.width * place.height * (place.feather ? 5 : 4)
+      if (layerImageFor(model, place.key, layer)) bytes += place.width * place.height * (place.feather ? 8 : 4)
     }
   }
   return bytes
@@ -177,7 +185,7 @@ export async function stitchedPsd(model: StitchModel, activeLayer: StitchLayer):
   if (!bounds) throw new MapPsdError('empty')
   if (bounds.width > PSD_MAX_SIDE || bounds.height > PSD_MAX_SIDE) throw new MapPsdError('tooWide')
   const places = items.map(tile => placementOf(model, tile, bounds))
-  if (rawBytes(model, places, bounds) > PSD_MAX_BYTES) throw new MapPsdError('tooLarge')
+  if (canvasBytes(model, places, bounds) > PSD_CANVAS_BUDGET) throw new MapPsdError('tooLarge')
   const visible = hasLayerImages(model, activeLayer) ? activeLayer : 'overall'
   const owned: HTMLCanvasElement[] = []
   try {
@@ -185,12 +193,15 @@ export async function stitchedPsd(model: StitchModel, activeLayer: StitchLayer):
     const composite = await createStitchedCanvas(model, visible)
     if (!composite) throw new MapPsdError('empty')
     owned.push(composite)
-    const { writePsd } = await import('ag-psd')
+    const { writePsdUint8Array } = await import('ag-psd')
     const psd: Psd = { width: bounds.width, height: bounds.height, canvas: composite, children }
     // Without the compress option ag-psd writes every layer, mask and the composite with PackBits RLE.
-    const buffer = writePsd(psd, { noBackground: true })
-    if (buffer.byteLength > PSD_MAX_BYTES) throw new MapPsdError('tooLarge')
-    return new Blob([buffer], { type: PSD_MIME })
+    // The Uint8Array view skips the full-size copy writePsd would make of the output buffer.
+    const bytes = writePsdUint8Array(psd, { noBackground: true })
+    // The canvases are no longer needed: free them before the Blob copies the bytes.
+    owned.splice(0).forEach(releaseCanvas)
+    if (bytes.byteLength > PSD_MAX_BYTES) throw new MapPsdError('tooLarge')
+    return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: PSD_MIME })
   } catch (error) {
     throw asPsdError(error)
   } finally {

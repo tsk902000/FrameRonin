@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { MapArchiveReader } from './mapRegionArchive'
-import { loadBoundedImageFile, type ExpandSplit, type LoadedImage } from './mapStitchCore'
+import { MAX_ARCHIVE_IMAGE_PIXELS, loadBoundedImageFile, type ExpandSplit, type LoadedImage } from './mapStitchCore'
 import type { StitchSnapshot } from './mapStitchState'
 
 /**
@@ -13,6 +13,11 @@ export const GODOT_ENTRY_LIMIT = 96 * 1024 * 1024
 export const GODOT_JSON_LIMIT = 8 * 1024 * 1024
 export const MAX_GODOT_FILES = 4096
 export const MAX_GODOT_TILES = 512
+/**
+ * Decoded pixels allowed across every image of one import (4 GiB of RGBA). Each image is also capped on its own;
+ * this stops a small archive of tiny, highly compressed PNGs from declaring billions of pixels in total.
+ */
+export const GODOT_IMPORT_PIXELS = 1024 * 1024 * 1024
 
 export interface RestoredGodotStitch {
   snapshot: StitchSnapshot
@@ -138,17 +143,26 @@ function mimeFor(path: string): string {
   return 'image/png'
 }
 
-/** Decodes each selected image once, against the archive budget and the pixel limit. */
+/** Decodes each selected image once, against the archive budget, the per-image pixel limit and the import's pixel budget. */
 export class GodotImageLoader {
   readonly loaded: LoadedImage[] = []
   private readonly cache = new Map<string, Promise<LoadedImage>>()
+  private pixelsLeft: number
+
+  constructor(pixelBudget = GODOT_IMPORT_PIXELS) {
+    this.pixelsLeft = pixelBudget
+  }
 
   load(file: GodotSourceFile, name?: string): Promise<LoadedImage> {
     const cached = this.cache.get(file.path)
     if (cached) return cached
     const task = (async () => {
+      if (this.pixelsLeft <= 0) throw new Error('Godot 项目的图片总像素超出上限')
       const blob = await file.read(GODOT_ENTRY_LIMIT)
-      const image = await loadBoundedImageFile(new File([blob], name || file.path.split('/').pop() || 'tile.png', { type: mimeFor(file.path) }))
+      // The header is checked against what is left of the budget before any pixels are decoded.
+      const limit = Math.min(MAX_ARCHIVE_IMAGE_PIXELS, this.pixelsLeft)
+      const image = await loadBoundedImageFile(new File([blob], name || file.path.split('/').pop() || 'tile.png', { type: mimeFor(file.path) }), limit)
+      this.pixelsLeft -= image.width * image.height
       this.loaded.push(image)
       return image
     })()

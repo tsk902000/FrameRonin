@@ -6,6 +6,7 @@ extends SceneTree
 
 const NEAR := Vector2(500, 450)
 const FAR := Vector2(4500, 450)
+const MIDDLE := Vector2(2500, 450)
 const BEHIND_ADJUST := Vector2(500, 250)
 const BY_WALL := Vector2(150, 212)
 const IN_OCCLUSION := Vector2(800, 200)
@@ -52,9 +53,26 @@ func _check_streaming(map: Node2D, player: Node2D) -> void:
     _expect(not live.has("0,0") and not live.has("1,0"), "tiles left behind were not freed: %s" % [live])
     var ground := streamer.get_node("Ground")
     _expect(ground.get_child_count() <= 3, "ground keeps %d sprites" % ground.get_child_count())
+    # Walking back streams lower tiles in after 3,0; they must still draw below it, in index order.
+    player.global_position = MIDDLE
+    _expect(await _wait_loaded(streamer, ["2,0", "3,0"]), "middle tiles did not load: %s" % [streamer.loaded_keys()])
+    _expect(_drawn_in_index_order(ground), "streamed tiles are not drawn in index order")
     var index: Dictionary = (load("res://map_tiles.json") as JSON).data
     for tile in index["tiles"]:
         _expect(ResourceLoader.exists(tile["preview"]), "missing editor preview " + str(tile["preview"]))
+
+
+## Tiles sit in a row in index order, so their sprites must be drawn left to right.
+func _drawn_in_index_order(ground: Node) -> bool:
+    var last := -INF
+    for child in ground.get_children():
+        if child.is_queued_for_deletion():
+            continue
+        var x: float = (child as Node2D).position.x
+        if x < last:
+            return false
+        last = x
+    return true
 
 
 func _check_static(map: Node2D) -> void:

@@ -15,6 +15,8 @@ import { derivedLayers } from './mapTileLayers'
 const MAX_ENTRIES = 513
 const MAX_SHAPES = MAX_ENTRIES * MAX_REGIONS_PER_TILE
 const MAX_POLYGON_POINTS = 64
+/** Points read per hosted shape; longer freehand strokes are cut before simplification. */
+const MAX_SHAPE_POINTS = 4096
 
 type TileBox = (key: TileKey) => { width: number; height: number } | null
 interface SavedRegion { kind: StitchRegionKind; points: PixelPoint[] }
@@ -58,7 +60,7 @@ function mergeLayers(hosted: Record<TileKey, Record<string, unknown>>, local: un
 
 function samplePoints(value: unknown): Array<[number, number]> {
   if (!Array.isArray(value)) return []
-  return value.flatMap(point => (isRecord(point) && typeof point.x === 'number' && typeof point.y === 'number'
+  return value.slice(0, MAX_SHAPE_POINTS).flatMap(point => (isRecord(point) && typeof point.x === 'number' && typeof point.y === 'number'
     && Number.isFinite(point.x) && Number.isFinite(point.y) ? [[point.x, point.y] as [number, number]] : []))
 }
 

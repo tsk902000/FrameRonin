@@ -267,6 +267,17 @@ test('a style description is inferred from a picture and outside pictures join t
   await expect(queue.getByLabel('Style description')).toHaveValue('')
   await queue.getByRole('button', { name: 'Remove style image mood.png' }).click()
   await expect(queue.getByRole('img', { name: 'mood.png' })).toHaveCount(0)
+
+  // A typed key belongs to its route: switching routes clears it, and the page stores it nowhere.
+  const keyField = inference.getByLabel('API key (kept in this tab only)')
+  await inference.getByLabel('Vision route').click()
+  await page.locator('.ant-select-item-option[title="Alibaba Model Studio"]').click()
+  await keyField.fill('fixture-qwen-key')
+  await inference.getByLabel('Vision route').click()
+  await page.locator('.ant-select-item-option[title="GrsAI"]').click()
+  await expect(keyField).toHaveValue('')
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+  expect(stored).not.toContain('fixture-qwen-key')
 })
 
 test('full auto keeps adding frames in every direction, nearest first, until stopped', async ({ page }) => {
@@ -276,7 +287,11 @@ test('full auto keeps adding frames in every direction, nearest first, until sto
   let reachedEight!: () => void
   let release!: () => void
   const eight = new Promise<void>(resolve => { reachedEight = resolve })
-  const released = new Promise<void>(resolve => { release = resolve })
+  // Released by the test, or after a minute so a failed run never leaves the request handler waiting forever.
+  const released = new Promise<void>(resolve => {
+    release = resolve
+    setTimeout(resolve, 60_000).unref()
+  })
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     const body = route.request().postDataBuffer()!.toString('latin1')
     keys.push(body.match(/Generate one complete map tile at \(([^)]+)\)/)![1])
@@ -306,6 +321,33 @@ test('full auto keeps adding frames in every direction, nearest first, until sto
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(8)
   // The next ring is already framed around the finished tiles.
   for (const key of ['1.7,0', '0,-1.7', '-1.7,-0.85']) await expect(page.locator(`[data-tile-key="${key}"]`)).toHaveCount(1)
+})
+
+test('full auto skips a frame after three failed attempts and ends when every frame is filled or skipped', async ({ page }) => {
+  const attempts: string[] = []
+  await page.goto('/')
+  const seed = await solidPng(page, 200, 100, '#6b8e23')
+  await page.route('**/api/image-agents/generate-with-reference', async route => {
+    const body = route.request().postDataBuffer()!.toString('latin1')
+    attempts.push(body.match(/Generate one complete map tile at \(([^)]+)\)/)![1])
+    await route.fulfill({ status: 500, json: { detail: 'fixture agent failure' } })
+  })
+  await openMapStitch(page)
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: seed })
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  const queue = page.getByRole('dialog', { name: '自动扩图' })
+  await connect(page, () => queue.getByRole('button', { name: '连接本地生成代理' }).click())
+  await page.getByRole('button', { name: '自动扩图' }).click()
+  await queue.getByLabel('安排图块').click()
+  await page.locator('.ant-select-item-option[title="Full auto (all directions)"]').click()
+  await queue.getByLabel('地图提示词').fill('Endless farmland')
+  await queue.getByRole('button', { name: 'Start full auto' }).click()
+  await expect(queue.getByRole('status').last())
+    .toHaveText('Every frame around the map is filled or skipped. 4 tile(s) skipped after 3 failed attempts.')
+  // No tile finished, so the frontier never grew: each of the four first frames was tried exactly three times.
+  expect(attempts).toHaveLength(12)
+  for (const key of ['0,-0.85', '0.85,0', '0,0.85', '-0.85,0']) expect(attempts.filter(item => item === key)).toHaveLength(3)
+  await expect(queue.getByRole('button', { name: 'Start full auto' })).toBeVisible()
 })
 
 test('the full-auto frontier respects the tile limit, skipped tiles and differently sized frames', async ({ page }) => {

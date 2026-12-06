@@ -32,7 +32,7 @@ const downloadCopy: Record<Lang, DownloadCopy> = {
     psd: {
       empty: '没有可导出的图层',
       tooWide: 'PSD 的边长不能超过 30000 像素，请缩小扩展范围后再导出',
-      tooLarge: 'PSD 会超过 2 GB，请缩小扩展范围或卸载不需要的图层后再导出',
+      tooLarge: 'PSD 过大，浏览器无法生成（图层像素超过 1 GB 或文件超过 2 GB）。请缩小扩展范围或卸载不需要的图层后再导出',
       memory: '浏览器内存不足，无法生成 PSD。请关闭其他占用内存的页面，或缩小地图后重试',
     },
   },
@@ -48,7 +48,7 @@ const downloadCopy: Record<Lang, DownloadCopy> = {
     psd: {
       empty: 'There are no layers to export.',
       tooWide: 'A PSD side cannot exceed 30000 px. Expand less, then export again.',
-      tooLarge: 'The PSD would exceed 2 GB. Expand less or unload layers you do not need, then export again.',
+      tooLarge: 'The PSD is too large to build in the browser (over 1 GB of layer pixels or a 2 GB file). Expand less or unload layers you do not need, then export again.',
       memory: 'The browser ran out of memory while building the PSD. Close other heavy pages or reduce the map, then retry.',
     },
   },
@@ -64,7 +64,7 @@ const downloadCopy: Record<Lang, DownloadCopy> = {
     psd: {
       empty: '書き出せるレイヤーがありません。',
       tooWide: 'PSD の一辺は 30000 px までです。拡張範囲を減らしてから書き出してください。',
-      tooLarge: 'PSD が 2 GB を超えます。拡張範囲を減らすか不要なレイヤーを外してから書き出してください。',
+      tooLarge: 'PSD が大きすぎてブラウザーで作成できません（レイヤーの画素が 1 GB 超、またはファイルが 2 GB 超）。拡張範囲を減らすか不要なレイヤーを外してから書き出してください。',
       memory: 'PSD の作成中にブラウザのメモリが不足しました。重いページを閉じるか地図を小さくして再試行してください。',
     },
   },

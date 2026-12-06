@@ -89,7 +89,8 @@ export default function MapStyleInference({ lang, token, sources, disabled, onRe
       <Flex wrap="wrap" gap={8} align="center">
         <Select aria-label={copy.service} disabled={busy || disabled} value={service} style={{ minWidth: 170 }}
           options={SERVICES.map(value => ({ value, label: copy.services[value] }))}
-          onChange={value => { setService(value); setModel(studioModels[value]) }} />
+          // A key belongs to one provider: switching drops it so it is never sent to another one.
+          onChange={value => { setService(value); setModel(studioModels[value]); setApiKey('') }} />
         <Input aria-label={copy.model} style={{ width: 170 }} disabled={busy || disabled} value={model} maxLength={128} onChange={event => setModel(event.target.value)} />
         {service !== 'ollama' && <Input.Password aria-label={copy.apiKey} placeholder={copy.apiKey} style={{ width: 220 }} disabled={busy || disabled}
           autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} />}

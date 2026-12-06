@@ -306,7 +306,8 @@ func _read_index() -> void:
     _unit = Vector2(maxf(1.0, float(unit[0])), maxf(1.0, float(unit[1])))
     for raw in data["tiles"]:
         var rect = raw.get("rect", [0, 0, 0, 0])
-        var tile := {"key": str(raw.get("key", "")), "rect": Rect2(rect[0], rect[1], rect[2], rect[3])}
+        # The index lists tiles bottom to top; "order" keeps that stacking whatever order tiles stream in.
+        var tile := {"key": str(raw.get("key", "")), "rect": Rect2(rect[0], rect[1], rect[2], rect[3]), "order": _tiles.size()}
         for field in ["image", "object", "preview", "object_preview"]:
             tile[field] = str(raw.get(field, ""))
         _tiles.append(tile)
@@ -372,7 +373,9 @@ func _sprite(parent: Node2D, tile: Dictionary, field: String, preview_field: Str
     sprite.position = tile["rect"].position
     sprite.set_meta("full_path", tile[field])
     sprite.set_meta("tile_size", tile["rect"].size)
+    sprite.set_meta("order", tile["order"])
     parent.add_child(sprite)
+    _restack(parent, sprite)
     var preview: String = tile[preview_field]
     if (preview_only or show_previews_while_loading) and preview != "" and ResourceLoader.exists(preview):
         _show(sprite, load(preview) as Texture2D)
@@ -384,6 +387,15 @@ func _sprite(parent: Node2D, tile: Dictionary, field: String, preview_field: Str
     elif not _pending.has(tile[field]) and not _queue.has(tile[field]):
         _queue.append(tile[field])
     return sprite
+
+
+## Overlapping tiles must draw in index order (as the stitch does), not in the order they were streamed in.
+func _restack(parent: Node2D, sprite: Sprite2D) -> void:
+    var order: int = sprite.get_meta("order")
+    for child in parent.get_children():
+        if child != sprite and int(child.get_meta("order", 0)) > order:
+            parent.move_child(sprite, child.get_index())
+            return
 
 
 func _show(sprite: Sprite2D, texture: Texture2D) -> void:
@@ -420,6 +432,15 @@ func _pump() -> void:
             _apply(path, ResourceLoader.load_threaded_get(path) as Texture2D)
         else:
             push_warning("Map tile failed to load: " + path)
+
+
+func _exit_tree() -> void:
+    # A threaded request stays cached in ResourceLoader until it is collected, so collect what is still loading.
+    for path in _pending.keys():
+        var texture := ResourceLoader.load_threaded_get(path) as Texture2D
+        if texture != null:
+            _apply(path, texture)
+    _pending.clear()
 
 
 func _path_live(path: String) -> bool:
