@@ -1,8 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
-import { readPsd } from 'ag-psd'
+import { getLayerImageData, initializeCanvas, readPsd } from 'ag-psd'
 import { mapSplitRects } from '../../src/lib/largeMapSplit'
 import { readFile } from 'node:fs/promises'
+
+// Node has no canvas: decode the RLE layer pixels of exported PSDs into plain RGBA arrays.
+initializeCanvas(() => { throw new Error('canvas unavailable in node') },
+  (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }) as unknown as ImageData)
 
 async function download(page: Page, label: string) {
   const pending = page.waitForEvent('download')
@@ -65,23 +69,20 @@ test('split overlapping tiles retain the original pixels through loading and sav
   const upload = page.locator('input[accept*="application/zip"]')
   await upload.setInputFiles({ name: 'map.zip', mimeType: 'application/zip', buffer: archive })
   await expect(page.locator('.map-stitch-neighbor-uploaded')).toHaveCount(5)
-  expect(await pixels(page, await download(page, '下载全部PNG'))).toEqual(expected)
+  expect(await pixels(page, await download(page, 'Download Overall PNG'))).toEqual(expected)
   await expect(page.locator('.map-stitch-source-frame img')).toHaveCSS('mask-image', /data:image\/svg/)
   const godot = await JSZip.loadAsync(await download(page, 'godot打包下载'))
   const manifest = JSON.parse(await godot.file('map_stitch_godot.json')!.async('string'))
   const psd = readPsd(await download(page, '下载PSD'), { useRawData: true, skipCompositeImageData: true })
-  expect(psd.children).toHaveLength(6)
+  const overallGroup = psd.children!.find(group => group.name === 'Overall')!
+  expect(overallGroup.children).toHaveLength(6)
   for (const format of ['godot', 'psd']) {
     const composed = Array(expected.data.length).fill(0)
     for (const tile of manifest.tiles) {
-      const layer = psd.children!.find(layer => layer.name === tile.name)!
-      const channels = layer.rawData!.channels
+      const layer = overallGroup.children!.find(layer => layer.name === tile.name)!
       const width = layer.right! - layer.left!
       const height = layer.bottom! - layer.top!
-      const data = Array.from({ length: width * height * 4 }, (_, i) => {
-        const channel = channels.find(c => c.id === [0, 1, 2, -1][i % 4])!
-        return channel.data![Math.floor(i / 4)]
-      })
+      const data = Array.from(getLayerImageData(layer)!.data)
       const raster = format === 'godot' ? await pixels(page, await godot.file(tile.image)!.async('nodebuffer')) : { width, height, data }
       for (let y = 0; y < raster.height; y++) {
         for (let x = 0; x < raster.width; x++) {
@@ -123,7 +124,7 @@ test('single-pixel map opens as a one-tile project and rejects an oversized head
   await page.keyboard.press('b')
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[accept*="application/zip"]').setInputFiles({ name: 'pixel.zip', mimeType: 'application/zip', buffer: archive })
-  expect(await pixels(page, await download(page, '下载全部PNG'))).toEqual(await pixels(page, png))
+  expect(await pixels(page, await download(page, 'Download Overall PNG'))).toEqual(await pixels(page, png))
 })
 
 test('fractional boundaries cover every source pixel exactly at zero overlap and leave no gaps with overlap', () => {

@@ -12,7 +12,9 @@ import {
   mapTypePresets,
   type MapAspect,
 } from '../../lib/mapStylePresets'
+import { firstMapGuideReference, firstMapPromptWithGuide, type LayoutGuide } from '../../lib/mapLayoutGuide'
 import { fill, type MapStitchCopy } from './copy'
+import MapLayoutGuideField from './MapLayoutGuideField'
 
 const { Text } = Typography
 
@@ -44,6 +46,7 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
   const [using, setUsing] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [layout, setLayout] = useState<LayoutGuide | null>(null)
   const request = useRef<AbortController | null>(null)
   const previewUrl = preview?.url
 
@@ -56,7 +59,7 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
   const effectiveView = style?.forcedView ?? view
   const mapRequest = { typeId, styleId, view: effectiveView, aspect, details }
   const problem = beginnerRequestProblem(mapRequest)
-  const prompt = problem ? '' : beginnerMapPrompt(mapRequest)
+  const prompt = problem ? '' : firstMapPromptWithGuide(beginnerMapPrompt(mapRequest), layout, aspect)
   const connected = Boolean(connection.agents?.[provider]) && Boolean(connection.token.trim())
 
   async function generate() {
@@ -66,7 +69,8 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
     setBusy(true)
     setError('')
     try {
-      const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal)
+      const guide = await firstMapGuideReference(layout, aspect)
+      const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal, guide ? [guide] : undefined)
       const file = new File([blob], `beginner_map_${typeId}.png`, { type: 'image/png' })
       setPreview({ file, url: URL.createObjectURL(file) })
     } catch (reason) {
@@ -139,6 +143,7 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
         <label>{copy.details}
           <Input.TextArea aria-label={copy.details} rows={2} maxLength={600} disabled={busy} placeholder={copy.detailsPlaceholder} value={details} onChange={event => setDetails(event.target.value)} />
         </label>
+        <MapLayoutGuideField lang={lang} aspect={aspect} value={layout} onChange={setLayout} disabled={busy} />
         <label>{copy.promptPreview}
           <Input.TextArea aria-label={copy.promptPreview} readOnly rows={5} value={prompt} />
         </label>

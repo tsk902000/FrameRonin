@@ -15,9 +15,14 @@ import { MapHelpModal, MapJpgModal, type JpgOutcome } from './mapStitch/MapStitc
 import { fill, mapStitchCopy } from './mapStitch/copy'
 import { keyBelongsElsewhere } from './mapStitch/keyTargets'
 import { exportGodotPackage, exportUnityPackage, jpgReplacements, stitchedRegionMap } from './mapStitch/stitchIo'
+import { useStitchDownloads } from './mapStitch/useStitchDownloads'
 import { useStitchIo } from './mapStitch/useStitchIo'
 import { useStitchProject } from './mapStitch/useStitchProject'
-import { useStitchQueue } from './mapStitch/useStitchQueue'
+import { RING_TILE_LIMIT, useStitchQueue } from './mapStitch/useStitchQueue'
+import { LayoutGuidePreview } from './mapStitch/LayoutCanvas'
+import MapExpansionPlanner from './mapStitch/MapExpansionPlanner'
+import { planningCopy } from './mapStitch/planningCopy'
+import { singleTileReferences, useExpansionGuides } from './mapStitch/useExpansionGuides'
 import { useTileLayers } from './mapStitch/useTileLayers'
 import './mapStitch/mapStitch.css'
 import { mapViewLabels, type MapView } from '../lib/mapView'
@@ -26,11 +31,10 @@ import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/cont
 import { useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
 import { useLanguage } from '../i18n/context'
 import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
-import { CENTER_KEY, CENTER_TILE, canvasToBlob, decodedImageBytes, downloadBlob, formatBytes, getBaseName, loadImageFile, safeFilename, tileKey, type LoadedImage, type Tile, type TileKey } from '../lib/mapStitchCore'
-import { createPsdLayers, createStitchedCanvas, createTileTemplate, featherFor, layerImageFor, orderedTiles, splitCutouts, type StitchModel } from '../lib/mapStitchExport'
+import { CENTER_KEY, CENTER_TILE, decodedImageBytes, downloadBlob, formatBytes, getBaseName, loadImageFile, safeFilename, tileKey, type LoadedImage, type Tile, type TileKey } from '../lib/mapStitchCore'
+import { createTileTemplate, featherFor, layerImageFor, orderedTiles, splitCutouts, type StitchModel } from '../lib/mapStitchExport'
 import { expansionTilesFrom, isOutwardExpansionTile, labelForTile, tilesRecord, toneForTile } from '../lib/mapStitchLayout'
-import { layeredPsdBlob } from '../lib/mapStitchPsd'
-import { styleReferenceSheet } from '../lib/mapStitchQueue'
+import { styleDescriptionLine, styleReferenceSheet } from '../lib/mapStitchQueue'
 import type { StitchRegionKind, StitchRegionTool } from '../lib/mapStitchRegions'
 import { tilePixelBox } from '../lib/mapStitchState'
 import { findMapStyle, styleSentence, type MapAspect } from '../lib/mapStylePresets'
@@ -42,7 +46,6 @@ const MAX_IMAGE_MB = 30
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 8
 const WHEEL_ZOOM_SENSITIVITY = 0.0015
-const MAX_TEMPLATE_PIXELS = 32 * 1024 * 1024
 const GENERATE_STITCH_URL = 'https://gemini.google.com/gem/1lJTnukifhxITzO7l084Icn3Q_ctIID9g?usp=sharing'
 
 type Dialog = 'beginner' | 'godot' | 'jpg' | 'help' | null
@@ -149,10 +152,13 @@ export default function MapStitch({ onBack }: Props) {
   } : null), [source, tiles, uploads, pipeline.layers, project.feathers, project.regions, project.order, project.hidden, project.replacePixel])
   const memoryImages = [source, ...Object.values(uploads), ...Object.values(pipeline.layers).flatMap(layers => Object.values(layers ?? {}))]
   const memory = decodedImageBytes(memoryImages)
+  const planning = planningCopy[lang]
+  const guides = useExpansionGuides(model, planning)
   const queue = useStitchQueue({
     getModel: () => model, tiles, uploads, view, provider, token: connection.token,
     overlap: { horizontal: horizontalOverlapRatio, vertical: verticalOverlapRatio }, onTile: project.addGeneratedTile,
     memoryBytes: finished => decodedImageBytes([...memoryImages, ...finished]).bytes, messages: copy,
+    guideFor: guides.guideFor, onFrames: frames => project.setTiles(prev => ({ ...tilesRecord(frames), ...prev })), planning,
   })
   const busy = queue.running || pipeline.running
 
@@ -203,7 +209,7 @@ export default function MapStitch({ onBack }: Props) {
       setZoom(fitZoom(loaded, initialTilesForSplit))
       setHidePreviewBorders(false)
       setDrawing(false)
-      if (queue.controls.autoStart && queue.controls.mode === 'grid' && queue.controls.prompt.trim() && connected) {
+      if (queue.controls.autoStart && queue.controls.mode !== 'positions' && queue.controls.prompt.trim() && connected) {
         setQueueOpen(true)
         // The view state updates on the next render, so the new camera is handed to the run directly.
         void queue.run(emptyModel(loaded, tilesRecord(initialTilesForSplit)), nextView)
@@ -319,32 +325,7 @@ export default function MapStitch({ onBack }: Props) {
     message.success(`已扩展 ${additions.length} 个空框`)
   }
 
-  const downloadStitchedPng = async () => {
-    if (!model) return
-    try {
-      const canvas = await createStitchedCanvas(model)
-      if (!canvas) return
-      downloadBlob(await canvasToBlob(canvas), `${getBaseName(model.source.file)}_stitched.png`)
-      message.success('拼接 PNG 已下载')
-    } catch (error) {
-      message.error(String(error))
-    }
-  }
-
-  const downloadStitchedPsd = async () => {
-    if (!model) return
-    try {
-      const canvas = await createStitchedCanvas(model)
-      const ctx = canvas?.getContext('2d')
-      if (!canvas || !ctx) return
-      const layers = createPsdLayers(model)
-      if (!layers || layers.length === 0) throw new Error('没有可导出的图层')
-      downloadBlob(layeredPsdBlob(canvas.width, canvas.height, ctx.getImageData(0, 0, canvas.width, canvas.height), layers), `${getBaseName(model.source.file)}_stitched.psd`)
-      message.success('PSD 已下载')
-    } catch (error) {
-      message.error(String(error))
-    }
-  }
+  const downloads = useStitchDownloads({ model, activeLayer, lang, copy })
 
   const exportGodot = async (options: GodotExportOptions): Promise<GodotExportOutcome> => {
     if (!model) throw new Error('没有可导出的图层')
@@ -440,16 +421,14 @@ export default function MapStitch({ onBack }: Props) {
     const request = ++generationRequest.current
     const references: File[] = []
     let hasTemplate = false
+    let guideLine = ''
     if (generationTile && model) {
       try {
-        const template = await createTileTemplate(model, generationTile, MAX_TEMPLATE_PIXELS)
-        if (template && template.size <= 20 * 1024 * 1024) {
-          references.push(template)
-          hasTemplate = true
-        }
-        const styleImages = queue.controls.styleRefs.flatMap(key => { const image = project.overallFor(key); return image ? [image] : [] })
-        const sheet = await styleReferenceSheet(styleImages)
-        if (sheet) references.push(sheet)
+        const sheet = await styleReferenceSheet(queue.styleImagesFor(model).images)
+        const built = await singleTileReferences(model, generationTile, guides.guideFor(generationTile), sheet)
+        references.push(...built.references)
+        hasTemplate = built.hasTemplate
+        guideLine = built.guide
       } catch (error) {
         if (request === generationRequest.current) message.warning(String(error))
       }
@@ -458,7 +437,9 @@ export default function MapStitch({ onBack }: Props) {
     const style = findMapStyle(queue.controls.styleId)
     const basePrompt = t(generationTile ? 'agentImageMapTilePrompt' : 'agentImageMapSourcePrompt', { view: mapViewLabels[lang][view] })
       + (hasTemplate ? ` ${t('agentImageMapOverlapPrompt')}` : '')
-    const extras = generationTile ? [style ? styleSentence(style) : '', queue.controls.extra.trim()].filter(Boolean) : []
+    const extras = generationTile
+      ? [style ? styleSentence(style) : '', styleDescriptionLine(queue.controls.styleText), guideLine, queue.controls.extra.trim()].filter(Boolean)
+      : []
     openGenerator({
       title: mapGenerationTitle,
       initialPrompt: [basePrompt, ...extras].join('\n'),
@@ -499,6 +480,11 @@ export default function MapStitch({ onBack }: Props) {
     if (!stage) return null
     const key = tileKey(tile.x, tile.y)
     const overall = project.overallFor(key)
+    const guide = guides.guideFor(key)
+    const frameAspect = (tile.w * stage.unitW) / Math.max(1, tile.h * stage.unitH)
+    const guideButton = key !== CENTER_KEY && !overall && activeLayer === 'overall'
+      ? <Button className="map-stitch-action-btn" disabled={busy} title={planning.tileGuideHint} onClick={() => void guides.open(key)}>{planning.tileGuide}</Button>
+      : null
     return (
       <MapTileFrame
         key={key} tileId={key} isCenter={key === CENTER_KEY} tone={toneForTile(tile)} label={labelForTile(tile)} copy={copy}
@@ -509,6 +495,8 @@ export default function MapStitch({ onBack }: Props) {
         isImageHidden={Boolean(project.hidden[key])} hideBorders={hidePreviewBorders} cardsHidden={cardsHidden}
         processing={processingKey === key} busy={busy} overlay={regionOverlay(key, tile)}
         activeLayer={activeLayer} hasActiveLayer={activeLayer !== 'overall' && Boolean(pipeline.layers[key]?.[activeLayer])}
+        guidePreview={guide ? <LayoutGuidePreview guide={guide} aspect={frameAspect} label={fill(planning.expansionTitle, { key })} /> : null}
+        extraActions={guideButton}
         actions={{
           select: () => setSelectedKey(key),
           upload: () => { setPendingUpload({ key, layer: activeLayer }); tileInputRef.current?.click() },
@@ -560,9 +548,10 @@ export default function MapStitch({ onBack }: Props) {
         styleRefOptions={allTiles.flatMap(tile => {
           const key = tileKey(tile.x, tile.y)
           const image = project.overallFor(key)
-          return image ? [{ key, url: image.url, label: key === CENTER_KEY ? '原图' : `${labelForTile(tile)} (${key})` }] : []
+          return image ? [{ key, url: image.url, file: image.file, label: key === CENTER_KEY ? '原图' : `${labelForTile(tile)} (${key})` }] : []
         })}
-        promptPreview={queue.promptPreview}
+        promptPreview={queue.promptPreview} ringLimit={RING_TILE_LIMIT}
+        style={{ token: connection.token, outside: queue.styleUploads.outside, onAddOutside: files => void queue.styleUploads.add(files), onRemoveOutside: queue.styleUploads.remove }}
         onConnect={() => { setQueueOpen(false); openGenerator() }}
         onClose={() => setQueueOpen(false)} onRun={() => void queue.run()} onStop={queue.stop}
       />
@@ -571,7 +560,8 @@ export default function MapStitch({ onBack }: Props) {
         memory={memory} memoryLimit={queue.controls.memoryGuard ? queue.controls.memoryLimitMb * 1024 * 1024 : null} expandSplit={project.expandSplit} horizontalOverlap={project.horizontalOverlapPercent} verticalOverlap={project.verticalOverlapPercent}
         onBack={onBack} onQueue={() => setQueueOpen(true)} onExpandSplit={project.setExpandSplit}
         onHorizontalOverlap={project.setHorizontalOverlapPercent} onVerticalOverlap={project.setVerticalOverlapPercent}
-        onImport={() => sourceInputRef.current?.click()} onDownloadPng={() => void downloadStitchedPng()} onDownloadPsd={() => void downloadStitchedPsd()}
+        onImport={() => sourceInputRef.current?.click()} downloadLabels={downloads.labels} downloading={downloads.downloading}
+        onDownloadPng={() => void downloads.downloadLayerPng()} onDownloadLayers={() => void downloads.downloadAllLayers()} onDownloadPsd={() => void downloads.downloadPsd()}
         onToggleCards={() => setCardsHidden(value => !value)} onTogglePan={() => setPanMode(value => !value)}
       />
       <MapStitchFileInputs
@@ -579,7 +569,7 @@ export default function MapStitch({ onBack }: Props) {
         appendRef={appendInputRef} stateRef={stateInputRef}
         onSource={file => void selectSource(file)}
         onTile={file => { if (pendingUpload) void selectTileUpload(pendingUpload, file); setPendingUpload(null) }}
-        onGodot={file => void io.loadGodot(file)} onSettings={file => void io.importSettings(file)}
+        onGodot={files => io.loadGodot(files)} onSettings={file => void io.importSettings(file)}
         onAppend={file => void io.appendState(file)} onState={file => void io.loadState(file)}
       />
 
@@ -624,6 +614,8 @@ export default function MapStitch({ onBack }: Props) {
       {dialog === 'godot' && <MapGodotExportModal open copy={copy} initialFailure={godotFailure} onClose={() => setDialog(null)} onExport={exportGodot} />}
       {dialog === 'jpg' && <MapJpgModal open copy={copy} onClose={() => setDialog(null)} onConvert={convertJpg} />}
       <MapHelpModal open={dialog === 'help'} copy={copy} onClose={() => setDialog(null)} />
+      {guides.editing && <MapExpansionPlanner lang={lang} editing={guides.editing} initial={guides.guideFor(guides.editing.key)}
+        onCancel={guides.cancel} onDone={guide => guides.editing && guides.save(guides.editing.key, guide)} />}
     </div>
   )
 }

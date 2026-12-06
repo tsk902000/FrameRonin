@@ -15,7 +15,6 @@ import {
   type TileKey,
 } from './mapStitchCore'
 import type { GodotTileInput } from './mapStitchGodot'
-import type { PsdLayer } from './mapStitchPsd'
 import { scaleRegions, type TileRegions } from './mapStitchRegions'
 import { derivedLayers, type DerivedLayer, type StitchLayer, type TileLayerImages } from './mapTileLayers'
 
@@ -122,14 +121,23 @@ function makeCanvas(width: number, height: number): { canvas: HTMLCanvasElement;
   return { canvas, ctx }
 }
 
-export async function createStitchedCanvas(model: StitchModel): Promise<HTMLCanvasElement | null> {
+/** True when at least one finished tile has an image on the layer. */
+export function hasLayerImages(model: StitchModel, layer: StitchLayer): boolean {
+  return completedTiles(model).some(tile => layerImageFor(model, tileKey(tile.x, tile.y), layer))
+}
+
+/**
+ * Stitch one layer of every finished tile onto a canvas covering the whole map, so every layer's PNG lines up with
+ * the overall one. Tiles are drawn in stacking order with their feathering; returns null when no tile has the layer.
+ */
+export async function createStitchedCanvas(model: StitchModel, layer: StitchLayer = 'overall'): Promise<HTMLCanvasElement | null> {
   const items = completedTiles(model)
   const bounds = exportBounds(model.source, items)
-  if (!bounds) return null
+  if (!bounds || !hasLayerImages(model, layer)) return null
   const { canvas, ctx } = makeCanvas(bounds.width, bounds.height)
   for (const tile of items) {
     const key = tileKey(tile.x, tile.y)
-    const image = overallFor(model, key)
+    const image = layerImageFor(model, key, layer)
     if (!image) continue
     await ensureImageReady(image.image)
     const left = Math.round((tile.x - bounds.minX) * bounds.unitW), top = Math.round((tile.y - bounds.minY) * bounds.unitH)
@@ -138,6 +146,7 @@ export async function createStitchedCanvas(model: StitchModel): Promise<HTMLCanv
     // Original map crops share exact pixels. Repainting their alpha would darken the seams.
     if (model.replacePixel[key] && drawable === image.image) ctx.clearRect(left, top, drawWidth, drawHeight)
     ctx.drawImage(drawable, left, top, drawWidth, drawHeight)
+    if (drawable instanceof HTMLCanvasElement) releaseCanvas(drawable)
   }
   return canvas
 }
@@ -153,24 +162,6 @@ function renderTile(model: StitchModel, tile: Tile, width: number, height: numbe
   if (drawable instanceof HTMLCanvasElement) releaseCanvas(drawable)
   for (const r of splitCutouts(model, tile)) ctx.clearRect(r.x, r.y, r.w, r.h)
   return canvas
-}
-
-export function createPsdLayers(model: StitchModel): PsdLayer[] | null {
-  const items = completedTiles(model)
-  const bounds = exportBounds(model.source, items)
-  if (!bounds) return null
-  return items.map(tile => {
-    const key = tileKey(tile.x, tile.y)
-    void overallFor(model, key)?.image.decode?.().catch(() => undefined)
-    const width = Math.max(1, Math.round(tile.w * bounds.unitW)), height = Math.max(1, Math.round(tile.h * bounds.unitH))
-    const canvas = renderTile(model, tile, width, height)
-    return {
-      name: tileName(key),
-      left: Math.round((tile.x - bounds.minX) * bounds.unitW),
-      top: Math.round((tile.y - bounds.minY) * bounds.unitH),
-      imageData: canvas.getContext('2d')!.getImageData(0, 0, width, height),
-    }
-  })
 }
 
 export async function createTileTemplate(model: StitchModel, key: TileKey, maxPixels = Infinity, layout = model.tiles, uploads = model.uploads): Promise<File | null> {
