@@ -41,10 +41,12 @@ export interface ReskinSettings {
   /** Transparent source pixels added around each complex-mode frame so the new design has room to grow. */
   margin: number
   noHeldItems: boolean
+  /** Send frames that repeat or mirror an earlier frame blank and rebuild them from the generated frame. */
+  dedupeFrames?: boolean
 }
 
 export const defaultReskinSettings: ReskinSettings = {
-  mode: 'pixel', subject: 'humanoid', scale: '1', aa: 'none', bigPixel: null, margin: 0, noHeldItems: false,
+  mode: 'pixel', subject: 'humanoid', scale: '1', aa: 'none', bigPixel: null, margin: 0, noHeldItems: false, dedupeFrames: false,
 }
 
 /** Rendering geometry shared by prompt building and result unpacking. */
@@ -151,5 +153,6 @@ export function normalizeReskinSettings(value: unknown): ReskinSettings {
     bigPixel: raw.bigPixel === null || raw.bigPixel === undefined ? null : pick(raw.bigPixel, BIG_PIXEL_TIERS, 'auto'),
     margin,
     noHeldItems: raw.noHeldItems === true,
+    dedupeFrames: raw.dedupeFrames === true,
   }
 }

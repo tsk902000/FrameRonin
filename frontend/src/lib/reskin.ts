@@ -4,6 +4,7 @@ import { readMotionGifWithMetadata, readSequenceSheet, sequenceAtlas, type Seque
 import { PIXEL_CELL_LIMIT, type RenderPlan, type ReskinAa } from './reskinOptions'
 import { outputCell, outputSheets, placePage, renderPage, type ReskinPage } from './reskinPages'
 import { applyAa, removeConnectedColor, removeExactColor, rgbOf } from './reskinPost'
+import { rebuildReskinRepeats, type ReskinRepeat } from './reskinDedupe'
 
 export const reskinColors = {
   white: 0xffffff, green: 0x00ff00, blue: 0x0000ff, purple: 0x800080,
@@ -191,6 +192,8 @@ export interface ReskinPostOptions {
   cutout?: ReskinCutoutRequest
   aa?: ReskinAa
   signal?: AbortSignal
+  /** Frames sent blank because they repeat or mirror another frame; rebuilt before the backdrop is removed. */
+  repeats?: readonly ReskinRepeat[]
 }
 
 /** Add transparent space around every cell so complex HD designs can extend past the source silhouette. */
@@ -262,6 +265,7 @@ export async function unpackReskinPages(files: File[], pages: ReskinPage[], sour
     placePage(rendered.canvas, page, sources, sheets, plan.factor)
     generated.push(rendered.generated)
   }
+  if (post.repeats?.length) rebuildReskinRepeats(sheets, sources, post.repeats, plan.factor)
   return { results: await finishReskin(sheets, sources, { ...post, aa: plan.aa }), generated }
 }
 

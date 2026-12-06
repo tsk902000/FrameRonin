@@ -4,6 +4,8 @@ import { packReskinSources, padReskinSource, reskinColors, unpackReskinPages, va
 import { heldItemClause, modeClause, renderPlan, subjectClause, type RenderPlan, type ReskinSettings } from './reskinOptions'
 import { coversAllRows, packPage, planPages, requestedSize, type ReskinPage } from './reskinPages'
 import { sequenceArchive } from './sequenceFrames'
+import { FrameDedupeError } from './frameDedupe'
+import { planReskinDedupe, type ReskinRepeat } from './reskinDedupe'
 
 /** The local image bridge accepts prompts up to this length. */
 export const PROMPT_LIMIT = 4000
@@ -28,6 +30,10 @@ export interface PreparedReskin {
   /** Motion reference per page. */
   packed: File[]
   prompts: string[]
+  /** Frames sent blank because they repeat or mirror an earlier frame; rebuilt from the generated frames. */
+  repeats: ReskinRepeat[]
+  /** 'unavailable' means the browser could not check the frames, so the full sheet was sent. */
+  dedupe: 'off' | 'applied' | 'unavailable'
 }
 
 export interface ReskinDraw {
@@ -67,6 +73,7 @@ function pagePrompt(request: ReskinRequest, prepared: Omit<PreparedReskin, 'prom
     'Replacement appearance: ' + request.appearance.trim(),
     ...roles.map((role, i) => `Reference ${i + 1} is the ${role}.`), ...layoutLines(prepared.sources, page),
     'Preserve the exact source canvas proportions, frame order, occupied and empty cells, motion, direction and anchors.',
+    prepared.repeats.length ? 'Some frame cells are intentionally empty because they repeat other frames and are filled in afterwards; leave those cells empty.' : '',
     heldItemClause(request.settings), modeClause(request.settings, prepared.plan.factor, page.block), pageNote,
     'Return ' + backdropText(request.color) + ' at exactly ' + size.width + ' × ' + size.height + ' pixels.']
   const prompt = lines.filter(Boolean).join('\n')
@@ -86,6 +93,18 @@ export function previewPages(sources: ReskinSource[], settings: ReskinSettings):
   return planPages(padded, renderPlan(settings, largest))
 }
 
+/** Sources with repeated frames cleared for sending; the browser refusing pixel access falls back to the full sheets. */
+async function dedupeSources(sources: ReskinSource[], enabled: boolean): Promise<Pick<PreparedReskin, 'repeats' | 'dedupe'> & { send: ReskinSource[] }> {
+  if (!enabled) return { send: sources, repeats: [], dedupe: 'off' }
+  try {
+    const plan = await planReskinDedupe(sources)
+    return { send: sources.map((source, i) => ({ ...source, sheet: plan.sheets[i] })), repeats: plan.repeats, dedupe: 'applied' }
+  } catch (cause) {
+    if (cause instanceof FrameDedupeError) return { send: sources, repeats: [], dedupe: 'unavailable' }
+    throw cause
+  }
+}
+
 export async function prepareReskin(request: ReskinRequest): Promise<PreparedReskin> {
   const sources = await Promise.all(request.sources.map(s => padReskinSource(s, frameMargin(request.settings))))
   const largest = Math.max(...request.sources.map(s => Math.max(s.width, s.height)))
@@ -97,8 +116,9 @@ export async function prepareReskin(request: ReskinRequest): Promise<PreparedRes
     if (!single || plan.factor !== 1 || plan.smooth || plan.bigPixel) throw new Error('Effect overlay works with single-page pixel reskins only.')
     await validateReskinOverlay(request.effect, pages[0].width, pages[0].height)
   }
-  const packed = single ? [(await packReskinSources(sources)).file] : await Promise.all(pages.map((page, i) => packPage(sources, page, i)))
-  const base = { sources, plan, pages }
+  const { send, repeats, dedupe } = await dedupeSources(sources, request.settings.dedupeFrames === true)
+  const packed = single ? [(await packReskinSources(send)).file] : await Promise.all(pages.map((page, i) => packPage(send, page, i)))
+  const base = { sources, plan, pages, repeats, dedupe }
   return { ...base, packed, prompts: pages.map((_, i) => pagePrompt(request, base, i)) }
 }
 
@@ -113,7 +133,7 @@ function noticeFor(prepared: PreparedReskin, generated: { width: number; height:
 
 /** Turn the generated page images of one draw into per-source results. */
 export async function processDraw(raws: File[], prepared: PreparedReskin, post: Omit<ReskinPostOptions, 'aa'>, resizeLabel: string): Promise<ReskinDraw> {
-  const { results, generated } = await unpackReskinPages(raws, prepared.pages, prepared.sources, prepared.plan, post)
+  const { results, generated } = await unpackReskinPages(raws, prepared.pages, prepared.sources, prepared.plan, { ...post, repeats: prepared.repeats })
   return { id: crypto.randomUUID(), raws, results, notice: noticeFor(prepared, generated, resizeLabel) }
 }
 

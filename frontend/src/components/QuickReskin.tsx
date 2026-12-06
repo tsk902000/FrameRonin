@@ -1,7 +1,7 @@
 import SequenceMatteOption from './SequenceMatteOption'
 import { HostedJobRecovery } from './HostedJobRecovery'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Card, Flex, Input, InputNumber, Typography } from 'antd'
+import { Alert, Button, Card, Flex, Input, InputNumber, Segmented, Typography } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { AgentImageImportError, useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
@@ -25,6 +25,11 @@ import { buildRequest, createRun, inputsKey, type ReskinInputs } from './quickRe
 import { useReskinRuns, type ReskinRun } from './quickReskin/useReskinRuns'
 import type { LocalResultHandoff } from '../lib/reskinLocalSources'
 import type { PresetId } from '../lib/reskinPresets/presets'
+import DedupeToggle from './quickReskin/DedupeToggle'
+import { dedupeFailure, dedupeNote, type DedupeNote } from './quickReskin/dedupeCopy'
+import AdvancedReskin from './quickReskin/advanced/AdvancedReskin'
+import { advancedCopy } from './quickReskin/advanced/advancedCopy'
+import { useReskinView, type ReskinView } from './quickReskin/useReskinView'
 
 const labels = {
   en: {help: 'Set the grid before adding each sheet. GIFs use their logical canvas and timing. Still sheets start at 100 ms per frame. Each frame must be a whole number of pixels and at most 64 × 64 px. Choose an exact grid or supply original artwork within the limit.', front: 'Front', back: 'Back', side: 'Side', frames: 'frames', preview: 'Source preview', resize: 'Generated atlas resized with nearest-neighbor sampling'},
@@ -87,6 +92,8 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  const [repeatNote, setRepeatNote] = useState<DedupeNote | null>(null)
+  const [view, setView] = useReskinView(localSource || initialPreset ? 'sequence' : undefined)
   const input = useRef<HTMLInputElement>(null)
   const resizeLabel = useCallback((plan: RenderPlan) => plan.smooth || plan.bigPixel ? reskinCopy[lang].resampled : labels[lang].resize, [lang])
   const runs = useReskinRuns(resizeLabel)
@@ -131,14 +138,15 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
       if (run.prepared.pages.length > 1) await runs.receivePage(index, file, run)
       else await runs.receive([file], run)
       return true
-    } catch (cause) { throw new AgentImageImportError(message(cause)) }
+    } catch (cause) { throw new AgentImageImportError(message(dedupeFailure(lang, cause))) }
   }
 
   function openRun(run: ReskinRun, index: number) {
     const pages = run.prepared.pages.length
     const options = { title: t('sequenceReskinTitle') + (pages > 1 ? ` · ${index + 1}/${pages}` : ''),
       referenceImages: [run.prepared.packed[index], ...run.attachments], initialPrompt: run.prepared.prompts[index] }
-    if (pages === 1 && run.planned > 1) openGenerator({ ...options, batch: { count: run.planned, onImage: file => runs.receive([file], run) } })
+    const onImage = (file: File) => runs.receive([file], run).catch(cause => { throw dedupeFailure(lang, cause) })
+    if (pages === 1 && run.planned > 1) openGenerator({ ...options, batch: { count: run.planned, onImage } })
     else openGenerator({ ...options, onUseImage: acceptPage(run, index) })
   }
 
@@ -153,6 +161,7 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
       runs.begin(run)
       setError('')
       setInfo('')
+      setRepeatNote(dedupeNote(lang, prepared))
       openRun(run, 0)
     } catch (e) { setError(String(e)) }
     finally { setBusy(false) }
@@ -196,6 +205,10 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
 
   return <Card><Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>{backLabel ?? t('backToHome')}</Button>
     <Typography.Title level={4}>{t('sequenceReskinTitle')}</Typography.Title>
+    <Segmented<ReskinView> value={view} onChange={setView} style={{ marginBottom: 12 }}
+      options={(['sequence', 'advanced'] as const).map(value => ({ value, label: advancedCopy[lang].views[value] }))} />
+    {view === 'advanced' && <AdvancedReskin lang={lang} />}
+    {view === 'sequence' && <>
     {!sources.length && <Typography.Paragraph>{{
       en: 'To edit a recovered atlas, add the original motion sources in the same order and with the same grids used for the hosted job. You can download the recovered files at any time.',
       zh: '要编辑领取的图集，请按云端任务中的顺序添加原始动作素材，并使用相同的网格。领取的文件可随时下载。',
@@ -245,6 +258,7 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
         onAdd={source => { setSources(current => [...current, source]); setError('') }} onError={setError} />
       <label><input type="checkbox" checked={autoSplit} onChange={e => setAutoSplit(e.target.checked)} /> {words[0]}</label>
       {autoSplit && <label>{words[1]} <InputNumber min={1} max={64} precision={0} value={gap} onChange={v => setGap(v ?? 1)} /></label>}
+      <DedupeToggle checked={settings.dedupeFrames === true} disabled={busy} lang={lang} onChange={dedupeFrames => setSettings({ ...settings, dedupeFrames })} />
       <Flex gap={12}>{([{label: 'spriteColumns', value: columns, set: setColumns}, {label: 'spriteRows', value: rows, set: setRows}]).map(field =>
         <label key={field.label}>{t(field.label)} <InputNumber disabled={autoSplit} aria-label={t(field.label)} min={1} max={GRID_LIMIT} precision={0} value={field.value}
           onChange={n => n && field.set(Math.min(GRID_LIMIT, Math.max(1, n)))} /></label>)}</Flex>
@@ -273,6 +287,7 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
       </select></label>}
       {error && <Alert type="error" title={error}/>}
       {info && <Typography.Text type="success">{info}</Typography.Text>}
+      {repeatNote && <Typography.Text type={repeatNote.type} role="status">{repeatNote.text}</Typography.Text>}
       <Flex gap={8} align="center" wrap>
         <Button type="primary" disabled={busy || !sources.length || !appearance.trim()} onClick={generate}>{t('hd2dGenerateSheet')}</Button>
         {pageStatus && pageStatus.next >= 0 && <>
@@ -288,5 +303,5 @@ export default function QuickReskin({ onBack, backLabel, localSource, initialPre
       <ReskinDraws draws={runs.draws} planned={runs.planned} active={runs.active} setActive={runs.setActive} change={runs.changeDraw}
         busy={busy} pixelArt={runs.meta.pixelArt} backdrop={runs.meta.backdrop} copy={extra} />
       <MannequinStageExport draws={runs.draws} active={runs.active} />
-    </Flex></Card>
+    </Flex></>}</Card>
 }
