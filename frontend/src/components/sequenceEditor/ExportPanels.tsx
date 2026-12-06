@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Flex, Input, InputNumber, Typography } from 'antd'
 import { sequenceAtlas, type SequenceFrame } from '../../lib/sequenceFrames'
 import { downloadBlob } from '../../lib/imageFileInput'
-import { actionNameProblem, MAX_ACTION_NAME, namedSheetJson, sequenceGodotExample, type ActionNameProblem } from '../../lib/sequenceExports'
+import { actionNameProblem, MAX_ACTION_NAME, namedSheetJson, namedSpriteJson, sequenceGodotExample, type ActionNameProblem } from '../../lib/sequenceExports'
 import { exportLoop, MAX_LOOP_COUNT, type LoopRange } from '../../lib/sequenceSelection'
 import { fill, type SequenceEditorCopy } from './sequenceEditorCopy'
 
@@ -69,14 +69,14 @@ const PROBLEM_COPY: Record<ActionNameProblem, keyof SequenceEditorCopy> = {
   empty: 'nameEmpty', long: 'nameLong', characters: 'nameCharacters', reserved: 'nameReserved', trailing: 'nameTrailing',
 }
 
-/** Downloads <name>.png and <name>.json (action, image, per-frame atlas rects and durations). */
+/** Downloads <name>.png and <name>.json (TexturePacker / Aseprite hash frames and meta plus the FrameRonin sheet fields). */
 export function NamedExportPanel({ exportFrames, columns, busy, run, copy }: ExportPanelProps) {
   const [name, setName] = useState('')
   const problem = actionNameProblem(name)
   const save = () => run(async () => {
     const action = name.trim()
     const atlas = await sequenceAtlas([...exportFrames], columns)
-    const json = namedSheetJson(action, frameInfo(exportFrames), columns)
+    const json = namedSpriteJson(action, frameInfo(exportFrames), columns)
     downloadBlob(atlas, `${action}.png`)
     downloadBlob(new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }), `${action}.json`)
   })

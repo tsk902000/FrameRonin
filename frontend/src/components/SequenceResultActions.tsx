@@ -3,6 +3,10 @@ import { Alert, Button, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { SequenceFrame } from '../lib/sequenceFrames'
 import { defaultOneClick, oneClickSheet, type OneClickStage } from '../lib/sequenceOneClick'
+import { frameFile, type ResultVersion } from '../lib/sequenceVersions'
+import { ContinuePicker } from './sequenceResult/ContinuePicker'
+import { sequenceResultCopy } from './sequenceResult/sequenceResultCopy'
+import type { ContinueSource } from './sequenceResult/useDualResult'
 
 export type ContinueSlot = 'primary' | 'start'
 
@@ -23,20 +27,20 @@ interface Props {
   applyProcessed: (file: File) => Promise<void>
   sendFrame: (file: File, slot: ContinueSlot) => void
   reskin: (frames: SequenceFrame[]) => void
+  /** Results offered by the continue-from-frame picker (all variants, both versions). */
+  sources?: readonly ContinueSource[]
+  activeId?: number
+  activeVersion?: ResultVersion
 }
 
-function framePng(frame: SequenceFrame, index: number): Promise<File> {
-  return new Promise((resolve, reject) => frame.canvas.toBlob((blob) => (blob
-    ? resolve(new File([blob], `result-frame-${index + 1}.png`, { type: 'image/png' }))
-    : reject(new Error('PNG'))), 'image/png'))
-}
-
-export default function SequenceResultActions({ sheet, frames, currentIndex, disabled, canReference, applyProcessed, sendFrame, reskin }: Props) {
+export default function SequenceResultActions({ sheet, frames, currentIndex, disabled, canReference, applyProcessed, sendFrame, reskin, sources, activeId, activeVersion = 'cutout' }: Props) {
   const { lang } = useLanguage()
   const c = COPY[lang]
+  const picker = sequenceResultCopy[lang]
   const [stage, setStage] = useState<OneClickStage | 'done' | null>(null)
   const [error, setError] = useState('')
   const [slot, setSlot] = useState<ContinueSlot>('primary')
+  const [picking, setPicking] = useState(false)
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
   const running = stage !== null && stage !== 'done'
@@ -55,9 +59,12 @@ export default function SequenceResultActions({ sheet, frames, currentIndex, dis
   }
   async function continueFrom() {
     const index = Math.min(Math.max(0, currentIndex()), frames.length - 1)
-    try { sendFrame(await framePng(frames[index], index), slot); setError('') }
+    try { sendFrame(await frameFile(frames[index], index), slot); setError('') }
     catch { setError(c.continueFailed) }
   }
+  const slotSelect = <label>{c.slot} <select aria-label={c.slot} value={slot} onChange={(e) => setSlot(e.target.value as ContinueSlot)}>
+    {(['primary', 'start'] as const).map((value) => <option key={value} value={value}>{c.slots[value]}</option>)}
+  </select></label>
   return <Flex vertical gap={8} style={{ margin: '8px 0' }}>
     <Flex gap={8} wrap align="center">
       <Button type="primary" disabled={disabled || running} onClick={() => void autoProcess()}>{c.oneClick}</Button>
@@ -66,13 +73,14 @@ export default function SequenceResultActions({ sheet, frames, currentIndex, dis
     <Typography.Text type="secondary">{c.oneClickHint}</Typography.Text>
     {canReference && <>
       <Flex gap={8} wrap align="center">
-        <label>{c.slot} <select aria-label={c.slot} value={slot} onChange={(e) => setSlot(e.target.value as ContinueSlot)}>
-          {(['primary', 'start'] as const).map((value) => <option key={value} value={value}>{c.slots[value]}</option>)}
-        </select></label>
+        {slotSelect}
         <Button disabled={disabled || !frames.length} onClick={() => void continueFrom()}>{c.continue}</Button>
+        {sources && sources.length > 0 && <Button disabled={disabled} onClick={() => setPicking(true)}>{picker.pick}</Button>}
         <Button disabled={disabled || frames.length < 2} onClick={() => reskin([...frames])}>{c.reskin}</Button>
       </Flex>
       <Typography.Text type="secondary">{c.continueHint} {c.reskinHint}</Typography.Text>
+      {picking && sources && <ContinuePicker open onClose={() => setPicking(false)} sources={sources} initialId={activeId} initialVersion={activeVersion}
+        slotControl={slotSelect} onPick={file => { sendFrame(file, slot); setError('') }} />}
     </>}
     {error && <Alert type="error" title={error} />}
   </Flex>

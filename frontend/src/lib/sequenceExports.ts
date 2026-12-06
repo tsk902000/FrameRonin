@@ -58,6 +58,71 @@ export function namedSheetJson(action: string, frames: readonly SheetFrameInfo[]
   }
 }
 
+interface HashRect { x: number; y: number; w: number; h: number }
+
+/** One frame in the TexturePacker / Aseprite "hash" layout. */
+export interface HashFrame {
+  frame: HashRect
+  rotated: false
+  trimmed: false
+  spriteSourceSize: HashRect
+  sourceSize: { w: number; h: number }
+  duration: number
+}
+
+export interface HashFrameTag {
+  name: string
+  from: number
+  to: number
+  direction: 'forward'
+}
+
+/**
+ * Named export JSON: `frames` and `meta` follow the TexturePacker / Aseprite hash schema so engine importers
+ * (Phaser, PixiJS, Aseprite importers for Godot and Unity) can read it; the FrameRonin sheet fields stay at the
+ * top level, with the per-frame rectangles moved to `cells`.
+ */
+export interface NamedSpriteJson extends Omit<NamedSheetJson, 'frames'> {
+  frames: Record<string, HashFrame>
+  meta: {
+    app: string
+    version: string
+    image: string
+    format: 'RGBA8888'
+    size: { w: number; h: number }
+    scale: string
+    frameTags: HashFrameTag[]
+  }
+  cells: NamedSheetFrame[]
+}
+
+export const NAMED_EXPORT_VERSION = '1.0'
+
+/** `<action>_000`-style frame keys, zero-padded to at least three digits. */
+export function namedFrameKey(action: string, index: number, total: number): string {
+  return `${action}_${String(index).padStart(Math.max(3, String(total - 1).length), '0')}`
+}
+
+export function namedSpriteJson(action: string, frames: readonly SheetFrameInfo[], columns: number): NamedSpriteJson {
+  const sheet = namedSheetJson(action, frames, columns)
+  const hash: Record<string, HashFrame> = {}
+  for (const cell of sheet.frames) {
+    hash[namedFrameKey(action, cell.index, sheet.frames.length)] = {
+      frame: { x: cell.x, y: cell.y, w: cell.w, h: cell.h }, rotated: false, trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w: cell.w, h: cell.h }, sourceSize: { w: cell.w, h: cell.h }, duration: cell.durationMs,
+    }
+  }
+  const { frames: cells, ...fields } = sheet
+  return {
+    ...fields, frames: hash, cells,
+    meta: {
+      app: 'FrameRonin', version: NAMED_EXPORT_VERSION, image: sheet.image, format: 'RGBA8888',
+      size: { w: sheet.columns * sheet.frameWidth, h: sheet.rows * sheet.frameHeight }, scale: '1',
+      frameTags: [{ name: action, from: 0, to: cells.length - 1, direction: 'forward' }],
+    },
+  }
+}
+
 function sequenceMotion(json: NamedSheetJson): MotionData {
   return {
     version: 1, image: { file: 'sequence.png', width: json.columns * json.frameWidth, height: json.rows * json.frameHeight },
