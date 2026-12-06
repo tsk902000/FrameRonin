@@ -21,6 +21,7 @@ export {
   LEGACY_CATALOGUE_WAVE, ROOF_LABELS, searchPresets,
   STYLE_LABELS, VARIANT_LABELS, type BuildingPreset, type PresetFilter,
 } from './buildingCatalog'
+export { LOOK_LABELS, PRESET_THEMES, type PresetLook, type PresetTheme } from './buildingPresetThemes'
 export { applyOverrides, buildTown, generateTown, localExtents, nearestStreetYaw, placedInTown, rectPointDistance } from './townLayout'
 export { facing, renderTownScene, transform3D, type SceneOptions } from './buildingScene'
 

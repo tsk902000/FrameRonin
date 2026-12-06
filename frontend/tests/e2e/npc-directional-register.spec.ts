@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { defaultGameplay, frameDuration, NPC_DIRECTIONS_8, type NpcDirection, type NpcEntry } from '../../src/lib/npcLibrary'
 import { readNpcEntry } from '../../src/lib/npcLibraryValidate'
 import { directionalPick } from '../../src/lib/npcDirections'
-import { sampleFrames } from '../../src/lib/npcDirectionalSheet'
+import { planDirectionalSheet, sampleFrames, type DirectionalSource } from '../../src/lib/npcDirectionalSheet'
 import type { NpcRecord } from '../../src/lib/npcLibraryArchive'
 import { buildNpcGodotProject } from '../../src/lib/npcGodotProject'
 
@@ -87,23 +87,29 @@ async function register(page: Page, name: string, cell: number, frames?: number)
 
 // ---------- Action Pack ----------
 
-async function finishActionPack(page: Page): Promise<void> {
+type PackAction = 'Walk' | 'Run' | 'Idle' | 'Attack'
+const PACK_ACTIONS: readonly PackAction[] = ['Walk', 'Run', 'Idle', 'Attack']
+
+/** Runs a mirrored (five-direction) pack of the given actions; attacks get a 6 × 4 atlas, the loops 6 × 6. */
+async function finishActionPack(page: Page, actions: readonly PackAction[] = ['Walk', 'Idle']): Promise<void> {
   await home(page)
   await page.getByRole('button', { name: /eight.direction action pack/i }).click()
   const compass = await atlas(page, 3, 3, 8)
-  const animation = await atlas(page, 6, 6, 64)
+  const loop = await atlas(page, 6, 6, 64), strike = await atlas(page, 6, 4, 64)
   let calls = 0
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     calls++
-    await route.fulfill({ contentType: 'image/png', body: animation })
+    const attack = (route.request().postDataBuffer()?.toString('latin1') ?? '').includes(' attack action')
+    await route.fulfill({ contentType: 'image/png', body: attack ? strike : loop })
   })
   await page.getByLabel('Turnaround PNG').setInputFiles({ name: 'compass.png', mimeType: 'image/png', buffer: compass })
-  for (const action of ['Run', 'Attack']) await page.getByRole('checkbox', { name: action, exact: true }).uncheck()
-  await page.getByRole('button', { name: 'Prepare jobs (10)' }).click()
+  for (const action of PACK_ACTIONS.filter(a => !actions.includes(a))) await page.getByRole('checkbox', { name: action, exact: true }).uncheck()
+  await page.getByRole('button', { name: `Prepare jobs (${actions.length * 5})` }).click()
   await page.getByLabel('Local connection token').fill('fixture')
   await page.getByRole('button', { name: 'Run pending jobs' }).click()
-  await expect(page.getByText('Idle · backLeft · done')).toBeVisible({ timeout: 60_000 })
-  expect(calls).toBe(10)
+  const last = PACK_ACTIONS.filter(a => actions.includes(a)).at(-1)
+  await expect(page.getByText(`${last} · backLeft · done`)).toBeVisible({ timeout: 90_000 })
+  expect(calls).toBe(actions.length * 5)
 }
 
 /** [planar x, planar z, clip, mirrored] for every screen direction, as the studio preview picks the walk clip. */
@@ -118,17 +124,26 @@ function walkCases(npc: NpcEntry): [number, number, string, boolean][] {
 }
 
 test('Action Pack registers a directional NPC that the studio previews per direction', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   await finishActionPack(page)
   await register(page, 'Walker', 64, 6)
-  await expect(page.getByText('Saved “Walker”: 10 clips, 8 directions.', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Saved “Walker”: 16 clips, 8 directions.', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
 
+  // The three right-hand sides Action Pack fills by mirroring are stored as flipped frames, so every direction has a real clip.
   const { npc, sprite } = await storedRecord(page, 'walker')
-  const facings = ['down', 'up', 'left', 'down_left', 'up_left']
-  expect(Object.keys(npc.clips).sort()).toEqual(['idle', 'walk'].flatMap(action => facings.map(d => `${action}_${d}`)).sort())
-  expect(npc.sheet).toEqual({ width: 6 * 64, height: 10 * 64 })
+  expect(Object.keys(npc.clips).sort()).toEqual(['idle', 'walk'].flatMap(action => NPC_DIRECTIONS_8.map(d => `${action}_${d}`)).sort())
+  expect(npc.sheet).toEqual({ width: 6 * 64, height: 16 * 64 })
   expect(npc.directions?.mode).toBe(8)
-  expect(npc.directions?.clips.walk).toEqual(Object.fromEntries(facings.map(d => [d, `walk_${d}`])))
+  expect(npc.directions?.clips.walk).toEqual(Object.fromEntries(NPC_DIRECTIONS_8.map(d => [d, `walk_${d}`])))
+  expect(walkCases(npc).every(([, , , mirrored]) => !mirrored)).toBe(true)
+  for (const [copy, source] of [['walk_right', 'walk_left'], ['idle_down_right', 'idle_down_left'], ['walk_up_right', 'walk_up_left']]) {
+    expect(npc.clips[copy].frames.map(frame => frame.duration)).toEqual(npc.clips[source].frames.map(frame => frame.duration))
+    // The fixture figure spans x 21..41 of its 64 px cell; the flipped copy spans 22..42 with the same colours.
+    const at = (clip: string, x: number): [number, number] => [npc.clips[clip].frames[1].x + x, npc.clips[clip].frames[1].y + 50]
+    const [sourceLeft, sourceRight, copyLeft, copyRight] = await pixelsAt(page, sprite, [at(source, 21), at(source, 42), at(copy, 21), at(copy, 42)])
+    expect([sourceLeft[3], sourceRight[3], copyLeft[3], copyRight[3]], copy).toEqual([255, 0, 0, 255])
+    expect(copyRight, copy).toEqual(sourceLeft)
+  }
   // 36 frames of 100 ms sampled to 6 keep the 3.6 s loop: each frame carries 600 ms, fps 2 is only the rounded fallback.
   expect(npc.clips.walk_down).toMatchObject({ fps: 2, loop: true })
   expect(npc.clips.walk_down.frames).toHaveLength(6)
@@ -141,23 +156,42 @@ test('Action Pack registers a directional NPC that the studio previews per direc
   const [first] = await pixelsAt(page, sprite, [[npc.clips.walk_up.frames[0].x + 32, npc.clips.walk_up.frames[0].y + 50]])
   expect(first[3]).toBe(255)
 
+  // Turning the copies off registers only the generated sides, as before: the right-hand sides play mirrored.
+  await page.getByRole('checkbox', { name: 'Store mirrored sides as frames' }).uncheck()
+  await register(page, 'Mirrored legacy', 64, 6)
+  await expect(page.getByText('Saved “Mirrored legacy”: 10 clips, 8 directions.', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  const legacy = await storedRecord(page, 'mirrored-legacy')
+  const facings = ['down', 'up', 'left', 'down_left', 'up_left']
+  expect(Object.keys(legacy.npc.clips).sort()).toEqual(['idle', 'walk'].flatMap(action => facings.map(d => `${action}_${d}`)).sort())
+  expect(legacy.npc.sheet).toEqual({ width: 6 * 64, height: 10 * 64 })
+  expect(legacy.npc.directions?.clips.walk).toEqual(Object.fromEntries(facings.map(d => [d, `walk_${d}`])))
+
   // NPC studio: the editor's direction pad and the gallery's wandering preview play the directional clips.
   await home(page)
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'NPC plugin', exact: true }).click()
-  await page.getByRole('button', { name: 'Open Walker' }).click()
-  await page.getByLabel('Preview action').selectOption('walk')
   const pad = page.getByRole('group', { name: 'Direction preview' })
+  await page.getByRole('button', { name: 'Open Walker', exact: true }).click()
+  await page.getByLabel('Preview action').selectOption('walk')
   await pad.getByRole('button', { name: 'Right', exact: true }).click()
-  await expect(page.getByText('Plays walk_left mirrored')).toBeVisible()
+  await expect(page.getByText('Plays walk_right', { exact: true })).toBeVisible()
   await pad.getByRole('button', { name: 'Up-left', exact: true }).click()
   await expect(page.getByText('Plays walk_up_left', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Open Mirrored legacy', exact: true }).click()
+  await page.getByLabel('Preview action').selectOption('walk')
+  await pad.getByRole('button', { name: 'Right', exact: true }).click()
+  await expect(page.getByText('Plays walk_left mirrored')).toBeVisible()
   await page.getByRole('tab', { name: 'Gallery', exact: true }).click()
-  const walker = page.getByRole('img', { name: 'Walker wandering preview' }).locator('.npc-lib-wander-walker')
-  for (const [direction, clip, mirrored] of [['down', 'walk_down', 'false'], ['right', 'walk_left', 'true'], ['up', 'walk_up', 'false']]) {
-    await expect(walker).toHaveAttribute('data-direction', direction, { timeout: 10_000 })
-    await expect(walker.locator('.npc-lib-direction-view')).toHaveAttribute('data-clip', clip)
-    await expect(walker.locator('.npc-lib-direction-view')).toHaveAttribute('data-mirrored', mirrored)
+  const wanderer = (name: string) => page.getByRole('img', { name: `${name} wandering preview`, exact: true }).locator('.npc-lib-wander-walker')
+  for (const [name, cases] of [
+    ['Walker', [['down', 'walk_down', 'false'], ['right', 'walk_right', 'false'], ['up', 'walk_up', 'false']]],
+    ['Mirrored legacy', [['down', 'walk_down', 'false'], ['right', 'walk_left', 'true'], ['up', 'walk_up', 'false']]],
+  ] as const) {
+    for (const [direction, clip, mirrored] of cases) {
+      await expect(wanderer(name)).toHaveAttribute('data-direction', direction, { timeout: 10_000 })
+      await expect(wanderer(name).locator('.npc-lib-direction-view')).toHaveAttribute('data-clip', clip)
+      await expect(wanderer(name).locator('.npc-lib-direction-view')).toHaveAttribute('data-mirrored', mirrored)
+    }
   }
 
   if (!GODOT || !existsSync(GODOT)) {
@@ -165,11 +199,58 @@ test('Action Pack registers a directional NPC that the studio previews per direc
     return
   }
   const walkerRecord: NpcRecord = { npc, pack: 'action-pack', sprite: sprite as unknown as Blob, savedAt: 1 }
+  const legacyRecord: NpcRecord = { npc: legacy.npc, pack: 'action-pack', sprite: legacy.sprite as unknown as Blob, savedAt: 1 }
   const hero: NpcRecord = { ...walkerRecord, npc: { ...npc, id: 'hero', meta: { ...npc.meta, displayName: 'Hero' }, gameplay: defaultGameplay('player') } }
+  const checks = [{ npc: 'walker', cases: walkCases(npc) }, { npc: 'mirrored-legacy', cases: walkCases(legacy.npc) }]
   for (const dimension of ['2d', '3d'] as const) {
     const dir = test.info().outputPath(`action-pack-${dimension}`)
-    await godotSmoke(await buildNpcGodotProject([hero, walkerRecord], dimension), dir, { npc: 'walker', cases: walkCases(npc) })
+    await godotSmoke(await buildNpcGodotProject([hero, walkerRecord, legacyRecord], dimension), dir, { checks })
   }
+})
+
+test('mirrored copies that would break the sheet limits are left out, and only those', () => {
+  const load = async (): Promise<readonly HTMLCanvasElement[]> => []
+  const sources: DirectionalSource[] = (['walk', 'run', 'idle', 'attack'] as const).flatMap(action => {
+    const frameCount = action === 'attack' ? 24 : 36
+    const real = (['down', 'up', 'left', 'down_left', 'up_left'] as const).map(direction => ({ action, direction, loop: true, frameMs: 100, frameCount, load }))
+    const copies = (['right', 'down_right', 'up_right'] as const).map(direction => ({ action, direction, loop: true, frameMs: 100, frameCount, load, mirrored: true }))
+    return [...real, ...copies]
+  })
+  // 32 rows of 128 px with 24 columns fit (3072 × 4096 px).
+  const small = planDirectionalSheet([...sources, sources[0]], { cell: 128, maxFrames: 24 })
+  expect(small).toMatchObject({ droppedMirrors: 0, layout: { columns: 24, width: 3072, height: 4096 } })
+  expect(small.sources).toHaveLength(32)
+  // 32 rows of 256 px would be 6144 × 8192 px (over 32 MP); the 20 generated rows still fit (6144 × 5120).
+  const large = planDirectionalSheet(sources, { cell: 256, maxFrames: 24 })
+  expect(large).toMatchObject({ droppedMirrors: 12, layout: { width: 6144, height: 5120 } })
+  expect(large.sources.every(source => !source.mirrored)).toBe(true)
+  expect(large.sources).toHaveLength(20)
+  // When even the generated rows break a limit, registering fails with the readable size error.
+  expect(() => planDirectionalSheet(sources, { cell: 256, maxFrames: 36 })).toThrow('The sheet would be 9216×5120 px')
+  expect(() => planDirectionalSheet(sources.filter(source => !source.mirrored), { cell: 256, maxFrames: 36 })).toThrow('9216×5120')
+})
+
+test('Action Pack tells the user when flipped copies do not fit and keeps mirrored playback for them', async ({ page }) => {
+  test.setTimeout(300_000)
+  await finishActionPack(page, PACK_ACTIONS)
+  // 32 rows of 256 px cells with 24 frames would be 6144 × 8192 px (over 32 MP): the 12 copies are left out.
+  await register(page, 'Big walker', 256, 24)
+  await expect(page.getByText('Saved “Big walker”: 20 clips, 8 directions.', { exact: false }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('12 mirrored sides did not fit the sheet limits, so they play mirrored.', { exact: false }).first()).toBeVisible()
+  const big = (await storedRecord(page, 'big-walker')).npc
+  expect(big.sheet).toEqual({ width: 24 * 256, height: 20 * 256 })
+  expect(Object.keys(big.clips).filter(name => /_(right|down_right|up_right)$/.test(name))).toEqual([])
+  expect(directionalPick(big.directions?.clips.attack, 'right', clip => Object.hasOwn(big.clips, clip))).toEqual({ clip: 'attack_left', mirrored: true })
+  // A smaller cell fits all 32 rows: every side of every action is stored as frames.
+  await register(page, 'Small walker', 64, 24)
+  await expect(page.getByText('Saved “Small walker”: 32 clips, 8 directions.', { exact: false }).first()).toBeVisible({ timeout: 90_000 })
+  const small = (await storedRecord(page, 'small-walker')).npc
+  expect(small.sheet).toEqual({ width: 24 * 64, height: 32 * 64 })
+  for (const action of ['walk', 'run', 'idle', 'attack'] as const) {
+    expect(directionalPick(small.directions?.clips[action], 'up_right', clip => Object.hasOwn(small.clips, clip))).toEqual({ clip: `${action}_up_right`, mirrored: false })
+  }
+  expect(small.clips.attack_right).toMatchObject({ loop: false })
+  expect(small.clips.attack_right.frames).toHaveLength(24)
 })
 
 // ---------- Perfect Eight Directions ----------
@@ -237,7 +318,9 @@ function runGodot(args: string[]): Promise<{ code: number; output: string }> {
     done({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, output: `${stdout}\n${stderr}` })))
 }
 
-async function godotSmoke(blob: Blob, dir: string, expectation: { npc: string; cases: [number, number, string, boolean][] }): Promise<void> {
+type DirectionCheck = { npc: string; cases: [number, number, string, boolean][] }
+
+async function godotSmoke(blob: Blob, dir: string, expectation: { checks: DirectionCheck[] }): Promise<void> {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
   const root = resolve(dir)
   for (const file of Object.values(zip.files)) {

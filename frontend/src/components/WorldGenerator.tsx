@@ -84,6 +84,12 @@ interface Props {
 /** Landform settings a refined terrain replaces. */
 const REFINED_HIDDEN: readonly (keyof WorldOptions)[] = ['shape', 'side', 'ridges', 'terraces', 'erosion']
 
+/** How a refined width outside the span range was kept: generated span, export scale and exported width. */
+const scaledNote = (o: WorldOptions, c: Copy) => c.refinedScaled(String(o.span), String(Math.round(o.exportScale * 1000) / 1000), String(Math.round(o.span * o.exportScale)))
+
+/** Names of the pinned town sites that had to be chosen again on the refined terrain ('' when none). */
+const movedSites = (world: GeneratedWorld) => world.sites.filter(site => site.pin === 'moved').map(site => `${site.id} ${site.name}`).join(', ')
+
 /** Largest flat town pad (half-size in metres) that still fits a world of this width. */
 const padLimit = (span: number) => Math.floor(Math.min(80, span * 0.2))
 
@@ -111,7 +117,9 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
     {onSwitchView && <div style={{ marginBottom: 12 }}><TerrainPluginSwitch view="world" onSwitch={onSwitchView} /></div>}
     <Typography.Paragraph type="secondary">{c.intro}</Typography.Paragraph>
     {terrain && <Alert type="info" showIcon style={{ marginBottom: 14 }} title={c.refined}
+      description={refined?.spanScale && refined.terrain === terrain ? scaledNote(refined.options, c) : undefined}
       action={<Button size="small" onClick={() => setTerrain(undefined)}>{c.discardRefined}</Button>} />}
+    {terrain && world && movedSites(world) && <Alert type="warning" showIcon style={{ marginBottom: 14 }} title={c.pinMoved(movedSites(world))} />}
     <Flex gap={28} wrap align="start">
       <div style={{ flex: '2 1 360px', minWidth: 0 }} aria-busy={pending}>
         <Tabs activeKey={view} onChange={key => setView(key as 'map' | '3d')} items={[{ key: 'map', label: c.overview }, { key: '3d', label: c.preview3d }]} />

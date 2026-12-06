@@ -4,6 +4,9 @@ extends RefCounted
 ## the node, x and z span -span/2..span/2, UV = grid position / (side - 1) so the exported splat material fits, and
 ## triangles that touch a hole sample are left out.
 
+## Fraction by which a fully wet sample darkens its colour (the web WET_DARKEN).
+const WET_DARKEN := 0.45
+
 
 ## Triangle indices in Godot's clockwise front-face order; a triangle touching a hole is skipped.
 static func indices(side: int, holes: PackedByteArray) -> PackedInt32Array:
@@ -65,17 +68,42 @@ static func uvs(side: int) -> PackedVector2Array:
 	return out
 
 
-## Slot colour per sample (painted terrains) or a plain grass-to-rock ramp by height.
-static func colors(side: int, heights: PackedFloat32Array, materials: PackedByteArray, slot_colors: PackedColorArray) -> PackedColorArray:
+## Colour per sample: the slot colour, then the tint (RGB plus amount) and the wetness darkening of painted terrains
+## (the web paintColors), or a plain grass-to-rock ramp by height.
+static func colors(side: int, heights: PackedFloat32Array, materials: PackedByteArray, slot_colors: PackedColorArray,
+		tint := PackedByteArray(), wetness := PackedByteArray()) -> PackedColorArray:
 	var out := PackedColorArray()
 	out.resize(side * side)
-	var painted := materials.size() == side * side and not slot_colors.is_empty()
-	for i in side * side:
-		if painted:
-			out[i] = slot_colors[mini(materials[i], slot_colors.size() - 1)]
-		else:
-			out[i] = Color(0.33, 0.45, 0.3).lerp(Color(0.62, 0.6, 0.55), heights[i])
+	var layers := {"heights": heights, "materials": materials, "slot_colors": slot_colors, "tint": tint, "wetness": wetness}
+	color_area(out, side, layers, Rect2i(0, 0, side, side))
 	return out
+
+
+## Recomputes the colours of `out` (side x side, changed in place) inside `area` from the layers (heights, materials,
+## slot_colors, tint, wetness), so a brush dab only recolours the samples it touched.
+static func color_area(out: PackedColorArray, side: int, layers: Dictionary, area: Rect2i) -> void:
+	var heights: PackedFloat32Array = layers["heights"]
+	var materials: PackedByteArray = layers["materials"]
+	var slot_colors: PackedColorArray = layers["slot_colors"]
+	var tint: PackedByteArray = layers["tint"]
+	var wetness: PackedByteArray = layers["wetness"]
+	var painted := materials.size() == side * side and not slot_colors.is_empty()
+	var tinted := tint.size() == side * side * 4
+	var wet := wetness.size() == side * side
+	var rect := area.intersection(Rect2i(0, 0, side, side))
+	for z in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var i := z * side + x
+			if not painted:
+				out[i] = Color(0.33, 0.45, 0.3).lerp(Color(0.62, 0.6, 0.55), heights[i])
+				continue
+			var color := slot_colors[mini(materials[i], slot_colors.size() - 1)]
+			if tinted and tint[i * 4 + 3] > 0:
+				color = color.lerp(Color8(tint[i * 4], tint[i * 4 + 1], tint[i * 4 + 2]), tint[i * 4 + 3] / 255.0)
+			if wet and wetness[i] > 0:
+				var dry := 1.0 - WET_DARKEN * wetness[i] / 255.0
+				color = Color(color.r * dry, color.g * dry, color.b * dry)
+			out[i] = color
 
 
 ## ArrayMesh with one surface; `cached` holds the index, UV and colour arrays, which change only with holes or paint.

@@ -2,8 +2,9 @@ extends SceneTree
 ## Headless check of a directional NPC registered from Action Pack or Perfect Eight Directions
 ## (driven by tests/e2e/npc-directional-register.spec.ts).
 ## Run: godot --headless --path <project> --script res://npc_direction_smoke.gd
-## res://direction_expect.json names the NPC and lists [planar x, planar z, clip, mirrored] cases that the
-## browser preview computed; moving the NPC that way must play the same clip with the same mirroring.
+## res://direction_expect.json lists checks, each naming an NPC with [planar x, planar z, clip, mirrored] cases
+## that the browser preview computed; moving the NPC that way must play the same clip with the same mirroring.
+## (A single {npc, cases} object is read as one check.)
 
 const MAIN := "res://main.tscn"
 const EXPECT := "res://direction_expect.json"
@@ -38,17 +39,24 @@ func _check_cases(npc, cases: Array) -> void:
 	npc.move_planar(Vector2.ZERO)
 
 
+func _check(check: Dictionary) -> void:
+	var npc = _find(str(check["npc"]))
+	_expect(npc != null, "no NPC %s in the scene" % check["npc"])
+	if npc != null:
+		_expect(npc.direction_clips.size() > 0, "%s has no directional clips" % check["npc"])
+		await _check_cases(npc, check["cases"])
+
+
 func _run() -> void:
 	var expect: Variant = JSON.parse_string(FileAccess.get_file_as_string(EXPECT))
 	_expect(typeof(expect) == TYPE_DICTIONARY, "no expectations in " + EXPECT)
 	if typeof(expect) == TYPE_DICTIONARY:
 		change_scene_to_file(MAIN)
 		await create_timer(SETTLE_SECONDS).timeout
-		var npc = _find(str(expect["npc"]))
-		_expect(npc != null, "no NPC %s in the scene" % expect["npc"])
-		if npc != null:
-			_expect(npc.direction_clips.size() > 0, "%s has no directional clips" % expect["npc"])
-			await _check_cases(npc, expect["cases"])
+		var checks: Array = expect["checks"] if expect.has("checks") else [expect]
+		_expect(not checks.is_empty(), "no checks in " + EXPECT)
+		for check: Dictionary in checks:
+			await _check(check)
 	if failures.is_empty():
 		print("NPC direction smoke: OK")
 		quit(0)

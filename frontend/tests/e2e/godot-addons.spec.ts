@@ -14,7 +14,7 @@ import { applyBrush, generateTerrain, readProject, type Brush, type Terrain } fr
 import { applyPaint } from '../../src/lib/terrainPaint'
 import { controlMapsFromMaterials } from '../../src/lib/terrainSplat'
 import { terrainGodotProject } from '../../src/lib/terrainGodot'
-import { BUILDING_PRESETS, getClass } from '../../src/lib/buildingCatalog'
+import { BUILDING_CLASSES, BUILDING_PRESETS, getClass } from '../../src/lib/buildingCatalog'
 import { buildBody } from '../../src/lib/townLayout'
 import { renderTownScene } from '../../src/lib/buildingScene'
 import { defaultBuildingRecipe, recipeForClass } from '../../src/lib/buildingRecipe'
@@ -375,7 +375,11 @@ test('building add-on in Godot: every class rebuilds exactly like the web export
   const zip = new JSZip()
   writeGodotAddon(zip, 'building', await readAddon('building'))
   await extractZip(zip, dir)
-  const curved = presetTown(BUILDING_PRESETS), straight = presetTown(BUILDING_PRESETS.filter(p => p.variant === 0))
+  // Every class in all five classic variants plus a deterministic sample of the seasonal looks (all 4,275 would be slow).
+  const classic = BUILDING_PRESETS.filter(p => p.look === 'classic'), looks = BUILDING_PRESETS.filter((p, i) => p.look !== 'classic' && i % 37 === 0)
+  expect(new Set(classic.map(p => p.classId)).size).toBe(BUILDING_CLASSES.length)
+  expect(new Set(looks.map(p => p.look)).size).toBe(4)
+  const curved = presetTown([...classic, ...looks]), straight = presetTown(classic.filter(p => p.variant === 0))
   const scenes = {
     static_curved: renderTownScene(curved, { dayNight: true, curvedEaves: true }),
     editable_curved: renderTownScene(curved, { dayNight: true, curvedEaves: true, editableBuildings: true }),

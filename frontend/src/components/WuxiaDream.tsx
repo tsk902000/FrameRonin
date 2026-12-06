@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { Refinement, RefineSession } from '../lib/worldRefine'
 import type { WorldOptions } from '../lib/worldTypes'
-import { withDirection, withRefinedTerrain } from '../lib/wuxiaProject'
+import { refinedProject, withDirection, type RefinementRefusal } from '../lib/wuxiaProject'
 import { wuxiaCopy } from './wuxiaDream/wuxiaDreamCopy'
 import WuxiaGuide from './wuxiaDream/WuxiaGuide'
 import { useNpcRecords, useWuxiaProject } from './wuxiaDream/wuxiaHooks'
@@ -24,15 +24,23 @@ interface Props {
 export default function WuxiaDream({ onBack, onOpenTool, onRefineTerrain, refined }: Props) {
   const { lang } = useLanguage()
   const c = wuxiaCopy[lang]
-  const { project, update, replace, draft, draftSaved } = useWuxiaProject(lang)
+  const { project, update, replace, draft, draftSaved, assetsStatus } = useWuxiaProject(lang)
   const library = useNpcRecords()
   const [step, setStep] = useState(0)
-  const applied = useRef<Refinement | null>(null)
-  useEffect(() => {
-    if (!refined || applied.current === refined) return
-    applied.current = refined
-    update(p => withRefinedTerrain(p, refined))
-  }, [refined, update])
+  /** What of the last refinement did not fit the 8 MB project, if anything. */
+  const [refusal, setRefusal] = useState<RefinementRefusal | null>(null)
+  const [applied, setApplied] = useState<Refinement | null>(null)
+  if (refined && applied !== refined) {
+    // A terrain applied in the Terrain Editor becomes the project's terrain once, within the 8 MB file (refinedProject):
+    // too-large editor assets leave the project's own, and a terrain that cannot fit at all leaves the old project.
+    const result = refinedProject(project, refined)
+    setApplied(refined)
+    setRefusal(result.refusal ?? null)
+    if (result.project) replace(result.project)
+  }
+  const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
+  const assetWarning = refusal ? (refusal.part === 'assets' ? c.assetsTooLarge : c.terrainTooLarge)(megabytes(refusal.bytes))
+    : assetsStatus === 'notRestored' ? c.assetsNotRestored : assetsStatus === 'notKept' ? c.assetsNotKept : undefined
   function openStep(index: number) {
     setStep(index)
     document.getElementById('wuxia-workbench')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -47,6 +55,6 @@ export default function WuxiaDream({ onBack, onOpenTool, onRefineTerrain, refine
     </header>
     <WuxiaGuide copy={c} direction={project.direction} onDirection={direction => update(p => withDirection(p, direction))} onStep={openStep} />
     <WuxiaWorkbench project={project} update={update} replace={replace} lang={lang} copy={c} step={step} onStep={setStep} library={library} draft={draft} draftSaved={draftSaved} onOpenTool={onOpenTool}
-      onRefineTerrain={onRefineTerrain} />
+      onRefineTerrain={onRefineTerrain} assetWarning={assetWarning} />
   </main>
 }

@@ -134,18 +134,23 @@ test('projects hold up to 32 slots: format 5 above 16 slots, format 3 otherwise,
   expect(readProject(terrainProjectJson(back))).toEqual(back)
 })
 
-test('Wuxia projects with a refined terrain of more than 16 slots save as version 3 and still validate the slot limit', () => {
+test('Wuxia projects with a refined terrain of more than 16 slots save as version 3 (4 with pinned sites) and still validate the slot limit', () => {
   const base = defaultWuxiaProject('en', 'Wide town')
   const session = startRefinement(generateWorld(base.world))
   expect(session.terrain.paint.slots.map(s => s.name)).toEqual(WORLD_SLOTS.map(s => s.name))
   const terrain = { ...session.terrain, paint: widened(session.terrain.paint, 20) }
   const project = withRefinedTerrain(base, finishRefinement(session, terrain, base.world))
   const text = wuxiaProjectJson(project)
-  expect(JSON.parse(text).version).toBe(3)
+  // A refinement pins the town sites, which needs version 4 (world-refine-pins.spec.ts).
+  expect(JSON.parse(text).version).toBe(4)
   expect(readWuxiaProject(text).terrain!.paint!.slots).toHaveLength(20)
-  expect(() => readWuxiaProject(text.replace('"version": 3', '"version": 2'))).toThrow('Invalid Wuxia project: terrain')
+  expect(() => readWuxiaProject(text.replace('"version": 4', '"version": 2'))).toThrow('Invalid Wuxia project: terrain')
+  const unpinned = { ...project, terrain: { ...project.terrain!, sites: undefined } }
+  expect(JSON.parse(wuxiaProjectJson(unpinned)).version).toBe(3)
+  expect(readWuxiaProject(wuxiaProjectJson(unpinned)).terrain!.paint!.slots).toHaveLength(20)
   const narrow = withRefinedTerrain(base, finishRefinement(session, session.terrain, base.world))
-  expect(JSON.parse(wuxiaProjectJson(narrow)).version).toBe(2)
+  expect(JSON.parse(wuxiaProjectJson(narrow)).version).toBe(4)
+  expect(JSON.parse(wuxiaProjectJson({ ...narrow, terrain: { ...narrow.terrain!, sites: undefined } })).version).toBe(2)
 })
 
 test('above 16 slots the splat material reads one control map array and stays within the sampler budget', async () => {

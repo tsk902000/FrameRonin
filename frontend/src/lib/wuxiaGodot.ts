@@ -103,7 +103,8 @@ export async function writeWuxiaProject(zip: JSZip, input: WuxiaExportInput): Pr
   if (!placed) throw new Error('This world has no town site')
   // The town and roster are placed on the one-mesh terrain, so Wuxia worlds never use region tiling (an editable
   // add-on terrain is one mesh as well).
-  await writeGodotWorld(zip, { ...placed.world, options: { ...placed.world.options, regionTiles: 'off' } }, { addon: input.addon })
+  // Plant assets of the Asset Dock replace the procedural plants (world/vegetation/<kind>.glb|png).
+  await writeGodotWorld(zip, { ...placed.world, options: { ...placed.world.options, regionTiles: 'off' } }, { addon: input.addon, vegetation: { assets: project.assets } })
   zip.file(WUXIA_TOWN_SCENE, renderTownScene(placed.town, {
     heightAt: localGround(placed), rootName: 'Settlement', night: project.town.recipe.night, dayNight: true, curvedEaves: input.curvedEaves ?? true,
   }))

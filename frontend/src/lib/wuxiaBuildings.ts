@@ -1,5 +1,6 @@
 import type { BuildContext, BuildingClass, BuildParams, Part } from './buildingTypes'
-import { beam, box, column, DARK, flyingCorners, lantern, ornamentScale, railing, rotatePartsY, STONE, translateParts } from './buildingParts'
+import { beam, box, column, DARK, flyingCorners, lantern, ornamentScale, railing, rectangle, rotatePartsY, STONE, translateParts, upturnedEave } from './buildingParts'
+import { straightEaves } from './buildingEaves'
 import { buildRoof, door, GOLD, shade, wuxiaHall } from './buildingBodies'
 
 /** Original Chinese / wuxia building classes. Every class is assembled from Godot primitive meshes. */
@@ -46,6 +47,18 @@ export function polygonCorners(sides: number, rx: number, rz: number, offset: nu
   })
 }
 
+/**
+ * Curved ArrayMesh stand-in for a pagoda tier's primitive eave ring (and its flying corners): `corners` outline the tier
+ * top at height y, the eave reaches `flare` beyond it; the corners turn up when `upturn` and the eaves curve.
+ */
+export function tierEave(name: string, corners: [number, number][], y: number, flare: number, p: BuildParams, scale: number, upturn = true): Part {
+  return upturnedEave(name, corners, true, { y, flare, curve: p.eaveCurve, scale, color: p.tile, upturn: upturn && p.eaveCurve > 0 })
+}
+
+/** Top outline of a pagoda tier of this width: a 4-segment cylinder is an axis-aligned square, others a polygon. */
+export const tierOutline = (sides: number, size: number, spin: number): [number, number][] =>
+  sides === 4 ? rectangle(size, size) : polygonCorners(sides, size / 2, size / 2, spin)
+
 export function pagoda(ctx: BuildContext, sides: number): Part[] {
   const { p } = ctx, tiers = clamp(p.floors, 3, 9), base = Math.max(0.6, p.plinth), spin = sides === 4 ? 0 : Math.PI / sides
   const parts: Part[] = [{ name: 'Plinth', shape: 'cylinder', segments: sides, x: 0, y: base / 2, z: 0, w: p.width + 1.6, h: base, d: p.width + 1.6, ry: spin, color: STONE, solid: true }]
@@ -55,9 +68,11 @@ export function pagoda(ctx: BuildContext, sides: number): Part[] {
     parts.push({ name: `Tier${i}`, shape: 'cylinder', segments: sides, top: 0.96, x: 0, y: y + th / 2, z: 0, w: size, h: th, d: size, ry: spin, color: p.wall, role: 'wall', solid: i === 0 })
     const apothem = size / 2 * Math.cos(Math.PI / sides)
     parts.push(box(`Opening${i}`, 0, y + th * (i === 0 ? 0.35 : 0.5), apothem + 0.02, size * 0.22, th * (i === 0 ? 0.7 : 0.45), 0.08, i === 0 ? DARK : '#f0deb0', i === 0 ? {} : { role: 'glow' }))
-    const flare = 0.9 + p.eaveCurve * 0.5, ring = size + 2 * flare
-    parts.push({ name: `Eave${i}`, shape: 'cylinder', segments: sides, top: size / ring, x: 0, y: y + th + 0.18, z: 0, w: ring, h: 0.36, d: ring, ry: spin, color: p.tile })
-    parts.push(...flyingCorners(`Eave${i}`, polygonCorners(sides, ring / 2, ring / 2, spin), y + th, p.eaveCurve, p.tile, ornamentScale(size) * 0.8))
+    const flare = 0.9 + p.eaveCurve * 0.5, ring = size + 2 * flare, scale = ornamentScale(size) * 0.8
+    parts.push(...straightEaves([
+      { name: `Eave${i}`, shape: 'cylinder', segments: sides, top: size / ring, x: 0, y: y + th + 0.18, z: 0, w: ring, h: 0.36, d: ring, ry: spin, color: p.tile },
+      ...flyingCorners(`Eave${i}`, polygonCorners(sides, ring / 2, ring / 2, spin), y + th, p.eaveCurve, p.tile, scale),
+    ]), tierEave(`Eave${i}Curve`, tierOutline(sides, size, spin), y + th + 0.36, flare, p, scale))
     size *= 0.86; y += th + 0.36
   }
   const top = buildRoof(p, 'cuanjian', size, size, y, 'Top', sides)

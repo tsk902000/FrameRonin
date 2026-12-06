@@ -23,6 +23,7 @@ import { terrainGLB, type Terrain } from './terrain'
 import { writePaintedSplat } from './terrainGodot'
 import { terrainLayersScript } from './terrainGodotScripts'
 import type { TerrainPaint } from './terrainPaint'
+import { MAX_PLANT_SCALE, MIN_PLANT_SCALE, plantsFromVegetation } from './terrainPlants'
 import { terrainProjectJson } from './terrainProject'
 import { writeSplat } from './terrainSplat'
 import { writeVegetationAssets, type VegetationExportOptions } from './vegetationGodot'
@@ -91,13 +92,23 @@ async function writeFeatures(zip: JSZip, world: GeneratedWorld): Promise<{ water
  * from its material layer), or the 12-slot biome material library with its slot texture array. Returns the slot count.
  */
 async function writeWorldSplat(zip: JSZip, world: GeneratedWorld, layered: Terrain & { paint: TerrainPaint } | null,
-  clouds: { cover: number; scale: number }): Promise<number> {
-  if (layered) return (await writePaintedSplat(zip, 'world', layered, clouds)).slots
+  clouds: { cover: number; scale: number }, allLayers = false): Promise<number> {
+  if (layered) return (await writePaintedSplat(zip, 'world', layered, clouds, allLayers)).slots
   writeSplat(zip, {
     dir: 'world', side: world.terrain.side, slots: worldSplatSlots(world.options.exportScale), controls: worldControls(world),
     slotArray: worldSlotArray(), vertexColorMix: WORLD_BIOME_MIX, clouds,
   })
   return WORLD_SLOTS.length
+}
+
+/**
+ * The painted terrain with the plants the export shows (the world's vegetation, kept out of rivers, roads, pads and
+ * a Wuxia town): the Terrain add-on rebuilds the Vegetation node from terrain.project.json's plants.
+ */
+function withShownPlants(layered: Terrain & { paint: TerrainPaint }, world: GeneratedWorld): Terrain & { paint: TerrainPaint } {
+  const plants = plantsFromVegetation(world.vegetation, world.terrain.span)
+    .map(p => ({ ...p, scale: Math.min(MAX_PLANT_SCALE, Math.max(MIN_PLANT_SCALE, p.scale)) }))
+  return { ...layered, paint: { ...layered.paint, plants } }
 }
 
 /**
@@ -125,7 +136,8 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, option
   const editable = Boolean(options.addon)
   const plan = worldRegionPlan(world, editable)
   if (plan) assertRegionMemory(plan)
-  const layered = paintedWorldTerrain(world, world.options.exportScale)
+  const seeded = paintedWorldTerrain(world, world.options.exportScale)
+  const layered = editable ? withShownPlants(seeded, world) : seeded
   const painted = Boolean(terrain.paint) || editable
   const features = await writeFeatures(zip, world)
   const heightmap = world.detail
@@ -138,18 +150,19 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, option
   zip.file('world/heightmap.r16', heightmap.r16)
   zip.file('world/heightmap16.png', heightmap.png)
   const environment = { dir: 'world', span: terrain.span, relief: terrain.relief, weather: world.options.weather }
-  const slots = await writeWorldSplat(zip, world, painted ? layered : null, cloudSettings(environment))
+  const slots = await writeWorldSplat(zip, world, painted ? layered : null, cloudSettings(environment), editable)
   zip.file('world/biome_map.png', biomePng(world))
   zip.file('world/world.gd', WORLD_GD)
   zip.file('world/terrain_data.gd', TERRAIN_DATA_GD)
   zip.file('world/terrain_layers.gd', terrainLayersScript('world'))
   zip.file('world/' + NAVIGATION_SCRIPT, NAVIGATION_GD)
-  if (world.vegetation.length) zip.file('world/vegetation.gd', VEGETATION_GD)
+  if (world.vegetation.length || editable) zip.file('world/vegetation.gd', VEGETATION_GD)
   const assets = writeVegetationAssets(zip, 'world', options.vegetation?.assets)
   zip.file('world/water.gdshader', WATER_SHADER)
   writeEnvironmentFiles(zip, environment)
   const regions = plan ? { regions: { detail: plan.detail } } : {}
-  zip.file('world/world.tscn', worldScene(world, { ...features, editable, vegetation: options.vegetation, ...regions }))
+  const vegetation = editable ? { ...options.vegetation, scriptAlways: true, fromPlantList: true } : options.vegetation
+  zip.file('world/world.tscn', worldScene(world, { ...features, editable, vegetation, ...regions }))
   zip.file('world/README.txt', worldReadme({
     heightmap: heightmap.size, side: terrain.side, detail: world.detail?.side ?? 0, painted, slots, editable, assets,
     ...(plan ? { regions: { count: plan.count, cells: plan.cells, side: plan.side, detail: plan.detail } } : {}),

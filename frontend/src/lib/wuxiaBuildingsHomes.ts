@@ -1,7 +1,8 @@
 import type { BuildContext, Part } from './buildingTypes'
 import { beam, box, column, DARK, flyingCorners, ornamentScale, PAPER, railing, rotatePartsY, STONE, translateParts } from './buildingParts'
+import { straightEaves } from './buildingEaves'
 import { buildRoof, door, GOLD, shade, wuxiaHall } from './buildingBodies'
-import { pailou, polygonCorners } from './wuxiaBuildings'
+import { pailou, polygonCorners, tierEave } from './wuxiaBuildings'
 import { atLeast, clamp, masonry, PAVING, timber, WATER, withParams } from './wuxiaBuildingsCourt'
 import { prop, type PropKind, type PropSpec } from './wuxiaBuildingProps'
 
@@ -189,7 +190,9 @@ export function densePagoda(ctx: BuildContext): Part[] {
   ]
   for (let i = 0; i < n; i++) {
     const ring = size + 1.2
-    parts.push({ name: `Eave${i}`, shape: 'cylinder', segments: 4, top: size / ring, x: 0, y: y + 0.15, z: 0, w: ring * Math.SQRT2, h: 0.3, d: ring * Math.SQRT2, ry: Math.PI / 4, color: p.tile })
+    parts.push(...straightEaves([{ name: `Eave${i}`, shape: 'cylinder', segments: 4, top: size / ring, x: 0, y: y + 0.15, z: 0, w: ring * Math.SQRT2, h: 0.3, d: ring * Math.SQRT2, ry: Math.PI / 4, color: p.tile }]))
+    // The ring is a square turned 45° (corners on the axes, `size` from the centre); its sides lie 0.6 × √2 inside the rim.
+    parts.push(tierEave(`Eave${i}Curve`, polygonCorners(4, size, size, 0), y + 0.3, 0.6 * Math.SQRT2, p, ornamentScale(size) * 0.6, false))
     size *= 0.95
     parts.push({ name: `Band${i}`, shape: 'cylinder', segments: 4, x: 0, y: y + 0.525, z: 0, w: size * 0.92 * Math.SQRT2, h: 0.45, d: size * 0.92 * Math.SQRT2, ry: Math.PI / 4, color: p.wall })
     y += 0.75
@@ -211,9 +214,11 @@ export function woodPagoda(ctx: BuildContext): Part[] {
     parts.push({ name: `Tier${i}`, shape: 'cylinder', segments: 8, top: 0.97, x: 0, y: y + th / 2, z: 0, w: size, h: th, d: size, ry: spin, color: p.wall, role: 'wall', solid: i === 0 })
     parts.push({ name: `Rail${i}`, shape: 'cylinder', segments: 8, x: 0, y: y + 0.95, z: 0, w: deck - 0.1, h: 0.08, d: deck - 0.1, ry: spin, color: p.trim })
     polygonCorners(8, deck / 2 - 0.15, deck / 2 - 0.15, spin).forEach(([x, z], k) => parts.push(column(`Column${i}_${k}`, x, z, y + 0.15, th - 0.15, 0.18, p.trim)))
-    const ring = size + 2 * (0.9 + p.eaveCurve * 0.5)
-    parts.push({ name: `Eave${i}`, shape: 'cylinder', segments: 8, top: size / ring, x: 0, y: y + th + 0.18, z: 0, w: ring, h: 0.36, d: ring, ry: spin, color: p.tile })
-    parts.push(...flyingCorners(`Eave${i}`, polygonCorners(8, ring / 2, ring / 2, spin), y + th, p.eaveCurve, p.tile, ornamentScale(size) * 0.8))
+    const flare = 0.9 + p.eaveCurve * 0.5, ring = size + 2 * flare, scale = ornamentScale(size) * 0.8
+    parts.push(...straightEaves([
+      { name: `Eave${i}`, shape: 'cylinder', segments: 8, top: size / ring, x: 0, y: y + th + 0.18, z: 0, w: ring, h: 0.36, d: ring, ry: spin, color: p.tile },
+      ...flyingCorners(`Eave${i}`, polygonCorners(8, ring / 2, ring / 2, spin), y + th, p.eaveCurve, p.tile, scale),
+    ]), tierEave(`Eave${i}Curve`, polygonCorners(8, size / 2, size / 2, spin), y + th + 0.36, flare, p, scale))
     size *= 0.9
     y += th + 0.36
   }

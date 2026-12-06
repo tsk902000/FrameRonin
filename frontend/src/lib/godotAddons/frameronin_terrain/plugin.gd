@@ -1,7 +1,8 @@
 @tool
 extends EditorPlugin
-## FrameRonin Terrain: sculpt (raise, lower, smooth, flatten) and paint material slots on a FrameRoninTerrain node
-## in the 3D viewport. Each stroke is one undo step; saving the scene writes the terrain data files.
+## FrameRonin Terrain: sculpt (raise, lower, smooth, flatten), paint material slots, tint, wetness and holes, paint
+## and erase plants, and draw named regions on a FrameRoninTerrain node in the 3D viewport. Each stroke (or region
+## edit) is one undo step; saving the scene writes the terrain data files.
 
 const TerrainNode := preload("terrain_node.gd")
 const Toolbar := preload("terrain_toolbar.gd")
@@ -17,6 +18,8 @@ func _enter_tree() -> void:
 	toolbar = Toolbar.new()
 	toolbar.visible = false
 	toolbar.save_requested.connect(func() -> void: save_terrain(_terrain))
+	toolbar.region_renamed.connect(func(id: String, label: String) -> void: edit_regions("rename", id, label))
+	toolbar.region_removed.connect(func(id: String) -> void: edit_regions("remove", id, ""))
 	add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, toolbar)
 
 
@@ -38,6 +41,7 @@ func _edit(object: Object) -> void:
 	_terrain = object as TerrainNode
 	if _terrain != null:
 		toolbar.set_slots(_terrain.slot_names if _terrain.has_paint() else PackedStringArray())
+		toolbar.set_regions(_terrain.regions)
 
 
 func _make_visible(visible: bool) -> void:
@@ -107,7 +111,7 @@ func _button(event: InputEventMouseButton, hit: Variant) -> int:
 ## Starts a stroke with one dab at grid point `at` using the toolbar settings.
 func begin_stroke(at: Vector2) -> void:
 	end_stroke()
-	_stroke = {"before": _terrain.snapshot(), "last": at, "terrain": _terrain, "tool": toolbar.tool}
+	_stroke = {"before": _terrain.snapshot(), "last": at, "start": at, "terrain": _terrain, "tool": toolbar.tool}
 	_dab(at, at, true)
 
 
@@ -118,28 +122,67 @@ func _continue_stroke(at: Vector2) -> void:
 
 func _dab(from: Vector2, to: Vector2, first: bool) -> void:
 	var terrain: TerrainNode = _stroke["terrain"]
-	if _stroke["tool"] == "paint":
+	var tool: String = _stroke["tool"]
+	if tool == "region":
+		_stroke["corner"] = to
+	elif tool == "paint":
 		terrain.paint_stroke(from, to, toolbar.radius, toolbar.slot, first)
+	elif tool == "plants":
+		terrain.paint_plants_stroke(from, to, toolbar.radius, toolbar.kind, toolbar.density, toolbar.erase, first)
+	elif tool == "tint" or tool == "wetness" or tool == "hole":
+		terrain.paint_layer_stroke(from, to, tool, toolbar.radius, toolbar.strength, toolbar.color, toolbar.erase, first)
 	else:
-		terrain.sculpt_stroke(from, to, _stroke["tool"], toolbar.radius, toolbar.strength, toolbar.target, first)
+		terrain.sculpt_stroke(from, to, tool, toolbar.radius, toolbar.strength, toolbar.target, first)
 
 
-## Finishes the current stroke: rebuilds the collision and records one undo step.
+## Finishes the current stroke (a region drag adds the region): rebuilds the collision, re-grounds what stands on
+## the terrain and records one undo step.
 func end_stroke() -> void:
 	if _stroke.is_empty():
 		return
 	var terrain: TerrainNode = _stroke["terrain"]
 	var before: Dictionary = _stroke["before"]
 	var tool: String = _stroke["tool"]
+	var stroke := _stroke
 	_stroke = {}
 	if not is_instance_valid(terrain):
 		return
+	if tool == "region":
+		terrain.add_region(stroke["start"], stroke.get("corner", stroke["start"]), toolbar.region_name)
+		toolbar.set_regions(terrain.regions)
 	terrain.end_stroke()
+	_record(terrain, tool, before)
+
+
+## One undo step from `before` to the terrain's current state; none when nothing changed (a click with no effect,
+## or a region drag without a name).
+func _record(terrain: TerrainNode, tool: String, before: Dictionary) -> void:
+	if TerrainNode.same_state(before, terrain.snapshot()):
+		return
 	var undo := get_undo_redo()
 	undo.create_action("FrameRonin terrain: " + Toolbar.text(tool), UndoRedo.MERGE_DISABLE, terrain)
 	undo.add_do_method(terrain, "restore", terrain.snapshot())
 	undo.add_undo_method(terrain, "restore", before)
+	undo.add_do_method(self, "_show_regions", terrain)
+	undo.add_undo_method(self, "_show_regions", terrain)
 	undo.commit_action(false)
+
+
+func _show_regions(terrain: TerrainNode) -> void:
+	if terrain == _terrain and toolbar != null:
+		toolbar.set_regions(terrain.regions)
+
+
+## Renames ("rename") or removes ("remove") a region of the selected terrain as one undo step.
+func edit_regions(action: String, id: String, label: String) -> bool:
+	if _terrain == null or not is_instance_valid(_terrain):
+		return false
+	var before := _terrain.snapshot()
+	var done := _terrain.rename_region(id, label) if action == "rename" else _terrain.remove_region(id)
+	if done:
+		toolbar.set_regions(_terrain.regions)
+		_record(_terrain, "region", before)
+	return done
 
 
 # ---------- saving ----------
@@ -182,6 +225,8 @@ static func scene_of(terrain: Node) -> String:
 	return root.scene_file_path
 
 
+## Godot calls this when any scene is saved (and on Save All) without saying which scene, so every terrain with
+## unsaved edits, in any open scene tab, is written. A terrain's file is its own data, not part of a scene.
 func _save_external_data() -> void:
 	for terrain in dirty_terrains():
 		save_terrain(terrain)

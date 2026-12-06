@@ -4,6 +4,7 @@ import { resolveParams, roofFor, type BuildingRecipe } from './buildingRecipe'
 import { DEG, distanceToSegment, footprintCorners, footprintsOverlap, partMesh, partTransform, seededRandom, transformPoint } from './buildingMath'
 import { uniqueNames } from './buildingParts'
 import { partsFor } from './buildingEaves'
+import { FOURTH_CENTREPIECE_TOWERS } from './styleBuildingsFourth'
 import { enclosureItems, enclosurePolygon, LANDMARK_RADIUS, landmarkParts, segmentCrossing, STREET_COLORS, streetRunOut } from './townFeatures'
 
 /** Town generator: street geometry first, then street-facing plots, a landmark plaza and an optional enclosure. */
@@ -300,7 +301,7 @@ export function townBounds(items: readonly TownItem[], streets: readonly Street[
 /** Categories whose non-plot classes (pagodas, pavilions, archways, clock towers) can stand at the town centre. */
 const CENTREPIECE_CATEGORIES = ['sacred', 'civic']
 /** Defence towers that can also stand at the town centre (gate towers, wall segments and bridges cannot). */
-const CENTREPIECE_TOWERS = ['wx-watchtower', 'wl-lookout', 'wx-beacon-tower']
+const CENTREPIECE_TOWERS = ['wx-watchtower', 'wl-lookout', 'wx-beacon-tower', ...FOURTH_CENTREPIECE_TOWERS]
 
 function isCentrepiece(cls: BuildingClass): boolean {
   return !cls.plot && (CENTREPIECE_CATEGORIES.includes(cls.category) || CENTREPIECE_TOWERS.includes(cls.id))

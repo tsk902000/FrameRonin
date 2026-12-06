@@ -1,11 +1,13 @@
 @tool
 extends EditorPlugin
-## Test-only plugin (tests/e2e/godot-addons.spec.ts): drives the FrameRonin add-ons inside a headless editor.
-## res://selftest.json picks the task ("terrain", "npc" or "building") and its expectations. The plugin prints
+## Test-only plugin (tests/e2e/godot-addons.spec.ts, terrain-addon-layers.spec.ts): drives the FrameRonin add-ons
+## inside a headless editor. res://selftest.json picks the task ("terrain", "terrain_layers" in
+## terrain_layers_task.gd, "npc" or "building") and its expectations. The plugin prints
 ## "Add-on editor self-test: OK" or the failures and quits the editor with exit code 0 or 1.
 ## Add-on nodes and plugins are held in untyped variables because their scripts differ per task.
 
 const VIEW_SIZE := 200
+const TerrainLayersTask := preload("terrain_layers_task.gd")
 
 var failures := PackedStringArray()
 
@@ -33,6 +35,7 @@ func _run() -> void:
 	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://selftest.json"))
 	match str(config["task"]):
 		"terrain": await _terrain(config)
+		"terrain_layers": await TerrainLayersTask.run(self, config)
 		"npc": await _npc(config)
 		"building": await _building(config)
 		_: _expect(false, "unknown task")

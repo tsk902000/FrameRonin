@@ -1,7 +1,7 @@
 // Town sites: footprint-aware scoring, oriented flat pads with blended skirts.
 import { cellDistance } from './worldClimate'
 import { makeRng, smoothstep } from './worldNoise'
-import { BIOMES, WATER_LAKE, WATER_RIVER, type SiteFootprint, type WorldField, type WorldOptions, type WorldSite } from './worldTypes'
+import { BIOMES, WATER_LAKE, WATER_RIVER, type SiteFootprint, type SitePin, type WorldField, type WorldOptions, type WorldSite } from './worldTypes'
 import { riverBankFloor } from './worldWater'
 
 const PREFIXES = ['Jade', 'Willow', 'Stone', 'Pine', 'Mist', 'Red', 'Cloud', 'Iron', 'Lotus', 'Crane', 'Amber', 'Plum', 'Tiger', 'Silk', 'Bamboo', 'Moon']
@@ -127,4 +127,71 @@ export function chooseSites(field: WorldField, options: WorldOptions, water: Uin
     })
   }
   return sites
+}
+
+// ---------- pinned sites (refined terrains) ----------
+
+/** Most pins a terrain override holds (the largest site count). */
+export const MAX_SITE_PINS = 8
+
+interface SiteGrid { field: WorldField; options: WorldOptions; water: Uint8Array; biomes: Uint8Array; freshDistance: Float32Array }
+
+/** The site a pin describes on this terrain, or null when its pad is no longer buildable there. */
+function siteAtPin(grid: SiteGrid, pin: SitePin): WorldSite | null {
+  const { field, options } = grid
+  const { side, step, span, relief } = field
+  const footprint = makeFootprint(options, step, pin.rotation)
+  const margin = Math.ceil(boundRadius(makeFootprint(options, step, 0)) / step) + 1
+  const x = Math.round(pin.u * (side - 1)), z = Math.round(pin.v * (side - 1))
+  if (x < margin || z < margin || x >= side - margin || z >= side - margin) return null
+  const candidate = scoreCandidate(field, grid.water, grid.biomes, grid.freshDistance, x, z, footprint)
+  if (!candidate) return null
+  return {
+    id: pin.id, name: pin.name, x: x * step - span / 2, y: candidate.height * relief, z: z * step - span / 2, gridX: x, gridZ: z,
+    radius: footprint.radius, footprint, score: 1 / (1 + Math.max(0, candidate.score)), entrances: [], pin: 'kept',
+  }
+}
+
+/** First site id (Site1, Site2, ...) not in `taken`. */
+function freeId(taken: ReadonlySet<string>): string {
+  for (let n = 1; ; n++) if (!taken.has('Site' + n)) return 'Site' + n
+}
+
+/**
+ * Town sites of a refined terrain: each pin keeps its place where its pad is still buildable (dry, not volcanic,
+ * above the sea, inside the map and clear of the pads kept before it). A pin that is not is re-chosen as chooseSites
+ * would, keeping its id and name and marked 'moved'; a site count above the pins adds chosen sites. Reads only.
+ */
+export function pinnedSites(field: WorldField, options: WorldOptions, water: Uint8Array, biomes: Uint8Array, pins: readonly SitePin[]): WorldSite[] {
+  const grid: SiteGrid = { field, options, water, biomes, freshDistance: cellDistance(field.side, i => water[i] === WATER_RIVER || water[i] === WATER_LAKE) }
+  const spacing = 2 * boundRadius(makeFootprint(options, field.step, 0)) + field.step
+  /** Pads placed so far; a site must keep the chooseSites spacing from each. */
+  const placed: WorldSite[] = []
+  const clear = (site: WorldSite) => placed.every(s => Math.hypot(s.gridX - site.gridX, s.gridZ - site.gridZ) * field.step >= spacing)
+  const wanted = pins.slice(0, options.siteCount)
+  const kept = wanted.map(pin => {
+    const site = siteAtPin(grid, pin)
+    if (!site || !clear(site)) return null
+    placed.push(site)
+    return site
+  })
+  if (kept.length === options.siteCount && kept.every(Boolean)) return placed
+  const spares = chooseSites(field, { ...options, siteCount: MAX_SITE_PINS }, water, biomes)
+  /** The best spare site clear of every placed pad, made into a site by `make`; empty when none is left. */
+  const take = (make: (spare: WorldSite) => WorldSite): WorldSite[] => {
+    const spare = spares.find(clear)
+    if (!spare) return []
+    const site = make(spare)
+    placed.push(site)
+    return [site]
+  }
+  const result = kept.flatMap((site, i) => site ? [site] : take(spare => ({ ...spare, id: wanted[i].id, name: wanted[i].name, pin: 'moved' })))
+  const ids = new Set(wanted.map(pin => pin.id))
+  while (result.length < options.siteCount) {
+    const extra = take(spare => ({ ...spare, id: freeId(ids) }))
+    if (!extra.length) break
+    ids.add(extra[0].id)
+    result.push(extra[0])
+  }
+  return result
 }

@@ -195,6 +195,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
         {j.status !== 'done' && <Button size="small" disabled={!canRun} onClick={() => void work(() => run(i))}>{j.status === 'pending' ? l('Run job','运行此项','開始') : l('Retry job','重新提交','再実行')}</Button>}
       </li>)}</ol>
       {pack.jobs.some(j => j.status === 'done' && j.sheet) && <NpcDirectionalRegister animated pack="action-pack" disabled={busy}
+        mirrorCopies={pack.jobs.some(j => j.status === 'done' && j.sheet && outputDirections(pack, j.direction).length > 1)}
         defaultName={l('Action pack NPC','动作包 NPC','アクションパック NPC')} sources={() => actionPackSources(pack)}/>}
       <Button disabled={busy || unsaved} onClick={() => {if (window.confirm(l('Replace the saved pack? Export completed animations first.','替换已保存的动作包？请先导出已完成的动画。','保存済みパックを消去しますか？先に完了分を出力してください。'))) void work(async () => {await packCheckpoint(null);lastSaved.current=undefined;setPack(undefined);setExportAction('all');setExportDirection('all')})}}>{l('New pack','新建动作包','新規パック')}</Button>
     </>}

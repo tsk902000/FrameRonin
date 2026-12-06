@@ -28,6 +28,14 @@ export interface WuxiaCopy {
   entrance: string; entranceOption: (index: number, roads: string) => string; noEntrance: string; buildingClass: string
   fitPad: string; issueWater: string; issueEdge: string; townHint: string
   refineTerrain: string; refinedTerrain: string; discardTerrain: string; draftNotSaved: string
+  /** Undo history of the town editor could not be stored in this browser. */
+  historyNotKept: string
+  /** Plant Asset Dock in the world step: what the assets do, and why one was refused or not kept. */
+  assetsHint: string; assetsTooLarge: (size: string) => string; assetsNotKept: string; assetsNotRestored: string
+  /** A refined terrain that would make the project pass 8 MB even with the project's own assets: the old one is kept. */
+  terrainTooLarge: (size: string) => string
+  /** Pinned town sites of a refined terrain that had to be chosen again (their pad is no longer buildable). */
+  pinMoved: (sites: string) => string
   editTown: string; editTownHint: string; editCanvas: string; curvedEaves: string; curvedEavesHint: string
   /** The FrameRonin Terrain add-on option of the Godot export. */
   terrainAddon: string; terrainAddonHint: string
@@ -93,9 +101,16 @@ const en: WuxiaCopy = {
   site: 'Town site', siteOption: (i, name) => `Site ${i} · ${name}`, facing: 'Main street faces', facingRoad: 'the road entrance', facingPad: 'the long side of the pad',
   entrance: 'Road entrance', entranceOption: (i, roads) => `Entrance ${i} (${roads})`, noEntrance: 'No road reaches this site.', buildingClass: 'Main building',
   refineTerrain: 'Refine terrain in the Terrain Editor',
-  refinedTerrain: 'The world uses the terrain refined in the Terrain Editor; rivers, the town pad and roads follow it, and its paint and plants are kept. A new seed, or a world recipe with another number of height samples, drops it.',
+  refinedTerrain: 'The world uses the terrain refined in the Terrain Editor; the town sites stay where they were, rivers and roads follow the new ground, and its paint and plants are kept. A new seed, or a world recipe with another number of height samples, drops it.',
   discardTerrain: 'Discard refined terrain',
   draftNotSaved: 'This browser’s storage is full, so the project draft could not be saved. The refined terrain will be lost when you leave this page or open another tool; save the project JSON to keep it.',
+  historyNotKept: 'This browser refused to store the undo history, so undo works only until you leave this page.',
+  assetsHint: 'Your own plant meshes and sprites replace the built-in plants in the Godot export. They are saved in the project JSON (8 MB at most) and kept in this browser’s draft.',
+  assetsTooLarge: size => `This asset would make the project ${size} MB, more than the 8 MB a Wuxia Dream project can hold. Use a smaller file.`,
+  assetsNotKept: 'This browser refused to keep the plant assets in its draft. They stay until you leave this page; save the project JSON to keep them.',
+  assetsNotRestored: 'The plant assets of this browser’s draft could not be restored. Add them again or load a saved project.',
+  terrainTooLarge: size => `The refined terrain would make the project ${size} MB, more than the 8 MB a Wuxia Dream project can hold, so the previous terrain is kept. Remove plant assets, or paint fewer plants, and apply again.`,
+  pinMoved: sites => `${sites}: the pad is no longer buildable where it was pinned (water, cliff or map edge), so the site was chosen again.`,
   fitPad: 'Fit the town pad to this town', issueWater: 'The town overlaps water; water cells are kept, so check the shore.', issueEdge: 'The town reaches past the edge of the world.',
   townHint: 'The ground is flattened under the town and blended into the slope around it; buildings, streets and actors stand on it.',
   editTown: 'Arrange buildings',
@@ -168,9 +183,16 @@ const zh: WuxiaCopy = {
   site: '城镇地点', siteOption: (i, name) => `地点 ${i} · ${name}`, facing: '主街朝向', facingRoad: '道路入口', facingPad: '平台长边',
   entrance: '道路入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: '没有道路通到这个地点。', buildingClass: '主建筑',
   refineTerrain: '在地形编辑器中精修地形',
-  refinedTerrain: '世界正在使用地形编辑器中精修的地形；河流、城镇平台和道路随之生成，绘制的材质与植物会保留。更换种子，或导入高度采样数不同的世界配方，会放弃它。',
+  refinedTerrain: '世界正在使用地形编辑器中精修的地形；城镇选址保持原位，河流和道路随新地面生成，绘制的材质与植物会保留。更换种子，或导入高度采样数不同的世界配方，会放弃它。',
   discardTerrain: '放弃精修地形',
   draftNotSaved: '本浏览器的存储空间已满，无法保存项目草稿。离开本页或打开其他工具时，精修地形会丢失；请保存项目 JSON 以保留它。',
+  historyNotKept: '本浏览器拒绝保存撤销记录，离开本页后将无法撤销。',
+  assetsHint: '自己的植物模型和贴图会在 Godot 导出中替换内置植物。它们保存在项目 JSON 中（最多 8 MB），并保留在本浏览器的草稿里。',
+  assetsTooLarge: size => `加入此素材后项目将达到 ${size} MB，超过圆梦武侠项目 8 MB 的上限。请换用更小的文件。`,
+  assetsNotKept: '本浏览器拒绝在草稿中保存植物素材。离开本页前它们仍然有效；请保存项目 JSON 以保留它们。',
+  assetsNotRestored: '无法恢复本浏览器草稿中的植物素材。请重新添加，或载入已保存的项目。',
+  terrainTooLarge: size => `应用此精修地形后项目将达到 ${size} MB，超过圆梦武侠项目 8 MB 的上限，因此保留了原来的地形。请移除植物素材或减少绘制的植物后再应用。`,
+  pinMoved: sites => `${sites}：原选址已无法建造（水面、陡坡或地图边缘），已重新选择。`,
   fitPad: '按小镇大小调整城镇平台', issueWater: '小镇与水面重叠；水面格子保持不变，请检查岸边。', issueEdge: '小镇超出了世界边缘。',
   townHint: '小镇下方的地面会被整平，并与周围坡地平滑衔接；建筑、街道与角色都立在上面。',
   editTown: '摆放建筑',
@@ -243,9 +265,16 @@ const ja: WuxiaCopy = {
   site: '町の場所', siteOption: (i, name) => `場所 ${i} · ${name}`, facing: '本通りの向き', facingRoad: '道の入口', facingPad: '平地の長辺',
   entrance: '道の入口', entranceOption: (i, roads) => `入口 ${i}（${roads}）`, noEntrance: 'この場所に通じる道はありません。', buildingClass: '主な建物',
   refineTerrain: '地形エディターで地形を仕上げる',
-  refinedTerrain: 'ワールドは地形エディターで仕上げた地形を使っています。川・町の平地・道はそれに合わせて作られ、塗ったマテリアルと植物は残ります。シードを変えるか、高さサンプル数の異なるワールドレシピを読み込むと破棄されます。',
+  refinedTerrain: 'ワールドは地形エディターで仕上げた地形を使っています。町の候補地は元の場所のまま、川と道は新しい地面に合わせて作られ、塗ったマテリアルと植物は残ります。シードを変えるか、高さサンプル数の異なるワールドレシピを読み込むと破棄されます。',
   discardTerrain: '仕上げた地形を破棄',
   draftNotSaved: 'このブラウザの保存領域がいっぱいのため、プロジェクトの下書きを保存できませんでした。このページを離れるか他のツールを開くと、仕上げた地形は失われます。残すにはプロジェクト JSON を保存してください。',
+  historyNotKept: 'このブラウザが元に戻す履歴の保存を拒否したため、このページを離れると元に戻せなくなります。',
+  assetsHint: '自分の植物メッシュやスプライトは、Godot 書き出しで内蔵の植物と置き換わります。プロジェクト JSON（最大 8 MB）に保存され、このブラウザの下書きにも残ります。',
+  assetsTooLarge: size => `この素材を加えるとプロジェクトが ${size} MB になり、武侠の夢プロジェクトの上限 8 MB を超えます。小さいファイルを使ってください。`,
+  assetsNotKept: 'このブラウザが下書きへの植物素材の保存を拒否しました。このページを離れるまでは使えます。残すにはプロジェクト JSON を保存してください。',
+  assetsNotRestored: 'このブラウザの下書きにあった植物素材を復元できませんでした。もう一度追加するか、保存したプロジェクトを読み込んでください。',
+  terrainTooLarge: size => `この仕上げた地形を適用するとプロジェクトが ${size} MB になり、武侠の夢プロジェクトの上限 8 MB を超えるため、元の地形のままにしました。植物素材を外すか、塗る植物を減らしてから、もう一度適用してください。`,
+  pinMoved: sites => `${sites}：固定していた場所に町の平地を作れなくなったため（水面・崖・マップ端）、候補地を選び直しました。`,
   fitPad: '町の平地をこの町に合わせる', issueWater: '町が水と重なっています。水のマスはそのままなので岸を確認してください。', issueEdge: '町がワールドの端を越えています。',
   townHint: '町の下の地面は平らにならされ、周りの斜面へなめらかにつながります。建物、通り、人物はその上に立ちます。',
   editTown: '建物を配置',

@@ -4,6 +4,7 @@ import { StarFilled, StarOutlined } from '@ant-design/icons'
 import type { Lang } from '../../i18n/locales'
 import { buildingCopy, fill } from '../../i18n/buildingGenerator'
 import { applyPreset, BUILDING_PRESETS, CATEGORY_LABELS, searchPresets, STYLE_LABELS, type BuildingPreset } from '../../lib/buildingCatalog'
+import { LOOK_LABELS, PRESET_THEMES, type PresetLook } from '../../lib/buildingPresetThemes'
 import { defaultBuildingRecipe } from '../../lib/buildingRecipe'
 import { buildingStyles, categories, type BuildingCategory, type BuildingStyle } from '../../lib/buildingTypes'
 import { generateTown } from '../../lib/townLayout'
@@ -11,6 +12,7 @@ import { paintTown } from './preview'
 
 export const FAVOURITES_KEY = 'frameronin-building-favourites'
 const PAGE_SIZE = 12
+const LOOKS: readonly PresetLook[] = ['classic', ...PRESET_THEMES]
 
 function readFavourites(): Set<string> {
   try {
@@ -37,10 +39,11 @@ export default function PresetLibrary({ lang, style, onApply, onError }: Props) 
   const [query, setQuery] = useState('')
   const [styleFilter, setStyleFilter] = useState<BuildingStyle | 'all'>(style)
   const [category, setCategory] = useState<BuildingCategory | 'all'>('all')
+  const [look, setLook] = useState<PresetLook | 'all'>('all')
   const [onlyFavourites, setOnlyFavourites] = useState(false)
   const [favourites, setFavourites] = useState(readFavourites)
   const [page, setPage] = useState(0)
-  const results = useMemo(() => searchPresets(BUILDING_PRESETS, { query, style: styleFilter, category, favourites: onlyFavourites ? favourites : null }), [query, styleFilter, category, onlyFavourites, favourites])
+  const results = useMemo(() => searchPresets(BUILDING_PRESETS, { query, style: styleFilter, category, look, favourites: onlyFavourites ? favourites : null }), [query, styleFilter, category, look, onlyFavourites, favourites])
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE)), current = Math.min(page, pages - 1)
   const visible = results.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE)
   function toggle(id: string) {
@@ -58,6 +61,8 @@ export default function PresetLibrary({ lang, style, onApply, onError }: Props) 
         options={[{ value: 'all', label: c.allStyles }, ...buildingStyles.map(s => ({ value: s, label: STYLE_LABELS[s][lang] }))]} />
       <Select aria-label={c.allCategories} value={category} style={{ width: 170 }} onChange={v => { setCategory(v); reset() }}
         options={[{ value: 'all', label: c.allCategories }, ...categories.map(k => ({ value: k, label: CATEGORY_LABELS[k][lang] }))]} />
+      <Select aria-label={c.presetLook} value={look} style={{ width: 140 }} onChange={v => { setLook(v); reset() }}
+        options={[{ value: 'all', label: c.allLooks }, ...LOOKS.map(k => ({ value: k, label: LOOK_LABELS[k][lang] }))]} />
       <Checkbox checked={onlyFavourites} onChange={e => { setOnlyFavourites(e.target.checked); reset() }}>{c.favouritesOnly}</Checkbox>
     </Space>
     {visible.length ? <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 12 }}>

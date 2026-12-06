@@ -102,7 +102,15 @@ export interface WorldSite extends WorldPoint {
   footprint: SiteFootprint
   score: number
   entrances: SiteEntrance[]
+  /** Set when the site came from a pin of a refined terrain: 'kept' there, or 'moved' because the pin is no longer buildable. */
+  pin?: 'kept' | 'moved'
 }
+
+/**
+ * A town site kept across a terrain refinement: its id, name, centre as fractions of the terrain width (u east, v
+ * south) and pad rotation. Fractions survive a new grid size or width.
+ */
+export interface SitePin { id: string; name: string; u: number; v: number; rotation: number }
 
 export interface WorldHotspot extends WorldPoint {
   id: string
@@ -147,6 +155,8 @@ export interface TerrainOverride {
   /** Height range in metres. */
   relief: number
   paint?: TerrainPaint
+  /** Town sites of the world the terrain was refined from; generateWorld keeps them where they are still buildable. */
+  sites?: readonly SitePin[]
 }
 
 /** Finer height grid behind 2048 and 4096 exports: the terrain plus noise octaves the generator grid cannot hold. */
@@ -202,10 +212,15 @@ export const SURFACE_FOR_CLIMATE: Readonly<Record<WorldClimate, Surface>> = {
   temperate: 'highlands', arid: 'desert', cold: 'alpine', volcanic: 'highlands',
 }
 
+/** World width in metres the generator accepts (the export scale multiplies it). */
+export const WORLD_SPAN_RANGE = [64, 1024] as const
+/** Export scale range: one factor for terrain, water, roads, markers and vegetation in the Godot export. */
+export const EXPORT_SCALE_RANGE = [0.1, 16] as const
+
 const RANGES: Readonly<Record<string, readonly [number, number, boolean]>> = {
-  span: [64, 1024, false], water: [0, 65, false], siteCount: [1, 8, true], density: [0, 100, false],
+  span: [...WORLD_SPAN_RANGE, false], water: [0, 65, false], siteCount: [1, 8, true], density: [0, 100, false],
   ridges: [0, 100, false], terraces: [0, 100, false], erosion: [0, 100, false], rivers: [0, 100, false],
-  padRadius: [4, 80, false], padAspect: [0.3, 1, false], exportScale: [0.1, 16, false],
+  padRadius: [4, 80, false], padAspect: [0.3, 1, false], exportScale: [...EXPORT_SCALE_RANGE, false],
 }
 
 function oneOf<T extends string | number>(list: readonly T[], value: unknown): value is T {
