@@ -18,13 +18,16 @@ extends Node3D
 ## Plant assets: metadata/asset names an imported GLB scene; its meshes replace the stand-in. Mesh nodes named
 ## *_LOD0 ... *_LOD9 become the detail levels (artist-made LODs); a GLB without them uses its meshes for every level.
 ## Every mesh node of a level gets its own MultiMesh with the imported mesh unchanged, so Godot's automatic mesh LODs
-## (meshes/generate_lods in the .import file) and shadow meshes stay in use. metadata/fallback_mesh shows when the GLB
-## cannot be loaded.
+## (meshes/generate_lods in the .import file) and shadow meshes stay in use. A level of more than MAX_LEVEL_PARTS mesh
+## nodes is merged into one mesh instead (without automatic LODs), so a GLB of many small nodes does not multiply the
+## MultiMeshes of every chunk. metadata/fallback_mesh shows when the GLB cannot be loaded.
 ## The levels are internal child nodes built when the scene starts (in the editor too); they are not saved.
 ## Collision: when the game runs, trunks and rocks get static collision (shrubs and flowers stay walk-through) from
 ## metadata/colliders: x, y, z, radius and height per plant, height 0 meaning a sphere. Set collision to false to skip it.
 
 const MAX_LEVELS := 10
+## Most mesh nodes of an asset level kept as separate MultiMeshes; a level with more is merged into one mesh.
+const MAX_LEVEL_PARTS := 16
 const LEVEL_MARGIN := 8.0
 ## Metadata of the built nodes: the detail level, PROXY_LEVEL for the shadow proxy, IMPOSTOR_LEVEL for the impostor.
 const LEVEL_META := "frameronin_level"
@@ -176,8 +179,46 @@ static func asset_levels(root: Node) -> Array:
 \tvar out: Array = []
 \tfor key in keys:
 \t\tif out.size() < MAX_LEVELS:
-\t\t\tout.append(levels[key])
+\t\t\tvar parts: Array = levels[key]
+\t\t\tout.append(parts if parts.size() <= MAX_LEVEL_PARTS else [_part(merge_parts(parts))])
 \treturn out
+
+## The parts of a level as one ArrayMesh, their transforms and materials applied (it has no automatic LODs).
+static func merge_parts(parts: Array) -> ArrayMesh:
+\tvar target := ArrayMesh.new()
+\tfor part in parts:
+\t\t_append_surfaces(target, part[0], part[1], part[2])
+\treturn target
+
+static func _append_surfaces(target: ArrayMesh, mesh: Mesh, to_root: Transform3D, material: Material) -> void:
+\tvar normal_basis := to_root.basis.inverse().transposed()
+\tfor s in mesh.get_surface_count():
+\t\tif target.get_surface_count() >= RenderingServer.MAX_MESH_SURFACES:
+\t\t\treturn
+\t\tvar arrays := mesh.surface_get_arrays(s)
+\t\tvar vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+\t\tfor i in vertices.size():
+\t\t\tvertices[i] = to_root * vertices[i]
+\t\tarrays[Mesh.ARRAY_VERTEX] = vertices
+\t\tif arrays[Mesh.ARRAY_NORMAL] != null:
+\t\t\tvar normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+\t\t\tfor i in normals.size():
+\t\t\t\tnormals[i] = (normal_basis * normals[i]).normalized()
+\t\t\tarrays[Mesh.ARRAY_NORMAL] = normals
+\t\tif arrays[Mesh.ARRAY_TANGENT] != null:
+\t\t\tvar tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+\t\t\tfor i in range(0, tangents.size() - 3, 4):
+\t\t\t\tvar t := (to_root.basis * Vector3(tangents[i], tangents[i + 1], tangents[i + 2])).normalized()
+\t\t\t\ttangents[i] = t.x
+\t\t\t\ttangents[i + 1] = t.y
+\t\t\t\ttangents[i + 2] = t.z
+\t\t\tarrays[Mesh.ARRAY_TANGENT] = tangents
+\t\tarrays[Mesh.ARRAY_BONES] = null
+\t\tarrays[Mesh.ARRAY_WEIGHTS] = null
+\t\t# Only an ArrayMesh reports its primitive; other meshes (PrimitiveMesh) are triangles.
+\t\tvar primitive := (mesh as ArrayMesh).surface_get_primitive_type(s) if mesh is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES
+\t\ttarget.add_surface_from_arrays(primitive, arrays)
+\t\ttarget.surface_set_material(target.get_surface_count() - 1, material if material != null else mesh.surface_get_material(s))
 
 ## A shadow-only stand-in for the parts of a level: a closed spindle of IMPOSTOR_SIDES sides around their vertical axis,
 ## from their lowest to their highest point, widest (their widest reach) at the height where they reach furthest out.

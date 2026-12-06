@@ -1,6 +1,7 @@
 // GDScript and shader sources written next to an exported world (original FrameRonin code).
 import { ENVIRONMENT_GROUP } from './townLightsScript'
 import { CLOUD_COVER, CLOUD_SHADOW_GROUP, CLOUD_SHADOW_STRENGTH } from './worldSky'
+import { STANDARD_MAX_SIDE as LARGEST_EDITOR_SIDE } from './worldLargeGrid'
 
 export { TERRAIN_DATA_GD } from './terrainDataScript'
 export { VEGETATION_GD } from './vegetationScript'
@@ -269,7 +270,11 @@ export function worldReadme(sizes: WorldReadmeInfo): string {
     'terrain.project.json Normalised height grid (' + sizes.side + 'x' + sizes.side + ') with span and relief in metres, and paint layers'
       + (sizes.painted ? '.' : ' seeded from the biomes (materials: the strongest slot of the control maps; the biome colour as tint;'
         + ' the vegetation as plants).'),
-    'world.data.json     Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
+    ...(sizes.side > LARGEST_EDITOR_SIDE ? [
+      '                    This large-output grid is for TerrainData and the Terrain add-on; the web Terrain Editor opens',
+      `                    grids up to ${LARGEST_EDITOR_SIDE}x${LARGEST_EDITOR_SIDE}, so use "Save Terrain Editor project" in the World Generator.`,
+    ] : []),
+    'world.data.json    Typed world data: sites with footprints and entrances, hotspots, roads, rivers, lakes, biome legend.',
     ...heightmapLines(sizes),
     'heightmap16.png     The same heights as a 16-bit greyscale PNG.',
     ...splatLines(sizes),

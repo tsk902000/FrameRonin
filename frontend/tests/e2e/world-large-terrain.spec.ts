@@ -249,14 +249,16 @@ test('tiled exports carry the editor preview, tiled navigation, impostor metadat
   const scene = await zip.file('world/world.tscn')!.async('string')
   expect(scene).toMatch(/\[node name="Navigation" type="Node3D" parent="\."\]\nscript = ExtResource\("\d+"\)\nnavigation_mesh = SubResource\("NavigationMesh"\)/)
   expect(scene).toContain('res://world/navigation_tiles.gd')
+  expect(scene, 'tiles keep their edges on the region borders').toContain('edge_max_error = 1.0')
   expect(scene).toContain('metadata/shadow_impostor = true')
   expect(await zip.file('world/vegetation/conifer.glb.import')!.async('string')).toBe(PLANT_GLB_IMPORT)
   expect(PLANT_GLB_IMPORT).toContain('meshes/generate_lods=true')
   const readme = await zip.file('world/README.txt')!.async('string')
-  for (const line of ['navigation_tiles.gd Tiled navigation', 'editor_preview', 'meshes/generate_lods']) expect(readme).toContain(line)
+  for (const line of ['navigation_tiles.gd Tiled navigation', 'editor_preview', 'meshes/generate_lods', 'the web Terrain Editor opens']) expect(readme).toContain(line)
   const plain = await JSZip.loadAsync(await (await worldProject(generateWorld({ seed: 'One mesh', side: 65, span: 256 }))).arrayBuffer())
   expect(plain.file('world/navigation_tiles.gd'), 'single-mesh worlds keep navigation.gd').toBeNull()
   expect(await plain.file('world/world.tscn')!.async('string')).toContain('[node name="Navigation" type="NavigationRegion3D" parent="."]')
+  expect(await plain.file('world/README.txt')!.async('string'), 'standard grids open in the Terrain Editor').not.toContain('the web Terrain Editor opens')
   expect(tileCellSize(384) * 64, 'tile voxels are whole 64ths of a metre').toBe(26)
   // Terrain Editor exports offer the impostors too.
   const terrain = startRefinement(generateWorld({ seed: 'Terrain impostors', side: 65, span: 256, density: 70 })).terrain
@@ -292,10 +294,19 @@ test('the World Generator runs large output in the background with progress and 
   await expect(page.getByText(/The Terrain Editor opens a large world on its landform grid/)).toBeVisible()
   const saving = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save world recipe' }).click()
-  const recipe = readWorldRecipe((await readFile((await (await saving).path())!)).toString())
+  const recipePath = (await (await saving).path())!
+  const recipe = readWorldRecipe((await readFile(recipePath)).toString())
   expect(recipe).toMatchObject({ heightmapSize: 4096, detailGenerator: true })
   await page.getByText('Include Godot editor add-on (sculpt and paint in Godot)').click()
   await expect(large).toBeDisabled()
+  await expect(large).not.toBeChecked()
+  // A recipe with large output loaded next to the add-on still generates on the landform grid (one editable mesh).
+  const seed = page.getByLabel('Seed', { exact: true })
+  await seed.fill('Before the recipe')
+  await page.getByLabel('Load world recipe').setInputFiles(recipePath)
+  await expect(seed).toHaveValue(recipe.seed)
+  await expect(page.locator('main [aria-busy]').first()).toHaveAttribute('aria-busy', 'false', { timeout: 120_000 })
+  await expect(page.getByText(/The Terrain Editor opens a large world on its landform grid/)).toHaveCount(0)
   await expect(large).not.toBeChecked()
 })
 

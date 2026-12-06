@@ -130,7 +130,8 @@ export default function WorldGenerator({ onBack, onOpenTerrain, onSwitchView, re
       </div>
       <Flex vertical gap={14} style={{ flex: '1 1 260px' }}>
         <WorldSettings options={options} copy={c} onChange={change} hidden={terrain ? REFINED_HIDDEN : []} refined={Boolean(terrain)} editable={withAddon} />
-        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor} onLoadRecipe={setOptions} onOpenTerrain={session => onOpenTerrain(session, options)}
+        <WorldExportPanel options={options} world={world} copy={c} worldFor={worldFor}
+          onLoadRecipe={recipe => setOptions(withAddon ? { ...recipe, detailGenerator: false } : recipe)} onOpenTerrain={session => onOpenTerrain(session, options)}
           assets={assets} withAddon={withAddon} onWithAddonChange={value => { setWithAddon(value); if (value) change('detailGenerator', false) }} />
       </Flex>
     </Flex>

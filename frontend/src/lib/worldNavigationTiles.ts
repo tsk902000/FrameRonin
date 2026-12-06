@@ -65,7 +65,7 @@ func _ready() -> void:
 
 ## Bakes every tile of the loaded regions (again); from now on tiles follow region loads and terrain edits.
 func rebake() -> void:
-\tif _loader == null or not _data.call("load_data"):
+\tif _loader == null or _data == null or not _data.call("load_data"):
 \t\treturn
 \t_active = true
 \t_index_plants()
@@ -233,9 +233,16 @@ func _on_terrain_changed(rect: Rect2i) -> void:
  */
 export const tileCellSize = (span: number): number => Math.max(1, Math.round(navigationCellSize(span) * 64)) / 64
 
+/**
+ * Largest contour simplification error (voxels) of a tile: Godot bakes tile-aligned edges with border_size only at 1.0
+ * or below (the default 1.3 may pull a tile's edge off the region border, so neighbours would not meet).
+ */
+export const TILE_EDGE_MAX_ERROR = 1
+
 /** Adds the tiled Navigation node (navigation_tiles.gd with its NavigationMesh template) to a region-tiled world scene. */
 export function addTiledNavigation(scene: SceneText, s: NavigationSettings): void {
   const script = scene.ext('Script', `res://${s.dir}/${NAVIGATION_TILES_SCRIPT}`)
-  const mesh = scene.sub('NavigationMesh', 'NavigationMesh', navigationMeshProps(s, tileCellSize(s.span)))
+  const props = [...navigationMeshProps(s, tileCellSize(s.span)), `edge_max_error = ${TILE_EDGE_MAX_ERROR.toFixed(1)}`]
+  const mesh = scene.sub('NavigationMesh', 'NavigationMesh', props)
   scene.node('Navigation', { type: 'Node3D' }, s.parent, ['script = ' + script, 'navigation_mesh = ' + mesh])
 }

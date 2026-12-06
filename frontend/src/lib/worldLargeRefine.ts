@@ -28,7 +28,9 @@ function strongestBytes(values: Uint8Array, side: number, target: number): Uint8
 /**
  * The world on its landform grid when it was generated larger (large output); otherwise the world itself. Heights and
  * climate are resampled, biomes taken from the nearest sample, and water and roads from the strongest sample around.
- * Sites, roads, rivers, hotspots and vegetation keep their positions in metres.
+ * Sites, roads, rivers, hotspots and vegetation keep their positions in metres; their grid indices (site gridX/gridZ,
+ * road, river and lake cells) still refer to the generator grid, so the result is only for the Terrain Editor hand-off
+ * and terrain project files, not for exports or the map.
  */
 export function landformGridWorld(world: GeneratedWorld): GeneratedWorld {
   const { side, span } = world.terrain, target = world.options.side

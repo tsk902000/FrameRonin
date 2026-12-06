@@ -288,10 +288,10 @@ test('the World Generator material library has 12 slots chosen by biome, slope, 
 
 test('region tiling turns on for large exports, picks the grid and the count, and refuses exports over the memory limit', () => {
   expect(regionPlanForOptions(defaultWorld), 'a default world stays one mesh').toBeNull()
-  const at4096 = planRegions({ options: readWorldOptions({ heightmapSize: 4096 }), side: 129, detailSide: 1025, painted: false })
+  const at4096 = planRegions({ options: readWorldOptions({ heightmapSize: 4096 }), side: 129, detailSide: 1025 })
   expect(at4096).toMatchObject({ count: 16, cells: 64, side: 1025, detail: true })
   expect(at4096!.megabytes).toBeLessThan(MAX_REGION_EXPORT_MB)
-  expect(planRegions({ options: readWorldOptions({ heightmapSize: 4096, regionDetail: false }), side: 129, detailSide: 1025, painted: false }),
+  expect(planRegions({ options: readWorldOptions({ heightmapSize: 4096, regionDetail: false }), side: 129, detailSide: 1025 }),
     'without the detail grid a 1024 m world stays one mesh').toBeNull()
   expect(planRegions({ options: readWorldOptions({ heightmapSize: 2048 }), side: 129, detailSide: 513 }), 'refined (painted) worlds tile on the detail grid too')
     .toMatchObject({ count: 8, cells: 64, side: 513, detail: true })
@@ -320,7 +320,7 @@ test('a recipe saved before region tiles with a 4096 heightmap still exports one
   const options = readWorldRecipe(JSON.stringify(saved))
   const world = generateWorld(options)
   expect(worldRegionPlan(world), 'the layout the recipe was made with').toBeNull()
-  expect(planRegions({ options: { ...options, regionTiles: 'auto' }, side: world.terrain.side, detailSide: world.detail!.side, painted: false }),
+  expect(planRegions({ options: { ...options, regionTiles: 'auto' }, side: world.terrain.side, detailSide: world.detail!.side }),
     'auto would have tiled it').toMatchObject({ count: 16, detail: true })
   const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
   expect(zip.file('world/terrain.glb')).not.toBeNull()
