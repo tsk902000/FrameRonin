@@ -1,6 +1,6 @@
 import type { ImageAgent } from '../api'
 import { canvasToBlob, isRecord, loadImageFile, numberOr, type ExpandSplit, type LoadedImage } from './mapStitchCore'
-import { findMapStyle, type MapAspect } from './mapStylePresets'
+import { findMapStyle, isMapAspect, type MapAspect } from './mapStylePresets'
 import type { LayerPromptSettings } from './mapTileLayers'
 import { readMapView, type MapView } from './mapView'
 
@@ -72,7 +72,7 @@ export function parseSettingsJson(raw: string, fallback: MapStitchSettings): Map
     queuePrompt: text(data.queuePrompt, fallback.queuePrompt),
     styleId: typeof data.styleId === 'string' && (data.styleId === '' || findMapStyle(data.styleId)) ? data.styleId : fallback.styleId,
     view: data.view === undefined ? fallback.view : readMapView(data.view),
-    aspect: data.aspect === '1:1' || data.aspect === '16:9' ? data.aspect : fallback.aspect,
+    aspect: isMapAspect(data.aspect) ? data.aspect : fallback.aspect,
     layerPrompts: {
       include: text(prompts.include, fallback.layerPrompts.include),
       exclude: text(prompts.exclude, fallback.layerPrompts.exclude),

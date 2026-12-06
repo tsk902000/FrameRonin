@@ -4,6 +4,9 @@ import { formatBytes } from '../../lib/mapStitchCore'
 import { fill, type MapStitchCopy } from './copy'
 
 const { Text } = Typography
+/** Scaled export range: shrink to 10% or enlarge up to 200% (nearest-neighbour pixels). */
+const MIN_SCALE_PERCENT = 10
+const MAX_SCALE_PERCENT = 200
 
 export interface GodotExportOptions {
   scale: number
@@ -59,7 +62,8 @@ export default function MapGodotExportModal({ open, copy, initialFailure, onClos
           <Checkbox checked={scaled} disabled={busy} onChange={event => setScaled(event.target.checked)}>{copy.scaledExport}</Checkbox>
           {scaled && <div style={{ minWidth: 200 }}>
             <Text>{fill(copy.scalePercent, { n: scalePercent })}</Text>
-            <Slider aria-label={copy.scaledExport} min={10} max={95} step={5} value={scalePercent} disabled={busy} onChange={setScalePercent} />
+            <Slider aria-label={copy.scaledExport} min={MIN_SCALE_PERCENT} max={MAX_SCALE_PERCENT} step={5} value={scalePercent} disabled={busy} onChange={setScalePercent} />
+            {scalePercent > 100 && <Text type="secondary">{copy.scaleEnlargeHint}</Text>}
           </div>}
         </Flex>
         <label>{copy.characters}{' '}

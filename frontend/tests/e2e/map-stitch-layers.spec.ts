@@ -89,7 +89,7 @@ test('opens the layered map from home, imports legacy Godot tiles and prepares n
   await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
   await page.goto('/')
   await page.locator('.migration-notice-secondary').click()
-  await page.getByText('Map Stitch 2', { exact: true }).first().click()
+  await page.getByText('Map layer editor', { exact: true }).first().click()
   const image = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 4

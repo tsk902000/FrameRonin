@@ -1,4 +1,5 @@
 import { ArrowLeftOutlined, DownloadOutlined, DragOutlined, EyeInvisibleOutlined, EyeOutlined, UploadOutlined } from '@ant-design/icons'
+import type { ReactNode } from 'react'
 import { Button, Select, Slider, Space, Typography } from 'antd'
 import { formatBytes, type ExpandSplit } from '../../lib/mapStitchCore'
 import { fill, type MapStitchCopy } from './copy'
@@ -31,6 +32,10 @@ interface MapStitchToolbarProps {
   onDownloadPsd: () => void
   onToggleCards: () => void
   onTogglePan: () => void
+  /** Heading; Map Stitch 1.0 keeps its original title. */
+  title?: string
+  /** Version-specific tools shown after the standard buttons. */
+  extra?: ReactNode
 }
 
 function MemoryChip({ copy, memory, limit }: { copy: MapStitchCopy; memory: { count: number; bytes: number }; limit: number | null }) {
@@ -47,12 +52,12 @@ function MemoryChip({ copy, memory, limit }: { copy: MapStitchCopy; memory: { co
 /** Top toolbar of Map Stitch: navigation, expansion settings, import and image downloads, view toggles. */
 export default function MapStitchToolbar(props: MapStitchToolbarProps) {
   const { copy, busy, hasSource } = props
-  return (
+  return <>
     <header className="map-stitch-toolbar">
       <Button type="text" icon={<ArrowLeftOutlined />} disabled={busy} onClick={props.onBack}>返回首页</Button>
       <div className="map-stitch-title">
-        <Title level={4}>地图拼接</Title>
-        <Text type="secondary" className="map-stitch-title-hint">{props.panMode ? copy.panOn : '右键拖动画布，滚轮缩放视图'}</Text>
+        <Title level={4}>{props.title ?? '地图拼接'}</Title>
+        <Text type="secondary" className="map-stitch-title-hint">{props.panMode ? copy.panOn : '按住鼠标中键或右键拖动画布，滚轮缩放视图'}</Text>
       </div>
       <Space wrap>
         <Button disabled={!hasSource || props.queueDisabled} onClick={props.onQueue}>自动扩图</Button>
@@ -79,5 +84,7 @@ export default function MapStitchToolbar(props: MapStitchToolbarProps) {
         <Button icon={<DragOutlined />} disabled={!hasSource} type={props.panMode ? 'primary' : 'default'} aria-pressed={props.panMode} onClick={props.onTogglePan}>{copy.panMode}</Button>
       </Space>
     </header>
-  )
+    {/* A slim bar of its own, so the extra tools never make the header taller or reach the floating action column. */}
+    {props.extra && <div className="map-stitch-subbar" role="toolbar" aria-label={copy.versionTools}>{props.extra}</div>}
+  </>
 }

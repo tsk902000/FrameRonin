@@ -27,7 +27,8 @@ export const MODULE_OPTIONS: Readonly<Partial<Record<number, readonly ModuleOpti
   ],
   21: [
     { label: l3('Map Stitch', '地图拼接', 'マップ接合'), destination: { mode: 'mapStitch' } },
-    { label: l3('Map Stitch 2 (layers)', '地图拼接2（分层）', 'マップ接合2（レイヤー）'), destination: { mode: 'mapLayers' } },
+    { label: l3('Map Stitch 2', '地图拼接2', 'マップ接合2'), destination: { mode: 'mapStitch2' } },
+    { label: l3('Map layer editor', '地图分层编辑器', 'マップレイヤー編集'), destination: { mode: 'mapLayers' } },
   ],
   24: [
     { label: l3('GIF / frame reorder', 'GIF / 序列帧重排', 'GIF・コマの並べ替え'), destination: { mode: 'gif' } },

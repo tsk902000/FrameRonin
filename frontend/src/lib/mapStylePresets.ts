@@ -23,7 +23,13 @@ export interface MapStylePreset {
   forcedView?: MapView
 }
 
-export type MapAspect = '16:9' | '1:1'
+/** Frames for a first map: landscape, square and portrait. */
+export const mapAspects = ['16:9', '1:1', '9:16', '4:3', '3:4'] as const
+export type MapAspect = (typeof mapAspects)[number]
+
+export function isMapAspect(value: unknown): value is MapAspect {
+  return typeof value === 'string' && (mapAspects as readonly string[]).includes(value)
+}
 
 export const mapTypePresets: readonly MapTypePreset[] = [
   { id: 'village', label: { zh: '村庄小镇', en: 'Village', ja: '村と小さな町' }, description: { zh: '农舍、石板小巷与集市广场', en: 'Cottages, lanes and a market square', ja: '民家、路地と市場の広場' }, content: 'a small village with cottages, narrow cobbled lanes, fenced gardens and a market square at its heart' },
@@ -55,6 +61,9 @@ const cameraWording: Record<MapView, string> = {
 const aspectWording: Record<MapAspect, string> = {
   '16:9': 'Landscape 16:9 composition at 4K resolution (3840 × 2160).',
   '1:1': 'Square 1:1 composition at 4K resolution (4096 × 4096).',
+  '9:16': 'Portrait 9:16 composition at 4K resolution (2160 × 3840): the map is taller than it is wide.',
+  '4:3': 'Landscape 4:3 composition at 4K resolution (3840 × 2880).',
+  '3:4': 'Portrait 3:4 composition at 4K resolution (2880 × 3840): the map is taller than it is wide.',
 }
 
 export interface BeginnerMapRequest {
@@ -103,4 +112,8 @@ export function beginnerMapPrompt(request: BeginnerMapRequest): string {
 
 export function cameraSentence(view: MapView): string {
   return cameraWording[view]
+}
+
+export function aspectSentence(aspect: MapAspect): string {
+  return aspectWording[aspect]
 }

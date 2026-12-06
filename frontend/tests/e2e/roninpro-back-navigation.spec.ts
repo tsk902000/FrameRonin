@@ -10,12 +10,12 @@ const hubCard = (page: Page, name: string) => page.getByRole('button', { name: n
 test('browser Back from a full-page module opened on the RoninPro hub returns to the hub', async ({ page }) => {
   await start(page, '/ronin-pro')
   await hubCard(page, 'Map Stitch 2').click()
-  await expect(page.getByLabel('Map description')).toBeVisible()
-  await expect(page).toHaveURL(/\/tool\/mapLayers$/)
+  await expect(page.getByRole('heading', { name: 'Map Stitch 2.0' })).toBeVisible()
+  await expect(page).toHaveURL(/\/tool\/mapStitch2$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/ronin-pro$/)
   await expect(hubCard(page, 'Tile Editor Pro')).toBeVisible()
-  await expect(page.getByLabel('Map description')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Map Stitch 2.0' })).toHaveCount(0)
 
   await hubCard(page, 'Scene Character Draw').click()
   await expect(page.getByRole('combobox', { name: 'Image agent' })).toBeVisible()
@@ -48,5 +48,5 @@ test('an old history entry naming a full-page module shows the hub instead of re
   await page.goBack()
   await expect(page).toHaveURL(/\/ronin-pro$/)
   await expect(hubCard(page, 'Map Stitch 2')).toBeVisible()
-  await expect(page.getByLabel('Map description')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Map Stitch 2.0' })).toHaveCount(0)
 })

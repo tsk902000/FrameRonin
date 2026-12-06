@@ -78,6 +78,7 @@ const IMAGE_WORKFLOW_CARDS = [
   { mode: 'wawaji', title: 'wawajiTitle', description: 'wawajiIntro', Icon: ScissorOutlined },
   { mode: 'modelChat', title: 'modelChatTitle', description: 'modelChatIntro', Icon: PictureOutlined },
   { mode: 'wanVideo', title: 'wanVideoTitle', description: 'wanVideoIntro', Icon: VideoCameraOutlined },
+  { mode: 'mapStitch2', title: 'mapStitch2Title', description: 'mapStitch2Intro', Icon: EnvironmentOutlined },
   { mode: 'mapLayers', title: 'mapLayersTitle', description: 'mapLayersIntro', Icon: EnvironmentOutlined },
   { mode: 'gifLayers', title: 'gifLayersTitle', description: 'gifLayersIntro', Icon: BlockOutlined },
   { mode: 'tileAdjust', title: 'tileAdjustTitle', description: 'tileAdjustIntro', Icon: BorderOuterOutlined },
@@ -138,6 +139,9 @@ export default function ModeSelector({ onSelect }: Props) {
     key === 'uiIconsTitle' ? {en:'UI & Icons', zh:'UI&图标', ja:'UI＆アイコン'}[lang] :
     key === 'uiIconsIntro' ? {en:'Extract one UI element from a screenshot or generate a transparent game icon.',zh:'从截图中提取单个 UI 元素，或生成透明游戏图标。',ja:'スクリーンショットから UI 要素を抽出、または透明なゲームアイコンを生成。'}[lang] :
     key === 'fanAIWorldTitle' ? 'fanAIworld' :
+    key === 'mapStitch2Title' ? {en:'Map Stitch 2', zh:'地图拼接 2', ja:'マップ結合 2'}[lang] :
+    key === 'mapStitch2Intro' ? {en:'Stitch and expand a map with per-tile layers, collision regions, a local cache and engine export.',zh:'拼接并扩展地图：逐块图层、碰撞区域、本地缓存与引擎导出。',ja:'タイルごとのレイヤー、衝突領域、ローカルキャッシュ、エンジン書き出し付きでマップを結合・拡張。'}[lang] :
+    key === 'mapLayersTitle' ? {en:'Map layer editor', zh:'地图分层编辑器', ja:'マップレイヤー編集'}[lang] :
     key === 'fanAIWorldIntro' ? {en:'Open world with autonomous NPCs, dialogue, an optional local LLM brain and battle royale.',zh:'自主 NPC 开放世界：对话、可选本地 LLM 大脑与大逃杀。',ja:'自律 NPC のオープンワールド。会話、任意のローカル LLM 頭脳、バトルロイヤル。'}[lang] :
     key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key) :
     key === 'customActionsTitle' || key === 'customActionsIntro' ? CUSTOM_COPY[lang][key === 'customActionsTitle' ? 'title' : 'card'] : t(key)

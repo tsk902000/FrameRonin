@@ -40,7 +40,7 @@ test('RoninPro hub lists the hosted tools and routes embedded and full-page modu
   await page.keyboard.press('b')
   await page.getByText('RoninPro', { exact: true }).first().click()
   await page.getByRole('button', { name: /^global Map Stitch 2/ }).click()
-  await expect(page.getByLabel('Map description')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Map Stitch 2.0' })).toBeVisible()
 })
 
 test('home hotkeys F and G open Simple crop and the GIF composer', async ({ page }) => {

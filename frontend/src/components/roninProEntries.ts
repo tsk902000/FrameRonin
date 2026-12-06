@@ -86,7 +86,7 @@ export const RONIN_FEATURE_ALIASES: Readonly<Record<string, string>> = {
 
 /** Cards that open a full-page module outside the RoninPro shell. */
 export const RONIN_FEATURE_NAVIGATION: Readonly<Record<string, RoninProNavigation>> = {
-  mapStitch2: { mode: 'mapLayers' },
+  mapStitch2: { mode: 'mapStitch2' },
   tileAdjust: { mode: 'tileAdjust' },
   sceneCharacter: { mode: 'sceneDraw' },
   effectLibrary: { mode: 'effects' },

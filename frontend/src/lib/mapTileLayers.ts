@@ -105,18 +105,51 @@ export async function fitImageFile(file: File, width: number, height: number, na
   }
 }
 
-/** Compute the transparent object layer from the black/white pair (both must share one size). */
-export async function objectLayerFromPair(black: File, white: File, name: string): Promise<File> {
-  const [blackImage, whiteImage] = await Promise.all([loadImageFile(black), loadImageFile(white)])
+/**
+ * Object pixels that keep the matte's outline but take colour and texture from the overall layer:
+ * RGB comes from `overall`, alpha is overall alpha × matte alpha. Both arrays are RGBA of the same size.
+ */
+export function recolourFromOverall(matte: Uint8ClampedArray, overall: Uint8ClampedArray): Uint8ClampedArray {
+  if (matte.length !== overall.length) throw new Error('Matte and overall layers must have the same size')
+  const out = new Uint8ClampedArray(overall.length)
+  for (let i = 0; i < overall.length; i += 4) {
+    out[i] = overall[i]
+    out[i + 1] = overall[i + 1]
+    out[i + 2] = overall[i + 2]
+    out[i + 3] = Math.round((overall[i + 3] * matte[i + 3]) / 255)
+  }
+  return out
+}
+
+/** Replace the matte canvas's colours with the overall image's own pixels (see recolourFromOverall). */
+function recolouredMatte(matte: HTMLCanvasElement, overall: HTMLImageElement): HTMLCanvasElement {
+  const { width, height } = matte
+  const ctx = matte.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('Canvas is unavailable')
+  const pixels = recolourFromOverall(ctx.getImageData(0, 0, width, height).data, pixelsOf(overall, width, height))
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0)
+  return matte
+}
+
+/**
+ * Compute the transparent object layer from the black/white pair (both must share one size). With `overall`, the
+ * pair supplies only the cut-out shape and the colours come from the overall tile, so the objects match the map.
+ */
+export async function objectLayerFromPair(black: File, white: File, name: string, overall?: File): Promise<File> {
+  const [blackImage, whiteImage, overallImage] = await Promise.all([
+    loadImageFile(black), loadImageFile(white), overall ? loadImageFile(overall) : Promise.resolve(null),
+  ])
   try {
     if (blackImage.width !== whiteImage.width || blackImage.height !== whiteImage.height) {
       throw new Error('Black and white layers must have the same size')
     }
     const matte = postProcessDoubleBackgroundMatte(processDoubleBackground(blackImage.image, whiteImage.image, 50, 50))
-    return new File([await canvasToBlob(matte)], name, { type: 'image/png' })
+    const out = overallImage ? recolouredMatte(matte, overallImage.image) : matte
+    return new File([await canvasToBlob(out)], name, { type: 'image/png' })
   } finally {
     URL.revokeObjectURL(blackImage.url)
     URL.revokeObjectURL(whiteImage.url)
+    if (overallImage) URL.revokeObjectURL(overallImage.url)
   }
 }
 
