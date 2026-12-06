@@ -13,6 +13,7 @@ export interface FineEditorActionsProps {
   onOp: (op: LayerOp) => void
   onQuantize: (colors: number) => void
   onPalette: () => void
+  onStylePalette: () => void
   onStroke: (kind: 'outer' | 'inner', width: number, color: string) => void
   onZoom: (factor: number) => void
   onFit: () => void
@@ -33,7 +34,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 /** Layer transform / colour / stroke actions on the active layer, plus view controls. */
 export default function FineEditorActions(props: FineEditorActionsProps) {
-  const { editable, grid, onOp, onQuantize, onPalette, onStroke, onZoom, onFit, onGrid, onExpand, onCrosshair, c } = props
+  const { editable, grid, onOp, onQuantize, onPalette, onStylePalette, onStroke, onZoom, onFit, onGrid, onExpand, onCrosshair, c } = props
   const [colors, setColors] = useState(16)
   const [strokeWidth, setStrokeWidth] = useState(1)
   const [strokeColor, setStrokeColor] = useState('#000000')
@@ -43,6 +44,7 @@ export default function FineEditorActions(props: FineEditorActionsProps) {
       <Group title={c.transform}>{op('flipH', c.flipH)}{op('flipV', c.flipV)}{op('rotate180', c.rotate180)}{op('fillLayer', c.fillLayer)}{op('edgeCleanup', c.edgeCleanup)}</Group>
       <Group title={c.layerColor}>
         <Button size="small" disabled={!editable} onClick={onPalette}>{c.palette}</Button>
+        <Button size="small" disabled={!editable} onClick={onStylePalette}>{c.stylePalette}</Button>
         {op('alphaBinary', c.alphaBinary)}{op('grayscale', c.grayscale)}{op('invert', c.invert)}{op('lighten', c.lighten)}{op('darken', c.darken)}
         <InputNumber size="small" aria-label={c.colors} min={2} max={256} precision={0} value={colors} onChange={(v) => setColors(v ?? 16)} style={{ width: 70 }} />
         <Button size="small" disabled={!editable} onClick={() => onQuantize(colors)}>{c.quantize}</Button>

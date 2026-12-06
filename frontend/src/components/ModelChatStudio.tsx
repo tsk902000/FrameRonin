@@ -15,11 +15,20 @@ import {
   useStudioCredentials,
 } from '../lib/modelStudio'
 import { StudioConnection } from './ModelStudioConnection'
+import ModelChatReplyMeta from './ModelChatReplyMeta'
+import { CONTINUE_MESSAGE, IMAGE_ANIMATION_INSTRUCTION, parseChatReply, type TokenUsage } from '../lib/modelChatReply'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   images: string[]
+  usage?: TokenUsage
+  truncated?: boolean
+}
+
+/** The bridge accepts only role, text and images per message. */
+function wireMessages(messages: readonly ChatMessage[]) {
+  return messages.map(({ role, text, images }) => ({ role, text, images }))
 }
 
 export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
@@ -46,14 +55,13 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
       const response = await studioRequest(
         'chat',
         credentials,
-        { provider, model, messages: next, ...studioSettings(credentials, provider) },
+        { provider, model, messages: wireMessages(next), ...studioSettings(credentials, provider) },
         provider,
         controller.signal,
       )
-      const { text } = await response.json()
-      if (typeof text !== 'string') throw Error('No model reply')
+      const { text, usage, truncated } = parseChatReply(await response.json())
       if (controller.signal.aborted) return
-      setTurns([...next, { role: 'assistant', text, images: [] }])
+      setTurns([...next, { role: 'assistant', text, images: [], usage, truncated }])
       setDraft('')
       setRefs([])
     } catch (e) {
@@ -81,7 +89,7 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
         provider,
         model,
         ...studioSettings(credentials, provider),
-        messages: [...turns, { role: 'user', text: draft, images: refs }],
+        messages: wireMessages([...turns, { role: 'user', text: draft, images: refs }]),
       }
       const bytes = new Blob([serializeStudioPayload(payload)]).size
       if (bytes + files.reduce((n, f) => n + 4 * Math.ceil(f.size / 3) + 40, 0) > studioBodyLimit)
@@ -160,6 +168,8 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
                 style={{ maxWidth: 80, maxHeight: 80 }}
               />
             ))}
+            {turn.role === 'assistant' && <ModelChatReplyMeta text={turn.text} usage={turn.usage} truncated={turn.truncated}
+              disabled={busy} onContinue={i === turns.length - 1 ? () => setDraft(CONTINUE_MESSAGE[lang]) : undefined} />}
           </article>
         ))}
         {turns.length === 0 && !draft && <Flex gap={6} wrap="wrap">
@@ -167,8 +177,10 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
             l('Write a pixel-art forest scene prompt', '帮我写一段像素风森林场景的提示词', 'ピクセルアートの森のプロンプトを書く'),
             l('Design a game NPC with three lines of dialogue', '设计一个有趣的游戏 NPC 和三句台词', 'ゲーム NPC と3つのセリフを考える'),
             l('How can I make a walk cycle feel natural?', '如何让角色的行走动画更自然？', '歩行アニメーションを自然にするには？'),
-            l('Write an animation prompt for my image', '基于图片生成动画提示词', '画像を元にアニメーションのプロンプトを書く'),
           ].map(prompt => <Button key={prompt} disabled={busy} onClick={() => setDraft(prompt)}>{prompt}</Button>)}
+          <Button disabled={busy} onClick={() => setDraft(IMAGE_ANIMATION_INSTRUCTION[lang])}>
+            {l('Write an animation prompt for my image', '基于图片生成动画提示词', '画像を元にアニメーションのプロンプトを書く')}
+          </Button>
         </Flex>}
         <Input.TextArea
           aria-label={l('Message', '消息', 'メッセージ')}

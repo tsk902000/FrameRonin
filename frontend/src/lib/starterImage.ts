@@ -1,4 +1,4 @@
-import { HIGH_PIXEL_HEIGHT, LOGICAL_CANVAS, type StarterTemplate } from './starterTemplates'
+import { HIGH_PIXEL_HEIGHT, LOGICAL_CANVAS, SINGLE_CANVAS, type StarterTemplate } from './starterTemplates'
 import {
   alphaBounds, canvasBlob, context2d, cropCanvas, cutoutBackdrop, hasTransparency, loadCanvas, newCanvas, scaleCanvas,
   type PixelRect,
@@ -50,11 +50,11 @@ export function fitSourceHeight(canvas: HTMLCanvasElement, height: number): HTML
   return scaleCanvas(canvas, width, height)
 }
 
-/** Reduces a generated sheet to the 256 px logical canvas, using the majority colour of each source block. */
-export function normalizeSheet(canvas: HTMLCanvasElement): HTMLCanvasElement {
+/** Reduces a generated sheet to its logical canvas (256 px by default), using the majority colour of each source block. */
+export function normalizeSheet(canvas: HTMLCanvasElement, logical: number = LOGICAL_CANVAS): HTMLCanvasElement {
   const longest = Math.max(canvas.width, canvas.height)
-  if (longest <= LOGICAL_CANVAS) return canvas
-  const block = longest / LOGICAL_CANVAS
+  if (longest <= logical) return canvas
+  const block = longest / logical
   if (Number.isInteger(block)) {
     const reduced = reduceCells(context2d(canvas).getImageData(0, 0, canvas.width, canvas.height), block)
     return imageCanvas(reduced)
@@ -147,6 +147,11 @@ export function adaptivePixelGrid(canvas: HTMLCanvasElement): HTMLCanvasElement 
 /** Turns one generated image into the template's outputs. */
 export function processStarterImage(raw: HTMLCanvasElement, template: StarterTemplate, height: number, sampleHeight?: number): StarterPiece[] {
   if (template.id === 'source-height') return [{ canvas: fitSourceHeight(raw, height) }]
+  if (template.id === 'single-128') {
+    // Back to the 128 px logical canvas first, then trimmed to the character and its gear.
+    const cut = cutoutBackdrop(normalizeSheet(raw, SINGLE_CANVAS))
+    return [{ canvas: cropCanvas(cut, visible(cut)) }]
+  }
   if (template.kind === 'sheet') {
     const sheet = cutoutBackdrop(normalizeSheet(raw))
     const pieces = splitCharacters(sheet).map(rect => ({ canvas: cropCanvas(sheet, rect) }))

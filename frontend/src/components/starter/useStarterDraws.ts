@@ -37,6 +37,7 @@ function stemFor(context: DrawContext, piece: StarterPiece, index: number, count
   if (piece.label) return `starter-character-high-pixel-${piece.label === 'tall' ? '384' : 'adaptive'}`
   if (count > 1) return `starter-character-${templateId}-${String(index + 1).padStart(2, '0')}-${piece.canvas.width}x${piece.canvas.height}`
   if (templateId === 'classic') return 'starter-character-classic'
+  if (templateId === 'single-128') return `starter-character-single-128-${piece.canvas.width}x${piece.canvas.height}`
   if (templateId === 'custom-height') return `starter-character-sample-${sampleHeight ?? height}px`
   return `starter-character-${height}px`
 }

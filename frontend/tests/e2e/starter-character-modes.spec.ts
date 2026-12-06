@@ -234,6 +234,30 @@ test('high-pixel, source-height and sample-height templates produce their sizes'
   await expect(main).toHaveJSProperty('naturalWidth', 15)
 })
 
+test('single 128 reduces to the 128 logical canvas and trims to the character and its gear', async ({ page }) => {
+  await chooseTemplate(page, 'Single character · 128')
+  await expect(page.getByLabel('Character height')).toHaveCount(0)
+  await page.getByLabel('Character description (optional)').fill('A lantern guard with a spear')
+  // A 2× render: a 24×100 logical body and a detached 4×30 spear 6 logical px to its right.
+  const raw = await png(page, 256, 256, [{ x: 80, y: 40, w: 48, h: 200, color: INK }, { x: 140, y: 100, w: 8, h: 60, color: [200, 160, 40] }], GREEN)
+  await page.route('**/api/image-agents/generate', async route => {
+    const prompt = route.request().postDataJSON().prompt as string
+    expect(prompt).toContain('128×128 logical pixel canvas')
+    expect(prompt).toContain('weapon, shield or carried gear')
+    expect(prompt).toContain('Character: A lantern guard with a spear.')
+    await route.fulfill({ contentType: 'image/png', body: raw })
+  })
+  await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+  await runDialog(page)
+  const main = page.getByRole('img', { name: 'Starter Character' })
+  expect(await imagePixels(main, [[0, 0], [25, 0], [30, 30], [33, 99]])).toEqual({
+    width: 34, height: 100, values: [[...INK, 255], [0, 0, 0, 0], [200, 160, 40, 255], [0, 0, 0, 0]],
+  })
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download image' }).click()
+  expect((await download).suggestedFilename()).toBe('starter-character-single-128-34x100.png')
+})
+
 test('converts a batch of materials to the sample height and zips the results', async ({ page }) => {
   await chooseTemplate(page, 'Batch material conversion')
   const tooLarge = await png(page, 300, 20, [{ x: 0, y: 0, w: 10, h: 10, color: INK }])

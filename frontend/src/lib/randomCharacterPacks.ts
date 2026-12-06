@@ -1,8 +1,9 @@
-import type { CharacterOption, RandomSource } from './randomCharacter'
+import type { RandomSource } from './randomCharacter'
+import { parseOption, RAW_FIELDS, type CharacterOption } from './randomCharacterPools'
 
-// Original FrameRonin setting packs for the "regular" random character mode. Each pack keeps occupation, world,
-// environment and every outfit field inside one coherent setting, so a wuxia jacket never meets canvas sneakers.
-// Entries are "中文|English".
+// Original FrameRonin setting packs for the "regular" random character mode. Each pack keeps occupation, social role,
+// world, era, home and every outfit field inside one coherent setting, so a wuxia jacket never meets canvas sneakers.
+// Packs name options by their English text; the zh/en/ja wording comes from the shared pools (randomCharacterPools*).
 
 export type SettingPackId = 'wuxia' | 'fantasy' | 'modern'
 
@@ -11,62 +12,108 @@ export interface SettingPack {
   fields: Readonly<Record<string, readonly CharacterOption[]>>
 }
 
-const RAW_PACKS: Readonly<Record<SettingPackId, Readonly<Record<string, readonly string[]>>>> = {
+const PACK_KEYS: Readonly<Record<SettingPackId, Readonly<Record<string, readonly string[]>>>> = {
   wuxia: {
-    occupation: ['游侠剑客|wandering swordsman', '镖局镖师|caravan escort', '武馆教头|martial school instructor', '游方郎中|travelling physician', '县衙捕役|county constable', '酒楼跑堂|tavern runner', '渡口船夫|ferry boatman'],
-    world: ['江湖武侠|wuxia martial world'],
-    era: ['古代|ancient times'],
-    environment: ['山村|mountain village', '运河小镇|canal town', '竹林茅屋|bamboo grove hut', '江边渡口|riverside ferry landing'],
-    head: ['无头饰|no headwear', '竹笠|bamboo hat', '发带|headband', '束发布巾|cloth hair wrap'],
-    body: ['短打劲装|short martial jacket', '粗布长袍|rough cloth robe', '绣花交领上衣|embroidered wrap top', '束袖箭衣|narrow-sleeved archer coat'],
-    pants: ['绑腿裤|wrapped leggings', '宽口布裤|wide cloth trousers', '褶裙|pleated skirt'],
-    shoes: ['布鞋|cloth shoes', '草鞋|straw sandals', '黑布短靴|black cloth ankle boots'],
-    outerwear: ['无外套|no outerwear', '雨蓑|straw rain cape', '素色披风|plain travel cloak'],
-    waist: ['布腰带|cloth sash', '玉佩|jade pendant', '绳结腰带|knotted rope belt'],
-    material: ['粗麻布|coarse linen', '棉布|cotton', '丝绸|silk'],
-    backpack: ['无背包|nothing on the back', '卷起的铺盖|rolled bedroll', '书箱|book case', '药篓|herb basket'],
-    accessory: ['酒葫芦|wine gourd', '铜铃|small bronze bell', '编织手链|braided bracelet', '折扇|folding fan'],
+    occupation: ['wandering swordsman', 'caravan escort', 'martial school instructor', 'travelling physician', 'county constable', 'tavern runner',
+      'ferry boatman', 'storyteller', 'herb gatherer', 'swordsmith', 'tea stall owner', 'academy scholar', 'embroiderer'],
+    socialRole: ['commoner', 'sect disciple', 'scion of a martial clan', 'retired wanderer', 'merchant’s child', 'temple disciple',
+      'newcomer to the jianghu', 'exile', 'town official', 'fallen noble', 'country squire’s child'],
+    world: ['wuxia martial world', 'rival martial sects', 'southern water-town jianghu'],
+    era: ['ancient times', 'golden age of a dynasty', 'age of turmoil'],
+    environment: ['mountain village', 'canal town', 'bamboo grove hut', 'riverside ferry landing', 'mountain temple gate', 'courtyard of a wayside inn',
+      'old walled town lanes', 'escort agency compound', 'herb valley', 'tea-terraced hills'],
+    head: ['no headwear', 'bamboo hat', 'headband', 'cloth hair wrap', 'veiled bamboo hat', 'jade hairpin', 'wooden hairpin', 'scholar’s square cap',
+      'small hair crown', 'embroidered forehead band', 'red headscarf'],
+    body: ['short martial jacket', 'rough cloth robe', 'embroidered wrap top', 'narrow-sleeved archer coat', 'blue scholar’s gown', 'button-front short jacket',
+      'Taoist robe', 'plain monk’s robe', 'long shirt with a high-collared vest', 'coarse short tunic', 'narrow-sleeved riding tunic', 'padded cotton jacket',
+      'light leather under-armour'],
+    pants: ['wrapped leggings', 'wide cloth trousers', 'pleated skirt', 'horse-face pleated skirt', 'ankle-tied trousers', 'long wrap skirt',
+      'coarse cloth trousers', 'silk trousers', 'trousers with knee guards'],
+    shoes: ['cloth shoes', 'straw sandals', 'black cloth ankle boots', 'embroidered slippers', 'thick-soled official boots', 'hemp shoes',
+      'layered-sole cloth shoes', 'leather ankle boots', 'light running boots'],
+    outerwear: ['no outerwear', 'straw rain cape', 'plain travel cloak', 'heavy wool mantle', 'short-sleeved over-jacket', 'fur-lined robe',
+      'light silk shawl', 'gauze over-robe', 'quilted overcoat'],
+    hands: ['bare hands', 'cloth hand wraps', 'leather bracers', 'wrist bindings', 'iron wrist guards', 'archer’s thumb ring', 'long sleeves over the hands',
+      'thin silk gloves'],
+    waist: ['cloth sash', 'jade pendant', 'knotted rope belt', 'sword tassel', 'scented sachet', 'brocade belt', 'coin purse', 'bronze-buckled belt',
+      'wooden identity tag'],
+    material: ['coarse linen', 'cotton', 'silk', 'kudzu cloth', 'ramie', 'brocade', 'homespun cotton', 'fine silk gauze'],
+    backpack: ['nothing on the back', 'rolled bedroll', 'book case', 'herb basket', 'sword on the back', 'cloth bundle', 'bamboo pack basket',
+      'zither in a cloth bag', 'spear slung on the back', 'oil-paper umbrella'],
+    accessory: ['wine gourd', 'small bronze bell', 'braided bracelet', 'folding fan', 'jade bangle', 'prayer beads', 'bamboo flute', 'small abacus',
+      'red string charm', 'calligraphy brush', 'bronze token'],
   },
   fantasy: {
-    occupation: ['见习骑士|squire', '佣兵剑士|mercenary swordsman', '森林弓手|forest archer', '学徒法师|apprentice mage', '神殿祭司|temple cleric', '铁匠|blacksmith', '旅店老板|innkeeper'],
-    world: ['剑与魔法的中世纪|medieval sword and sorcery'],
-    era: ['中世纪|middle ages'],
-    environment: ['王都|royal capital', '森林小屋|forest cabin', '港口城|port town', '边境要塞|border fortress'],
-    head: ['无头饰|no headwear', '兜帽|hood', '皮帽|leather cap', '素银头环|plain silver circlet'],
-    body: ['亚麻衬衫配皮背心|linen shirt with a leather vest', '锁甲衫|mail shirt', '束腰外衣|belted tunic', '学徒长袍|apprentice robe'],
-    pants: ['马裤|riding breeches', '羊毛长裤|wool trousers', '及膝短裙|knee-length skirt'],
-    shoes: ['皮靴|leather boots', '高筒靴|tall riding boots', '系带软靴|laced soft boots'],
-    outerwear: ['无外套|no outerwear', '短斗篷|short cape', '毛皮披肩|fur shawl', '旅行斗篷|travel cloak'],
-    waist: ['宽皮带|wide leather belt', '挂满小袋的腰带|belt with many pouches', '布腰带|cloth sash'],
-    material: ['柔软皮革|soft leather', '羊毛|wool', '粗麻布|coarse linen'],
-    backpack: ['无背包|nothing on the back', '旅行背包|travel backpack', '卷起的铺盖|rolled bedroll'],
-    accessory: ['护身符项链|amulet necklace', '围巾|scarf', '皮革小药袋|leather herb pouch', '铜戒指|copper ring'],
+    occupation: ['squire', 'mercenary swordsman', 'forest archer', 'apprentice mage', 'temple cleric', 'blacksmith', 'innkeeper', 'city gate guard',
+      'bard', 'alchemist', 'cartographer', 'leatherworker', 'shepherd'],
+    socialRole: ['commoner', 'fallen noble', 'merchant’s child', 'retired soldier', 'temple disciple', 'novice adventurer', 'exile', 'guild member',
+      'knightly order trainee', 'village elder’s child', 'palace servant'],
+    world: ['medieval sword and sorcery', 'frontier of a feudal kingdom', 'age of castles and knights'],
+    era: ['middle ages', 'founding of the kingdom', 'years after a great war'],
+    environment: ['royal capital', 'forest cabin', 'port town', 'border fortress', 'hilltop monastery', 'riverside mill', 'mining town', 'market square',
+      'knight’s manor', 'lakeside fishing village'],
+    head: ['no headwear', 'hood', 'leather cap', 'plain silver circlet', 'wide traveller’s hat', 'feathered beret', 'mail coif', 'iron helmet',
+      'flower wreath', 'red headscarf'],
+    body: ['linen shirt with a leather vest', 'mail shirt', 'belted tunic', 'apprentice robe', 'leather armour', 'wool doublet', 'homespun shirt',
+      'trimmed surcoat', 'mage’s robe', 'steel breastplate', 'hunter’s leather jerkin', 'embroidered kirtle', 'shirt with a work apron'],
+    pants: ['riding breeches', 'wool trousers', 'knee-length skirt', 'leather trousers', 'long wool skirt', 'cloth trousers with greaves', 'plaid kilt',
+      'mail leggings', 'linen trousers'],
+    shoes: ['leather boots', 'tall riding boots', 'laced soft boots', 'pointed soft shoes', 'fur-lined boots', 'wooden-soled shoes', 'iron sabatons',
+      'strapped sandals', 'leather ankle boots'],
+    outerwear: ['no outerwear', 'short cape', 'fur shawl', 'travel cloak', 'wool cloak', 'knight’s cape', 'long leather coat', 'oilcloth rain cape',
+      'hooded mantle', 'felt overcoat'],
+    hands: ['bare hands', 'leather bracers', 'metal vambraces', 'thick work gloves', 'leather gloves', 'mail gauntlets', 'archer’s finger tab', 'wool mittens'],
+    waist: ['wide leather belt', 'belt with many pouches', 'cloth sash', 'sword belt', 'potion belt', 'chain belt', 'leather coin pouch', 'dagger sheath',
+      'scroll case on the belt'],
+    material: ['soft leather', 'wool', 'coarse linen', 'felt', 'steel rings', 'velvet', 'hardened leather', 'fine linen'],
+    backpack: ['nothing on the back', 'travel backpack', 'rolled bedroll', 'quiver of arrows', 'round shield on the back', 'lute on the back',
+      'leather knapsack', 'wooden staff', 'sword on the back'],
+    accessory: ['amulet necklace', 'scarf', 'leather herb pouch', 'copper ring', 'quill pen', 'silver brooch', 'bone-bead necklace', 'monocle',
+      'hunting horn', 'ring of old keys', 'rolled map'],
   },
   modern: {
-    occupation: ['外卖骑手|delivery rider', '咖啡师|barista', '大学生|university student', '修车工|car mechanic', '街头画家|street painter', '便利店店员|convenience store clerk', '摄影师|photographer'],
-    world: ['现代都市|modern city'],
-    era: ['当代|present day'],
-    environment: ['公寓楼|apartment block', '商业街|shopping street', '城郊小区|suburban neighbourhood', '港口城|port town'],
-    head: ['无头饰|no headwear', '棒球帽|baseball cap', '羊毛针织帽|wool knit cap', '头戴耳机|over-ear headphones'],
-    body: ['棉质卫衣|cotton hoodie', '工装夹克|work jacket', '海军条纹衫|striped sailor top', '牛仔衬衫|denim shirt'],
-    pants: ['宽松工装裤|loose cargo trousers', '牛仔裤|jeans', '褶裙|pleated skirt', '短裤配长袜|shorts with long socks'],
-    shoes: ['帆布鞋|canvas sneakers', '跑步鞋|running shoes', '系带工装靴|lace-up work boots'],
-    outerwear: ['无外套|no outerwear', '牛仔外套|denim jacket', '风衣|trench coat', '羽绒背心|puffer vest'],
-    waist: ['宽皮带|wide leather belt', '腰包|bum bag', '帆布腰带|canvas belt'],
-    material: ['棉布|cotton', '帆布|canvas', '牛仔布|denim'],
-    backpack: ['无背包|nothing on the back', '双肩书包|school backpack', '斜挎包|crossbody bag'],
-    accessory: ['围巾|scarf', '眼镜|round glasses', '腕表|wristwatch', '手机挂绳|phone lanyard'],
+    occupation: ['delivery rider', 'barista', 'university student', 'car mechanic', 'street painter', 'convenience store clerk', 'photographer',
+      'programmer', 'nurse', 'firefighter', 'florist', 'bus driver', 'school teacher', 'parcel courier', 'gym trainer'],
+    socialRole: ['office worker', 'student council member', 'part-time worker', 'shopkeeper’s child', 'retired soldier', 'community volunteer',
+      'transfer student', 'video streamer', 'small business founder', 'new tenant'],
+    world: ['modern city', 'seaside town of today', 'university district'],
+    era: ['present day', 'a few years ago', 'the 1990s'],
+    environment: ['apartment block', 'shopping street', 'suburban neighbourhood', 'port town', 'old town alleys', 'university dormitory', 'seaside town',
+      'industrial district', 'high-rise flat', 'grandparents’ country house'],
+    head: ['no headwear', 'baseball cap', 'wool knit cap', 'over-ear headphones', 'bucket hat', 'hair clips', 'hard hat', 'beret', 'sun visor',
+      'bike helmet', 'sunglasses pushed up on the head', 'headband'],
+    body: ['cotton hoodie', 'work jacket', 'striped sailor top', 'denim shirt', 'white T-shirt', 'plaid shirt', 'turtleneck sweater', 'school blazer',
+      'track jacket', 'knit cardigan', 'polo shirt', 'shirt and tie', 'graphic tee'],
+    pants: ['loose cargo trousers', 'jeans', 'pleated skirt', 'shorts with long socks', 'track pants', 'chinos', 'denim shorts', 'wide-leg trousers',
+      'suit trousers', 'dungarees', 'ankle-length skirt'],
+    shoes: ['canvas sneakers', 'running shoes', 'lace-up work boots', 'leather dress shoes', 'loafers', 'rain boots', 'flip-flops', 'high-top sneakers',
+      'hiking boots', 'chunky ankle boots'],
+    outerwear: ['no outerwear', 'denim jacket', 'trench coat', 'puffer vest', 'puffer jacket', 'casual blazer', 'rain shell jacket', 'leather jacket',
+      'wool overcoat', 'zip-up hoodie', 'high-visibility vest', 'bomber jacket'],
+    hands: ['bare hands', 'fingerless gloves', 'thick work gloves', 'leather gloves', 'knit gloves', 'cycling gloves', 'rubber gloves',
+      'hair tie on the wrist', 'sweatband'],
+    waist: ['wide leather belt', 'bum bag', 'canvas belt', 'woven belt', 'key ring on the belt loop', 'jacket tied around the waist', 'phone holster',
+      'carabiner water bottle', 'nylon buckle belt'],
+    material: ['cotton', 'canvas', 'denim', 'nylon', 'polyester', 'corduroy', 'knitwear', 'waterproof fabric', 'fleece'],
+    backpack: ['nothing on the back', 'school backpack', 'crossbody bag', 'camera bag', 'guitar case', 'delivery thermal box', 'hiking pack',
+      'canvas tote', 'skateboard on the back', 'laptop bag', 'instrument case'],
+    accessory: ['scarf', 'round glasses', 'wristwatch', 'phone lanyard', 'wireless earbuds', 'enamel pins', 'sunglasses', 'ID badge on a lanyard',
+      'beaded bracelet', 'plush keychain', 'fitness band', 'face mask pulled down to the chin'],
   },
 }
 
-function parse(entry: string): CharacterOption {
-  const [zh, en] = entry.split('|')
-  return { zh, en: en ?? zh, exotic: false }
+const POOL_OPTIONS: ReadonlyMap<string, ReadonlyMap<string, CharacterOption>> = new Map(RAW_FIELDS.map(field => [
+  field.key, new Map(field.pool.map(parseOption).map(option => [option.en, option])),
+]))
+
+/** The shared pool option a pack names; an unknown name stays usable as plain text (the pool spec flags it). */
+function resolve(key: string, english: string): CharacterOption {
+  return POOL_OPTIONS.get(key)?.get(english) ?? { zh: english, en: english, ja: english, exotic: false }
 }
 
-export const SETTING_PACKS: readonly SettingPack[] = (Object.keys(RAW_PACKS) as SettingPackId[]).map(id => ({
+export const SETTING_PACKS: readonly SettingPack[] = (Object.keys(PACK_KEYS) as SettingPackId[]).map(id => ({
   id,
-  fields: Object.fromEntries(Object.entries(RAW_PACKS[id]).map(([key, pool]) => [key, pool.map(parse)])),
+  fields: Object.fromEntries(Object.entries(PACK_KEYS[id]).map(([key, names]) => [key, names.map(name => resolve(key, name))])),
 }))
 
 /** Every option the packs offer for a field (undefined when no pack covers it), for the regular designer list. */
@@ -78,7 +125,7 @@ export function packOptions(key: string): readonly CharacterOption[] | undefined
 
 function matches(pack: SettingPack, key: string, value: string): boolean {
   const text = value.trim()
-  return (pack.fields[key] ?? []).some(option => option.zh === text || option.en === text)
+  return (pack.fields[key] ?? []).some(option => option.zh === text || option.en === text || option.ja === text)
 }
 
 /**

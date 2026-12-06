@@ -20,6 +20,8 @@ const { Text } = Typography
 const ALLOWED = ['.mp4', '.mov', '.webm', '.avi', '.mkv']
 const MAX_MB = 200
 const POLL_INTERVAL = 2000
+/** Command samples keep a light block with dark text in every site theme. */
+const COMMAND_BLOCK = { margin: '4px 0 0', padding: 8, background: '#f5f5f5', color: '#262626', borderRadius: 4, fontSize: 12 } as const
 
 export default function SeedanceWatermarkRemover() {
   const { t } = useLanguage()
@@ -151,14 +153,14 @@ export default function SeedanceWatermarkRemover() {
                       <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
                         <div>
                           <Text strong>{t('seedanceWatermarkDeployCmdWin')}</Text>
-                          <pre style={{ margin: '4px 0 0', padding: 8, background: '#f5f5f5', borderRadius: 4, fontSize: 12 }}>
+                          <pre style={COMMAND_BLOCK}>
                             {t('seedanceWatermarkDeployCmdWinLine1')}{'\n'}
                             {t('seedanceWatermarkDeployCmdWinLine2')}
                           </pre>
                         </div>
                         <div>
                           <Text strong>{t('seedanceWatermarkDeployCmdMac')}</Text>
-                          <pre style={{ margin: '4px 0 0', padding: 8, background: '#f5f5f5', borderRadius: 4, fontSize: 12 }}>
+                          <pre style={COMMAND_BLOCK}>
                             {t('seedanceWatermarkDeployCmdMacLine1')}{'\n'}
                             {t('seedanceWatermarkDeployCmdMacLine2')}
                           </pre>
