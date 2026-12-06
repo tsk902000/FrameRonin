@@ -8,6 +8,7 @@ import MapLayerPanel from './mapStitch/MapLayerPanel'
 import MapQueueModal from './mapStitch/MapQueueModal'
 import MapRegionOverlay from './mapStitch/MapRegionOverlay'
 import MapStitchFileInputs from './mapStitch/MapStitchFileInputs'
+import MapStitch2Tools, { type MapStitchVersion } from './mapStitch/MapStitch2Tools'
 import MapStitchFloatActions from './mapStitch/MapStitchFloatActions'
 import MapStitchToolbar from './mapStitch/MapStitchToolbar'
 import MapTileFrame from './mapStitch/MapTileFrame'
@@ -15,7 +16,9 @@ import { MapHelpModal, MapJpgModal, type JpgOutcome } from './mapStitch/MapStitc
 import { fill, mapStitchCopy } from './mapStitch/copy'
 import { keyBelongsElsewhere } from './mapStitch/keyTargets'
 import { exportGodotPackage, exportUnityPackage, jpgReplacements, stitchedRegionMap } from './mapStitch/stitchIo'
+import { useStitchAutosave } from './mapStitch/useStitchAutosave'
 import { useStitchIo } from './mapStitch/useStitchIo'
+import { useStitchPrefs } from './mapStitch/useStitchPrefs'
 import { useStitchProject } from './mapStitch/useStitchProject'
 import { useStitchQueue } from './mapStitch/useStitchQueue'
 import { useTileLayers } from './mapStitch/useTileLayers'
@@ -25,9 +28,9 @@ import type { RegionMap } from '../lib/mapRegionLayers'
 import { useAgentImageGenerator, useAgentImageSession } from '../agentImage/context'
 import { useBridgeConcurrency } from '../agentImage/bridgeConcurrency'
 import { useLanguage } from '../i18n/context'
-import { removeGeminiWatermarkFromBlob } from '../lib/geminiWatermark'
+import { detectAndRemoveGeminiWatermark } from '../lib/geminiWatermarkDetect'
 import { CENTER_KEY, CENTER_TILE, canvasToBlob, decodedImageBytes, downloadBlob, formatBytes, getBaseName, loadImageFile, safeFilename, tileKey, type LoadedImage, type Tile, type TileKey } from '../lib/mapStitchCore'
-import { createPsdLayers, createStitchedCanvas, createTileTemplate, featherFor, layerImageFor, orderedTiles, splitCutouts, type StitchModel } from '../lib/mapStitchExport'
+import { createPsdLayers, createStitchedCanvas, createTileTemplate, featherFor, layerImageFor, orderedTiles, splitCutouts, tileName, type StitchModel } from '../lib/mapStitchExport'
 import { expansionTilesFrom, isOutwardExpansionTile, labelForTile, tilesRecord, toneForTile } from '../lib/mapStitchLayout'
 import { layeredPsdBlob } from '../lib/mapStitchPsd'
 import { styleReferenceSheet } from '../lib/mapStitchQueue'
@@ -45,7 +48,7 @@ const WHEEL_ZOOM_SENSITIVITY = 0.0015
 const MAX_TEMPLATE_PIXELS = 32 * 1024 * 1024
 const GENERATE_STITCH_URL = 'https://gemini.google.com/gem/1lJTnukifhxITzO7l084Icn3Q_ctIID9g?usp=sharing'
 
-type Dialog = 'beginner' | 'godot' | 'jpg' | 'help' | null
+type Dialog = 'beginner' | 'custom' | 'godot' | 'jpg' | 'help' | null
 
 function clampZoom(value: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value))
@@ -73,9 +76,13 @@ function errorText(error: unknown): string {
 
 interface Props {
   onBack: () => void
+  /** 2 opens Map Stitch 2.0: local cache, remembered settings, custom generation, region display and canvas tools. */
+  version?: MapStitchVersion
+  /** Switch between 1.0 and 2.0 in place; the open map stays. */
+  onSwitchVersion?: (version: MapStitchVersion) => void
 }
 
-export default function MapStitch({ onBack }: Props) {
+export default function MapStitch({ onBack, version = 1, onSwitchVersion }: Props) {
   const { t, lang } = useLanguage()
   const copy = mapStitchCopy[lang]
   const project = useStitchProject()
@@ -101,6 +108,8 @@ export default function MapStitch({ onBack }: Props) {
   const [regionTool, setRegionTool] = useState<StitchRegionTool>('rect')
   const [regionDelete, setRegionDelete] = useState(false)
   const [cardsHidden, setCardsHidden] = useState(false)
+  const [showRegions, setShowRegions] = useState(true)
+  const v2 = version === 2
   const [panMode, setPanMode] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [godotFailure, setGodotFailure] = useState('')
@@ -190,6 +199,26 @@ export default function MapStitch({ onBack }: Props) {
       resetEditing: () => { setProcessingKey(null); setPendingUpload(null); setDrawing(false) },
     },
   })
+  useStitchPrefs(v2, io.currentSettings(), next => io.applySettings(next, false))
+  const autosave = useStitchAutosave({ active: v2, model, view, extras: io.stateExtras(), layerCopy, restore: io.applyLoadedState, copy })
+
+  const fitMap = () => {
+    if (!source) return
+    setPan({ x: 0, y: 0 })
+    setZoom(fitZoom(source, Object.values(tiles)))
+  }
+
+  /** "Clear all images" (confirmed in the toolbar): an empty workspace, which the 2.0 cache then forgets too. */
+  const clearWorkspace = () => {
+    project.clearAll()
+    pipeline.replaceAll({})
+    setLayerCopy(null)
+    setProcessingKey(null); setPendingUpload(null); setDrawing(false)
+    setPan({ x: 0, y: 0 })
+    setZoom(1)
+    void autosave.forget()
+    message.success(copy.clearedAll)
+  }
 
   const selectSource = async (file: File | null, nextView?: MapView): Promise<boolean> => {
     if (!file || !validImageFile(file)) return false
@@ -288,11 +317,16 @@ export default function MapStitch({ onBack }: Props) {
     if (!upload) return
     setProcessingKey(key)
     try {
-      const blob = await removeGeminiWatermarkFromBlob(upload.file)
+      // Only a detected Gemini mark is removed; a clean tile is never erased at a guessed corner.
+      const { blob, match } = await detectAndRemoveGeminiWatermark(upload.file)
+      if (!match) {
+        message.info(copy.watermarkNone)
+        return
+      }
       replaceTileImage(key, await loadImageFile(new File([blob], `${getBaseName(upload.file)}_no_watermark.png`, { type: 'image/png' })))
-      message.success('去水印完成')
+      message.success(fill(copy.watermarkRemoved, { size: match.size }))
     } catch (error) {
-      message.error(`去水印失败：${String(error)}`)
+      message.error(fill(copy.watermarkFailed, { error: errorText(error) }))
     } finally {
       setProcessingKey(null)
     }
@@ -390,7 +424,8 @@ export default function MapStitch({ onBack }: Props) {
   }
 
   const handlePanMouseDown = (event: ReactMouseEvent<HTMLElement>) => {
-    if (event.button !== 2 && !(panMode && event.button === 0)) return
+    // Right or middle button drags the canvas; in pan mode the left button does too.
+    if (event.button !== 2 && event.button !== 1 && !(panMode && event.button === 0)) return
     event.preventDefault()
     panDragRef.current = { startX: event.clientX, startY: event.clientY, panX: pan.x, panY: pan.y }
   }
@@ -482,9 +517,10 @@ export default function MapStitch({ onBack }: Props) {
     }
   }
 
+  /** Regions are edited while drawing; in 2.0 they also stay visible (read-only) unless hidden from the toolbar. */
   const regionOverlay = (key: TileKey, tile: Tile): ReactNode => {
-    if (!drawing || !source) return null
-    const editable = key === selectedKey && Boolean(project.overallFor(key)) && activeLayer !== 'mask'
+    if (!source || (!drawing && !(v2 && showRegions))) return null
+    const editable = drawing && key === selectedKey && Boolean(project.overallFor(key)) && activeLayer !== 'mask'
     const regions = project.regions[key] ?? []
     if (!editable && !regions.length) return null
     const box = tilePixelBox(tile, source)
@@ -507,7 +543,7 @@ export default function MapStitch({ onBack }: Props) {
         overall={overall} display={model ? layerImageFor(model, key, activeLayer) : null} feather={featherFor(project, key)}
         order={project.order[key] ?? 0} maskImage={previewMask(tile)} isSelected={selectedKey === key}
         isImageHidden={Boolean(project.hidden[key])} hideBorders={hidePreviewBorders} cardsHidden={cardsHidden}
-        processing={processingKey === key} busy={busy} overlay={regionOverlay(key, tile)}
+        processing={processingKey === key} busy={busy} overlay={regionOverlay(key, tile)} overlayPassive={!drawing}
         activeLayer={activeLayer} hasActiveLayer={activeLayer !== 'overall' && Boolean(pipeline.layers[key]?.[activeLayer])}
         actions={{
           select: () => setSelectedKey(key),
@@ -518,6 +554,10 @@ export default function MapStitch({ onBack }: Props) {
             message.success(fill(copy.layerUnloaded, { layer: copy.layer[activeLayer], key }))
           },
           downloadOverall: () => { if (overall) downloadBlob(overall.file, overall.file.name) },
+          downloadLayer: () => {
+            const image = model ? layerImageFor(model, key, activeLayer) : null
+            if (image) downloadBlob(image.file, `${tileName(key)}_${activeLayer}${image.file.type === 'image/jpeg' ? '.jpg' : '.png'}`)
+          },
           downloadTemplate: () => void downloadTileTemplate(key),
           removeWatermark: () => void removeWatermarkForTile(key),
           expand: () => expandFromTile(key),
@@ -538,6 +578,7 @@ export default function MapStitch({ onBack }: Props) {
     { key: 'settingsExport', label: copy.settingsExport, onClick: io.exportSettings },
     { key: 'settingsImport', label: copy.settingsImport, disabled: busy, onClick: () => settingsInputRef.current?.click() },
     { key: 'jpg', label: copy.batchJpg, disabled: !source || busy, onClick: () => setDialog('jpg') },
+    ...(v2 ? [{ key: 'custom', label: copy.customGenerate, disabled: busy, onClick: () => setDialog('custom') }] : []),
     { key: 'help', label: copy.help, onClick: () => setDialog('help') },
   ]
 
@@ -573,6 +614,9 @@ export default function MapStitch({ onBack }: Props) {
         onHorizontalOverlap={project.setHorizontalOverlapPercent} onVerticalOverlap={project.setVerticalOverlapPercent}
         onImport={() => sourceInputRef.current?.click()} onDownloadPng={() => void downloadStitchedPng()} onDownloadPsd={() => void downloadStitchedPsd()}
         onToggleCards={() => setCardsHidden(value => !value)} onTogglePan={() => setPanMode(value => !value)}
+        title={v2 ? copy.titleV2 : undefined}
+        extra={<MapStitch2Tools copy={copy} version={version} hasSource={Boolean(source)} busy={busy} showRegions={showRegions}
+          onToggleRegions={() => setShowRegions(value => !value)} onFit={fitMap} onClearAll={clearWorkspace} autosave={autosave} onSwitchVersion={onSwitchVersion} />}
       />
       <MapStitchFileInputs
         copy={copy} sourceRef={sourceInputRef} tileRef={tileInputRef} godotRef={godotInputRef} settingsRef={settingsInputRef}
@@ -591,6 +635,7 @@ export default function MapStitch({ onBack }: Props) {
           <Title level={3}>导入地图图片</Title>
           <Button type="primary" size="large" icon={<UploadOutlined />}>点击上传图片</Button>
           <Button size="large" onClick={(event) => { event.stopPropagation(); setDialog('beginner') }}>{copy.beginner}</Button>
+          {v2 && <Button size="large" onClick={(event) => { event.stopPropagation(); setDialog('custom') }}>{copy.customGenerate}</Button>}
           <Text type="secondary">也可以把 PNG / JPG / WebP 拖到这里上传。</Text>
         </main>
       ) : (
@@ -617,9 +662,9 @@ export default function MapStitch({ onBack }: Props) {
         />
       )}
       </div>
-      {dialog === 'beginner' && (
-        <MapBeginnerWizard open lang={lang} copy={copy} provider={provider} onProvider={setProvider} connection={connection}
-          onConnect={() => openGenerator()} initialView={view} onClose={() => setDialog(null)} onUse={applyBeginnerMap} />
+      {(dialog === 'beginner' || dialog === 'custom') && (
+        <MapBeginnerWizard key={dialog} open lang={lang} copy={copy} provider={provider} onProvider={setProvider} connection={connection} custom={dialog === 'custom'}
+          onConnect={() => openGenerator()} initialView={view} initialAspect={aspect} onClose={() => setDialog(null)} onUse={applyBeginnerMap} />
       )}
       {dialog === 'godot' && <MapGodotExportModal open copy={copy} initialFailure={godotFailure} onClose={() => setDialog(null)} onExport={exportGodot} />}
       {dialog === 'jpg' && <MapJpgModal open copy={copy} onClose={() => setDialog(null)} onConvert={convertJpg} />}

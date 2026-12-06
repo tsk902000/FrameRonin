@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { message } from 'antd'
+import type JSZip from 'jszip'
 import type { ImageAgent } from '../../api'
 import { MapArchiveReader } from '../../lib/mapRegionArchive'
 import { openRegionMap, type RegionMap } from '../../lib/mapRegionLayers'
@@ -61,14 +62,16 @@ function errorText(error: unknown): string {
 export function useStitchIo(options: StitchIoOptions) {
   const { copy, model, project, pipeline, ui } = options
 
+  /** Editor settings saved next to the tiles in a state ZIP or the local cache. */
+  const stateExtras = (): Record<string, unknown> => ({
+    selectedKey: project.selectedKey, horizontalOverlapPercent: project.horizontalOverlapPercent, verticalOverlapPercent: project.verticalOverlapPercent,
+    expandSplit: project.expandSplit, pan: ui.pan, zoom: ui.zoom, hidePreviewBorders: ui.hidePreviewBorders, activeLayer: ui.activeLayer, layerPrompts: ui.layerPrompts,
+  })
+
   const saveState = async () => {
     if (!model) return
     try {
-      const extras = {
-        selectedKey: project.selectedKey, horizontalOverlapPercent: project.horizontalOverlapPercent, verticalOverlapPercent: project.verticalOverlapPercent,
-        expandSplit: project.expandSplit, pan: ui.pan, zoom: ui.zoom, hidePreviewBorders: ui.hidePreviewBorders, activeLayer: ui.activeLayer, layerPrompts: ui.layerPrompts,
-      }
-      const blob = await saveStateArchive({ ...model, view: project.view }, extras, options.layerCopy)
+      const blob = await saveStateArchive({ ...model, view: project.view }, stateExtras(), options.layerCopy)
       downloadBlob(blob, `${safeFilename(getBaseName(model.source.file))}_map_stitch_state.zip`)
       message.success('拼接状态已保存')
     } catch (error) {
@@ -101,17 +104,31 @@ export function useStitchIo(options: StitchIoOptions) {
     ui.resetEditing()
   }
 
+  /**
+   * Validate a saved state (with its archive), replace the project with it and return what was applied. Throws when
+   * invalid. When `canApply` turns false while the files are read, nothing is applied and null is returned.
+   */
+  const applyLoadedState = async (state: unknown, zip?: JSZip, canApply: () => boolean = () => true): Promise<{ snapshot: StitchSnapshot; layerCopy: RegionMap | null } | null> => {
+    const regionProject = zip?.file('region-project.zip')
+    const nextLayerCopy = regionProject
+      ? await openRegionMap(new File([await new MapArchiveReader(REGION_ARCHIVE_LIMIT).read(regionProject, REGION_ARCHIVE_LIMIT)], 'region-project.zip'))
+      : null
+    const snapshot = await loadStitchSnapshot(state, zip)
+    if (!canApply()) {
+      revokeSnapshotImages(snapshot)
+      return null
+    }
+    applySnapshot(snapshot)
+    options.setLayerCopy(nextLayerCopy)
+    if (isRecord(state)) applyUiState(state)
+    return { snapshot, layerCopy: nextLayerCopy }
+  }
+
   const loadState = async (file: File | null) => {
     if (!file) return
     try {
       const { state, zip } = await readStateFile(file)
-      const regionProject = zip?.file('region-project.zip')
-      const nextLayerCopy = regionProject
-        ? await openRegionMap(new File([await new MapArchiveReader(REGION_ARCHIVE_LIMIT).read(regionProject, REGION_ARCHIVE_LIMIT)], 'region-project.zip'))
-        : null
-      applySnapshot(await loadStitchSnapshot(state, zip))
-      options.setLayerCopy(nextLayerCopy)
-      if (isRecord(state)) applyUiState(state)
+      await applyLoadedState(state, zip)
       message.success('拼接状态已加载')
     } catch (error) {
       message.error(`加载拼接状态失败：${String(error)}`)
@@ -165,26 +182,30 @@ export function useStitchIo(options: StitchIoOptions) {
     message.success(copy.settingsExported)
   }
 
+  /** Apply validated settings. The agent choice is remembered app-wide, so stored preferences may leave it alone. */
+  const applySettings = (next: MapStitchSettings, withProvider = true) => {
+    if (withProvider) options.setProvider(next.provider)
+    options.queue.setControls(previous => ({
+      ...previous, prompt: next.queuePrompt, styleId: next.styleId, concurrency: next.concurrency,
+      memoryGuard: next.memoryGuard, memoryLimitMb: next.memoryLimitMb,
+    }))
+    project.setView(next.view)
+    ui.setAspect(next.aspect)
+    ui.setLayerPrompts(next.layerPrompts)
+    project.setExpandSplit(next.expandSplit)
+    project.setHorizontalOverlapPercent(next.horizontalOverlapPercent)
+    project.setVerticalOverlapPercent(next.verticalOverlapPercent)
+  }
+
   const importSettings = async (file: File | null) => {
     if (!file) return
     try {
-      const next = parseSettingsJson(await file.text(), currentSettings())
-      options.setProvider(next.provider)
-      options.queue.setControls(previous => ({
-        ...previous, prompt: next.queuePrompt, styleId: next.styleId, concurrency: next.concurrency,
-        memoryGuard: next.memoryGuard, memoryLimitMb: next.memoryLimitMb,
-      }))
-      project.setView(next.view)
-      ui.setAspect(next.aspect)
-      ui.setLayerPrompts(next.layerPrompts)
-      project.setExpandSplit(next.expandSplit)
-      project.setHorizontalOverlapPercent(next.horizontalOverlapPercent)
-      project.setVerticalOverlapPercent(next.verticalOverlapPercent)
+      applySettings(parseSettingsJson(await file.text(), currentSettings()))
       message.success(copy.settingsImported)
     } catch (error) {
       message.error(errorText(error))
     }
   }
 
-  return { saveState, loadState, appendState, loadGodot, exportSettings, importSettings }
+  return { saveState, loadState, appendState, loadGodot, exportSettings, importSettings, stateExtras, applyLoadedState, currentSettings, applySettings }
 }

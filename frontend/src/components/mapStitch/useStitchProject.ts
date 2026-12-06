@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CENTER_KEY, DEFAULT_FEATHER, FEATHER_STEP, MAX_FEATHER, type ExpandSplit, type Feather, type LoadedImage, type Side, type Tile, type TileKey } from '../../lib/mapStitchCore'
+import { CENTER_KEY, CENTER_TILE, DEFAULT_FEATHER, FEATHER_STEP, MAX_FEATHER, type ExpandSplit, type Feather, type LoadedImage, type Side, type Tile, type TileKey } from '../../lib/mapStitchCore'
 import { expansionTilesFrom, tilesRecord } from '../../lib/mapStitchLayout'
 import type { StitchRegion, TileRegions } from '../../lib/mapStitchRegions'
 import type { StitchContent, StitchSnapshot } from '../../lib/mapStitchState'
@@ -127,13 +127,22 @@ export function useStitchProject() {
     setUploads(prev => ({ ...prev, ...nextUploads }))
   }
 
+  /** Empty the workspace: every image is released and the tile layout returns to its starting frames. */
+  function clearAll() {
+    revokeImages(new Set())
+    setSource(null)
+    setSelectedKey(null)
+    applyContent({ tiles: {}, uploads: {}, feathers: {}, regions: {}, order: {}, hidden: {}, replacePixel: {} })
+    setTiles(tilesRecord(expansionTilesFrom(CENTER_TILE, expandSplit, horizontalOverlapPercent / 100, verticalOverlapPercent / 100)))
+  }
+
   const overallFor = (key: TileKey): LoadedImage | null => (key === CENTER_KEY ? source : uploads[key] ?? null)
 
   return {
     view, setView, source, tiles, setTiles, uploads, feathers, replacePixel, hidden, setHidden, order, regions,
     selectedKey, setSelectedKey, horizontalOverlapPercent, setHorizontalOverlapPercent, verticalOverlapPercent, setVerticalOverlapPercent,
     expandSplit, setExpandSplit, startWithSource, replaceSource, setTileUpload, addGeneratedTile, unloadTile, changeFeather, changeOrder,
-    setTileRegions, applyContent, applySnapshot, replaceImages, overallFor,
+    setTileRegions, applyContent, applySnapshot, replaceImages, overallFor, clearAll,
   }
 }
 

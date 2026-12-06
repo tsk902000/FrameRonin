@@ -52,6 +52,8 @@ export interface TileFrameActions {
   /** Remove the active derived layer of this tile. */
   unloadLayer: () => void
   downloadOverall: () => void
+  /** Download this tile's image of the active derived layer. */
+  downloadLayer: () => void
   downloadTemplate: () => void
   removeWatermark: () => void
   expand: () => void
@@ -87,6 +89,8 @@ interface MapTileFrameProps {
   /** True while the queue or the layer pipeline runs: images and layers cannot be uploaded or unloaded meanwhile. */
   busy: boolean
   overlay: ReactNode
+  /** The overlay only displays regions (outside drawing mode), so the tile card stays available. */
+  overlayPassive?: boolean
   actions: TileFrameActions
   activeLayer: StitchLayer
   /** True when the tile has its own image for the active derived layer. */
@@ -145,6 +149,8 @@ function LayerFileButtons(props: MapTileFrameProps) {
     return <>
       <Button className="map-stitch-action-btn" icon={<UploadOutlined />} disabled={isMask || busy} title={isMask ? copy.maskReadonly : busyHint}
         onClick={(event) => { event.stopPropagation(); actions.upload() }}>{fill(copy.uploadLayer, { layer: layerLabel })}</Button>
+      {props.hasActiveLayer && <Button className="map-stitch-action-btn" icon={<DownloadOutlined />} title={fill(copy.downloadLayerHint, { layer: layerLabel })}
+        onClick={(event) => { event.stopPropagation(); actions.downloadLayer() }}>{fill(copy.downloadLayer, { layer: layerLabel })}</Button>}
       {props.hasActiveLayer && <Button className="map-stitch-unload-btn" danger icon={<DeleteOutlined />} disabled={busy} title={busyHint}
         onClick={(event) => { event.stopPropagation(); actions.unloadLayer() }}>{fill(copy.unloadLayer, { layer: layerLabel })}</Button>}
     </>
@@ -206,7 +212,7 @@ export default function MapTileFrame(props: MapTileFrameProps) {
           <small>{overall ? '已上传，可去水印或扩展' : '上传或下载透明模板'}</small>
         </span>
       )}
-      {isSelected && !props.cardsHidden && !props.overlay && <FrameCard {...props} />}
+      {isSelected && !props.cardsHidden && (!props.overlay || props.overlayPassive) && <FrameCard {...props} />}
     </div>
   )
 }

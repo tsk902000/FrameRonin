@@ -363,7 +363,7 @@ function App() {
           style={
             mode === 'spriteadjust'
               ? { maxWidth: 1120, width: '100%' }
-              : mode === 'mapStitch'
+              : mode === 'mapStitch' || mode === 'mapStitch2'
                 ? {
                     width: '100%',
                     maxWidth: 'none',
@@ -606,8 +606,8 @@ function App() {
                 }}
               />
             </Card>
-          ) : mode === 'mapStitch' ? (
-            <MapStitch onBack={() => goHome()} />
+          ) : mode === 'mapStitch' || mode === 'mapStitch2' ? (
+            <MapStitch onBack={() => goHome()} version={mode === 'mapStitch2' ? 2 : 1} onSwitchVersion={v => setMode(v === 2 ? 'mapStitch2' : 'mapStitch')} />
           ) : mode === 'mapLayers' ? (
             <Suspense fallback={<Spin />}><MapStitchLayers onBack={() => goHome()} /></Suspense>
           ) : mode === 'infiniteMap' ? (

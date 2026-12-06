@@ -3,11 +3,13 @@ import { Alert, Button, Flex, Input, Modal, Radio, Select, Typography } from 'an
 import { generateAgentImage, type ImageAgent } from '../../api'
 import type { AgentImageConnection } from '../../agentImage/context'
 import type { Lang } from '../../i18n/locales'
+import { CUSTOM_DESCRIPTION_LIMIT, customMapPrompt, customRequestProblem, layoutImageProblem } from '../../lib/mapCustomPrompt'
 import { mapViewLabels, mapViews, type MapView } from '../../lib/mapView'
 import {
   beginnerMapPrompt,
   beginnerRequestProblem,
   findMapStyle,
+  mapAspects,
   mapStylePresets,
   mapTypePresets,
   type MapAspect,
@@ -25,38 +27,109 @@ interface MapBeginnerWizardProps {
   connection: AgentImageConnection
   onConnect: () => void
   initialView: MapView
+  /** Frame to start from (the last one used). */
+  initialAspect?: MapAspect
+  /** Custom generation: the user writes the whole brief and may add a layout image, instead of picking a type and style. */
+  custom?: boolean
   onClose: () => void
   onUse: (file: File, view: MapView, aspect: MapAspect) => Promise<boolean>
 }
 
+/** An image file with its object URL; the URL is released when the file is replaced or the wizard closes. */
 interface Preview { file: File; url: string }
 
 const AGENTS: ImageAgent[] = ['codex', 'antigravity', 'claude']
 
+function useRevokeOnChange(url: string | undefined): void {
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url)
+  }, [url])
+}
+
+function CustomBrief({ copy, busy, description, onDescription, layout, onLayout, onError }: {
+  copy: MapStitchCopy; busy: boolean; description: string; onDescription: (text: string) => void
+  layout: Preview | null; onLayout: (layout: Preview | null) => void; onError: (text: string) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const choose = (file: File | undefined) => {
+    if (!file) return
+    const problem = layoutImageProblem(file)
+    if (problem) onError(problem === 'notImage' ? copy.layoutNotImage : copy.layoutTooLarge)
+    else onLayout({ file, url: URL.createObjectURL(file) })
+  }
+  return <>
+    <label>{copy.customDescription}
+      <Input.TextArea aria-label={copy.customDescription} rows={5} maxLength={CUSTOM_DESCRIPTION_LIMIT} showCount disabled={busy}
+        placeholder={copy.customPlaceholder} value={description} onChange={event => onDescription(event.target.value)} />
+    </label>
+    <fieldset>
+      <legend>{copy.layoutImage}</legend>
+      <Text type="secondary">{copy.layoutHint}</Text>
+      <input ref={inputRef} hidden type="file" accept="image/*" aria-label={copy.layoutImage}
+        onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
+      <Flex gap={8} align="center" wrap="wrap" className="map-beginner-layout-row">
+        <Button disabled={busy} onClick={() => inputRef.current?.click()}>{copy.layoutChoose}</Button>
+        {layout && <Button disabled={busy} onClick={() => onLayout(null)}>{copy.layoutRemove}</Button>}
+        {layout && <img className="map-beginner-layout" src={layout.url} alt={copy.layoutPreview} />}
+      </Flex>
+    </fieldset>
+  </>
+}
+
+function PresetSteps({ lang, copy, busy, typeId, onType, styleId, onStyle }: {
+  lang: Lang; copy: MapStitchCopy; busy: boolean; typeId: string; onType: (id: string) => void; styleId: string; onStyle: (id: string) => void
+}) {
+  return <>
+    <fieldset>
+      <legend>{copy.stepType}</legend>
+      <Radio.Group className="map-beginner-cards" value={typeId} onChange={event => onType(event.target.value)} disabled={busy}>
+        {mapTypePresets.map(preset => (
+          <Radio.Button key={preset.id} value={preset.id}>
+            <strong>{preset.label[lang]}</strong>
+            <small>{preset.description[lang]}</small>
+          </Radio.Button>
+        ))}
+      </Radio.Group>
+    </fieldset>
+    <fieldset>
+      <legend>{copy.stepStyle}</legend>
+      <Radio.Group className="map-beginner-cards" value={styleId} onChange={event => onStyle(event.target.value)} disabled={busy}>
+        {mapStylePresets.map(preset => (
+          <Radio.Button key={preset.id} value={preset.id}>
+            <strong>{preset.label[lang]}</strong>
+            <small>{preset.summary[lang]}</small>
+          </Radio.Button>
+        ))}
+      </Radio.Group>
+    </fieldset>
+  </>
+}
+
 export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
-  const { open, lang, copy, provider, connection } = props
+  const { open, lang, copy, provider, connection, custom = false } = props
   const [typeId, setTypeId] = useState('')
   const [styleId, setStyleId] = useState('')
   const [view, setView] = useState<MapView>(props.initialView)
-  const [aspect, setAspect] = useState<MapAspect>('16:9')
+  const [aspect, setAspect] = useState<MapAspect>(props.initialAspect ?? '16:9')
   const [details, setDetails] = useState('')
+  const [description, setDescription] = useState('')
+  const [layout, setLayout] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
   const [using, setUsing] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const request = useRef<AbortController | null>(null)
-  const previewUrl = preview?.url
 
   useEffect(() => () => request.current?.abort(), [])
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-  }, [previewUrl])
+  useRevokeOnChange(preview?.url)
+  useRevokeOnChange(layout?.url)
 
-  const style = findMapStyle(styleId)
+  const style = custom ? undefined : findMapStyle(styleId)
   const effectiveView = style?.forcedView ?? view
   const mapRequest = { typeId, styleId, view: effectiveView, aspect, details }
-  const problem = beginnerRequestProblem(mapRequest)
-  const prompt = problem ? '' : beginnerMapPrompt(mapRequest)
+  const customRequest = { description, view: effectiveView, aspect, hasLayout: Boolean(layout) }
+  const problem = custom ? customRequestProblem(customRequest) : beginnerRequestProblem(mapRequest)
+  const prompt = problem ? '' : custom ? customMapPrompt(customRequest) : beginnerMapPrompt(mapRequest)
   const connected = Boolean(connection.agents?.[provider]) && Boolean(connection.token.trim())
 
   async function generate() {
@@ -66,8 +139,9 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
     setBusy(true)
     setError('')
     try {
-      const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal)
-      const file = new File([blob], `beginner_map_${typeId}.png`, { type: 'image/png' })
+      const references = custom && layout ? [layout.file] : undefined
+      const blob = await generateAgentImage(provider, prompt, connection.token.trim(), controller.signal, references)
+      const file = new File([blob], custom ? 'custom_map.png' : `beginner_map_${typeId}.png`, { type: 'image/png' })
       setPreview({ file, url: URL.createObjectURL(file) })
     } catch (reason) {
       if (!controller.signal.aborted) setError(fill(copy.generationFailed, { error: reason instanceof Error ? reason.message : String(reason) }))
@@ -93,31 +167,13 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
   }
 
   return (
-    <Modal zIndex={2100} width={760} open={open} title={copy.beginnerTitle} onCancel={close} footer={null} mask={{ closable: false }}>
+    <Modal zIndex={2100} width={760} open={open} title={custom ? copy.customTitle : copy.beginnerTitle} onCancel={close} footer={null} mask={{ closable: false }}>
       <Flex vertical gap={14} className="map-beginner">
-        <Text type="secondary">{copy.beginnerIntro}</Text>
-        <fieldset>
-          <legend>{copy.stepType}</legend>
-          <Radio.Group className="map-beginner-cards" value={typeId} onChange={event => setTypeId(event.target.value)} disabled={busy}>
-            {mapTypePresets.map(preset => (
-              <Radio.Button key={preset.id} value={preset.id}>
-                <strong>{preset.label[lang]}</strong>
-                <small>{preset.description[lang]}</small>
-              </Radio.Button>
-            ))}
-          </Radio.Group>
-        </fieldset>
-        <fieldset>
-          <legend>{copy.stepStyle}</legend>
-          <Radio.Group className="map-beginner-cards" value={styleId} onChange={event => setStyleId(event.target.value)} disabled={busy}>
-            {mapStylePresets.map(preset => (
-              <Radio.Button key={preset.id} value={preset.id}>
-                <strong>{preset.label[lang]}</strong>
-                <small>{preset.summary[lang]}</small>
-              </Radio.Button>
-            ))}
-          </Radio.Group>
-        </fieldset>
+        <Text type="secondary">{custom ? copy.customIntro : copy.beginnerIntro}</Text>
+        {custom
+          ? <CustomBrief copy={copy} busy={busy} description={description} onDescription={setDescription} layout={layout}
+              onLayout={next => { setError(''); setLayout(next) }} onError={setError} />
+          : <PresetSteps lang={lang} copy={copy} busy={busy} typeId={typeId} onType={setTypeId} styleId={styleId} onStyle={setStyleId} />}
         <Flex wrap="wrap" gap={18}>
           <fieldset>
             <legend>{copy.stepView}</legend>
@@ -130,15 +186,14 @@ export default function MapBeginnerWizard(props: MapBeginnerWizardProps) {
           <fieldset>
             <legend>{copy.aspect}</legend>
             <Radio.Group value={aspect} onChange={event => setAspect(event.target.value)} disabled={busy}>
-              <Radio.Button value="16:9">{copy.aspectWide}</Radio.Button>
-              <Radio.Button value="1:1">{copy.aspectSquare}</Radio.Button>
+              {mapAspects.map(value => <Radio.Button key={value} value={value}>{copy.aspectLabels[value]}</Radio.Button>)}
             </Radio.Group>
           </fieldset>
         </Flex>
         {style?.forcedView && <Alert type="info" showIcon title={copy.viewLocked} />}
-        <label>{copy.details}
+        {!custom && <label>{copy.details}
           <Input.TextArea aria-label={copy.details} rows={2} maxLength={600} disabled={busy} placeholder={copy.detailsPlaceholder} value={details} onChange={event => setDetails(event.target.value)} />
-        </label>
+        </label>}
         <label>{copy.promptPreview}
           <Input.TextArea aria-label={copy.promptPreview} readOnly rows={5} value={prompt} />
         </label>

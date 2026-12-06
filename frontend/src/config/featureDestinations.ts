@@ -21,7 +21,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   46: { mode: 'assetsAndSource' }, 47: { action: 'follow' }, 48: { action: 'shortcuts' }, 49: { action: 'history' },
   50: { mode: 'cameraView' }, 51: { mode: 'wawaji' }, 52: { mode: 'videoTimeline' },
   53: { mode: 'skelForm' }, 54: { mode: 'skeletalAnimator' }, 55: { mode: 'tileMap' }, 56: { mode: 'tileMap', feature: 'wall16' },
-  57: { mode: 'terrainEditor' }, 58: { mode: 'mapLayers' }, 59: { mode: 'tileAdjust' }, 60: { mode: 'controlTest' },
+  57: { mode: 'terrainEditor' }, 58: { mode: 'mapStitch2' }, 59: { mode: 'tileAdjust' }, 60: { mode: 'controlTest' },
   61: { mode: 'sceneDraw' }, 62: { mode: 'roninPro', feature: 'gifComposer' }, 63: { mode: 'roninPro', feature: 'sheetPro' },
   64: { mode: 'roninPro', feature: 'duplicateFrames' }, 65: { mode: 'roninPro', feature: 'audioCompress' },
   66: { mode: 'roninPro', feature: 'customWorkflow' }, 67: { mode: 'roninPro', feature: 'rseprite' },

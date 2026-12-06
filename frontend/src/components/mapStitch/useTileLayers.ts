@@ -146,8 +146,9 @@ export function useTileLayers(source: TileLayerSource, settings: TileLayerSettin
     if (layer === 'black' || layer === 'surface') return agentLayer(key, layer, overall, overall, slot, signal)
     if (layer === 'white') return agentLayer(key, 'white', await ensureLayer(key, 'black', signal, slot), overall, slot, signal)
     const name = `${layer}_${key.replace(',', '_')}.png`
+    // The black/white pair only supplies the cut-out shape; the object pixels come from the overall tile.
     const file = layer === 'object'
-      ? await objectLayerFromPair((await ensureLayer(key, 'black', signal, slot)).file, (await ensureLayer(key, 'white', signal, slot)).file, name)
+      ? await objectLayerFromPair((await ensureLayer(key, 'black', signal, slot)).file, (await ensureLayer(key, 'white', signal, slot)).file, name, overall.file)
       : await maskLayerFrom(overall.file, (await ensureLayer(key, 'object', signal, slot)).file, name)
     signal.throwIfAborted()
     const image = await loadImageFile(file)
