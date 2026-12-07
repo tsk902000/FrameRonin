@@ -1,4 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { faceSideViews } from '../lib/customActions/facing'
 import { assembleAtlas, type AtlasPiece, type AtlasRow, type GenerationSettings, type JobPlan } from '../lib/customActions/jobs'
 import { processActionSheet, processMaxSheet, type CleanupOptions } from '../lib/customActions/pipeline'
 import { saveRecent } from '../lib/customActions/recent'
@@ -14,6 +15,8 @@ export interface JobState {
   aspect?: boolean
   /** What the sprite clean-up found: rows the model did not draw or drew with fewer frames. */
   report?: MaxCleanReport
+  /** Side-view actions drawn facing right, turned to face left. */
+  mirrored?: string[]
 }
 /** One generation: an action sheet (plan) or the optional Max+1 sheet (plan null). */
 export interface JobEntry { key: string; plan: JobPlan | null; index: number }
@@ -147,7 +150,9 @@ export async function acceptSheet(entry: JobEntry, raw: File, context: RunContex
   try {
     if (entry.plan) {
       const { file, aspectWarning, report } = await processActionSheet(raw, entry.plan, context.cell, context.cleanup, NEVER)
-      updateJob(entry.key, { status: 'done', raw, file, aspect: aspectWarning, report })
+      // The facing check is a correction on top of a usable sheet: if it cannot run, the sheet stays as cleaned.
+      const faced = await faceSideViews(file, entry.plan.rows, context.cell, context.reference).catch(() => ({ file, mirrored: [] }))
+      updateJob(entry.key, { status: 'done', raw, file: faced.file, aspect: aspectWarning, report, mirrored: faced.mirrored })
     } else {
       updateJob(entry.key, { status: 'done', raw, file: await processMaxSheet(raw, context.cleanup, NEVER) })
     }

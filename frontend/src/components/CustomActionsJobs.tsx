@@ -60,6 +60,9 @@ export function JobRow({ entry, state, copy, disabled, onGenerate, onImport }: J
     {state?.error && <Typography.Text type="danger" style={{ flexBasis: '100%' }}>{state.error}</Typography.Text>}
     {state?.aspect && <Typography.Text type="warning" style={{ flexBasis: '100%' }}>{copy.aspect}</Typography.Text>}
     {state?.report && <CleanNotes report={state.report} copy={copy} />}
+    {!!state?.mirrored?.length && <Typography.Text type="secondary" style={{ flexBasis: '100%' }} data-facing-notes>
+      {fill(copy.jobMirrored, { names: state.mirrored.map(id => catalogAction(id).names[lang]).join(' · ') })}
+    </Typography.Text>}
     {status === 'done' && state?.file && <SheetPreview file={state.file} raw={state.raw} title={title} copy={copy} />}
   </div>
 }

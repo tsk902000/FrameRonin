@@ -723,6 +723,11 @@ type Box = { x0: number; y0: number; x1: number; y1: number }
  * and nearby parts (effects, specks) join. Boxes come back in reading order: rows by their bottoms, then left to right.
  */
 export function findSpriteBoxes(source: ImageData): Box[] {
+  return findSprites(source).boxes
+}
+
+/** Like {@link findSpriteBoxes}, and also returns the image with its background made transparent. */
+export function findSprites(source: ImageData): { image: ImageData; boxes: Box[] } {
   const image = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height)
   const { width, height } = image
   const guess = Math.max(16, Math.min(width, height) / 6)
@@ -750,5 +755,5 @@ export function findSpriteBoxes(source: ImageData): Box[] {
     if (row && box.y1 - row[0]!.y1 <= typical / 2) row.push(box)
     else rows.push([box])
   }
-  return rows.flatMap(row => row.sort((a, b) => a.x0 - b.x0))
+  return { image, boxes: rows.flatMap(row => row.sort((a, b) => a.x0 - b.x0)) }
 }
