@@ -22,11 +22,11 @@ const CHIBI_LINE = '#261a0e'
 const CHIBI_EYE = '#1b1108'
 
 /**
- * Draws an HD-2D JRPG chibi-proportioned gold mannequin (~2.5–3 heads tall, filling ~84% of the cell)
+ * Draws an HD-2D JRPG chibi-proportioned gold mannequin (~2.8 heads tall, filling ~84% of the cell)
  * with a large, clearly readable head and dark pixel eye markers indicating exact facing direction.
  * Gives image models generous head/face proportions so generated sprites have crisp, readable faces.
  */
-function drawChibiGuideMannequin(
+export function drawChibiGuideMannequin(
   ctx: CanvasRenderingContext2D,
   skeleton: Skeleton,
   facing: Facing,

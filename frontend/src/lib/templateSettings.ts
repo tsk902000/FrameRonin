@@ -1,4 +1,5 @@
 import { ASPECT_RATIOS, type ApiTemplate, type AspectRatio, templateVariant } from './templateCatalog'
+import { OCTOPATH_HD2D_CRAFT } from './hd2dStyle'
 
 export const RESOLUTIONS = ['1K', '2K', '4K'] as const
 export type Resolution = typeof RESOLUTIONS[number]
@@ -125,7 +126,7 @@ function layoutClause(template: ApiTemplate, plan: ReferencePlan): string {
 function styleClause(style: RenderStyle): string {
   if (style === 'cartoon') return 'Render it as a clean cartoon illustration with smooth outlines and flat colour. Do not use pixel art.'
   if (style === 'realistic') return 'Render it in a realistic painted style with natural lighting and detailed materials. Do not use pixel art.'
-  return 'Render it as crisp pixel art at the template’s pixel density: deliberate pixel clusters, clean dark selective outlines (sel-out), limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, and zero mixels.'
+  return `Render it at the template’s pixel density. ${OCTOPATH_HD2D_CRAFT}`
 }
 
 function compositionClause(settings: TemplateSettings): string {

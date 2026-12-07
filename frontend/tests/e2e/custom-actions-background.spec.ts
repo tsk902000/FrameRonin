@@ -80,8 +80,10 @@ test('One Image Max+1 can be generated alone, edited in the page and reopened fr
   await page.goto('/api-image/custom')
   const max = await maxSheet(page)
   const prompts: string[] = []
-  await page.route('**/api/image-agents/generate', route => {
-    prompts.push(route.request().postDataJSON().prompt)
+  await page.route('**/api/image-agents/generate-with-reference', route => {
+    const raw = route.request().postDataBuffer()!.toString('utf8')
+    const match = raw.match(/name="prompt"\r\n\r\n([\s\S]*?)\r\n--/)
+    prompts.push(match?.[1] ?? raw)
     return route.fulfill({ contentType: 'image/png', body: max })
   })
   await page.getByLabel('Include One Image Max+1 (384×832 basic set)').check()

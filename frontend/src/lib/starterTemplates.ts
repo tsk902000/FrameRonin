@@ -1,3 +1,5 @@
+import { OCTOPATH_HD2D_CRAFT } from './hd2dStyle'
+
 /** Starter character templates: single sprites, multi-size sheets, batch conversion and the high-pixel pair. */
 export type StarterTemplateId =
   | 'fixed-height' | 'trimmed' | 'classic' | 'single-128' | 'source-height' | 'multisize' | 'multisize-2' | 'nine-head'
@@ -79,8 +81,7 @@ export interface StarterPromptInput {
 
 const DEFAULT_SUBJECT = 'a traveling botanist with a green coat, a brown satchel and a copper lantern'
 
-const PIXEL_ART_CRAFT =
-  'Art style: authentic 16-bit/32-bit HD-2D JRPG pixel-art game sprite (Octopath Traveler / classic console RPG quality), deliberate pixel clusters, crisp 1px dark selective outline (sel-out), limited cohesive color palette with 3–4 clear shading tones per material, hard pixel edges, zero anti-aliasing, zero blur, zero smooth painterly gradients, zero 3D render look, and zero mixels.'
+const PIXEL_ART_CRAFT = OCTOPATH_HD2D_CRAFT
 
 const ORTHOGRAPHIC_FRAMING =
   'Framing: orthographic 3/4 front RPG game sprite view, single centered full-body figure from head to feet filling roughly 80–85% of the canvas height with clean uniform margins on all four sides (never cropped at any edge).'

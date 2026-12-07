@@ -18,6 +18,7 @@ import { MaxSessionBanner } from './maxViewer/MaxSessionRestore'
 import { useMaxSession } from './maxViewer/useMaxSession'
 import type { MaxSessionRecord } from '../lib/maxSession'
 import { maxMotionPrompt } from '../lib/maxMotion'
+import { OCTOPATH_HD2D_SHEET_STYLE } from '../lib/hd2dStyle'
 import { maxPoseGuide, renderHd2dGridPoseGuide, type Hd2dGridRowSpec } from '../lib/maxPoseGuide'
 import MaxPoseAlignment from './MaxPoseAlignment'
 import MaxCleanSummary from './MaxCleanSummary'
@@ -236,6 +237,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       referenceImages: refs,
       initialPrompt: [
         'Convert the attached complete 384×832 Max+1 source atlas into a 640×896 Max+2 character atlas. Use exactly 10 columns and 14 rows of 64×64 cells. Preserve the original character, palette and pixel-art style. Build on the actions and facing directions visible in the source sheet, with consistent footing and transparent space around each sprite. Do not add text or grid lines.',
+        OCTOPATH_HD2D_SHEET_STYLE,
         guide ? 'The second reference image (max-plus-2-guide.png) is the exact 10×14 (640×896) mannequin pose guide. Repaint EVERY occupied mannequin cell in-place as the character from Reference 1, matching each cell’s exact row, column, facing direction, pose, scale, and foot baseline. Keep every empty cell completely empty and do NOT draw the yellow mannequin.' : '',
         maxMotionPrompt(640, 896, noWeapons),
         solidBackground ? `Use a flat uniform ${background} background in all empty areas.` : '',
@@ -291,7 +293,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
         : max && randomIdentity ? `Character: ${drawCharacterBrief(false)}`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
-      'Use authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler / classic console RPG quality): classic chibi RPG proportions (2.5 to 3 heads tall) filling ~85% of each cell height, with a large clearly readable head, crisp distinct dark pixel eyes, clear hair silhouette, clean 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels, and the exact same face, costume, and palette in every frame. Generate at the highest available resolution (2K / 1536px+) so every face and eye reads sharply.',
+      OCTOPATH_HD2D_SHEET_STYLE,
       weaponRule,
       `The sheet must have exactly ${gridColumns} columns and ${rows} rows of equal-sized square cells, with a sheet aspect ratio of ${gridColumns}:${rows}.`,
       max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} ${solidBackground ? background : 'transparent'} canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells ${solidBackground ? background : 'transparent'}.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,

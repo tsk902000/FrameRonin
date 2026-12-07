@@ -323,6 +323,9 @@ def generate_image(
     image_request = (
         "Generate a single raster image using your built-in image generation tool. "
         "Tell me the path to the resulting image. "
+        "When the visual description specifies an aspect ratio, grid dimensions, or portrait/landscape layout, "
+        "choose the closest supported aspect ratio (such as 2:3 or 3:4 for tall sheets, 3:2, 4:3, or 16:9 for wide strips, or 1:1 for square grids) "
+        "and the highest available output resolution so small sprites remain crisp. "
         "Use the following JSON string as the visual description only. "
         "Do not run shell commands, use an API-key fallback, or draw a substitute with code. "
         f"Visual description: {description}"
@@ -362,6 +365,7 @@ def generate_image(
         ]
         image_request = (
             f"Call the {tool} image generation tool exactly once. "
+            "When the visual description specifies an aspect ratio or grid layout, choose the closest supported aspect ratio and highest available output resolution. "
             "Use the following JSON string only as the original visual description: "
             f"{description}. "
         )

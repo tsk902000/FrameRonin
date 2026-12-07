@@ -29,8 +29,7 @@ def npc2000_recipe(pose_guide=False):
     recipe = (
         f"Create an HD-2D full-action character atlas: exactly {cols} columns and {rows} rows of equal square cells "
         f"({cols * cell}×{rows * cell} px at {cell} px per cell). One action per row, frames left to right from column 1 in time order. "
-        "Art style: authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler quality), deliberate pixel clusters, clean 1px dark selective outline, "
-        "limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels. "
+        f"{OCTOPATH_HD2D_SHEET_STYLE} "
         "Use these 1-based row and column ranges and leave unlisted cells empty. Keep identity, scale and footing consistent, "
         "with every complete pose inside its own cell."
     )
@@ -191,9 +190,18 @@ def view_options(camera_pitch=30, pure_side=False, non_pixel=False):
 
 
 PIXEL_ART_CRAFT = (
-    "Art style: authentic 16-bit/32-bit HD-2D JRPG pixel-art game sprite (Octopath Traveler / classic console RPG quality), "
-    "deliberate pixel clusters, crisp 1px dark selective outline (sel-out), limited harmonious color palette with 3–4 clear shading tones per material, "
-    "hard pixel edges, zero anti-aliasing, zero blur, zero smooth gradients, zero 3D render look, and zero mixels."
+    "Art style: authentic 16-bit/32-bit HD-2D JRPG pixel-art game sprite (Octopath Traveler / classic SNES-PS1 console RPG quality), "
+    "rich muted medieval-fantasy jewel-and-earth palette with hue-shifted 3–4 tone shading (warm directional rim highlights and cool deep-indigo shadows; "
+    "no neon plastic colors, no pillow-shading), colored dark 1px selective outline (sel-out), deliberate pixel clusters, "
+    "hard pixel edges, zero anti-aliasing, zero blur, zero smooth painterly gradients, zero 3D render look, and zero mixels."
+)
+
+OCTOPATH_HD2D_SHEET_STYLE = (
+    f"{PIXEL_ART_CRAFT} "
+    "Proportions & face: structured ~2.8-head heroic chibi RPG proportions filling ~82–85% of each cell height "
+    "(not overly round kawaii chibi, not 7-head realistic), with a clearly readable head and face, crisp 1×2px dark RPG pixel eyes "
+    "(never oversized blurry anime eyes), distinct hair and costume silhouette, and the exact same face, hair, clothing, colors, "
+    "and proportions in every frame. Generate at the highest available resolution so every face, eye, and pixel cluster reads sharply."
 )
 
 
@@ -244,7 +252,7 @@ def prepare_prompt(workflow, description, height, *, non_humanoid=False, directi
         _, layout = max_layout(workflow)
         recipe = (
             f"Create an HD-2D character atlas with {cols} columns and {rows} rows of 64×64 cells. "
-            f"{PIXEL_ART_CRAFT} "
+            f"{OCTOPATH_HD2D_SHEET_STYLE} "
             "Animate left to right at a consistent scale, silhouette, palette and footing. "
             "Use these 1-based row and column ranges. Leave unlisted cells empty. No grid lines, labels, or cast shadows."
         )

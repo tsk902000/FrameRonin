@@ -1,9 +1,11 @@
 import { decodeBoundedRaster } from '../rasterDimensions'
 import { downsampleModeCrisp } from '../pixelScale'
+import { OCTOPATH_HD2D_SHEET_STYLE } from '../hd2dStyle'
+import { drawChibiGuideMannequin } from '../maxPoseGuide'
 import { cleanSpriteGrid, type MaxCleanReport } from '../maxSheetClean'
 import { crispAlpha } from '../reskinPresets/render'
 import { CATALOG_BY_ID, weaponTypeOf, type CatalogAction } from './catalog'
-import { drawMannequin, poseSkeleton, samplePose, type Facing } from './poses'
+import { poseSkeleton, samplePose, type Facing } from './poses'
 
 export interface AtlasRow { id: string; frames: number }
 /** One line of the generated image: `count` frames of plan row `row`, starting at frame `start`. */
@@ -93,7 +95,7 @@ function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, frame: number, 
   ctx.beginPath()
   ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
   ctx.clip()
-  drawMannequin(ctx, poseSkeleton(pose, action.facing), action.facing, left, top, GUIDE_CELL)
+  drawChibiGuideMannequin(ctx, poseSkeleton(pose, action.facing), action.facing, left, top, GUIDE_CELL)
   ctx.restore()
 }
 
@@ -141,7 +143,8 @@ export function jobPrompt(plan: JobPlan, settings: GenerationSettings, hasRefere
   return [
     `Create one pixel-art sprite sheet of a single game character with exactly ${plan.wrap} columns and ${plan.lines.length} rows of equal square cells (aspect ratio ${plan.wrap}:${plan.lines.length}) and no outer margin.`,
     `Character: ${character}.`,
-    'Reference 1 is a pose guide. Each cell shows a gold mannequin in the exact pose, facing direction, scale and foot position for that frame. Replace every mannequin with the character and keep its pose, scale, foot position and cell placement. Do not copy the mannequin, its gold colour or the guide borders.',
+    OCTOPATH_HD2D_SHEET_STYLE,
+    'Reference 1 is a pose guide. Each cell shows a gold chibi mannequin in the exact pose, facing direction, scale and foot position for that frame. Replace every mannequin with the character and keep its pose, scale, foot position and cell placement. Do not copy the mannequin, its gold colour or the guide borders.',
     hasReference ? 'Reference 2 shows the character’s appearance. Keep the face, hair, costume, colours and proportions identical in every frame.' : '',
     wraps ? 'Time runs left to right in each row. A long action continues on the next row, still left to right:' : 'Time runs left to right in each row:',
     ...plan.lines.map((_, index) => lineText(plan, index, settings)),

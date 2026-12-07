@@ -4,8 +4,10 @@ import {
   type PixelRect,
 } from './spriteCanvas'
 import { scaleSpriteCrisp } from './pixelScale'
+import { OCTOPATH_HD2D_CRAFT } from './hd2dStyle'
+import { drawChibiGuideMannequin } from './maxPoseGuide'
 import { MOTIONS } from './customActions/motions'
-import { drawMannequin, poseSkeleton, sampleKeys, type Facing } from './customActions/poses'
+import { poseSkeleton, sampleKeys, type Facing } from './customActions/poses'
 import { canvasPng, crispAlpha } from './reskinPresets/render'
 
 /** Viewer-relative facing names, matching lib/actionPack.ts and the skill's turnaround export. */
@@ -101,7 +103,7 @@ function styleLines(options: DirectionOptions): string[] {
     : 'The left and right views may turn slightly toward the viewer.'
   const render = options.nonPixel
     ? 'Keep the rendering style of the source artwork exactly; do not convert it to pixel art.'
-    : 'Crisp HD-2D pixel art with deliberate pixel clusters, clean dark selective outlines, limited cohesive palette, hard edges, no anti-aliasing, no blur, no mixels, and the exact same pixel density in every view.'
+    : `${OCTOPATH_HD2D_CRAFT} Keep the exact same pixel density, silhouette, and proportions in every view.`
   const backdrop = `Fill the whole background with flat ${options.backgroundColor}, with no gradient, floor, shadow, texture or scenery.`
   return [pitch, side, render, backdrop]
 }
@@ -122,7 +124,7 @@ export interface DirectionPromptInput {
   guideReference?: number
 }
 
-const GUIDE_CELL = 64
+const GUIDE_CELL = 128
 
 function drawDirectionMannequin(ctx: CanvasRenderingContext2D, slot: GridSlot, left: number, top: number) {
   const pose = sampleKeys(MOTIONS.idle, 0, 1, false)
@@ -146,9 +148,9 @@ function drawDirectionMannequin(ctx: CanvasRenderingContext2D, slot: GridSlot, l
   if (mirror) {
     ctx.translate(left + GUIDE_CELL, top)
     ctx.scale(-1, 1)
-    drawMannequin(ctx, skeleton, facing, 0, 0, GUIDE_CELL)
+    drawChibiGuideMannequin(ctx, skeleton, facing, 0, 0, GUIDE_CELL)
   } else {
-    drawMannequin(ctx, skeleton, facing, left, top, GUIDE_CELL)
+    drawChibiGuideMannequin(ctx, skeleton, facing, left, top, GUIDE_CELL)
   }
   ctx.restore()
 }

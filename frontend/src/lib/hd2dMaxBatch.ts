@@ -1,5 +1,6 @@
 import type { ImageAgent } from '../api'
 import type { Lang } from '../i18n/locales'
+import { OCTOPATH_HD2D_SHEET_STYLE } from './hd2dStyle'
 import { maxMotionPrompt } from './maxMotion'
 import { drawRandomDescription, type CharacterDesign, type RandomSource } from './randomCharacter'
 
@@ -55,7 +56,7 @@ export function batchPrompt(batch: MaxBatch, job: BatchJob, hasGuide = false) {
   return [
     `Create one ${batch.background ? '' : 'transparent '}HD-2D pixel-art Max+${job.version} character atlas with exactly ${grid}, using 64×64 square cells.`,
     `Character: ${job.name}. ${job.description}`,
-    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler quality): classic chibi RPG proportions (2.5 to 3 heads tall) filling ~85% of each cell height, with a large clearly readable head, crisp distinct dark pixel eyes, clear hair silhouette, crisp 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels. Generate at highest resolution (2K / 1536px+).',
+    OCTOPATH_HD2D_SHEET_STYLE,
     hasGuide ? `The last reference image (max-plus-${job.version}-guide.png) is a ${grid} mannequin pose guide in this exact cell layout. Repaint EVERY occupied mannequin cell in-place as the target character, matching each cell’s exact row, column, facing direction, limb motion, uniform character height, and foot baseline. Keep every empty cell completely empty and do NOT draw the yellow mannequin.` : '',
     job.version === 1 ? maxMotionPrompt(384, 832, noWeapons) : maxMotionPrompt(640, 896, noWeapons),
     job.source ? 'Convert the attached complete Max+1 atlas to Max+2. Preserve the source character and pixel-art style.' : views.map((view, i) => `Reference ${i + 1}: ${view} view.`).join(' '),

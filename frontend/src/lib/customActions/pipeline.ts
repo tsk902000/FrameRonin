@@ -1,4 +1,5 @@
 import { normalizeMaxSheet, validMaxSource } from '../../components/hd2dMax'
+import { OCTOPATH_HD2D_SHEET_STYLE } from '../hd2dStyle'
 import { matteSheet } from '../localMatte'
 import { maxMotionPrompt } from '../maxMotion'
 import { keySequenceSheet } from '../sequenceColorKey'
@@ -47,7 +48,7 @@ export function maxPlusOnePrompt(settings: GenerationSettings, hasReference: boo
     settings.weaponMode
       ? 'No weapons or held props; keep the hands empty while matching every stance in the pose guide.'
       : 'Preserve any weapon or held prop from the description.',
-    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art: deliberate pixel clusters, crisp 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels.',
+    OCTOPATH_HD2D_SHEET_STYLE,
     'Time runs left to right within each animation. Keep the same costume, scale and footing in every cell.',
     `Fill every empty area and unused cell with a flat, uniform ${settings.backgroundName} (${settings.background}) background. No labels, grid lines, shadows or scenery.`,
   ].filter(Boolean).join('\n')

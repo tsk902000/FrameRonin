@@ -66,6 +66,7 @@ test('converts an intact Max+1 source with the selected CLI and exports exact Ma
   await upload.setInputFiles({ name: 'original.png', mimeType: 'image/png', buffer: original })
   await expect(convert).toBeEnabled()
   await page.getByLabel('Character description').fill('Keep the blue scarf')
+  await page.getByLabel('Auto clean generated sheets (remove the background, put pose rows in place, crisp pixels)').uncheck()
   await page.getByLabel('Limit exported atlas to 64 colors').check()
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.route('**/api/image-agents/generate-with-reference', async route => {

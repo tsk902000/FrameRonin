@@ -1,4 +1,5 @@
 import type { Lang } from '../../i18n/locales'
+import { OCTOPATH_HD2D_CRAFT, OCTOPATH_HD2D_PROPORTIONS } from '../hd2dStyle'
 import { decodeBoundedRaster } from '../rasterDimensions'
 
 export const REFERENCE_LIMIT = 300 * 1024
@@ -27,7 +28,8 @@ export function referencePrompt(description: string, background: string, backgro
     'Left: front view facing the viewer. Middle: left profile. Right: back view. Full body, standing upright with relaxed arms, the same height and scale in all three.',
     `Character: ${description.trim()}.`,
     caster ? 'The character fights with spells and holds no weapon.' : '',
-    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art: crisp 1px dark outline, limited palette, hard pixel edges, no anti-aliasing, and a large, readable face with clear eyes.',
+    OCTOPATH_HD2D_CRAFT,
+    OCTOPATH_HD2D_PROPORTIONS,
     'No text, labels, grid lines, borders, shadows or scenery.',
   ].filter(Boolean).join('\n')
 }

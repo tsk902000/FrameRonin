@@ -1,4 +1,5 @@
 import layout from '../../../skills/spritebook-local/assets/hd2d/full-action-2000.json'
+import { OCTOPATH_HD2D_SHEET_STYLE } from './hd2dStyle'
 import type { MotionData } from './npcMotion'
 import { MANNEQUIN_PRESETS } from './reskinPresets/presets'
 import { canvasPng, renderCompactSheet } from './reskinPresets/render'
@@ -14,6 +15,7 @@ export function npc2000Prompt(guide: boolean): string {
   const { columns, rows, cellSize, clips } = NPC2000_LAYOUT
   const lines = [
     `Create an HD-2D full-action character atlas: exactly ${columns} columns and ${rows} rows of equal square cells (${columns * cellSize}×${rows * cellSize} px at ${cellSize} px per cell). One action per row, frames left to right from column 1 in time order. Use these 1-based row and column ranges and leave unlisted cells empty. Keep identity, scale and footing consistent, with every complete pose inside its own cell.`,
+    OCTOPATH_HD2D_SHEET_STYLE,
     ...clips.map(clip => `Row ${clip.row + 1}, columns 1–${clip.count}: ${clip.prompt}.`),
   ]
   if (guide) lines.push('The last reference is a mannequin pose guide in this exact layout. Match its poses and cell positions, but draw the referenced character, not the mannequin.')
