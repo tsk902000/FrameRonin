@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents/concurrency', route => route.fulfill({ json: { limit: 2 } }))
 })
 

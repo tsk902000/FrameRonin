@@ -23,7 +23,7 @@ import { heightmap16 } from '../../src/lib/worldRasters'
 import { readWorldOptions } from '../../src/lib/worldTypes'
 
 // ---------- helpers ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 240_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const SETTINGS: PaintSettings = { slot: 0, color: [200, 40, 40], erase: false }
@@ -331,7 +331,7 @@ test('a painted terrain export imports and runs in Godot with the splat material
   expect(plainScene).toContain('mesh_path = NodePath("../Mesh")')
   expect(plainZip.file('terrain/tint.png')).toBeNull()
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const at = (gx: number, gz: number) => sample(t, gx, gz)
   await runInGodot(zip, testInfo.outputPath('godot-terrain'), {
     scene: 'res://main.tscn', terrain: 'Terrain', mesh: 'Mesh', shader: 'res://terrain/terrain_splat.gdshader', side: 33,
@@ -361,7 +361,7 @@ test('a 4096 world export streams the R16 and runs in Godot with the splat mater
   expect(await zip.file('world/world.tscn')!.async('string')).toContain('res://world/terrain_splat.tres')
   expect(await zip.file('world/terrain_splat.tres')!.async('string')).toContain('shader_parameter/vertex_color_mix = 0.5')
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const t = world.terrain
   await runInGodot(zip, testInfo.outputPath('godot-world-splat'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', shader: 'res://world/terrain_splat.gdshader', side: 65,
@@ -384,7 +384,7 @@ test('edge blending makes an imported texture repeat without a seam', () => {
 
 // ---------- editor UI ----------
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Terrain Editor', { exact: true }).click()
   await expect(page.getByLabel('Terrain relief')).toBeVisible()
@@ -523,7 +523,7 @@ test('material slots take file, noise and local-agent textures and the Godot exp
   await expect(page.getByRole('img', { name: 'Slot 3 texture' })).toHaveJSProperty('naturalWidth', 128)
 
   await slot(8).getByRole('button', { name: 'Generate with local agent' }).click()
-  await page.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
+  await page.getByLabel('Local connection token').fill('fixture-spritebook-e2e-valid-token')
   await button(page, 'Connect').click()
   await button(page, 'Generate image').click()
   await button(page, 'Use in this tool').click()
@@ -579,13 +579,13 @@ test('material slots take file, noise and local-agent textures and the Godot exp
   expect(exported).toEqual(project)
   expect(await zip.file('terrain/terrain_splat.tres')!.async('string')).toContain('shader_parameter/control_map_2 = ExtResource(')
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   await runInGodot(zip, test.info().outputPath('godot-editor-terrain'), expectationsFor(exported as Terrain & { paint: TerrainPaint },
     { uniforms: ['control_map_2', 'slot_1_texture', 'slot_7_texture', 'slot_8_color'], textured_slots: [1, 2, 7] }), 'Editor terrain')
 })
 
 test('the World Generator warns before a 4096 heightmap export', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()

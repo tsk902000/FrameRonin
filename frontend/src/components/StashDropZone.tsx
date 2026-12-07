@@ -5,8 +5,8 @@ import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { IMAGE_UPLOAD_MAX_MB, normalizeImageFile, stashDropName } from '../config/imageUpload'
 
-const STASH_DRAG_TYPE = 'application/x-frameronin-stash-url'
-const STASH_NAME_TYPE = 'application/x-frameronin-stash-name'
+const STASH_DRAG_TYPE = 'application/x-spritebook-stash-url'
+const STASH_NAME_TYPE = 'application/x-spritebook-stash-name'
 
 interface StashDropZoneProps {
   children: React.ReactNode

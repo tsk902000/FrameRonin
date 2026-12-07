@@ -26,7 +26,7 @@ function supports(kind: AssetKind, name: string) {
 
 async function transaction<T>(mode: IDBTransactionMode, run: (tx: IDBTransaction) => () => T): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('frameronin-publisher-library', 1)
+    const request = indexedDB.open('spritebook-publisher-library', 1)
     request.onupgradeneeded = () => {
       request.result.createObjectStore('packs', { keyPath: 'id' })
       request.result.createObjectStore('files')

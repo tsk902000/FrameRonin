@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('https://frameronin.com/**', route => route.abort())
 })
 
@@ -145,8 +145,8 @@ test('stash drops keep their names and JFIF files are accepted up to 30 MB', asy
   }, type)
   await page.locator('.ant-upload-drag').first().evaluate((zone, data) => {
     const transfer = new DataTransfer()
-    transfer.setData('application/x-frameronin-stash-url', 'data:image/png;base64,' + data)
-    transfer.setData('application/x-frameronin-stash-name', 'knight-idle.png')
+    transfer.setData('application/x-spritebook-stash-url', 'data:image/png;base64,' + data)
+    transfer.setData('application/x-spritebook-stash-name', 'knight-idle.png')
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
   }, await image('image/png'))
   await expect(page.getByText('knight-idle.png', { exact: true })).toBeVisible()

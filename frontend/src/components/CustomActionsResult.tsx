@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EditOutlined, PauseOutlined, CaretRightOutlined } from '@ant-design/icons'
+import { EditOutlined, PauseOutlined, CaretRightOutlined, SwapOutlined } from '@ant-design/icons'
 import { Button, Flex, InputNumber, Segmented, Select, Switch, Tag, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { CUSTOM_COPY, fill } from '../lib/customActions/copy'
-import { actionGrips, buildLayers, loadCanvas, type LayerSet } from '../lib/customActions/layers'
+import type { AtlasRow } from '../lib/customActions/jobs'
+import { actionGrips, buildLayers, loadCanvas, mirrorRow, type LayerSet } from '../lib/customActions/layers'
 import { maxPlusOneClips, resultClips } from '../lib/customActions/manifest'
 import type { CustomResult, WeaponConfig } from '../lib/customActions/result'
-import { setFrameGrip, stepAssignment } from '../lib/customActions/weaponConfig'
+import { mirrorGrips, setFrameGrip, stepAssignment } from '../lib/customActions/weaponConfig'
 import { variantById } from '../lib/customActions/weapons'
 import CustomActionsDownloads from './CustomActionsDownloads'
 import CustomActionsEditModal from './CustomActionsEditModal'
@@ -62,6 +63,20 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
   // Weapon changes redraw the composite, so a hand edit of the old composite no longer applies.
   const setWeapon = useCallback((weapon: WeaponConfig) => onChange({ ...result, weapon, composite: undefined }), [result, onChange])
   const saveEdit = (file: File) => onChange(maxOnly ? { ...result, atlas: file, maxPlusOne: file } : { ...result, composite: file })
+  const [mirroring, setMirroring] = useState(false)
+
+  /** Flips one action left-right in the character layer, a hand-edited composite and the hand-placed grips. */
+  async function mirror(index: number, action: AtlasRow, label: string) {
+    setMirroring(true)
+    try {
+      const atlas = await mirrorRow(result.atlas, index, action.frames, result.cell)
+      const composite = result.composite ? await mirrorRow(result.composite, index, action.frames, result.cell) : undefined
+      onChange({ ...result, atlas, composite, weapon: mirrorGrips(result.weapon, action.id, result.cell) })
+      void message.success(fill(copy.mirrored, { action: label }))
+    } catch (error) {
+      void message.error(error instanceof Error ? error.message : String(error))
+    } finally { setMirroring(false) }
+  }
 
   useEffect(() => {
     if (!playing) return
@@ -88,6 +103,11 @@ export default function CustomActionsResult({ result, onChange, onSave }: Props)
       <Flex vertical gap={10} style={{ minWidth: 260, flex: 1 }}>
         <label>{copy.action} <Select aria-label={copy.action} value={clipIndex} style={{ minWidth: 240 }}
           onChange={value => { setClipIndex(value); setFrame(0) }} options={clips.map((item, index) => ({ value: index, label: item.label }))} /></label>
+        {custom && row && <Flex gap={8} align="center" wrap>
+          <Typography.Text type="secondary">{fill(copy.shouldFace, { facing: copy[clip.facing] })}</Typography.Text>
+          <Button size="small" icon={<SwapOutlined />} title={copy.mirrorHint} loading={mirroring}
+            onClick={() => void mirror(clipIndex, row, clip.label)}>{copy.mirror}</Button>
+        </Flex>}
         <Flex gap={8} align="center" wrap>
           <Button icon={playing ? <PauseOutlined /> : <CaretRightOutlined />} onClick={() => setPlaying(!playing)}>{playing ? copy.pause : copy.play}</Button>
           <Typography.Text role="status">{fill(copy.frame, { i: current + 1, n: clip.frames.length })}</Typography.Text>

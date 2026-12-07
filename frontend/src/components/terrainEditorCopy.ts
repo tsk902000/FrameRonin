@@ -47,7 +47,7 @@ const en: TerrainCopy = {
   textureError: 'Use a PNG, JPEG or WebP image of at least 8 × 8 pixels and at most 20 MB.', agentFor: name => `Texture for ${name}`,
   textureLimit: n => `Godot's Compatibility renderer (web and mobile) has room for ${n} slot texture(s) as separate samplers beside the control, tint and wetness maps. With more, the export packs every slot texture into one texture array, so all slots keep their textures.`,
   extendedSlots: 'Slots 17–32',
-  wideSlotsHint: 'With more than 16 slots the project saves as format 5, which earlier FrameRonin versions cannot open, and the Godot export packs the control maps into one texture array (control_array.png) so the material still fits the sampler limit.',
+  wideSlotsHint: 'With more than 16 slots the project saves as format 5, which earlier SpriteBook versions cannot open, and the Godot export packs the control maps into one texture array (control_array.png) so the material still fits the sampler limit.',
   slotCount: (n, max) => `${n} / ${max} slots`,
   regionsTitle: 'Regions', regionsHint: 'Choose the Region brush and drag a rectangle on the map. Regions export as named Area3D boxes.',
   noRegions: 'No regions yet.', regionName: n => `Region ${n} name`, deleteRegion: n => `Delete region ${n}`, defaultRegion: n => `Region ${n}`,
@@ -63,7 +63,7 @@ const en: TerrainCopy = {
   applyHint: 'Applying regenerates rivers, lakes, hotspots and roads on these heights, keeps the town sites where they are (unless a pad is no longer buildable), the paint, the plants and this width.',
   spanOutOfRange: (min, max) => `This world cannot keep a width of this size. Set the width (m) to between ${min} and ${max}, then apply again.`,
   includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
-  addonHint: 'The terrain becomes a FrameRoninTerrain node: select it in the Godot editor to raise, lower, smooth, flatten and paint materials in the 3D viewport. Saving writes back to terrain.project.json, which this editor can load again.',
+  addonHint: 'The terrain becomes a SpriteBookTerrain node: select it in the Godot editor to raise, lower, smooth, flatten and paint materials in the 3D viewport. Saving writes back to terrain.project.json, which this editor can load again.',
   addonOnly: 'Download terrain add-on only',
 }
 
@@ -83,7 +83,7 @@ const zh: TerrainCopy = {
   textureError: '请使用至少 8 × 8 像素、不超过 20 MB 的 PNG、JPEG 或 WebP 图像。', agentFor: name => `${name} 的贴图`,
   textureLimit: n => `Godot 兼容渲染器（网页和移动端）在控制图、调色图和湿度图之外只能为 ${n} 张材质槽贴图各分配一个采样器。超出时，导出会把所有材质槽贴图打包进一个纹理数组，每个槽都保留贴图。`,
   extendedSlots: '材质槽 17–32',
-  wideSlotsHint: '超过 16 个材质槽时，工程以格式 5 保存（旧版 FrameRonin 无法打开），Godot 导出会把控制图打包进一个纹理数组（control_array.png），使材质仍在采样器限制之内。',
+  wideSlotsHint: '超过 16 个材质槽时，工程以格式 5 保存（旧版 SpriteBook 无法打开），Godot 导出会把控制图打包进一个纹理数组（control_array.png），使材质仍在采样器限制之内。',
   slotCount: (n, max) => `${n} / ${max} 个材质槽`,
   regionsTitle: '区域', regionsHint: '选择“区域”笔刷，在地图上拖出矩形。区域会导出为带名称的 Area3D 盒子。',
   noRegions: '还没有区域。', regionName: n => `区域 ${n} 名称`, deleteRegion: n => `删除区域 ${n}`, defaultRegion: n => `区域 ${n}`,
@@ -99,7 +99,7 @@ const zh: TerrainCopy = {
   applyHint: '应用后会在这些高度上重新生成河流、湖泊、热点和道路，城镇选址保持原位（平台无法建造时除外），并保留绘制的材质、植物和当前宽度。',
   spanOutOfRange: (min, max) => `该世界无法保留这个宽度。请把宽度（米）设为 ${min} 到 ${max} 之间，再应用。`,
   includeAddon: '包含 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
-  addonHint: '地形会成为 FrameRoninTerrain 节点：在 Godot 编辑器中选中后，可在 3D 视口抬高、降低、平滑、整平并绘制材质。保存时写回 terrain.project.json，本编辑器可再次载入。',
+  addonHint: '地形会成为 SpriteBookTerrain 节点：在 Godot 编辑器中选中后，可在 3D 视口抬高、降低、平滑、整平并绘制材质。保存时写回 terrain.project.json，本编辑器可再次载入。',
   addonOnly: '仅下载地形插件',
 }
 
@@ -119,7 +119,7 @@ const ja: TerrainCopy = {
   textureError: '8 × 8 ピクセル以上、20 MB 以下の PNG・JPEG・WebP 画像を使ってください。', agentFor: name => `${name} のテクスチャ`,
   textureLimit: n => `Godot の Compatibility レンダラー（Web・モバイル）では、コントロール・調整色・湿り気マップのほかに個別のスロットテクスチャを ${n} 枚まで使えます。それを超えると、すべてのスロットテクスチャを 1 つのテクスチャ配列にまとめて出力し、どのスロットもテクスチャを保ちます。`,
   extendedSlots: 'スロット 17–32',
-  wideSlotsHint: '16 を超えるスロットがあるとプロジェクトはフォーマット 5 で保存され、以前の FrameRonin では開けません。Godot 出力ではコントロールマップを 1 つのテクスチャ配列（control_array.png）にまとめ、サンプラー数の上限に収めます。',
+  wideSlotsHint: '16 を超えるスロットがあるとプロジェクトはフォーマット 5 で保存され、以前の SpriteBook では開けません。Godot 出力ではコントロールマップを 1 つのテクスチャ配列（control_array.png）にまとめ、サンプラー数の上限に収めます。',
   slotCount: (n, max) => `${n} / ${max} スロット`,
   regionsTitle: 'リージョン', regionsHint: 'リージョンブラシを選び、マップ上で矩形をドラッグします。リージョンは名前付きの Area3D ボックスとして出力されます。',
   noRegions: 'リージョンはまだありません。', regionName: n => `リージョン ${n} の名前`, deleteRegion: n => `リージョン ${n} を削除`, defaultRegion: n => `リージョン ${n}`,
@@ -135,7 +135,7 @@ const ja: TerrainCopy = {
   applyHint: '適用すると、この高さで川・湖・ホットスポット・道を作り直します。町の候補地は元の場所のまま（平地を作れない場合を除く）、塗ったマテリアル・植物・この幅も残します。',
   spanOutOfRange: (min, max) => `このワールドではこの幅を保てません。幅（m）を ${min}〜${max} にしてから、もう一度適用してください。`,
   includeAddon: 'Godot エディター用アドオンを含める（Godot で編集・ペイント）',
-  addonHint: '地形は FrameRoninTerrain ノードになります。Godot エディターで選択すると、3D ビューポートで隆起・掘削・平滑化・平坦化とマテリアルのペイントができます。保存すると terrain.project.json に書き戻され、このエディターで再び読み込めます。',
+  addonHint: '地形は SpriteBookTerrain ノードになります。Godot エディターで選択すると、3D ビューポートで隆起・掘削・平滑化・平坦化とマテリアルのペイントができます。保存すると terrain.project.json に書き戻され、このエディターで再び読み込めます。',
   addonOnly: '地形アドオンだけをダウンロード',
 }
 

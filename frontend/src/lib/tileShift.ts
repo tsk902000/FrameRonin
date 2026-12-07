@@ -11,7 +11,7 @@
  * the cut area becomes transparent and everything else keeps its place. A negative amount is the exact
  * inverse: the opposite cyclic shift, or for a partial band the strip moved back and the canvas cropped.
  */
-export const TILE_SHIFT_FORMAT = 'frameronin-tile-shift'
+export const TILE_SHIFT_FORMAT = 'spritebook-tile-shift'
 const MAX_STEPS = 8
 const MAX_SIDE = 4096
 

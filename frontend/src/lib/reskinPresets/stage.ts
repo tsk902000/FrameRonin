@@ -9,7 +9,7 @@ import { newCanvas, renderCompactSheet } from './render'
 
 export const STAGE_SIDE_LIMIT = 16384
 export const STAGE_PIXEL_LIMIT = 32_000_000
-export const PRESET_CLIPS_FORMAT = 'frameronin-mannequin-preset'
+export const PRESET_CLIPS_FORMAT = 'spritebook-mannequin-preset'
 
 export interface StageLayers {
   character: HTMLCanvasElement

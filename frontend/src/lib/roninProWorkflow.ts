@@ -163,7 +163,7 @@ export function getStitchInputSlotCount(n: GraphNode | WorkflowNode): number {
 }
 
 /** 从批量列表拖入蓝图时的 dataTransfer type，值为 1-based 序号字符串 */
-export const WORKFLOW_DRAG_INPUT_IMAGE_INDEX = 'application/x-frameronin-workflow-input-image-index'
+export const WORKFLOW_DRAG_INPUT_IMAGE_INDEX = 'application/x-spritebook-workflow-input-image-index'
 
 export type WorkflowGroup = { id: string; name: string; nodeIds: string[] }
 

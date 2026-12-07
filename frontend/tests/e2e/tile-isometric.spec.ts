@@ -58,7 +58,7 @@ test('isometric Godot terrain exports use diamond peering bits for blob and Wang
 })
 
 async function open(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }

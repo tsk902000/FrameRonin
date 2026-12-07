@@ -1,9 +1,9 @@
 // Versioned Terrain Editor project files. One version ladder; each version holds everything the one before it does:
-//   frameronin-terrain-1  the height grid only
-//   frameronin-terrain-2  + paint layers (base64, one byte per sample) with up to 16 material slots
-//   frameronin-terrain-3  + painted plants (conifer, broadleaf, shrub, rock)
-//   frameronin-terrain-4  + flower plants and plant assets (GLB meshes and sprites of the Asset Dock)
-//   frameronin-terrain-5  + 17 to 32 material slots
+//   spritebook-terrain-1  the height grid only
+//   spritebook-terrain-2  + paint layers (base64, one byte per sample) with up to 16 material slots
+//   spritebook-terrain-3  + painted plants (conifer, broadleaf, shrub, rock)
+//   spritebook-terrain-4  + flower plants and plant assets (GLB meshes and sprites of the Asset Dock)
+//   spritebook-terrain-5  + 17 to 32 material slots
 // A project is written as the lowest version that holds it (terrainFormat), so earlier builds keep opening what they
 // can. Readers (readProject, and the Terrain add-on's terrain_file.gd) apply the limits of the file's own version
 // (FORMAT_RULES): slot count, plant kinds, plant assets and file size.
@@ -16,14 +16,14 @@ import {
   type MaterialSlot, type Rgb, type TerrainPaint, type TerrainRegion,
 } from './terrainPaint'
 
-export const TERRAIN_FORMAT = 'frameronin-terrain-3'
+export const TERRAIN_FORMAT = 'spritebook-terrain-3'
 /** Flower plants or plant assets (Asset Dock), at most 16 material slots. */
-export const ASSET_TERRAIN_FORMAT = 'frameronin-terrain-4'
+export const ASSET_TERRAIN_FORMAT = 'spritebook-terrain-4'
 /** More than 16 material slots (up to 32), with everything version 4 holds. */
-export const WIDE_TERRAIN_FORMAT = 'frameronin-terrain-5'
+export const WIDE_TERRAIN_FORMAT = 'spritebook-terrain-5'
 /** Paint layers without plants. */
-export const PAINT_TERRAIN_FORMAT = 'frameronin-terrain-2'
-export const LEGACY_TERRAIN_FORMAT = 'frameronin-terrain-1'
+export const PAINT_TERRAIN_FORMAT = 'spritebook-terrain-2'
+export const LEGACY_TERRAIN_FORMAT = 'spritebook-terrain-1'
 /** Formats whose files may carry a paint block. */
 export const PAINTED_FORMATS: readonly string[] = [PAINT_TERRAIN_FORMAT, TERRAIN_FORMAT, ASSET_TERRAIN_FORMAT, WIDE_TERRAIN_FORMAT]
 /** Plant kinds a version 2 or 3 file can hold (kind indices below this); flowers came with version 4. */
@@ -97,7 +97,7 @@ const LADDER: readonly (readonly [string, TerrainFormatRules])[] = [
 /** The rules of every known format, oldest first. */
 export const FORMAT_RULES: ReadonlyMap<string, TerrainFormatRules> = new Map(LADDER)
 
-/** Rules of a format, or undefined for anything that is not a FrameRonin terrain project format. */
+/** Rules of a format, or undefined for anything that is not a SpriteBook terrain project format. */
 export const formatRules = (format: unknown): TerrainFormatRules | undefined =>
   typeof format === 'string' ? FORMAT_RULES.get(format) : undefined
 

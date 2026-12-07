@@ -217,7 +217,7 @@ test('world recipes round-trip and invalid parameters are rejected', () => {
 })
 
 async function openWorld(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
@@ -318,7 +318,7 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
     // A default scene keeps Godot's glTF importer from warning that the load-time scene is undefined.
     expect(JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12))).scene, glb).toBe(0)
   }
-  expect(await text('world/environment.gd')).toContain('add_to_group("frameronin_environment")')
+  expect(await text('world/environment.gd')).toContain('add_to_group("spritebook_environment")')
   const roads = await new NodeIO().readBinary(new Uint8Array(await bytes('world/roads.glb')))
   expect(roads.getRoot().listNodes().map(n => n.getName())).toContain('Roads')
   const project = JSON.parse(await text('world/terrain.project.json'))
@@ -340,7 +340,7 @@ test('exports a Godot world with paths, typed markers, vegetation, environment a
   const biomes = decodePng(await bytes('world/biome_map.png'))
   expect(Math.max(...biomes.pixels)).toBeLessThan(BIOMES.length)
   const data = JSON.parse(await text('world/world.data.json'))
-  expect(data.format).toBe('frameronin-world-2')
+  expect(data.format).toBe('spritebook-world-2')
   expect(data.sites[0].footprint.shape).toBe('rect')
   expect(data.biomeNames).toEqual([...BIOMES])
   expect(data.biomes).toHaveLength(project.side ** 2)

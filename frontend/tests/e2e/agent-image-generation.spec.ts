@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
 
-const testToken = 'fixture-frameronin-e2e-valid-token'
-const tokenHeader = 'X-FrameRonin-Image-Agent-Token'
+const testToken = 'fixture-spritebook-e2e-valid-token'
+const tokenHeader = 'X-SpriteBook-Image-Agent-Token'
 const description = 'An oak chest sprite sheet with four 16×16 pixel art frames in one row on a transparent background.'
 const spriteSheetPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAACm53kpAAAAfklEQVR4nGNgoAF4stvpPy3MHVFgNBCpAMgORDtV6f/Y8IjQD1IICjlsmBhDhrR+mOY5/qpYMSFDhrr+AXfAQOvHm3yISUZDXT/YgHILKTiGaUIWI+SAoawfwwBYiJLrgKGmf8BjYKD1D3ghNND6cTYgiG1QDHX9o2AUjEAAABF7ATrjYC5jAAAAAElFTkSuQmCC',
@@ -11,7 +11,7 @@ const spriteSheetPng = Buffer.from(
 )
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 })
 
@@ -95,7 +95,7 @@ test('generates a sprite sheet and exports its frames from the stash', async ({ 
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Download image' }).click()
   const download = await downloadEvent
-  expect(download.suggestedFilename()).toBe('frameronin-antigravity.png')
+  expect(download.suggestedFilename()).toBe('spritebook-antigravity.png')
   expect(await readFile(await download.path())).toEqual(spriteSheetPng)
 
   const stashItem = page.locator('.image-stash-item[draggable="true"]')
@@ -138,7 +138,7 @@ test('keeps generation disabled when the bridge rejects the token', async ({ pag
     route.fulfill({ status: 401, json: { detail: 'Invalid local connection token.' } }),
   )
   await page.getByLabel('Image description').fill(description)
-  await page.getByLabel('Local connection token').fill('fixture-frameronin-e2e-invalid-token')
+  await page.getByLabel('Local connection token').fill('fixture-spritebook-e2e-invalid-token')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Invalid local connection token.')
   await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled()
@@ -252,7 +252,7 @@ test('exports a starter sprite at the selected character height', async ({ page 
 
   await page.getByRole('button', { name: 'Local generation history', exact: true }).click()
   const historyImage = page.getByRole('dialog', { name: 'Local generation history' })
-    .getByRole('img', { name: /^frameronin-codex-.+\.png$/ })
+    .getByRole('img', { name: /^spritebook-codex-.+\.png$/ })
   await expect(historyImage).toBeVisible()
   const savedName = await historyImage.getAttribute('alt')
   await page.goto('/') // refresh keeps the open tool, so start again from home

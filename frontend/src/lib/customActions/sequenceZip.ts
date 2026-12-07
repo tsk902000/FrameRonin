@@ -25,7 +25,7 @@ export async function buildSequenceZip(result: CustomResult, layers: LayerSet, l
     zip.file('layers/weapon.png', await canvasFile(layers.weapon, 'weapon.png'))
     zip.file('layers/character_front.png', await canvasFile(layers.front, 'character_front.png'))
     const weapons = Object.fromEntries(result.rows.map(row => [catalogAction(row.id).slug, variantById(result.weapon.assignments[row.id])?.id ?? null]))
-    zip.file('weapons.json', JSON.stringify({ format: 'frameronin-custom-action-weapons', version: 1, weapons, adjust: result.weapon.adjust, frameGrips: result.weapon.frameGrips }, null, 2))
+    zip.file('weapons.json', JSON.stringify({ format: 'spritebook-custom-action-weapons', version: 1, weapons, adjust: result.weapon.adjust, frameGrips: result.weapon.frameGrips }, null, 2))
   }
   for (const [index, row] of result.rows.entries()) {
     const name = `actions/${String(index + 1).padStart(2, '0')}-${safeName(catalogAction(row.id).slug)}.png`

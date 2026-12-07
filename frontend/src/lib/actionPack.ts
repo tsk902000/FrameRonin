@@ -196,7 +196,7 @@ export async function packArchive(pack: Pack, onlyDirection?: Direction) {
 
 export async function packCheckpoint(value?: Pack | null): Promise<Pack | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open('frameronin-action-pack', 1)
+    const open = indexedDB.open('spritebook-action-pack', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('packs')
     open.onsuccess = () => resolve(open.result)
     open.onerror = () => reject(open.error)

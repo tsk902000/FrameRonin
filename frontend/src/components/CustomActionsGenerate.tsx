@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PictureOutlined } from '@ant-design/icons'
-import { AutoComplete, Button, Checkbox, Flex, Input, InputNumber, Select, Switch, Typography, message } from 'antd'
+import { Alert, AutoComplete, Button, Checkbox, Flex, Input, InputNumber, Select, Switch, Typography, message } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
 import { CATALOG_BY_ID } from '../lib/customActions/catalog'
@@ -117,9 +117,9 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
     return jobs.accept(entry, file)
   }
 
-  async function assemble() {
+  async function assemble(partial: boolean) {
     setBuilding(true)
-    try { await jobs.assemble() } finally { setBuilding(false) }
+    try { await jobs.assemble(partial) } finally { setBuilding(false) }
   }
 
   function generateReference() {
@@ -144,7 +144,8 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
     })
   }
 
-  const allDone = jobs.entries.length > 0 && jobs.entries.every(entry => jobs.states[entry.key]?.status === 'done')
+  const doneCount = jobs.entries.filter(entry => jobs.states[entry.key]?.status === 'done').length
+  const allDone = jobs.entries.length > 0 && doneCount === jobs.entries.length
   return <div className="ca-studio">
     <div className="ca-steps">
       <section className="ca-step" aria-labelledby="ca-step-character">
@@ -204,9 +205,12 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
             onGenerate={() => void openDialog(entry)} onImport={file => void accept(entry, file)} />)}
         </Flex>
         <Typography.Text type="secondary" className="custom-actions-caption">{copy.continueNote}</Typography.Text>
+        {jobs.paused && <Alert type="warning" showIcon title={fill(copy.quotaPaused, { reason: jobs.paused })} data-quota-paused />}
         {jobs.error && <Typography.Paragraph type="danger" role="alert">{jobs.error}</Typography.Paragraph>}
-        <Flex gap={8}>
-          <Button disabled={!allDone || building} loading={building} onClick={() => void assemble()}>{copy.assemble}</Button>
+        <Flex gap={8} wrap>
+          <Button disabled={!doneCount || building} loading={building} onClick={() => void assemble(!allDone)}>
+            {allDone ? copy.assemble : fill(copy.assemblePartial, { done: doneCount, total: jobs.entries.length })}
+          </Button>
           <Button disabled={jobs.busy} onClick={jobs.reset}>{copy.resetJobs}</Button>
         </Flex>
       </section>

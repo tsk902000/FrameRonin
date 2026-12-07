@@ -4,12 +4,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, normalize, relative, resolve, sep } from 'path'
 
 /**
- * Exposes the companion skill folder (../skills/frameronin-local) as a lazily loaded virtual
+ * Exposes the companion skill folder (../skills/spritebook-local) as a lazily loaded virtual
  * module so the Skill page can build its ZIP in the browser, in dev and in production builds.
  * Only files tracked by git are bundled, so untracked or ignored local files (generated outputs,
  * configs holding keys) never ship in a build.
  */
-const VIRTUAL_ID = 'virtual:frameronin-skill-files'
+const VIRTUAL_ID = 'virtual:spritebook-skill-files'
 const RESOLVED_ID = '\0' + VIRTUAL_ID
 const INCLUDED = /\.(?:md|py|mjs|json|png)$/i
 const MAX_TOTAL_BYTES = 16 * 1024 * 1024
@@ -17,7 +17,7 @@ const MAX_TOTAL_BYTES = 16 * 1024 * 1024
 interface SkillFile { path: string; base64: string }
 
 function skillDirectory(root: string): string {
-  return resolve(root, '..', 'skills', 'frameronin-local')
+  return resolve(root, '..', 'skills', 'spritebook-local')
 }
 
 /** Paths (relative to the skill folder, with forward slashes) of the files git tracks there; undefined without git. */
@@ -71,7 +71,7 @@ export function skillPackagePlugin(): Plugin {
   let directory = skillDirectory(process.cwd())
   let isBuild = false
   return {
-    name: 'frameronin-skill-files',
+    name: 'spritebook-skill-files',
     configResolved(config) {
       directory = skillDirectory(config.root)
       isBuild = config.command === 'build'

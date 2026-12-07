@@ -1,6 +1,6 @@
 @tool
 extends EditorPlugin
-## Test-only plugin (tests/e2e/godot-addons.spec.ts, terrain-addon-layers.spec.ts): drives the FrameRonin add-ons
+## Test-only plugin (tests/e2e/godot-addons.spec.ts, terrain-addon-layers.spec.ts): drives the SpriteBook add-ons
 ## inside a headless editor. res://selftest.json picks the task ("terrain", "terrain_layers" in
 ## terrain_layers_task.gd, "npc" or "building") and its expectations. The plugin prints
 ## "Add-on editor self-test: OK" or the failures and quits the editor with exit code 0 or 1.
@@ -107,11 +107,11 @@ func _terrain(config: Dictionary) -> void:
 	var scene := str(config.get("scene", "res://main.tscn"))
 	var root := await _open(scene)
 	var terrain = root.get_node_or_null(str(config.get("terrain", "Terrain")))
-	var plugin = _plugin("frameronin_terrain/plugin.gd")
+	var plugin = _plugin("spritebook_terrain/plugin.gd")
 	_expect(plugin != null and terrain != null and terrain.has_method("is_loaded") and terrain.is_loaded(), "terrain or terrain plugin missing")
 	if plugin == null or terrain == null or not terrain.has_method("is_loaded") or not terrain.is_loaded():
 		return
-	_expect(plugin._handles(terrain), "the terrain plugin does not handle FrameRoninTerrain")
+	_expect(plugin._handles(terrain), "the terrain plugin does not handle SpriteBookTerrain")
 	EditorInterface.get_selection().clear()
 	EditorInterface.get_selection().add_node(terrain)
 	EditorInterface.edit_node(terrain)
@@ -185,12 +185,12 @@ func _terrain_paint_and_save(config: Dictionary, plugin: Variant, terrain: Varia
 
 func _npc(config: Dictionary) -> void:
 	var root := await _open("res://main.tscn")
-	var plugin = _plugin("frameronin_npc_library/plugin.gd")
+	var plugin = _plugin("spritebook_npc_library/plugin.gd")
 	_expect(plugin != null and plugin.dock != null, "NPC dock missing")
 	if plugin == null:
 		return
 	var dock = plugin.dock
-	var scan: GDScript = load("res://addons/frameronin_npc_library/npc_scan.gd")
+	var scan: GDScript = load("res://addons/spritebook_npc_library/npc_scan.gd")
 	dock.set_root("res://npcs")
 	_expect(dock.entries.size() == int(config["count"]), "dock lists %d NPCs, expected %d" % [dock.entries.size(), config["count"]])
 	for entry: Dictionary in dock.entries:
@@ -278,12 +278,12 @@ func _write_scene_with(npc: String, file: String) -> void:
 
 func _building(config: Dictionary) -> void:
 	var root := await _open("res://settlement.tscn")
-	var plugin = _plugin("frameronin_building/plugin.gd")
+	var plugin = _plugin("spritebook_building/plugin.gd")
 	var building = root.get_node("Buildings").get_child(0)
 	_expect(plugin != null and building != null and building.part_count > 0, "building or building plugin missing")
 	if plugin == null or building == null:
 		return
-	_expect(plugin.inspector._can_handle(building), "the inspector plugin does not handle FrameRoninBuilding")
+	_expect(plugin.inspector._can_handle(building), "the inspector plugin does not handle SpriteBookBuilding")
 	var parts: int = building.part_count
 	var floors: int = building.floors
 	var manager := get_undo_redo()

@@ -18,12 +18,12 @@ def main() -> None:
     if args.use_reference > len(REFERENCE_FILENAMES):
         parser.error("Too many reference images.")
     references = tuple(args.workspace / name for name in REFERENCE_FILENAMES[:args.use_reference])
-    mcp = FastMCP("FrameRonin")
+    mcp = FastMCP("SpriteBook")
     attempted = False
 
     @mcp.tool()
     def generate_image(prompt: str) -> str:
-        """Generate one raster image from a description and save it for FrameRonin."""
+        """Generate one raster image from a description and save it for SpriteBook."""
         nonlocal attempted
         prompt = prompt.strip()
         if not 1 <= len(prompt) <= MAX_PROMPT_LENGTH:

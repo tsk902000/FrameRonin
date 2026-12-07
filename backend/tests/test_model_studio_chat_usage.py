@@ -15,14 +15,14 @@ MESSAGES = [{"role": "user", "text": "Write a forest prompt"}]
 class ChatUsageRouteTest(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         token = "local-test-" + "x" * 32
-        env = patch.dict(os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": token})
+        env = patch.dict(os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": token})
         env.start()
         self.addCleanup(env.stop)
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 1234)),
             base_url="http://127.0.0.1",
             headers={
-                "X-FrameRonin-Image-Agent-Token": token,
+                "X-SpriteBook-Image-Agent-Token": token,
                 "X-Model-Studio-Key": "fixture-alibaba-only",
                 "X-Grsai-Key": "fixture-grsai-only",
             },

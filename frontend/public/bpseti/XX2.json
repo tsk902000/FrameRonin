@@ -1,6 +1,6 @@
 {
   "version": 13,
-  "presetName": "XX2 · V2 with mirrored left walk (FrameRonin local)",
+  "presetName": "XX2 · V2 with mirrored left walk (SpriteBook local)",
   "nodes": [
     { "id": "xx2-resize", "type": "resize", "params": { "w": 160, "h": 160, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
     { "id": "xx2-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },

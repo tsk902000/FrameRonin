@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for an exported FrameRonin NPC demo project.
+## Headless smoke test for an exported SpriteBook NPC demo project.
 ## Run: godot --headless --path <project> --script res://npc_hud_smoke.gd
 ## Checks that each run has exactly one runtime HUD inside the level, that
 ## reloading the level (R after defeat) starts with a fresh quest and no toast,

@@ -73,7 +73,7 @@ export default function SkelFormMaterials({ editor }: { editor: RefObject<HTMLIF
     setBusy(true)
     try {
       const images = await Promise.all(chosen.map(async (item, i) => ({ name: pngName(item.name, i), bytes: await toPng(item.url) })))
-      editor.current?.contentWindow?.postMessage({ type: 'frameronin-load-images', images }, '*', images.map(image => image.bytes))
+      editor.current?.contentWindow?.postMessage({ type: 'spritebook-load-images', images }, '*', images.map(image => image.bytes))
     } catch {
       void message.error(c.failed)
     } finally {

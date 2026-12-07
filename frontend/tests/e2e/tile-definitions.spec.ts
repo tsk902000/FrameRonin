@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import JSZip from 'jszip'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const WHITE = '255,255,255,255'
 const RED = '255,0,0,255'
 const GREEN = '0,255,0,255'
@@ -21,7 +21,7 @@ interface Fill {
 }
 
 async function enter(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
@@ -149,7 +149,7 @@ test('edits tile sources live, composites, copies, proxies and saves a version 2
   const defold = await JSZip.loadAsync(await download(page, page.getByRole('button', { name: 'Defold' })))
   expect((await defold.file('tiles/atlas.png')!.async('nodebuffer')).equals(godotAtlas)).toBe(true)
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = testInfo.outputPath('godot-tile-definitions')
   for (const file of Object.values(godot.files)) {
     if (file.dir) continue
@@ -435,7 +435,7 @@ test('converts a Tile15 wall sheet to Tile16 and restores it exactly with the re
   await panel.getByRole('button', { name: 'Convert', exact: true }).click()
   const converted = await download(page, panel.getByRole('button', { name: 'Download PNG' }))
   const recipe = JSON.parse((await download(page, panel.getByRole('button', { name: 'Download recipe JSON' }))).toString())
-  expect(recipe).toMatchObject({ format: 'frameronin-tile-shift', mode: 'tile15-to-tile16', width: 64, height: 64,
+  expect(recipe).toMatchObject({ format: 'spritebook-tile-shift', mode: 'tile15-to-tile16', width: 64, height: 64,
     steps: [{ axis: 'x', amount: 8, band: 64 }, { axis: 'y', amount: 8, band: 64 }] })
   // As in the hosted tool: every pixel moved 8 left (left cut) and 8 down (bottom cut), wrapping around the sheet.
   expect(await pngPixels(page, converted, [[0, 0], [60, 60]])).toEqual(['32,224,128,255', '16,208,128,255'])

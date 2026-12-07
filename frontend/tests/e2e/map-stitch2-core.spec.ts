@@ -35,7 +35,7 @@ interface CacheDump { savedAt: number; paths: string[]; keys: string[]; regions:
 async function cacheDump(page: Page): Promise<CacheDump | null> {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase | null>(resolve => {
-      const request = indexedDB.open('frameronin-map-stitch2-cache')
+      const request = indexedDB.open('spritebook-map-stitch2-cache')
       request.onupgradeneeded = () => request.transaction?.abort()
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => resolve(null)
@@ -59,7 +59,7 @@ async function cacheDump(page: Page): Promise<CacheDump | null> {
 }
 
 async function start(page: Page, path: string) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.goto(path)
 }
@@ -88,7 +88,7 @@ async function centrePixel(page: Page): Promise<number[]> {
   })
 }
 
-test('entry 58 and the RoninPro card open Map Stitch 2.0, which switches to 1.0 and back without closing the map', async ({ page }) => {
+test('entry 58 and the SpriteBook Pro card open Map Stitch 2.0, which switches to 1.0 and back without closing the map', async ({ page }) => {
   await start(page, '/tool/mapStitch2')
   const routes = await page.evaluate(async () => {
     const paths = ['/src/config/featureDestinations.ts', '/src/components/roninProEntries.ts', '/src/components/periodicHomeData.ts']
@@ -201,7 +201,7 @@ test('Map Stitch 2.0 caches the whole stitch in IndexedDB, restores it after a r
 })
 
 test('Map Stitch 2.0 remembers view, layer prompts and the queue prompt per browser, without the connection token', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin.mapStitch2.cacheEnabled', 'false'))
+  await page.addInitScript(() => localStorage.setItem('spritebook.mapStitch2.cacheEnabled', 'false'))
   await start(page, '/tool/mapStitch2')
   await page.getByLabel('Map view').selectOption('sideScroll')
   await uploadSource(page, await seedPng(page))
@@ -219,8 +219,8 @@ test('Map Stitch 2.0 remembers view, layer prompts and the queue prompt per brow
   await expect(generator.getByText('Codex detected locally.')).toBeVisible()
   await generator.getByRole('button', { name: 'Close', exact: true }).click()
 
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('frameronin.mapStitch2.settings') ?? '')).toContain('Remembered coastline')
-  const stored = JSON.parse((await page.evaluate(() => localStorage.getItem('frameronin.mapStitch2.settings')))!)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('spritebook.mapStitch2.settings') ?? '')).toContain('Remembered coastline')
+  const stored = JSON.parse((await page.evaluate(() => localStorage.getItem('spritebook.mapStitch2.settings')))!)
   expect(stored).toMatchObject({ scope: 'map-stitch-settings', view: 'sideScroll', queuePrompt: 'Remembered coastline' })
   expect(stored.layerPrompts.exclude).toBe('rocks only')
   expect(JSON.stringify(stored)).not.toContain('secret-prefs-token')

@@ -15,7 +15,7 @@ export class ImageAgentHttpError extends Error {
 
 async function requestImageAgent(path: string, token: string, init: RequestInit) {
   const headers = new Headers(init.headers)
-  headers.set('X-FrameRonin-Image-Agent-Token', token)
+  headers.set('X-SpriteBook-Image-Agent-Token', token)
   const response = await fetch(`${API_BASE}/image-agents${path}`, { ...init, headers, redirect: 'error' })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
@@ -42,7 +42,7 @@ export async function getImageAgentConcurrency(token: string, signal?: AbortSign
 export async function getImageAgents(token: string, signal?: AbortSignal): Promise<Record<ImageAgent, boolean>> {
   const response = await requestImageAgent('', token, { signal, cache: 'no-store' })
   if (!response.headers.get('Content-Type')?.startsWith('application/json')) {
-    throw new Error('Start the local FrameRonin backend to connect to the image agent bridge.')
+    throw new Error('Start the local SpriteBook backend to connect to the image agent bridge.')
   }
   return response.json()
 }

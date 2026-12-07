@@ -26,7 +26,7 @@ export interface NpcFileSource {
   read: (path: string, limit: number) => Promise<Blob>
 }
 
-export const NPC_LIBRARY_ROOT = 'FrameRonin-NPC-Library'
+export const NPC_LIBRARY_ROOT = 'SpriteBook-NPC-Library'
 const MIB = 1024 * 1024
 const MAX_ARCHIVE = 256 * MIB
 const MAX_UNCOMPRESSED = 1024 * MIB

@@ -2,7 +2,7 @@
  * Browser cache of the unsaved Free Image canvas, so a page reload restores it. The canvas is stored as its saved-file
  * JSON (validated again by readProject on restore) under one key in IndexedDB.
  */
-const DATABASE = 'frameronin-free-image'
+const DATABASE = 'spritebook-free-image'
 const STORE = 'canvas'
 const KEY = 'current'
 

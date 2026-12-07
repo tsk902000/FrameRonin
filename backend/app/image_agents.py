@@ -34,7 +34,7 @@ LOCAL_HOST = r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?"
 TIMEOUT_SECONDS = 270  # Keep the subprocess deadline within Vite's five-minute proxy timeout.
 # Allow for the prompt (up to MAX_PROMPT_LENGTH characters), filename, and multipart framing.
 MAX_REFERENCE_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024
-CONCURRENCY_ENV = "FRAMERONIN_IMAGE_AGENT_CONCURRENCY"
+CONCURRENCY_ENV = "SPRITEBOOK_IMAGE_AGENT_CONCURRENCY"
 DEFAULT_CONCURRENCY = 1
 MAX_CONCURRENCY = 4
 ImageProvider = Literal["codex", "antigravity", "claude"]
@@ -74,7 +74,7 @@ ImagePrompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 
 
 def require_local_token(request: Request) -> None:
-    token = os.getenv("FRAMERONIN_IMAGE_AGENT_TOKEN", "")
+    token = os.getenv("SPRITEBOOK_IMAGE_AGENT_TOKEN", "")
     if len(token) < 32:
         raise HTTPException(404, "The local image agent bridge is disabled.")
 
@@ -88,7 +88,7 @@ def require_local_token(request: Request) -> None:
     ):
         raise HTTPException(403, "The image agent bridge accepts local connections only.")
 
-    supplied_token = request.headers.get("x-frameronin-image-agent-token", "")
+    supplied_token = request.headers.get("x-spritebook-image-agent-token", "")
     if not secrets.compare_digest(token.encode("utf-8"), supplied_token.encode("utf-8")):
         raise HTTPException(401, "The local image agent token is incorrect.")
 
@@ -248,7 +248,7 @@ def _generate_agent_response(
     if not _generation_slots.try_acquire(generation_limit()):
         raise HTTPException(409, "The local image agents are busy. Try again when a generation finishes.")
     try:
-        with TemporaryDirectory(prefix="frameronin-image-") as workspace:
+        with TemporaryDirectory(prefix="spritebook-image-") as workspace:
             directory = Path(workspace).resolve()
             paths = tuple(directory / name for name in REFERENCE_FILENAMES[:len(references)])
             for upload, path in zip(references, paths, strict=True):

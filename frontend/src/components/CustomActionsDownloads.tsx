@@ -8,7 +8,9 @@ import { buildGodotProject, type GodotKind } from '../lib/customActions/godot'
 import { canvasFile, type LayerSet } from '../lib/customActions/layers'
 import { hasMaxPlusTwoSlots, maxPlusTwoSheet, otherActionsSheet } from '../lib/customActions/maxExport'
 import type { CustomResult } from '../lib/customActions/result'
+import { engineFileName, rpgMakerBattlerSheet, rpgMakerWalkSheet, type FrameSheet } from '../lib/customActions/rpgMakerExport'
 import { buildSequenceZip } from '../lib/customActions/sequenceZip'
+import { unityCharacterPackage } from '../lib/customActions/unityExport'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 
 interface Props {
@@ -50,6 +52,33 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
     if (canvas) download(await canvasFile(canvas, name), name)
   })
 
+  const frames = (): FrameSheet => ({ composite: layers.composite, rows: result.rows, cell: result.cell })
+  const fileName = engineFileName(result.name)
+
+  const unity = () => run('unity', async () => {
+    const { blob } = await unityCharacterPackage({ ...frames(), name: result.name, fps: result.fps })
+    download(blob, `${fileName}.unitypackage`)
+  })
+
+  /** A `$` file holds one character in RPG Maker MZ; rows without a walk or idle action are reported. */
+  const rpgWalk = () => run('rpgWalk', async () => {
+    const walk = rpgMakerWalkSheet(frames())
+    const name = '$' + fileName + '.png'
+    download(await canvasFile(walk.canvas, name), name)
+    if (walk.missing.length) void message.warning(fill(copy.rpgWalkMissing, { list: walk.missing.map(direction => copy[direction]).join(', ') }))
+  })
+
+  const rpgBattler = () => run('rpgBattler', async () => {
+    const battler = rpgMakerBattlerSheet(frames())
+    const name = fileName + '_sv.png'
+    download(await canvasFile(battler.canvas, name), name)
+    const notes = [
+      battler.borrowed.length ? fill(copy.rpgBattlerBorrowed, { list: battler.borrowed.join(', ') }) : '',
+      battler.missing.length ? fill(copy.rpgBattlerMissing, { list: battler.missing.join(', ') }) : '',
+    ].filter(Boolean)
+    if (notes.length) void message.info(notes.join(' '))
+  })
+
   async function importEdited(file: File) {
     const { width, height } = layers.back
     const bitmap = await decodeBoundedRaster(file, 64 * 1024 * 1024, 64_000_000).catch(() => null)
@@ -67,6 +96,9 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
         <Button icon={<DownloadOutlined />} loading={busy === 'layered'} disabled={!result.weapon.enabled} title={result.weapon.enabled ? undefined : copy.layeredNeedsWeapons}
           onClick={() => void godot('layered', 'custom-actions-godot-layered.zip')}>{copy.downloadLayered}</Button>
         <Button icon={<DownloadOutlined />} loading={busy === 'composite'} onClick={() => void godot('composite', 'custom-actions-godot.zip')}>{copy.downloadGodot}</Button>
+        <Button icon={<DownloadOutlined />} loading={busy === 'unity'} onClick={() => void unity()}>{copy.downloadUnity}</Button>
+        <Button icon={<DownloadOutlined />} loading={busy === 'rpgWalk'} onClick={() => void rpgWalk()}>{copy.downloadRpgWalk}</Button>
+        <Button icon={<DownloadOutlined />} loading={busy === 'rpgBattler'} onClick={() => void rpgBattler()}>{copy.downloadRpgBattler}</Button>
       </>}
       {maxPlusTwo && <Button icon={<DownloadOutlined />} loading={busy === 'max2'}
         onClick={() => void sheet('max2', 'max-plus-2.png', () => maxPlusTwoSheet(layers.composite, result.rows, result.cell))}>{copy.downloadMax2}</Button>}
@@ -78,6 +110,7 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
       })}>{copy.stash}</Button>
       <Button icon={<SaveOutlined />} onClick={onSave}>{copy.saveResult}</Button>
     </Flex>
+    {!maxOnly && <Typography.Text type="secondary">{fill(copy.engineHint, { cell: result.cell })}</Typography.Text>}
     {maxOnly ? <Typography.Text type="secondary">{copy.maxOnlyExports}</Typography.Text>
       : !result.weapon.enabled && <Typography.Text type="secondary">{copy.layeredNeedsWeapons}</Typography.Text>}
     <Flex gap={8} wrap align="center">

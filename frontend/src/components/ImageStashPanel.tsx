@@ -5,8 +5,8 @@ import { canUseLocalWorkspace, useLocalWorkspace } from '../localWorkspace/conte
 import { useImageStash } from '../stash/context'
 import { useLanguage } from '../i18n/context'
 
-const STASH_DRAG_TYPE = 'application/x-frameronin-stash-url'
-const STASH_COLLAPSED_KEY = 'frameronin-stash-collapsed'
+const STASH_DRAG_TYPE = 'application/x-spritebook-stash-url'
+const STASH_COLLAPSED_KEY = 'spritebook-stash-collapsed'
 
 function downloadImage(url: string, name?: string) {
   const a = document.createElement('a')
@@ -107,7 +107,7 @@ export default function ImageStashPanel({ ref }: { ref?: Ref<{ open: () => void 
           const res = await fetch(stashUrl)
           const blob = await res.blob()
           const name =
-            e.dataTransfer.getData('application/x-frameronin-stash-name') || `image_${Date.now()}.png`
+            e.dataTransfer.getData('application/x-spritebook-stash-name') || `image_${Date.now()}.png`
           const file = new File([blob], name, { type: blob.type })
           const ok = await saveFileToFolder(file)
           if (ok) saved++
@@ -143,7 +143,7 @@ export default function ImageStashPanel({ ref }: { ref?: Ref<{ open: () => void 
 
       const stashUrl = e.dataTransfer.getData(STASH_DRAG_TYPE)
       if (stashUrl) {
-        const stashName = e.dataTransfer.getData('application/x-frameronin-stash-name') || undefined
+        const stashName = e.dataTransfer.getData('application/x-spritebook-stash-name') || undefined
         void addImage(stashUrl, stashName)
         return
       }
@@ -185,14 +185,6 @@ export default function ImageStashPanel({ ref }: { ref?: Ref<{ open: () => void 
         </button>
       ) : (
         <>
-          <div className="image-stash-contact">
-            <div className="image-stash-contact-row">
-              <span className="image-stash-contact-label">{t('contactLabel')}</span>
-              <a href="https://space.bilibili.com/285760" target="_blank" rel="noopener noreferrer">Bilibili</a>
-            </div>
-            <a href="https://wpa.qq.com/msgrd?v=3&uin=719937402&site=qq&menu=yes" target="_blank" rel="noopener noreferrer">QQ 719937402</a>
-            <a href="mailto:systemchester@gmail.com">{t('contactEmail')}</a>
-          </div>
           <div className="image-stash-header">
             <InboxOutlined />
             {isStashMode && <span className="image-stash-session-badge" title={t('stashSessionPersist')}>●</span>}
@@ -287,7 +279,7 @@ export default function ImageStashPanel({ ref }: { ref?: Ref<{ open: () => void 
                     return
                   }
                   e.dataTransfer.setData(STASH_DRAG_TYPE, item.url)
-                  e.dataTransfer.setData('application/x-frameronin-stash-name', item.name ?? '')
+                  e.dataTransfer.setData('application/x-spritebook-stash-name', item.name ?? '')
                   e.dataTransfer.effectAllowed = 'copy'
                 }}
                 onMouseEnter={() => setPreviewId(item.id)}

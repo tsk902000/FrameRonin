@@ -65,7 +65,7 @@ export default function ResourceLibrary({ onBack }: { onBack: () => void }) {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(270px, 100%), 1fr))', gap: 12 }}>
       {resources.map(item => <article key={item.cover}><Card style={{ height: '100%' }}>
         <h3>{item.name[lang]}</h3><p>{item.description[lang]}</p><p>{item.spec}</p>
-        {item.action === 'github' && <p>{externalLink('https://space.bilibili.com/257282/', l('Creator · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛'))}</p>}
+        {item.action === 'github' && <p>{l('Creator · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛', '作者 · 擦玻璃的阿毛')}</p>}
         <Flex gap={12} align="center" wrap="wrap"><Button onClick={() => setPreview(item)}>{l('Preview', '预览', 'プレビュー')}</Button>
           {item.action === 'source' && <Button onClick={() => setCompare(true)}>{l('Compare four models', '查看四模型对比', '4モデルを比較')}</Button>}
           {item.action !== 'exclusive' && externalLink(item.href, actionLabels[item.action][lang])}</Flex>

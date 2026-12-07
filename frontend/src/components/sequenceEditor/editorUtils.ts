@@ -16,7 +16,7 @@ export async function sequenceDownload(format: SequenceDownload, frames: Sequenc
   return { blob, approximated: 0 }
 }
 
-const EXACT_GIF_KEY = 'frameronin-sequence-exact-gif'
+const EXACT_GIF_KEY = 'spritebook-sequence-exact-gif'
 
 /** Remembered 'keep original colours' choice for GIF downloads; on unless turned off. */
 export function loadExactGif(): boolean {
@@ -53,7 +53,7 @@ export function trimHistory(entries: readonly SequenceFrame[][]): SequenceFrame[
   return kept
 }
 
-const BACKDROP_KEY = 'frameronin-sequence-preview-backdrop'
+const BACKDROP_KEY = 'spritebook-sequence-preview-backdrop'
 
 export interface Backdrop {
   kind: 'checker' | 'solid'

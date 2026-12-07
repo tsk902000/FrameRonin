@@ -100,11 +100,8 @@
   background-color: var(--fr-accent) !important;
   border-color: var(--fr-accent) !important;
 }
-:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) :is(.app-footer-copyright, .app-footer-source, .app-footer-copyright strong) {
+:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) :is(.app-footer-copyright, .app-footer-copyright strong) {
   color: var(--fr-muted);
-}
-:root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-footer-source:hover {
-  color: var(--fr-accent);
 }
 /* Home tiles and nested cards carry inline wasteland backgrounds; the newer themes give them their own surface. */
 :root:is([data-site-theme="midnight"], [data-site-theme="paper"], [data-site-theme="neutral"], [data-site-theme="crimson"]) .app-content .ant-card .ant-card:not(.fr-light-scope *),

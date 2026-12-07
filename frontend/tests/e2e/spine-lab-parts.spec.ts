@@ -57,7 +57,7 @@ test('Spine and Godot exports write scale keys and hide invisible parts', async 
 })
 
 test('the Spine lab inspector sets roles, visibility and scale, shows the pose offset and imports stash materials', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/tool/skeletalAnimator')
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas')
@@ -65,7 +65,7 @@ test('the Spine lab inspector sets roles, visibility and scale, shows the pose o
     c.getContext('2d')!.fillRect(0, 0, 8, 8)
     return c.toDataURL()
   })
-  await page.evaluate(url => sessionStorage.setItem('frameronin_stash', JSON.stringify([{ id: 'fixture', url, name: 'stash-leg.png' }])), png)
+  await page.evaluate(url => sessionStorage.setItem('spritebook_stash', JSON.stringify([{ id: 'fixture', url, name: 'stash-leg.png' }])), png)
   await page.reload()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.getByLabel('Part images').setInputFiles([{ name: 'blob.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') }])
@@ -94,8 +94,8 @@ test('the Spine lab inspector sets roles, visibility and scale, shows the pose o
   expect(saved.parts[0]).toMatchObject({ role: 'leftUpperArm', scaleX: 2 })
 })
 
-// Set FRAMERONIN_GODOT to a Godot 4 console binary for the headless run.
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+// Set SPRITEBOOK_GODOT to a Godot 4 console binary for the headless run.
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
@@ -107,7 +107,7 @@ ${stderr}` })))
 test('the Godot rig export keeps setup scale, scale keys and hidden parts in Godot 4', async ({ browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'One Godot run is enough')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const project = rig([
     { ...base, id: 'p', name: 'body', parentId: null, x: 10, y: 20, scaleX: 2, keys: [{ time: 0.5, x: 10, y: 20, rotation: 0, scaleX: 4, scaleY: 1 }] },
     { ...base, id: 'h', name: 'hat', parentId: 'p', x: 0, y: -4, visible: false },

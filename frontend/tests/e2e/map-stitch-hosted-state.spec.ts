@@ -82,7 +82,7 @@ async function hostedZip(page: Page): Promise<Buffer> {
 }
 
 test('loads a hosted Map Stitch 2 state with its layer uploads, drawn shapes and stack order', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[accept*="application/zip"]').setInputFiles({ name: 'hosted.zip', mimeType: 'application/zip', buffer: await hostedZip(page) })

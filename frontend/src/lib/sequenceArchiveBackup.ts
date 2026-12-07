@@ -4,7 +4,7 @@ import { validLoop } from './sequenceSelection'
 import { readCanvasSettings } from './sequenceCanvasSettings'
 
 /** Local ZIP backup of archived Free Sequence results: manifest.json plus one folder of images per entry. */
-export const BACKUP_FORMAT = 'frameronin-sequence-archive'
+export const BACKUP_FORMAT = 'spritebook-sequence-archive'
 export const MAX_BACKUP_BYTES = 512 * 1024 * 1024
 export const MAX_BACKUP_ENTRIES = 500
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024

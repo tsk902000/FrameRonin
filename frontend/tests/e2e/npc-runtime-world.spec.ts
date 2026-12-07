@@ -72,8 +72,8 @@ const cast = (): NpcRecord[] => [
 ]
 
 // ---------- schema ----------
-test('frameronin-npc/2 adds directional sets and emotes, and version 1 entries upgrade unchanged', () => {
-  const v1 = { ...entry('old', 'talker'), schema: 'frameronin-npc/1' }
+test('spritebook-npc/2 adds directional sets and emotes, and version 1 entries upgrade unchanged', () => {
+  const v1 = { ...entry('old', 'talker'), schema: 'spritebook-npc/1' }
   const upgraded = readNpcEntry(JSON.parse(JSON.stringify(v1)))
   expect(upgraded).toEqual({ ...v1, schema: NPC_SCHEMA })
   expect(validateNpcEntry({ ...v1, emotes: { greet: 'happy' } }).issues.map(i => `${i.code}:${i.path}`)).toEqual(['field:$.emotes'])
@@ -128,7 +128,7 @@ test('library exports write directions, emotes, the emote strip and runtime prox
   const scene = await zip.file('npcs/walker/walker.3d.tscn')!.async('string')
   expect(scene).toContain('direction_clips = {"idle": {"down": "idle_down", "up": "idle_up", "left": "idle_left", "down_left": "idle_down_left"}, "walk": {')
   expect(scene).toContain('emotes = {"greet": "dots", "aggro": "none", "hurt": "angry", "defeat": "sad", "join": "none", "trade": "none", "victory": "none"}')
-  expect(readNpcEntry(JSON.parse(await zip.file('npcs/walker/npc.json')!.async('string'))).schema).toBe('frameronin-npc/2')
+  expect(readNpcEntry(JSON.parse(await zip.file('npcs/walker/npc.json')!.async('string'))).schema).toBe('spritebook-npc/2')
   for (const path of ['npc_runtime/emotes.png', 'npc_runtime/npc_proxy_2d.gd', 'npc_runtime/npc_proxy_3d.gd']) expect(zip.file(path), path).toBeTruthy()
   const plain = await JSZip.loadAsync(await (await buildNpcGodotProject(cast(), '2d')).arrayBuffer())
   expect(await plain.file('main.tscn')!.async('string')).not.toContain('ExtResource("proxy")')
@@ -150,8 +150,8 @@ test('library exports write directions, emotes, the emote strip and runtime prox
   for (const path of ['world/tiles.png', 'world/props.png', 'project.godot', 'README.txt', 'npcs/hero/hero.2d.tscn']) expect(world.file(path), path).toBeTruthy()
 })
 
-// ---------- Godot headless (set FRAMERONIN_GODOT to a Godot 4 console binary) ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+// ---------- Godot headless (set SPRITEBOOK_GODOT to a Godot 4 console binary) ----------
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
@@ -181,7 +181,7 @@ async function smoke(blob: Blob, dir: string, script: string, okText: string): P
 
 test('Godot runs emotes, the quick-action bar, directional clips and proxies in 2D and 3D exports', async () => {
   const testInfo = test.info()
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * GODOT_TIMEOUT_MS)
   for (const dimension of ['2d', '3d'] as const) {
     await smoke(await buildNpcGodotProject(cast(), dimension, { proxies: true }), testInfo.outputPath(`runtime-${dimension}`), 'npc_runtime_smoke.gd', 'NPC runtime smoke: OK')
@@ -190,7 +190,7 @@ test('Godot runs emotes, the quick-action bar, directional clips and proxies in 
 
 test('Godot streams the tile world around the camera and loads proxied NPCs only nearby', async () => {
   const testInfo = test.info()
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(4 * GODOT_TIMEOUT_MS)
   await smoke(await buildNpcTileWorldProject(cast(), { seed: 7 }), testInfo.outputPath('tile-world'), 'npc_world_smoke.gd', 'NPC world smoke: OK')
 })
@@ -203,7 +203,7 @@ test('2D exports bake a NavigationRegion2D: the demo level around its stone wall
   const level = await JSZip.loadAsync(await (await buildNpcGodotProject(cast(), '2d')).arrayBuffer())
   const main = await level.file('main.tscn')!.async('string')
   expect(main).toContain('[ext_resource type="Script" path="res://npc_runtime/npc_navigation_2d.gd" id="nav2d"]')
-  expect(main).toMatch(/\[sub_resource type="NavigationPolygon" id="NavigationPolygon2D"\]\nparsed_geometry_type = 1\nsource_geometry_mode = 1\nsource_geometry_group_name = &"frameronin_navigation_2d"/)
+  expect(main).toMatch(/\[sub_resource type="NavigationPolygon" id="NavigationPolygon2D"\]\nparsed_geometry_type = 1\nsource_geometry_mode = 1\nsource_geometry_group_name = &"spritebook_navigation_2d"/)
   expect(main).toMatch(/\[node name="Navigation" type="NavigationRegion2D" parent="\."\]\nnavigation_polygon = SubResource\("NavigationPolygon2D"\)\nscript = ExtResource\("nav2d"\)\nbake_rect = Rect2\(/)
   expect(main).toContain('[node name="Wall" type="StaticBody2D" parent="Obstacles"]\nposition = Vector2(0, -162)')
   expect(Number(main.match(/load_steps=(\d+)/)![1])).toBe(main.match(/^\[(ext|sub)_resource /gm)!.length + 1)
@@ -235,7 +235,7 @@ async function navigationSmoke(blob: Blob, dir: string, expectations: Record<str
 
 test('Godot: 2D NPCs path around obstacles with NavigationAgent2D in the demo level and the tile world', async () => {
   const testInfo = test.info()
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * GODOT_TIMEOUT_MS)
   await navigationSmoke(await buildNpcGodotProject(cast(), '2d'), testInfo.outputPath('nav2d-level'),
     { kind: 'level', enemy: 'NPCs/bandit', player: 'NPCs/hero', wall: WALL_PIXELS })
@@ -253,7 +253,7 @@ async function openStudio(page: Page) {
 
 async function libraryZip(): Promise<Buffer> {
   const zip = new JSZip()
-  const plain = { ...walker(), schema: 'frameronin-npc/1' } as Record<string, unknown>
+  const plain = { ...walker(), schema: 'spritebook-npc/1' } as Record<string, unknown>
   delete plain.directions
   for (const npc of [plain, entry('bandit', 'enemy'), entry('hero', 'player')]) {
     const id = String(npc.id), sheet = npc.sheet as { width: number; height: number }
@@ -265,7 +265,7 @@ async function libraryZip(): Promise<Buffer> {
 
 test('the editor detects direction sets, sets emotes and exports proxies and the tile-world sample', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openStudio(page)
   await page.getByLabel('Import library ZIP').setInputFiles({ name: 'library.zip', mimeType: 'application/zip', buffer: await libraryZip() })
   await expect(page.getByText('Imported 3 of 3 entries.')).toBeVisible()
@@ -284,7 +284,7 @@ test('the editor detects direction sets, sets emotes and exports proxies and the
   await page.getByRole('button', { name: 'Download NPC folder ZIP' }).click()
   const saved = await JSZip.loadAsync(await readFile((await (await folder).path())!))
   const npc = readNpcEntry(JSON.parse(await saved.file(/npc\.json$/)[0].async('string')))
-  expect(npc).toMatchObject({ schema: 'frameronin-npc/2', emotes: { greet: 'love', hurt: 'none' }, directions: { mode: 8, clips: { run: { up: 'walk_up' }, walk: { down_left: 'walk_down_left' } } } })
+  expect(npc).toMatchObject({ schema: 'spritebook-npc/2', emotes: { greet: 'love', hurt: 'none' }, directions: { mode: 8, clips: { run: { up: 'walk_up' }, walk: { down_left: 'walk_down_left' } } } })
   await page.getByLabel('Direction sets').selectOption('4')
   await expect(page.getByLabel('Walk clip facing Down-left')).toHaveCount(0)
   await page.getByRole('button', { name: 'Close', exact: true }).click()
@@ -298,7 +298,7 @@ test('the editor detects direction sets, sets emotes and exports proxies and the
   const world = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export tile-world sample' }).click()
   const sample = await world
-  expect(sample.suggestedFilename()).toBe('frameronin-npc-tile-world.zip')
+  expect(sample.suggestedFilename()).toBe('spritebook-npc-tile-world.zip')
   const files = Object.keys((await JSZip.loadAsync(await readFile((await sample.path())!))).files)
   expect(files).toEqual(expect.arrayContaining(['world/world.gd', 'world/tiles.png', 'npc_runtime/npc_proxy_2d.gd', 'npcs/walker/walker.2d.tscn']))
 })

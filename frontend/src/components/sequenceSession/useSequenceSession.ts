@@ -18,7 +18,7 @@ export interface SequenceSession {
   clear: () => void
 }
 
-const AUTO_KEY = 'frameronin-sequence-session-cache'
+const AUTO_KEY = 'spritebook-sequence-session-cache'
 const SAVE_DELAY_MS = 800
 /** Editor view changes (cursor, columns, selection, loop) do not change state; they are checked this often. */
 const VIEW_CHECK_MS = 2000

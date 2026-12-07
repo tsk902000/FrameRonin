@@ -39,7 +39,7 @@ function gridFixture() {
 }
 
 test('optimizes a local textured grid and preserves the GLB when a remote dependency is rejected', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('HD-2D Model Optimizer', { exact: true }).click()
   const foreignURL = 'https://foreign.invalid/grid.bin'
@@ -97,7 +97,7 @@ test('optimizes a local textured grid and preserves the GLB when a remote depend
 })
 
 test('generates a texture for a bare material and bakes tint with planar UVs', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Model Optimizer' }).click()
   const [original, generated] = await page.evaluate(() => ['#004477', '#ffffff'].map(color => {
@@ -132,7 +132,7 @@ test('generates a texture for a bare material and bakes tint with planar UVs', a
   })
   await page.getByRole('button', { name: 'Generate material texture' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
+  await dialog.getByLabel('Local connection token').fill('fixture-spritebook-e2e-valid-token')
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
   await dialog.getByRole('button', { name: 'Generate image', exact: true }).click()
   await dialog.getByRole('button', { name: 'Use in this tool' }).click()
@@ -183,7 +183,7 @@ test('generates a texture for a bare material and bakes tint with planar UVs', a
 })
 
 test('writes and reimports a Draco-compressed GLB with generated UV coordinates', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'HD-2D Model Optimizer',exact:true}).click()
   const {model,bin}=gridFixture()
@@ -211,7 +211,7 @@ test('writes and reimports a Draco-compressed GLB with generated UV coordinates'
 
 for (const [mode, colorModel] of [['ETC1S', 163], ['UASTC', 166]] as const) {
   test(`exports and reimports a textured KTX2 ${mode} GLB`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
     await page.goto('/')
     await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
     const { model, bin } = gridFixture()
@@ -285,7 +285,7 @@ for (const [mode, colorModel] of [['ETC1S', 163], ['UASTC', 166]] as const) {
 }
 
 test('xatlas splits cube seams, preserves skin, morph and color attributes, and rebakes the base color', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   const positions = new Float32Array([0,0,0, 1,0,0, 1,1,0, 0,1,0, 0,0,1, 1,0,1, 1,1,1, 0,1,1])

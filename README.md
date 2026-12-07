@@ -1,4 +1,4 @@
-# FrameRonin - 视频转序列帧 · 抠图 · Sprite Sheet **V3**
+# SpriteBook - 视频转序列帧 · 抠图 · Sprite Sheet **V3**
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
@@ -46,7 +46,7 @@
 
 从首页 **HD-2D Max+1 / Max+2** 可进入本地角色生成。**特效库 → 官方特效目录** 可浏览 87 个公开样例，使用原图定制特效。**骨骼动画** 可打开 SkelForm，保存 SKF 工程，或在导出 Sprite Sheet 后下载 Godot 工程。**地图拼接 2** 可编辑各区域的碰撞与遮光多边形。
 
-需要通过对话使用本地 CLI 时，可将 `skills/frameronin-local` 复制到 Codex 或 Antigravity 的技能目录。该技能复用本地登录的图像代理。具体调用方式见[本地技能说明](skills/frameronin-local/SKILL.md)。
+需要通过对话使用本地 CLI 时，可将 `skills/spritebook-local` 复制到 Codex 或 Antigravity 的技能目录。该技能复用本地登录的图像代理。具体调用方式见[本地技能说明](skills/spritebook-local/SKILL.md)。
 
 - 支持通过本地后端调用 Codex CLI、Antigravity CLI 和 Claude Code 生成 PNG，可下载或加入图片暂存区。也可复制提示词并导入在独立会话中生成的图片。请参阅[本地配置](README.en.md#local-image-generation)。
 
@@ -131,11 +131,11 @@ cd frontend && npm run dev
 
 **首次使用需在仓库开启 Pages：**
 
-1. 打开 https://github.com/systemchester/FrameRonin/settings/pages
+1. 打开你的仓库的 **Settings → Pages**
 2. 在 **Build and deployment** 下，**Source** 选择 **GitHub Actions**
 3. 保存后，下次推送到 `main` 会自动部署
 
-**访问地址：** https://systemchester.github.io/FrameRonin/
+**访问地址：** `https://<用户名>.github.io/<仓库名>/`
 
 > 说明：当前部署的是纯前端。GIF 拆帧/合成、像素图片处理（含精细处理）、色度键抠图、简易拼接、Sprite Sheet、RPGMAKER 一键处理、视频转序列帧等均可使用。
 
@@ -172,10 +172,6 @@ docker-compose up -d
   ]
 }
 ```
-
-## 链接
-
-- **Bilibili**：[https://space.bilibili.com/285760](https://space.bilibili.com/285760)
 
 ## 文档
 

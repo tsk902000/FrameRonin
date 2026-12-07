@@ -1,10 +1,10 @@
-// GDScript and text for the combined Wuxia Dream Godot project (original FrameRonin code).
+// GDScript and text for the combined Wuxia Dream Godot project (original SpriteBook code).
 // Replaces the earlier stand-alone wuxiaScene.gd: movement, follow, shop and combat now come from
 // the shared NPC runtime (npc_runtime/), and this script only grounds the actors and paces the duel.
 import type { WuxiaLang } from './wuxiaProject'
 
 export const WUXIA_MAIN_GD = `extends Node3D
-## FrameRonin Wuxia Dream level: the generated world, the town under World/Sites/<site>/Town
+## SpriteBook Wuxia Dream level: the generated world, the town under World/Sites/<site>/Town
 ## and the roster under Actors (Hero, Companion, Rival, Merchant).
 ## On start every actor is put on the ground through World/TerrainData. The rival keeps to
 ## itself until the companion has joined the hero. Quests, story, martial arts and
@@ -83,7 +83,7 @@ export function wuxiaProjectGodot(): string {
   return `config_version=5
 
 [application]
-config/name="FrameRonin Wuxia Dream"
+config/name="SpriteBook Wuxia Dream"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.2", "GL Compatibility")
 
@@ -101,7 +101,7 @@ textures/canvas_textures/default_texture_filter=0
 `
 }
 
-export const WUXIA_README = `FrameRonin Wuxia Dream (Godot 4.2 or later)
+export const WUXIA_README = `SpriteBook Wuxia Dream (Godot 4.2 or later)
 
 Import project.godot in the Godot Project Manager and run main.tscn.
 Controls: WASD or arrows move, Shift runs, E talks, trades or recruits, J or Space attacks, R restarts after defeat.
@@ -116,7 +116,7 @@ main.tscn
   Hint         A one-line goal that changes once the companion joins and the rival is beaten.
 
 wuxia/wuxia_main.gd grounds every actor through World/TerrainData.get_height() and opens the duel
-after the companion joins. wuxia/project.wuxia.json is the Wuxia Dream project; load it again in FrameRonin.
+after the companion joins. wuxia/project.wuxia.json is the Wuxia Dream project; load it again in SpriteBook.
 Add *.json to the export filter of your export preset so terrain_data.gd can read its files in exported builds.
 
 Quests, story, martial arts, cultivation and economy systems are not included; build them on this scene.

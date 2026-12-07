@@ -194,7 +194,7 @@ const runCard = (page: Page, title: string) => page.getByRole('region', { name: 
 const versionCount = (page: Page) => page.getByRole('list', { name: 'Versions' }).getByRole('listitem')
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('projects persist across reloads and can be renamed, switched and deleted', async ({ page }) => {

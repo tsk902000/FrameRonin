@@ -10,10 +10,10 @@ interface UnityAsset { guid: string; data: Buffer; meta: string }
 type Point = [number, number]
 interface Annotation { name: string; kind: string; tile: string; points: Point[]; unityPoints: Point[]; baseline: number; bounds: { x: number; y: number; width: number; height: number }; sprite?: string }
 
-const SCRIPT_PATH = 'Assets/FrameRoninMaps/Scripts/FrameRoninMapRegions.cs'
+const SCRIPT_PATH = 'Assets/SpriteBookMaps/Scripts/SpriteBookMapRegions.cs'
 const SCRIPT_GUID = '6f72616d65726f6e696e6d6170726567'
-// Set FRAMERONIN_UNITY_DATA to a Unity 2022.3 Editor/Data folder to compile the runtime script with Unity's own Roslyn.
-const UNITY_DATA = process.env.FRAMERONIN_UNITY_DATA ?? ''
+// Set SPRITEBOOK_UNITY_DATA to a Unity 2022.3 Editor/Data folder to compile the runtime script with Unity's own Roslyn.
+const UNITY_DATA = process.env.SPRITEBOOK_UNITY_DATA ?? ''
 
 /** Unpack a .unitypackage (gzipped ustar of <guid>/pathname|asset|asset.meta) keyed by asset path. */
 function readUnityPackage(gz: Buffer): Map<string, UnityAsset> {
@@ -100,7 +100,7 @@ function compileWithUnity(source: string, folder: string): Promise<{ code: numbe
 }
 
 test('Map Stitch Unity export carries runtime regions, sorting orders, 1 px/unit sprites and annotations', async ({ page }, info) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const seed = await seedPng(page)
   await page.getByText('Map Stitch', { exact: true }).click()
@@ -134,7 +134,7 @@ test('Map Stitch Unity export carries runtime regions, sorting orders, 1 px/unit
   expect(script.guid).toBe(SCRIPT_GUID)
   expect(script.meta).toContain('MonoImporter:')
   const code = script.data.toString('utf8')
-  expect(code).toContain('public class FrameRoninMapRegions : MonoBehaviour')
+  expect(code).toContain('public class SpriteBookMapRegions : MonoBehaviour')
   expect(code).toContain('{ "shadow", "foot", "feet", "影", "脚" }')
   for (const kind of ['Collision = 0', 'Occlusion = 1', 'Adjust = 2', 'Top = 3']) expect(code).toContain(kind)
 
@@ -151,7 +151,7 @@ test('Map Stitch Unity export carries runtime regions, sorting orders, 1 px/unit
 
   // Annotations JSON: map pixels (y down) and Unity units (y up) for every region.
   const json = JSON.parse(find(assets, '_annotations.json').data.toString('utf8'))
-  expect(json).toMatchObject({ format: 'frameronin-map-stitch-unity-annotations', version: 1, pixelsPerUnit: 1, canvas: { width: 200, height: 100 },
+  expect(json).toMatchObject({ format: 'spritebook-map-stitch-unity-annotations', version: 1, pixelsPerUnit: 1, canvas: { width: 200, height: 100 },
     sorting: { ground: { from: -10, to: -10 }, objects: { from: -2, to: -2 }, adjust: -1, occlusion: 90, top: 100 }, prefab: 'seed.prefab',
     tiles: [{ key: '0,0', order: 0, sortingOrder: { ground: -10 } }] })
   const regions = json.regions as Annotation[]
@@ -230,10 +230,10 @@ test('Unity package offsets every tile, gives each tile its own Ground and Objec
   const topPixel = await pixels(page, find(assets, '/Regions/top_tile_1_0_1.png').data, [[5, 5]])
   expect(topPixel).toEqual({ size: [20, 20], rgba: [[0, 0, 255, 255]] })
 
-  test.skip(!UNITY_DATA || !existsSync(join(UNITY_DATA, 'DotNetSdkRoslyn', 'csc.dll')), 'Set FRAMERONIN_UNITY_DATA to a Unity 2022.3 Editor/Data folder to compile the runtime script')
-  const folder = await mkdtemp(join(tmpdir(), 'frameronin-unity-'))
+  test.skip(!UNITY_DATA || !existsSync(join(UNITY_DATA, 'DotNetSdkRoslyn', 'csc.dll')), 'Set SPRITEBOOK_UNITY_DATA to a Unity 2022.3 Editor/Data folder to compile the runtime script')
+  const folder = await mkdtemp(join(tmpdir(), 'spritebook-unity-'))
   try {
-    const source = join(folder, 'FrameRoninMapRegions.cs')
+    const source = join(folder, 'SpriteBookMapRegions.cs')
     await writeFile(source, assets.get(SCRIPT_PATH)!.data)
     const result = await compileWithUnity(source, folder)
     await writeFile(info.outputPath('csc.log'), result.output)

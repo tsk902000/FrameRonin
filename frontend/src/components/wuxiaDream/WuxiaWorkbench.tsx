@@ -93,7 +93,7 @@ export default function WuxiaWorkbench(props: Props) {
       const generated = await worldFor(project.world)
       const addon = terrainAddon ? await loadGodotAddon('terrain') : undefined
       const { blob, summary } = await exportWuxiaProject({ project, world: generated, library: library.records, lang, curvedEaves, addon })
-      download('frameronin-wuxia-dream.zip', blob, 'application/zip')
+      download('spritebook-wuxia-dream.zip', blob, 'application/zip')
       const index = generated.sites.findIndex(site => site.id === summary.site)
       const site = index < 0 ? summary.site : c.siteOption(index + 1, generated.sites[index].name)
       setNotice({ type: 'success', text: c.exported(site, summary.placeholders.length) })

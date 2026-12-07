@@ -83,7 +83,7 @@ async function pixelAt(page: Page, png: Buffer, fx: number, fy: number): Promise
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
 })
 
@@ -228,7 +228,7 @@ test('a style description is inferred from a picture and outside pictures join t
   await queue.getByText('Infer from an image', { exact: true }).first().click()
   const inference = queue.getByRole('region', { name: 'Infer from an image' })
   await expect(inference.getByLabel('Model')).toHaveValue('gemma3')
-  await expect(inference.getByText('Open FrameRonin on localhost and connect the local token to use a vision route.')).toHaveCount(0)
+  await expect(inference.getByText('Open SpriteBook on localhost and connect the local token to use a vision route.')).toHaveCount(0)
   await inference.getByRole('button', { name: 'Infer style' }).click()
   await expect(inference.getByText('Style description filled from seed.png.')).toBeVisible()
   await expect(queue.getByLabel('Style description')).toHaveValue('Soft painterly pixel art with warm dusk light, chunky dark outlines and a muted earthy palette.')

@@ -66,7 +66,7 @@ export async function defoldProject(input: TileExportInput): Promise<Blob> {
   zip.file('tiles/map.tilemap', tilemap(input))
   zip.file('main/main.collection', collection())
   zip.file('game.project', [
-    '[project]', 'title = FrameRonin Tile Map', '',
+    '[project]', 'title = SpriteBook Tile Map', '',
     '[bootstrap]', 'main_collection = /main/main.collectionc', '',
     '[display]', `width = ${size.width}`, `height = ${size.height}`, '',
   ].join('\n'))

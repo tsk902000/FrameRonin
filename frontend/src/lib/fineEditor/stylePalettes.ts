@@ -52,7 +52,7 @@ export const STYLE_PALETTES: readonly StylePalette[] = [
 
 export const STYLE_MATCH_MAX_PIXELS = 4096 * 4096
 const HEX = /^#[0-9a-f]{6}$/
-const STORAGE_KEY = 'frameronin-fine-style-palettes'
+const STORAGE_KEY = 'spritebook-fine-style-palettes'
 
 export function stylePalette(id: string): StylePalette {
   return STYLE_PALETTES.find((palette) => palette.id === id) ?? STYLE_PALETTES[0]!

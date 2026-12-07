@@ -130,7 +130,7 @@ function ResultCard({ result, number, others, template, onProcess, onRetrySave, 
       <span>#{number}</span>
       <Typography.Text type="secondary">{new Date(entry.createdAt).toLocaleTimeString(lang)}</Typography.Text>
       {entry.provider === 'import' && <Tag>import</Tag>}
-      {entry.provider === 'publisher-template' && <Tag>FrameRonin</Tag>}
+      {entry.provider === 'publisher-template' && <Tag>SpriteBook</Tag>}
     </Flex>}>
       <Flex vertical gap={10}>
         {entry.description && entry.settings.randomEachDraw && <Typography.Text type="secondary">{text.drawCharacter}: {entry.description}</Typography.Text>}

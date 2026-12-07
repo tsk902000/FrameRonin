@@ -34,7 +34,7 @@ test('shuffling draws distinct chips from the larger pool', () => {
 })
 
 test('a profession chip fills the description in the current language', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'zh'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'zh'))
   await page.goto('/')
   await page.getByRole('button', { name: '场景抽角色', exact: true }).first().click()
   const chips = page.getByRole('group', { name: '职业预设' })

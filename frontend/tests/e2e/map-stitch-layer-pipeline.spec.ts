@@ -46,7 +46,7 @@ async function centerPixels(page: Page, points: Array<[number, number]>) {
 }
 
 test('decomposes a tile into black, white, object, surface and mask layers and keeps them in the saved state', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const requests: string[] = []
   let blackFails = false
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
@@ -55,7 +55,7 @@ test('decomposes a tile into black, white, object, surface and mask layers and k
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     const body = route.request().postDataBuffer()!.toString('latin1')
     requests.push(body)
-    expect(await route.request().headerValue('X-FrameRonin-Image-Agent-Token')).toBe('fixture-layer-token')
+    expect(await route.request().headerValue('X-SpriteBook-Image-Agent-Token')).toBe('fixture-layer-token')
     const kind = body.includes('#000000') ? 'black' : body.includes('#FFFFFF') ? 'white' : body.includes('Remove these objects') ? 'surface' : null
     if (!kind) return route.fulfill({ status: 400, json: { detail: 'unexpected prompt' } })
     if (kind === 'black' && blackFails) return route.fulfill({ status: 502, json: { detail: 'agent offline' } })

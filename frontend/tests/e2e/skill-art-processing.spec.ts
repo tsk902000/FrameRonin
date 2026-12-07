@@ -54,7 +54,7 @@ test('keys a halo, reconstructs black pixels and processes canvas child branches
 })
 
 test('opens the selected effect in Free Sequence with the actual atlas layout and preserved timing', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Effects',exact:true}).click()
   await page.getByRole('button',{name:'Enter Free Sequence',exact:true}).click()
@@ -67,7 +67,7 @@ test('opens the selected effect in Free Sequence with the actual atlas layout an
 })
 
 test('adds a trimmed local preset with original timing and verifies keyed and black PNG exports', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Quick Reskin',exact:true}).click()
   await page.getByLabel('First preset frame').fill('2')

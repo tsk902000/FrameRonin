@@ -4,7 +4,7 @@ import JSZip from 'jszip'
 import gifenc from 'gifenc'
 
 test('browse the publisher catalog and customize an exact public sample with a selected agent', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   // Card thumbnails stay offline; the sample routes registered later take precedence.
   await page.route('https://frameronin.com/effects/*.gif', route => route.abort())

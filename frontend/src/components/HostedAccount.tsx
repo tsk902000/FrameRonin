@@ -24,7 +24,7 @@ export function HostedAccount({ hostedKey, token, onSelect, disabled }: Props) {
       const url = kind === 'balance' ? '/account/balance' : '/sequence/history'
       const response = await fetch('/api/studio/hosted-paid' + url, {
         method: kind === 'balance' ? 'POST' : 'GET', redirect: 'error', cache: 'no-store', credentials: 'omit',
-        headers: {'X-FrameRonin-Hosted-Key': hostedKey.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim()},
+        headers: {'X-SpriteBook-Hosted-Key': hostedKey.trim(), 'X-SpriteBook-Image-Agent-Token': token.trim()},
       })
       if (!response.ok) throw Error('HTTP ' + response.status)
       const data = await response.json()

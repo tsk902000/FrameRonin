@@ -12,7 +12,7 @@ import type { TileLayer } from '../../src/lib/tileLayers'
 import { stampPlacements, type TileProp } from '../../src/lib/tileProps'
 import { paintTerrain, placeRelation } from '../../src/lib/tileTerrain'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 
 const grid = { tileWidth: 16, tileHeight: 16, columns: 4, rows: 3 }
 const tree: TileProp = { id: 'tree', name: 'Tree', columns: 1, rows: 1, tiles: [1], background: 2 }
@@ -84,7 +84,7 @@ test('a Wang 16 background paints its ring like a Blob background: the ring take
 })
 
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
@@ -191,6 +191,6 @@ test('Godot, Tiled, Unity and Defold exports draw a stamped prop\'s background u
   expect([...tilemap.matchAll(/id: "([^"]+)"/g)].map(match => match[1])).toEqual(['Layer_1_background', 'Layer_1'])
   expect(tilemap).toMatch(/id: "Layer_1_background"\n {2}z: 0\.00\n {2}is_visible: 1\n {2}cell \{\n {4}x: 1\n {4}y: 2\n {4}tile: 2/)
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   await runSmoke(godot, testInfo.outputPath('godot-prop-background'))
 })

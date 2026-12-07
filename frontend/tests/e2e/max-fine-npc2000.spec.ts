@@ -69,7 +69,7 @@ async function eraseAt(page: Page, viewer: Locator, canvasName: string, x: numbe
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('One Image Max: fine processing keeps a new result, and the edited result is saved and restored after a reload', async ({ page }) => {
@@ -303,7 +303,7 @@ test('Starter recovers a hosted tg_ task and keeps the character in local record
   await summary.click()
   const form = summary.locator('..')
   await form.getByLabel('Hosted job ID').fill('not-a-starter-id')
-  await form.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+  await form.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
   await form.getByLabel('Local connection token').fill('fixture-local-token')
   await expect(form.getByRole('button', { name: 'Check status' })).toBeDisabled()
   await form.getByLabel('Hosted job ID').fill(id)

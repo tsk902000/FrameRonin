@@ -47,7 +47,7 @@ export function buildWeaponJson(input: WeaponLibraryInput): string {
   const doc = {
     schemaVersion: 1,
     type: WEAPON_TYPE,
-    tool: 'frameronin-smart-layer-composer',
+    tool: 'spritebook-smart-layer-composer',
     generatedAt: new Date().toISOString(),
     meta: { id: safeSlug(weapon.asset.name, 'weapon'), displayName: weapon.asset.name, category: 'weapon' },
     assets: { spritePath: input.spritePath, sourceFileName: weapon.asset.sheet.file.name },

@@ -81,8 +81,8 @@ function animationBlocks(sheets: readonly GodotSheet[], actions: readonly GodotA
   const subs = actions.map(action => animationResource(action, playableFrames(action, sheets, skipEmpty), sheets[action.sheet],
     ids.ext(action.sheet), spritePath, ids.sub('Animation_' + action.name)))
   const entries = actions.map(action => `&"${action.name}": SubResource("${ids.sub('Animation_' + action.name)}")`).join(',\n')
-  subs.push([`[sub_resource type="AnimationLibrary" id="${ids.sub('AnimationLibrary_frameronin')}"]`, '_data = {', entries, '}'].join('\n'))
-  return { subs, library: ids.sub('AnimationLibrary_frameronin') }
+  subs.push([`[sub_resource type="AnimationLibrary" id="${ids.sub('AnimationLibrary_spritebook')}"]`, '_data = {', entries, '}'].join('\n'))
+  return { subs, library: ids.sub('AnimationLibrary_spritebook') }
 }
 
 function playerNodes(sheets: readonly GodotSheet[], actions: readonly GodotAction[], parent: string, spriteName: string, playerName: string, library: string, ids: Ids): string[] {
@@ -105,7 +105,7 @@ export function animationPlayerScene(sheets: readonly GodotSheet[], actions: rea
   const { subs, library } = animationBlocks(sheets, actions, skipEmpty, 'Sprite2D', ids)
   const ext = textureResources(sheets, resDir, ids)
   const nodes = playerNodes(sheets, actions, '.', 'Sprite2D', 'AnimationPlayer', library, ids)
-  return [`[gd_scene load_steps=${ext.length + subs.length + 1} format=3]`, ext.join('\n'), ...subs, '[node name="FrameRoninSprite" type="Node2D"]', ...nodes].join('\n\n') + '\n'
+  return [`[gd_scene load_steps=${ext.length + subs.length + 1} format=3]`, ext.join('\n'), ...subs, '[node name="SpriteBookSprite" type="Node2D"]', ...nodes].join('\n\n') + '\n'
 }
 
 function spriteFramesBlocks(sheets: readonly GodotSheet[], actions: readonly GodotAction[], skipEmpty: boolean, ids: Ids): { subs: string[]; animations: string[] } {
@@ -170,8 +170,8 @@ export function mergeIntoScene(existing: string, sheets: readonly GodotSheet[], 
   if (!nodes.length || /\sparent="/.test(nodes[0].split('\n')[0])) throw new Error('scene-root')
   const rootChildren = nodes.filter(b => /\sparent="\."/.test(b.split('\n')[0])).map(b => /name="([^"]+)"/.exec(b)?.[1])
   const childTaken = (name: string) => rootChildren.includes(name)
-  const spriteName = uniqueName('FrameRoninSprite', childTaken)
-  const playerName = uniqueName('FrameRoninAnimation', childTaken)
+  const spriteName = uniqueName('SpriteBookSprite', childTaken)
+  const playerName = uniqueName('SpriteBookAnimation', childTaken)
   const prefix = uniqueName('fr', p => existing.includes(`id="${p}_`))
   const ids: Ids = { ext: i => `${prefix}_sheet${i + 1}`, sub: name => `${prefix}_${name}` }
   const { subs, library } = animationBlocks(sheets, actions, skipEmpty, spriteName, ids)
@@ -227,7 +227,7 @@ export function npcSheetsJson(sheets: readonly GodotSheet[], actions: readonly G
   if (!(targetHeightMetres > 0.05 && targetHeightMetres <= 100)) throw new Error('height')
   const frameHeight = Math.floor(sheets[0].height / sheets[0].rows)
   return {
-    format: 'frameronin-npc-sheets', version: 1, targetHeightMetres, pixelsPerMetre: Number((frameHeight / targetHeightMetres).toFixed(4)),
+    format: 'spritebook-npc-sheets', version: 1, targetHeightMetres, pixelsPerMetre: Number((frameHeight / targetHeightMetres).toFixed(4)),
     sheets: sheets.map(sheet => ({ file: sheet.file, width: sheet.width, height: sheet.height, columns: sheet.columns, rows: sheet.rows,
       frameWidth: Math.floor(sheet.width / sheet.columns), frameHeight: Math.floor(sheet.height / sheet.rows) })),
     actions: actions.map(action => ({ name: action.name, sheet: action.sheet, frames: playableFrames(action, sheets, skipEmpty),

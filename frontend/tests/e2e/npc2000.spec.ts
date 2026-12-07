@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { expect, test } from '@playwright/test'
 
 test('Full Action 2000 validates references and exports the selected agent output intact', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
@@ -52,7 +52,7 @@ test('Full Action 2000 validates references and exports the selected agent outpu
 })
 
 test('imports a Full Action 2000 result with timed rectangles, retains opaque JSON and authors grid metadata', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()

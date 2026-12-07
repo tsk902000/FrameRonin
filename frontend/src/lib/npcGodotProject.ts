@@ -11,7 +11,7 @@ import { navigation2dScene } from './npcNavigation2d'
 export interface NpcProjectOptions {
   /** Enemies, merchants and talkers are placed as runtime proxies that load the NPC only near the camera. */
   proxies?: boolean
-  /** Files of the FrameRonin NPC Library add-on: included and enabled, and every NPC gets both its 2D and 3D scene. */
+  /** Files of the SpriteBook NPC Library add-on: included and enabled, and every NPC gets both its 2D and 3D scene. */
   addon?: GodotAddonFiles
 }
 
@@ -53,7 +53,7 @@ function projectFile(dimension: NpcSceneDimension): string {
   return `config_version=5
 
 [application]
-config/name="FrameRonin NPC Scene"
+config/name="SpriteBook NPC Scene"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.2", "GL Compatibility")
 
@@ -219,7 +219,7 @@ ${nodes.join('\n')}
 ${overview}`
 }
 
-const README = `FrameRonin NPC scene (Godot 4.2 or later)
+const README = `SpriteBook NPC scene (Godot 4.2 or later)
 
 Import project.godot in the Godot Project Manager and run it.
 Controls: WASD or arrows move, Shift runs, E talks, trades or recruits, J or Space attacks, R restarts after defeat.
@@ -235,17 +235,17 @@ Text-to-speech voice lines use the operating system voices for each NPC's langua
 Navigation: the 2D level bakes a NavigationRegion2D (npc_runtime/npc_navigation_2d.gd) at start from its static
 colliders, such as the stone wall; enemies and party members path around obstacles with NavigationAgent2D and walk
 straight in levels without a navigation region. 3D NPCs path with NavigationAgent3D in levels that have a
-NavigationRegion3D (FrameRonin world, terrain and Wuxia Dream exports).
+NavigationRegion3D (SpriteBook world, terrain and Wuxia Dream exports).
 `
 
 const ADDON_README = `
-NPC Library dock (addons/frameronin_npc_library, enabled in project.godot): every NPC has both <id>.2d.tscn and
+NPC Library dock (addons/spritebook_npc_library, enabled in project.godot): every NPC has both <id>.2d.tscn and
 <id>.3d.tscn. Drag an NPC from the "NPC Library" dock into the 2D or 3D viewport to place it under the mouse.
 `
 
 /**
  * A runnable project with every chosen NPC placed in one level. `proxies` places enemies, merchants and talkers as
- * runtime proxies; `addon` (the FrameRonin NPC Library add-on files) also writes each NPC's scene for the other
+ * runtime proxies; `addon` (the SpriteBook NPC Library add-on files) also writes each NPC's scene for the other
  * dimension and includes and enables the dock.
  */
 export async function buildNpcGodotProject(records: readonly NpcRecord[], dimension: NpcSceneDimension, options: NpcProjectOptions = {}): Promise<Blob> {

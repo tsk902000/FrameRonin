@@ -1,6 +1,6 @@
-// FrameRonin Terrain add-on in Godot: the plant brush (paint and erase into the exported vegetation MultiMeshes and
+// SpriteBook Terrain add-on in Godot: the plant brush (paint and erase into the exported vegetation MultiMeshes and
 // the project's plant list), tint, wetness, hole and region editing, plants, markers and paths that follow the
-// sculpted ground, and saving in the lowest project format, checked against the web reader. With FRAMERONIN_GODOT
+// sculpted ground, and saving in the lowest project format, checked against the web reader. With SPRITEBOOK_GODOT
 // set, Godot 4 runs the add-on headless and inside a headless editor through the test-only plugin.
 import { readFile, writeFile, copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -61,15 +61,15 @@ async function editProject(dir: string, change: (plants: unknown[]) => unknown[]
 test('an editable export always ships the tint and wetness maps and vegetation.gd, and lists the plants it shows', async () => {
   const t = { ...withPaint({ ...generateTerrain('Bare', 33), span: 48 }) }
   const zip = await editableTerrainZip(t)
-  for (const name of ['terrain/tint.png', 'terrain/wetness.png', 'terrain/vegetation.gd', 'addons/frameronin_terrain/terrain_plants.gd',
-    'addons/frameronin_terrain/terrain_paint.gd', 'addons/frameronin_terrain/terrain_ground.gd']) expect(zip.file(name), name).not.toBeNull()
+  for (const name of ['terrain/tint.png', 'terrain/wetness.png', 'terrain/vegetation.gd', 'addons/spritebook_terrain/terrain_plants.gd',
+    'addons/spritebook_terrain/terrain_paint.gd', 'addons/spritebook_terrain/terrain_ground.gd']) expect(zip.file(name), name).not.toBeNull()
   const scene = await zip.file('terrain/terrain.tscn')!.async('string')
-  expect(scene).toMatch(/\[node name="Vegetation" type="Node3D" parent="\."\]\nscript = ExtResource\("\d+"\)\nmetadata\/frameronin_plant_list = true/)
+  expect(scene).toMatch(/\[node name="Vegetation" type="Node3D" parent="\."\]\nscript = ExtResource\("\d+"\)\nmetadata\/spritebook_plant_list = true/)
   // A plain export of the same terrain keeps its maps to what is painted, and its vegetation is not stamped.
   const plain = await JSZip.loadAsync(await (await terrainGodotProject(t, 0)).blob.arrayBuffer())
   expect(plain.file('terrain/tint.png')).toBeNull()
   expect(plain.file('terrain/vegetation.gd')).toBeNull()
-  expect(await plain.file('terrain/terrain.tscn')!.async('string')).not.toContain('frameronin_plant_list')
+  expect(await plain.file('terrain/terrain.tscn')!.async('string')).not.toContain('spritebook_plant_list')
   // An editable world lists exactly the vegetation it shows (the add-on rebuilds the Vegetation node from it).
   const world = generateWorld({ seed: 'Layer world', side: 65, span: 192, density: 70 })
   const worldZip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain') })).arrayBuffer())
@@ -84,7 +84,7 @@ test('an editable export always ships the tint and wetness maps and vegetation.g
 })
 
 test('Godot: the add-on paints and erases plants, tint, wetness, holes and regions, re-grounds and saves the lowest format', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const t = plantedTerrain()
   const dir = test.info().outputPath('terrain-layers')
@@ -112,7 +112,7 @@ test('Godot: the add-on paints and erases plants, tint, wetness, holes and regio
 })
 
 test('Godot: vegetation the project file does not list survives opening and saving, and painting only adds', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(4 * GODOT_TIMEOUT_MS)
   // A vegetation node made from the plant list whose file now lists no plants keeps its instances.
   const empty = await keepCheck('keep-empty-list', dir => editProject(dir, () => []), false)
@@ -123,8 +123,8 @@ test('Godot: vegetation the project file does not list survives opening and savi
     await editProject(dir, plants => plants.slice(0, Math.floor(plants.length / 2)))
     const scene = join(dir, 'terrain', 'terrain.tscn')
     const text = await readFile(scene, 'utf8')
-    expect(text).toContain('metadata/frameronin_plant_list = true')
-    await writeFile(scene, text.replace('metadata/frameronin_plant_list = true\n', ''))
+    expect(text).toContain('metadata/spritebook_plant_list = true')
+    await writeFile(scene, text.replace('metadata/spritebook_plant_list = true\n', ''))
   }, true)
   const kinds = (half.plants as number[][]).map(p => p[0])
   expect(kinds.filter(k => k !== 4)).toHaveLength(Math.floor(total / 2))
@@ -132,7 +132,7 @@ test('Godot: vegetation the project file does not list survives opening and savi
 })
 
 test('Godot editor: the plant, tint, hole and region tools take viewport strokes, undo and save the scene', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const dir = test.info().outputPath('terrain-layers-editor')
   await extractZip(await editableTerrainZip(plantedTerrain()), dir)
@@ -145,7 +145,7 @@ test('Godot editor: the plant, tint, hole and region tools take viewport strokes
 })
 
 test('Godot: an editable world keeps its exported vegetation, and sites, roads and plants follow the sculpted ground', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const world = generateWorld({ seed: 'Layer world', side: 65, span: 192, density: 70 })
   expect(world.roads.length).toBeGreaterThan(0)

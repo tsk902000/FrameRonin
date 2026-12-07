@@ -1,7 +1,7 @@
 // Large-terrain production export: 32 material slots (format 5 projects, a control map Texture2DArray, the Terrain
 // add-on and Wuxia version 3), the 12-slot biome material library of the World Generator, and region-tiled world
 // output (per-region GLB with LOD levels and skirts, HeightMapShape3D chunks, far meshes and a streaming loader) on the
-// generator or the 513/1025 detail grid with memory guards. Godot runs need FRAMERONIN_GODOT (a Godot 4 console binary).
+// generator or the 513/1025 detail grid with memory guards. Godot runs need SPRITEBOOK_GODOT (a Godot 4 console binary).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -30,7 +30,7 @@ import { regionGrid } from '../../src/lib/worldRegions'
 import { ROAD_MAIN, ROAD_TRAIL, WATER_RIVER, WATER_SEA, type GeneratedWorld } from '../../src/lib/worldTypes'
 import { defaultWuxiaProject, readWuxiaProject, withRefinedTerrain, wuxiaProjectJson } from '../../src/lib/wuxiaProject'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const hasGodot = () => Boolean(GODOT) && existsSync(GODOT)
@@ -182,7 +182,7 @@ test('above 16 slots the splat material reads one control map array and stays wi
 })
 
 test('the Terrain Editor shows slots 17 to 32 in their own section and saves them as format 5', async ({ page }: { page: Page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Terrain Editor', { exact: true }).click()
   await page.getByRole('button', { name: 'Start material layers' }).click()
@@ -246,7 +246,7 @@ test('a 32-slot terrain export imports exactly, repaints its control array at ru
   expect(zip.file('terrain/control.png')).toBeNull()
   expect(await zip.file('terrain/README.txt')!.async('string')).toContain('control_array.png, a Texture2DArray')
   expect((await zip.file('terrain/terrain_splat.gdshader')!.async('string')).match(/uniform sampler2D(Array)? /g)!.length).toBeLessThanOrEqual(MAX_SPLAT_SAMPLERS)
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const maps = controlMapsFromMaterials(t.paint.material, t.side, MAX_SLOTS)
   const texel = (layer: number, x: number, z: number) => ({ layer, x, z, rgba: Array.from(maps[layer].subarray((z * t.side + x) * 4, (z * t.side + x) * 4 + 4)) })
   const at = (gx: number, gz: number) => localXZ(t, gx, gz)
@@ -407,7 +407,7 @@ test('a region-tiled detail-grid world exports chunks with LOD meshes, collides 
   expect(scene).not.toContain('HeightMapShape3D')
   expect(await zip.file('world/regions/r_1_2.tscn')!.async('string')).toMatch(/type="HeightMapShape3D"[\s\S]*map_width = 129/)
   const manifest = JSON.parse(await zip.file('world/regions/regions.json')!.async('string'))
-  expect(manifest).toMatchObject({ format: 'frameronin-world-regions-1', count: 4, cells: 128, side: 513, detail: true })
+  expect(manifest).toMatchObject({ format: 'spritebook-world-regions-1', count: 4, cells: 128, side: 513, detail: true })
   expect(manifest.lod0End).toBeLessThan(manifest.lod1End)
   expect(manifest.loadRadius).toBeGreaterThan(manifest.lod1End)
   const heights = new Float32Array((await zip.file('world/regions/heights.f32')!.async('uint8array')).slice().buffer)
@@ -415,7 +415,7 @@ test('a region-tiled detail-grid world exports chunks with LOD meshes, collides 
   expect(await zip.file('world/README.txt')!.async('string')).toContain('4x4 regions of 128x128 cells on a 513x513 grid')
   expect(await zip.file('overview.tscn')!.async('string'), 'the overview camera is far from the ground, so it loads every region')
     .toContain('[node name="Terrain" parent="World"]\nload_all = true')
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   // A sample on the border of regions 0,0 and 1,0 that LOD1 and LOD2 skip: moving it 4 m opens a 4 m level gap.
   const border = { gx: 128, gz: 65 }, borderHeight = world.detail!.heights[border.gz * 513 + border.gx]
@@ -441,7 +441,7 @@ test('a 4096 world exports 16 x 16 regions on the 1025 detail grid that load and
   expect(Object.keys(zip.files).filter(name => /^world\/regions\/r_\d+_\d+\.tscn$/.test(name))).toHaveLength(256)
   const far = await new NodeIO().readBinary(new Uint8Array(await zip.file('world/regions/far.glb')!.async('uint8array')))
   expect(far.getRoot().listNodes()).toHaveLength(256)
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0]
   await runtimeSmoke(zip, test.info().outputPath('godot-tiled-4096'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', environment: 'Environment',
@@ -466,7 +466,7 @@ test('a refined world with holes tiles on its own grid: trimesh chunks at holes,
   expect(manifest.regions.map((r: { holes: boolean }) => r.holes)).toEqual([true, false, false, false])
   expect(zip.file('world/regions/heights.f32')).toBeNull()
   expect(await zip.file('world/world.tscn')!.async('string')).toContain('res://world/terrain_layers.gd')
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   const t = { side: 65, span: world.terrain.span }
   await runtimeSmoke(zip, test.info().outputPath('godot-tiled-holes'), {
@@ -481,7 +481,7 @@ test('a refined world with holes tiles on its own grid: trimesh chunks at holes,
 // ---------- World Generator settings ----------
 
 test('the World Generator shows the region plan, switches the detail grid and keeps the settings in recipes', async ({ page }: { page: Page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()

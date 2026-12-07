@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-const token = 'fixture-frameronin-e2e-valid-token'
+const token = 'fixture-spritebook-e2e-valid-token'
 
 async function openFanWorld(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   const modal = page.getByRole('dialog')
@@ -101,8 +101,8 @@ test('the LLM brain batches decisions through the local bridge, validates menus 
   expect(batch.messages).toHaveLength(1)
   expect(batch.messages[0].text).toContain('copy its "id" unchanged into "optionId"')
   expect(JSON.stringify(batch)).not.toContain(token)
-  expect(headers[0]['x-frameronin-image-agent-token']).toBe(token)
-  const stored = await page.evaluate(() => localStorage.getItem('frameronin_fanaiworld_llm'))
+  expect(headers[0]['x-spritebook-image-agent-token']).toBe(token)
+  const stored = await page.evaluate(() => localStorage.getItem('spritebook_fanaiworld_llm'))
   expect(stored).not.toContain(token)
   expect(JSON.parse(stored!)).toMatchObject({ enabled: true, temperature: 0.3, intervalMs: 600000 })
   await focusWorld(page)
@@ -151,7 +151,7 @@ test('battle royale starts with every NPC, toggles playing dead with X and logs 
 })
 
 test('NPCs saved in the local NPC library join the roster with their own sprite sheet', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.evaluate(async () => {
     const libPath = '/src/lib/npcLibrary.ts'

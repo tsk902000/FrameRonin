@@ -64,7 +64,7 @@ export default function TerrainExportBar({ terrain, model, c, l, run, onLoad }: 
     void run(async () => {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
       const { blob, summary } = await terrainGodotProject(terrain, heightmapSize, c.slotNames, { ...environment, addon, farShadows, shadowProxies, shadowImpostors })
-      download(blob, 'frameronin-terrain.zip')
+      download(blob, 'spritebook-terrain.zip')
       setStatus(c.exported(summary) + (summary.plants ? c.plantsExported(summary.plants) : ''))
     })
   }

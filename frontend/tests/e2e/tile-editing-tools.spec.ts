@@ -183,7 +183,7 @@ test('linked props restore their background when painted over and lines between 
 })
 
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
@@ -316,7 +316,7 @@ test('variation weights show each share, exclude weight 0 from painting and surv
 
 test('the editor is full width with Back clear of the stash panel, zooms, pans and draws gap-free strokes', async ({ page }) => {
   await openEditor(page)
-  await expect.poll(() => page.title()).toBe('RoninTile · Tile editor')
+  await expect.poll(() => page.title()).toBe('Tile editor')
   const back = page.getByRole('button', { name: 'Back to home' })
   // The open stash panel is fixed at the top left: Back must stay clickable wherever the page is scrolled.
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -355,7 +355,7 @@ test('the editor is full width with Back clear of the stash panel, zooms, pans a
   expect((await save(page)).cells).toEqual(row.cells)
 
   await back.click()
-  await expect.poll(() => page.title()).toBe('FrameRonin - Video to Sprite Sheet')
+  await expect.poll(() => page.title()).toBe('SpriteBook - Video to Sprite Sheet')
 })
 
 test('a single-tile prop with a background restores it when erased, props stamp from any of their tiles, and 256 px tiles are accepted', async ({ page }) => {

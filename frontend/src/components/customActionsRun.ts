@@ -45,9 +45,11 @@ export interface RunSnapshot {
   /** Assembled result that the page has not opened yet. */
   result: CustomResult | null
   error: string
+  /** Why the remaining sheets were held back (a provider quota), until the next run. */
+  paused: string
 }
 
-let current: RunSnapshot = { states: {}, jobIds: {}, result: null, error: '' }
+let current: RunSnapshot = { states: {}, jobIds: {}, result: null, error: '', paused: '' }
 const listeners = new Set<() => void>()
 // Background processing must not stop when the page unmounts; there is no per-page abort.
 const NEVER = new AbortController().signal
@@ -87,7 +89,12 @@ export function rememberJobs(ids: Readonly<Record<string, string>>): void {
 }
 
 export function resetRun(): void {
-  commit({ states: {}, jobIds: {}, error: '' })
+  commit({ states: {}, jobIds: {}, error: '', paused: '' })
+}
+
+/** Records why the remaining sheets were held back; `''` clears it when a new run starts. */
+export function pauseRun(reason: string): void {
+  if (current.paused !== reason) commit({ paused: reason })
 }
 
 /** Hands the waiting result to the page (once). */
@@ -101,24 +108,31 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Builds the result: the combined action atlas, or the Max+1 sheet alone when no catalogue action was chosen. */
-async function buildResult(context: RunContext, states: Readonly<Record<string, JobState>>): Promise<CustomResult | null> {
+/**
+ * Builds the result: the combined action atlas, or the Max+1 sheet alone when no catalogue action was chosen.
+ * A partial build uses only the finished sheets and leaves the other actions out of the result.
+ */
+async function buildResult(context: RunContext, states: Readonly<Record<string, JobState>>, partial: boolean): Promise<CustomResult | null> {
   const pieces = context.plans.map(plan => ({ plan, file: states[jobKey(plan, context.cell)]?.file }))
+  const ready = pieces.filter((piece): piece is AtlasPiece => !!piece.file)
   const maxFile = states[MAX_JOB_KEY]?.file
-  if (pieces.some(piece => !piece.file) || (context.maxPlusOne && !maxFile) || (!context.rows.length && !maxFile)) return null
-  const atlas = context.rows.length ? await assembleAtlas(context.rows, context.cell, pieces as AtlasPiece[]) : maxFile!
-  const weaponMode = context.settings.weaponMode && context.rows.length > 0
+  if (!partial && (ready.length < pieces.length || (context.maxPlusOne && !maxFile))) return null
+  const built = new Set(ready.flatMap(piece => piece.plan.rows.map(row => row.id)))
+  const rows = context.rows.filter(row => built.has(row.id))
+  if (!rows.length && !maxFile) return null
+  const atlas = rows.length ? await assembleAtlas(rows, context.cell, ready) : maxFile!
+  const weaponMode = context.settings.weaponMode && rows.length > 0
   return {
-    id: crypto.randomUUID(), createdAt: Date.now(), cell: context.cell, fps: 8, rows: [...context.rows], atlas,
+    id: crypto.randomUUID(), createdAt: Date.now(), cell: context.cell, fps: 8, rows: [...rows], atlas,
     name: cleanName(context.settings.description, RESULT_NAME_LENGTH) || context.title,
-    maxPlusOne: context.maxPlusOne ? maxFile : undefined, weapon: defaultWeaponConfig(context.rows, weaponMode, context.cell),
+    maxPlusOne: context.maxPlusOne ? maxFile : undefined, weapon: defaultWeaponConfig(rows, weaponMode, context.cell),
   }
 }
 
-/** Assembles and stores the result once every sheet of the run is done; the page opens it now or on return. */
-export async function assembleRun(context: RunContext): Promise<void> {
+/** Assembles and stores the result (by default only once every sheet is done); the page opens it now or on return. */
+export async function assembleRun(context: RunContext, partial = false): Promise<void> {
   try {
-    const result = await buildResult(context, current.states)
+    const result = await buildResult(context, current.states, partial)
     if (!result) return
     await saveRecent(result).catch(() => undefined)
     commit({ result, error: '' })

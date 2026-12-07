@@ -12,14 +12,14 @@ from backend.app.main import app
 class StudioTest(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         token = "local-test-" + "x" * 32
-        self.env = patch.dict(os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": token})
+        self.env = patch.dict(os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": token})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 1234)),
             base_url="http://127.0.0.1",
             headers={
-                "X-FrameRonin-Image-Agent-Token": token,
+                "X-SpriteBook-Image-Agent-Token": token,
                 "X-Model-Studio-Key": "fixture-alibaba-only",
             },
         )
@@ -85,7 +85,7 @@ class StudioTest(IsolatedAsyncioTestCase):
                 self.assertEqual(payload["messages"][0]["content"][1], {"type": "image_url", "image_url": {"url": image}})
                 self.assertFalse(payload["stream"])
             send.reset_mock()
-            for key in ("", self.client.headers["X-FrameRonin-Image-Agent-Token"]):
+            for key in ("", self.client.headers["X-SpriteBook-Image-Agent-Token"]):
                 self.assertEqual((await self.client.post("/studio/chat", json=body, headers={"X-Grsai-Key": key})).status_code, 401)
             for invalid in (
                 {**body, "route": "other"},

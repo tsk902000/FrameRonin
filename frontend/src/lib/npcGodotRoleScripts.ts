@@ -1,10 +1,10 @@
-// GDScript role behaviours for FrameRonin NPC scenes. Each role is a child node
+// GDScript role behaviours for SpriteBook NPC scenes. Each role is a child node
 // named "Role" under a 2D or 3D NPC body and talks to the runtime HUD through
 // the "npc_hud" group, so any combination of NPCs can share one level.
 
 function roleBase(): string {
   return `extends Node
-## Base for FrameRonin NPC roles. The parent is an NPC body (2D or 3D).
+## Base for SpriteBook NPC roles. The parent is an NPC body (2D or 3D).
 
 @onready var body = get_parent()
 ## Re-plan the navigation path when the target moves further than this (metres).
@@ -45,7 +45,7 @@ func direction_to_body(other) -> Vector2:
     return offset.normalized() if offset.length() > 0.001 else Vector2.ZERO
 
 ## Unit direction towards a planar target: along a NavigationAgent3D or NavigationAgent2D path when the level has a
-## baked navigation map (a FrameRonin world, terrain or 2D level with obstacles), otherwise straight, as in levels
+## baked navigation map (a SpriteBook world, terrain or 2D level with obstacles), otherwise straight, as in levels
 ## without navigation.
 func steer_toward(target: Vector2) -> Vector2:
     var offset: Vector2 = target - body.planar_position()

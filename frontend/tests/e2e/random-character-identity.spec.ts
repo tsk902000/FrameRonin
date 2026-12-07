@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { SETTING_PACKS, type SettingPack } from '../../src/lib/randomCharacterPacks'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('Max identity is opt-in and yields to references, descriptions and conversion sources', async ({ page }) => {

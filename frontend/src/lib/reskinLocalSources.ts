@@ -1,5 +1,5 @@
 /** Reskin sources made from atlases produced locally (Max+1, Max+2, NPC 2000 or one-image results). */
-import standard from '../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
+import standard from '../../../skills/spritebook-local/assets/hd2d/max-layouts.json'
 import { prepareReskinSource, type ReskinSource } from './reskin'
 import { rasterDimensions } from './rasterDimensions'
 

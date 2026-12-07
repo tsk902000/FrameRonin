@@ -4,7 +4,7 @@ import JSZip from 'jszip'
 import { parseGIF, decompressFrames } from 'gifuct-js'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 })
 

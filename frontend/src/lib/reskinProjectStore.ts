@@ -5,10 +5,10 @@
 import { projectBytes, summarize, type ProjectSummary, type ReskinProject } from './reskinProject'
 import { parseProject, ProjectFormatError } from './reskinProjectParse'
 
-const DB_NAME = 'frameronin-reskin-projects'
+const DB_NAME = 'spritebook-reskin-projects'
 const PROJECTS = 'projects'
 const SUMMARIES = 'summaries'
-const CURRENT_KEY = 'frameronin-reskin-project-current'
+const CURRENT_KEY = 'spritebook-reskin-project-current'
 export const MAX_PROJECTS = 24
 export const MAX_PROJECT_BYTES = 160 * 1024 * 1024
 

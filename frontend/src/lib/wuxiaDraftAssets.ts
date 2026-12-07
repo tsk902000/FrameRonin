@@ -9,7 +9,7 @@ const DRAFT_ID = 'draft'
 /** Base64 is a third larger than the raw bytes the asset limit counts. */
 const MAX_RECORD_CHARS = Math.ceil(MAX_ASSET_TOTAL_BYTES * 4 / 3) + 4096
 
-const store = createRecordStore<DraftAssetsRecord>('frameronin-wuxia-draft-assets', {
+const store = createRecordStore<DraftAssetsRecord>('spritebook-wuxia-draft-assets', {
   maxItems: 1, maxBytes: MAX_RECORD_CHARS, sizeOf: record => record.assets.reduce((sum, asset) => sum + asset.data.length + asset.name.length, 0),
 })
 

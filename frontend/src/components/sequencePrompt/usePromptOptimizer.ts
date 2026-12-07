@@ -13,7 +13,7 @@ export interface OptimizerRoute {
   beforeGenerate: boolean
 }
 
-export const OPTIMIZER_ROUTE_KEY = 'frameronin-sequence-optimizer'
+export const OPTIMIZER_ROUTE_KEY = 'spritebook-sequence-optimizer'
 const MODEL_ID = /^[a-zA-Z0-9_./:-]{1,128}$/
 const PROVIDERS: readonly StudioService[] = ['ollama', 'qwen', 'grsai']
 const DEFAULT_ROUTE: OptimizerRoute = { provider: 'ollama', model: studioModels.ollama, beforeGenerate: false }

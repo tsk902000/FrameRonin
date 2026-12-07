@@ -165,7 +165,7 @@ export async function tileGodotProject(input: TileExportInput): Promise<Blob> {
   zip.file('tiles/map.tscn', sceneText(input))
   const size = mapPixelSize(input.grid, input.shape)
   zip.file('project.godot', [
-    'config_version=5', '', '[application]', 'config/name="FrameRonin Tile Map"',
+    'config_version=5', '', '[application]', 'config/name="SpriteBook Tile Map"',
     'run/main_scene="res://tiles/map.tscn"', 'config/features=PackedStringArray("4.5")',
     '', '[display]', `window/size/viewport_width=${size.width}`,
     `window/size/viewport_height=${size.height}`,

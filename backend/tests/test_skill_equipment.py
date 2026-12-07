@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-with patch.object(sys, "path", [str(ROOT / "skills/frameronin-local/scripts"), *sys.path]):
+with patch.object(sys, "path", [str(ROOT / "skills/spritebook-local/scripts"), *sys.path]):
     import equipment
 
 

@@ -4,12 +4,12 @@ import { MAX_REFERENCE_DATA, emptyProject, keepReferences, readProject, serializ
 
 type Box = [number, number, number, number, string]
 
-const DAMAGED_CACHE = '{"format":"frameronin-image-canvas/2","cards":"damaged"}'
+const DAMAGED_CACHE = '{"format":"spritebook-image-canvas/2","cards":"damaged"}'
 
 /** Reads (or, with `value`, writes) the cached Free Image canvas in IndexedDB. */
 function canvasCache(page: Page, value?: string): Promise<string | null> {
   return page.evaluate(value => new Promise<string | null>((resolve, reject) => {
-    const request = indexedDB.open('frameronin-free-image', 1)
+    const request = indexedDB.open('spritebook-free-image', 1)
     request.onupgradeneeded = () => { request.result.createObjectStore('canvas') }
     request.onsuccess = () => {
       const db = request.result
@@ -24,7 +24,7 @@ function canvasCache(page: Page, value?: string): Promise<string | null> {
 }
 
 async function openFreeImage(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
@@ -80,7 +80,7 @@ test('several style cards and uploaded references are numbered, capped at three 
   const saving = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save canvas' }).click()
   const saved = JSON.parse((await readFile(await (await saving).path())).toString('utf8'))
-  expect(saved.format).toBe('frameronin-image-canvas/2')
+  expect(saved.format).toBe('spritebook-image-canvas/2')
   expect(saved.styles).toHaveLength(2)
   expect(saved.references.map((item: { name: string }) => item.name)).toEqual(['kept.png'])
   await page.getByRole('button', { name: 'New canvas' }).click()
@@ -136,7 +136,7 @@ test('cards are placed freely, the wheel zooms and tidy returns them to the grid
 
 test('a cached canvas that cannot be restored is kept until the canvas changes', async ({ page }) => {
   const unrestored = 'The cached canvas could not be restored. It stays in the browser cache until you change this canvas.'
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await canvasCache(page, DAMAGED_CACHE)
   await page.keyboard.press('z')
@@ -200,7 +200,7 @@ test('Perfect Directions sends its sheet back to the source card as a branch', a
 test('legacy canvas files with a single style card still load', async ({ page }) => {
   await openFreeImage(page)
   const data = 'data:image/png;base64,' + (await png(page, 4, 4, [], '#123456')).toString('base64')
-  const legacy = { format: 'frameronin-image-canvas/1', prompt: 'old', content: null, style: 'a1',
+  const legacy = { format: 'spritebook-image-canvas/1', prompt: 'old', content: null, style: 'a1',
     cards: [{ id: 'a1', parent: null, name: 'old.png', data }] }
   await page.locator('input[accept=".json"]').setInputFiles({ name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)) })
   await expect(page.getByRole('article')).toHaveCount(1)

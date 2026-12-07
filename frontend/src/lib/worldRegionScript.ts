@@ -1,11 +1,11 @@
-// terrain_regions.gd for region-tiled world exports (original FrameRonin GDScript): streams the near scenes of the
+// terrain_regions.gd for region-tiled world exports (original SpriteBook GDScript): streams the near scenes of the
 // regions around the focus, sets the level-of-detail visibility ranges, applies the splat material and cloud shadows,
 // swaps in trimesh collision where holes are cut, and rebuilds regions after TerrainData run-time edits.
 import { MIN_SKIRT, SKIRT_GAP_SCALE, SKIRT_PAD } from './worldRegionMesh'
 import { CLOUD_SHADOW_GROUP } from './worldSky'
 
 /** Format of world/regions/regions.json. */
-export const REGION_MANIFEST_FORMAT = 'frameronin-world-regions-1'
+export const REGION_MANIFEST_FORMAT = 'spritebook-world-regions-1'
 /** Files of a tiled world, relative to the world folder. */
 export const REGION_LOADER_SCRIPT = 'terrain_regions.gd'
 export const REGIONS_DIR = 'regions'
@@ -16,7 +16,7 @@ export const REGION_HEIGHTS_FILE = 'regions/heights.f32'
 
 export const TERRAIN_REGIONS_GD = `@tool
 extends Node3D
-## Region-tiled FrameRonin terrain described by regions/regions.json. Every region has a near scene (r_X_Z.tscn:
+## Region-tiled SpriteBook terrain described by regions/regions.json. Every region has a near scene (r_X_Z.tscn:
 ## LOD0 and LOD1 meshes from r_X_Z.glb and a HeightMapShape3D collision chunk), loaded on a worker thread while the
 ## focus (target_path, or the current camera) is within loadRadius of its centre and freed beyond unloadRadius. The
 ## quarter-resolution far meshes of every region (the Far child, far.glb) stay loaded and show beyond the near levels,
@@ -29,7 +29,7 @@ extends Node3D
 
 signal region_loaded(coords: Vector2i)
 signal region_unloaded(coords: Vector2i)
-## Mesh-grid rectangle whose collision appeared, went away or changed; the FrameRonin navigation bakes again on it.
+## Mesh-grid rectangle whose collision appeared, went away or changed; the SpriteBook navigation bakes again on it.
 signal regions_changed(rect: Rect2i)
 
 const MANIFEST_FORMAT := "${REGION_MANIFEST_FORMAT}"

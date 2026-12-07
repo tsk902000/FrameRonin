@@ -169,7 +169,7 @@ test('the export is always editor width × export scale wide, inside and outside
 // ---------- pages ----------
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 async function home(page: Page) {

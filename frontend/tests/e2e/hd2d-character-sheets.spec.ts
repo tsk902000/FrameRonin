@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import JSZip from 'jszip'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
 })

@@ -52,7 +52,7 @@ async function openFreeSequence(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', (route) => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await openFreeSequence(page)
 })
@@ -146,7 +146,7 @@ test('filters presets by category and search, keeps one template and reminds the
 
 test('auto-saves edited prompts and supports search, fill, delete and paging', async ({ page }) => {
   await page.evaluate(() => {
-    localStorage.setItem('frameronin-sequence-motion-history', JSON.stringify(Array.from({ length: 10 }, (_, i) => `Saved prompt ${i + 1}`)))
+    localStorage.setItem('spritebook-sequence-motion-history', JSON.stringify(Array.from({ length: 10 }, (_, i) => `Saved prompt ${i + 1}`)))
   })
   await openFreeSequence(page)
   const description = page.getByLabel('Motion', { exact: true })
@@ -169,8 +169,8 @@ test('auto-saves edited prompts and supports search, fill, delete and paging', a
   await list.getByRole('button', { name: 'Delete: Saved prompt 3' }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
   await expect(page.getByText('No matching prompts')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('frameronin-sequence-motion-history') ?? '[]')[0])).toBe('Saved prompt 7')
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('frameronin-sequence-motion-history') ?? '[]'))
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('spritebook-sequence-motion-history') ?? '[]')[0])).toBe('Saved prompt 7')
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('spritebook-sequence-motion-history') ?? '[]'))
   expect(stored).not.toContain('Saved prompt 3')
   expect(stored).toContain('Lantern swinging in a storm')
   expect(stored).toHaveLength(10)

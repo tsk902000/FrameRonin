@@ -300,41 +300,15 @@
   margin-bottom: 8px;
 }
 
-.app-footer-sep {
-  margin: 0 8px;
-  opacity: 0.6;
-}
 
 .app-footer-copyright strong {
   color: #8b7355;
   font-weight: 600;
 }
 
-.app-footer-powered {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.app-footer-source {
-  color: #6b5d4d;
-  text-decoration: none;
-  transition: color 0.2s;
-}
 
-.app-footer-source:hover {
-  color: #b55233;
-}
 
-.app-footer-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  object-fit: cover;
-  vertical-align: middle;
-  border: 1px solid rgba(154, 139, 120, 0.5);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-}
 
 /* Image Stash Panel - 左侧浮动暂存框（位于顶栏下方，避免遮挡 Logo） */
 .image-stash-panel {
@@ -414,35 +388,10 @@
   border-color: #b55233;
 }
 
-.image-stash-contact {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 8px 10px;
-  font-size: 12px;
-  border-bottom: 1px solid rgba(154, 139, 120, 0.4);
-}
 
-.image-stash-contact-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 
-.image-stash-contact-label {
-  color: rgba(200, 190, 175, 0.9);
-}
 
-.image-stash-contact a {
-  color: rgba(232, 220, 200, 0.95);
-  text-decoration: none;
-  transition: color 0.2s;
-}
 
-.image-stash-contact a:hover {
-  color: #b55233;
-}
 
 .image-stash-header {
   display: flex;

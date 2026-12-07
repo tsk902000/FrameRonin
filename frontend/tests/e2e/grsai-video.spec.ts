@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('GrsAI video selects Agnes, sends a frame with its separate key and resumes a completed job', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Video Generation', exact: true }).click()
   await page.getByLabel('Video provider').selectOption('grsai')

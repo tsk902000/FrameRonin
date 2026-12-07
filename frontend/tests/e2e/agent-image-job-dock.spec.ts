@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openFreeImage(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
@@ -119,7 +119,7 @@ test('results finished while the canvas is closed can be added after reopening i
 })
 
 test('generators opened by tools without a background sink do not offer background runs', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Open image generator' }).first().click()
   const dialog = await connect(page, 1)
@@ -129,7 +129,7 @@ test('generators opened by tools without a background sink do not offer backgrou
 })
 
 test('template submissions close the dialog and save background results to template history', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/api-image')
   const image = await png(page, '#33aa77')
   const prompts: string[] = []
@@ -168,7 +168,7 @@ test('the image engine choice persists and imports or exports without the token'
   const exporting = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Export engine settings' }).click()
   const exported = (await readFile(await (await exporting).path())).toString()
-  expect(JSON.parse(exported)).toEqual({ format: 'frameronin-image-engine/1', provider: 'antigravity' })
+  expect(JSON.parse(exported)).toEqual({ format: 'spritebook-image-engine/1', provider: 'antigravity' })
   expect(exported).not.toContain('fixture-dock-token')
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('fixture-dock-token')
 
@@ -183,12 +183,12 @@ test('the image engine choice persists and imports or exports without the token'
 
   const importing = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: 'Import engine settings' }).click()
-  await (await importing).setFiles({ name: 'engine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'frameronin-image-engine/1', provider: 'claude' })) })
+  await (await importing).setFiles({ name: 'engine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'spritebook-image-engine/1', provider: 'claude' })) })
   await expect(page.getByText('Image engine settings imported.')).toBeVisible()
   await expect(dialog.getByTitle('Claude Code', { exact: true })).toBeVisible()
   const invalid = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: 'Import engine settings' }).click()
-  await (await invalid).setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-image-engine/1","provider":"remote-api"}') })
-  await expect(page.getByText('This is not a FrameRonin image engine settings file.')).toBeVisible()
+  await (await invalid).setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"spritebook-image-engine/1","provider":"remote-api"}') })
+  await expect(page.getByText('This is not a SpriteBook image engine settings file.')).toBeVisible()
   await expect(dialog.getByTitle('Claude Code', { exact: true })).toBeVisible()
 })

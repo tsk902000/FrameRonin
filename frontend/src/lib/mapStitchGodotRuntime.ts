@@ -3,7 +3,7 @@
  * and a tile streamer that keeps only the tiles near the actors and the camera in memory.
  */
 
-/** Groups whose Node2D members count as actors: the exported player and FrameRonin NPC library bodies. */
+/** Groups whose Node2D members count as actors: the exported player and SpriteBook NPC library bodies. */
 export const GODOT_ACTOR_GROUPS: readonly string[] = ['player', 'Player', 'npc_player', 'npc']
 
 function groupList(): string {
@@ -12,7 +12,7 @@ function groupList(): string {
 
 export function runtimeRegionsScript(): string {
   return `extends Node2D
-## FrameRonin Map Stitch runtime regions. Attach to the map root (any Node2D that holds the region nodes).
+## SpriteBook Map Stitch runtime regions. Attach to the map root (any Node2D that holds the region nodes).
 ## - Occlusion: overlays linked from an Area2D (metadata "target") fade while an actor stands inside the area.
 ## - Adjust ghost: an actor standing behind an adjust sprite (metadata "region_polygon") gets a translucent
 ##   copy of its sprite drawn above the region, so the player never loses sight of the character.
@@ -252,7 +252,7 @@ export const DEFAULT_STREAMER_SETTINGS: TileStreamerSettings = { radius: 1, maxK
 export function tileStreamerScript(): string {
   return `@tool
 extends Node2D
-## FrameRonin Map Stitch tile streamer. Reads the tile index (index_path), keeps the tiles within
+## SpriteBook Map Stitch tile streamer. Reads the tile index (index_path), keeps the tiles within
 ## tile_window_radius tiles of every actor and inside the camera view loaded, requests their textures on
 ## worker threads (ResourceLoader.load_threaded_request) and frees tiles that leave the window.
 ## In the editor it shows the small preview textures so the scene opens quickly.

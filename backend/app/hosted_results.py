@@ -25,7 +25,7 @@ router = APIRouter(
 )
 Kind = Literal["sequence", "max", "reskin", "npc2000", "directions", "starter"]
 ORIGIN = "https://api.geminironin.com"
-ROOT = Path.home() / "Downloads" / "FrameRonin" / "Recovered jobs"
+ROOT = Path.home() / "Downloads" / "SpriteBook" / "Recovered jobs"
 MIB = 1024 * 1024
 CHUNK = 256 * 1024
 ASSETS = {
@@ -76,11 +76,11 @@ def require(condition):
 
 
 def hosted_key(request: Request):
-    key = request.headers.get("X-FrameRonin-Hosted-Key", "")
+    key = request.headers.get("X-SpriteBook-Hosted-Key", "")
     if not re.fullmatch(r"[!-~]{1,4096}", key):
         raise HTTPException(400, "Provide a hosted API key.")
     if secrets.compare_digest(
-        key.encode(), request.headers.get("X-FrameRonin-Image-Agent-Token", "").encode()
+        key.encode(), request.headers.get("X-SpriteBook-Image-Agent-Token", "").encode()
     ):
         raise HTTPException(
             400, "The local bridge token cannot be used as a hosted API key."

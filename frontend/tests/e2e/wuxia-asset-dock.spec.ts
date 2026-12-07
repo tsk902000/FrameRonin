@@ -1,5 +1,5 @@
 // Wuxia Dream Asset Dock (plant GLB meshes and sprite billboards in version 4 projects, the browser draft and the
-// Godot export) and the town editor's undo history kept across reloads. With FRAMERONIN_GODOT set, Godot 4 imports and
+// Godot export) and the town editor's undo history kept across reloads. With SPRITEBOOK_GODOT set, Godot 4 imports and
 // runs the exported project headless and checks the asset plants.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -18,7 +18,7 @@ import {
 } from '../../src/lib/wuxiaProject'
 import { canonicalJson, MAX_TOWN_HISTORY_CHARS, readTownHistory, townHistoryJson } from '../../src/lib/wuxiaTownHistory'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const hasGodot = () => !!GODOT && existsSync(GODOT)
@@ -208,10 +208,10 @@ test('the town edit history belongs to one recipe and its current edits, is boun
 // ---------- pages ----------
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
-const DRAFT_KEY = 'frameronin.wuxiaDream.project'
+const DRAFT_KEY = 'spritebook.wuxiaDream.project'
 
 /** Opens Wuxia Dream from a fresh page load; the browser draft (localStorage and IndexedDB) is kept. */
 async function openWuxia(page: Page) {
@@ -303,7 +303,7 @@ test('the world step Asset Dock keeps plant assets in the draft, the saved proje
   expect(scene).toContain('res://world/vegetation/rock.glb')
   expect(Object.keys(readWuxiaProject(await zip.file('wuxia/project.wuxia.json')!.async('string')).assets!)).toEqual(['rock', 'flower'])
 
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const world = generateWorld(readWuxiaProject(JSON.stringify(saved)).world)
   const kinds = new Set(world.vegetation.map(v => v.kind))
   expect(kinds.has('rock') && kinds.has('flower'), 'the world grows rocks and flowers').toBe(true)
@@ -318,7 +318,7 @@ test('the world step Asset Dock keeps plant assets in the draft, the saved proje
 
 /** Plant kinds in this browser's IndexedDB draft record (opened as the page's record store opens it). */
 const storedAssetKinds = (page: Page) => page.evaluate(() => new Promise<string[]>((done, fail) => {
-  const open = indexedDB.open('frameronin-wuxia-draft-assets', 1)
+  const open = indexedDB.open('spritebook-wuxia-draft-assets', 1)
   open.onupgradeneeded = () => open.result.createObjectStore('records', { keyPath: 'id' }).createIndex('createdAt', 'createdAt')
   open.onerror = () => fail(open.error)
   open.onsuccess = () => {
@@ -373,7 +373,7 @@ test('town edits keep their undo history across a reload and between steps; a ne
   await editor.getByLabel('Height offset (m)').press('Tab')
   const draftEdits = async () => JSON.parse(await storedDraft(page)).town.overrides
   await expect.poll(draftEdits).toEqual({ b1: { y: 1 } })
-  expect(await page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.townHistory'))).toContain('"past":[{}]')
+  expect(await page.evaluate(() => localStorage.getItem('spritebook.wuxiaDream.townHistory'))).toContain('"past":[{}]')
 
   await openWuxia(page)
   await page.getByRole('button', { name: 'Next step' }).click()

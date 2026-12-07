@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('binds animated parts and reopens the layered project', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Skeletal Animator', { exact:true }).click()
   const png = await page.evaluate(() => {
@@ -53,7 +53,7 @@ test('binds animated parts and reopens the layered project', async ({ page }) =>
 })
 
 test('uses the shared local generator to add a rig part', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Skeletal Animator', { exact:true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
@@ -66,12 +66,12 @@ test('uses the shared local generator to add a rig part', async ({ page }) => {
   await dialog.getByRole('button',{name:'Generate image', exact:true}).click()
   await dialog.getByRole('button',{name:'Use in this tool', exact:true}).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('button',{name:'frameronin-codex.png'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'spritebook-codex.png'})).toBeVisible()
 })
 
 test('anatomical filenames bind the rig and preset clips persist in Spine and Godot archives', async ({page})=>{
   const {default:JSZip}=await import('jszip')
-  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(()=>localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Skeletal Animator',exact:true}).click()
   const bytes=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d')!.fillRect(0,0,8,8);return c.toDataURL().split(',')[1]})

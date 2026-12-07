@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 async function home(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 }
 
@@ -19,9 +19,9 @@ async function decode(page: Page, png: Buffer) {
   }, png.toString('base64'))
 }
 
-test('RoninPro hub lists the hosted tools and routes embedded and full-page modules', async ({ page }) => {
+test('SpriteBook Pro hub lists the hosted tools and routes embedded and full-page modules', async ({ page }) => {
   await home(page)
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   for (const name of ['GIF Composer', 'Map Stitch 2', 'Tile Editor Pro', 'Control Test', 'Scene Character Draw', 'Simple crop', 'Expand & Shrink', 'Remove GEMINI Watermark']) {
     await expect(page.getByRole('button', { name: new RegExp('^[a-z-]+ ' + name + ' ') })).toBeVisible()
   }
@@ -31,13 +31,13 @@ test('RoninPro hub lists the hosted tools and routes embedded and full-page modu
   await page.getByRole('button', { name: /^control Control Test/ }).click()
   await expect(page.getByRole('button', { name: /Top-down control test/ })).toBeVisible()
   await page.getByRole('button', { name: /Arcade control test/ }).click()
-  await expect(page.getByRole('heading', { name: 'RoninPro' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'SpriteBook Pro' })).toHaveCount(0)
   await page.keyboard.press('b')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: /^team Scene Character Draw/ }).click()
   await expect(page.getByRole('combobox', { name: 'Image agent' })).toBeVisible()
   await page.keyboard.press('b')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: /^global Map Stitch 2/ }).click()
   await expect(page.getByRole('heading', { name: 'Map Stitch 2.0' })).toBeVisible()
 })
@@ -46,7 +46,7 @@ test('home hotkeys F and G open Simple crop and the GIF composer', async ({ page
   await home(page)
   await page.keyboard.press('f')
   await expect(page.getByText('Click or drag one PNG / JPEG / WebP here')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'RoninPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SpriteBook Pro' })).toBeVisible()
   await page.keyboard.press('b')
   await page.keyboard.press('g')
   await expect(page.getByRole('combobox', { name: 'Layer source' })).toBeVisible()

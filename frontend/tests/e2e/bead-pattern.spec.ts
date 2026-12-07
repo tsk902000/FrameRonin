@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 test('builds a numbered bead chart and counts from the uploaded pixel image', async ({ page }) => {
   // ~18 s alone; the full parallel suite pushes it past the 30 s default.
   test.setTimeout(60000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Pixel image transform & optimize', { exact: true }).first().click()
   const png = await page.evaluate(() => {

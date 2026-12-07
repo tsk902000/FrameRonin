@@ -221,3 +221,20 @@
   border-radius: 4px;
   background: var(--ant-color-fill-quaternary, #e3dacd);
 }
+
+/* A finished batch shows its cleaned frames, so accepted images are visible before the whole result is built. */
+.ca-job-preview {
+  display: flex;
+  flex-basis: 100%;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.ca-job-preview img {
+  max-width: 100%;
+  max-height: 120px;
+  border: 1px solid rgba(154, 139, 120, 0.6);
+  border-radius: 6px;
+  background: repeating-conic-gradient(#e9e2d6 0% 25%, #f7f3ec 0% 50%) 0 0 / 16px 16px;
+  image-rendering: pixelated;
+}

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('repaints the selected pixels and preserves the surrounding RGBA pixels in the exported PNG', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('AI image generation', { exact: true }).click()
   const fixtures = await page.evaluate(() => {
@@ -26,7 +26,7 @@ test('repaints the selected pixels and preserves the surrounding RGBA pixels in 
     await route.fulfill({ contentType: 'image/png', body: Buffer.from(fixtures.patch, 'base64') })
   })
   await page.getByLabel('Image description').fill('Blue and clear')
-  await page.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
+  await page.getByLabel('Local connection token').fill('fixture-spritebook-e2e-valid-token')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await page.getByLabel('Repaint an area').check()
   await page.locator('input[type=file][aria-label="Upload source image"]').setInputFiles({
@@ -42,7 +42,7 @@ test('repaints the selected pixels and preserves the surrounding RGBA pixels in 
   await page.mouse.up()
   await page.getByRole('button', { name: 'Repaint selection' }).click()
   const output = page.getByRole('link', { name: 'Download image' })
-  await expect(output).toHaveAttribute('download', 'frameronin-codex-repaint.png')
+  await expect(output).toHaveAttribute('download', 'spritebook-codex-repaint.png')
   const mismatches = await output.evaluate(async link => {
     const bitmap = await createImageBitmap(await (await fetch((link as HTMLAnchorElement).href)).blob())
     const ctx = new OffscreenCanvas(32, 32).getContext('2d')!

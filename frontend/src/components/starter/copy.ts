@@ -69,7 +69,7 @@ const en = {
   done: 'Done',
   failedStatus: 'Failed',
   materialLimit: 'Choose 1–256 PNG, JPEG or WebP materials, each at most 256 px per side and 4 MB.',
-  notLocal: 'Batch conversion needs the local FrameRonin app on localhost.',
+  notLocal: 'Batch conversion needs the local SpriteBook app on localhost.',
 }
 
 export type StarterCopy = typeof en
@@ -140,7 +140,7 @@ const zh: StarterCopy = {
   done: '完成',
   failedStatus: '失败',
   materialLimit: '请选择 1～256 张 PNG、JPG 或 WebP 素材，每张宽高不超过 256 像素且不超过 4 MB。',
-  notLocal: '批量转换需要在本机 localhost 打开 FrameRonin。',
+  notLocal: '批量转换需要在本机 localhost 打开 SpriteBook。',
 }
 
 const ja: StarterCopy = {
@@ -209,7 +209,7 @@ const ja: StarterCopy = {
   done: '完了',
   failedStatus: '失敗',
   materialLimit: 'PNG、JPG、WebP の素材を 1～256 枚選んでください（各 256 px・4 MB 以下）。',
-  notLocal: '一括変換は localhost で開いたローカル版 FrameRonin が必要です。',
+  notLocal: '一括変換は localhost で開いたローカル版 SpriteBook が必要です。',
 }
 
 export const STARTER_COPY: Readonly<Record<Lang, StarterCopy>> = { en, zh, ja }

@@ -1,11 +1,11 @@
 import { CELL_SIZES } from './jobs'
 import { cleanName, readRows, readWeaponConfig, type CustomResult } from './result'
 
-const DATABASE = 'frameronin-custom-actions'
+const DATABASE = 'spritebook-custom-actions'
 const STORE = 'results'
 export const MAX_RECENT = 12
 const MAX_BYTES = 150 * 1024 * 1024
-const FALLBACK_NAME = 'FrameRonin'
+const FALLBACK_NAME = 'SpriteBook'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

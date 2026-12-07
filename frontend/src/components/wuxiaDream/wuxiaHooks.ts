@@ -12,9 +12,9 @@ import {
 import { TOWN_HISTORY_KEY } from '../../lib/wuxiaTownHistory'
 import { placeholderRecord } from '../../lib/wuxiaRoster'
 
-const DRAFT_KEY = 'frameronin.wuxiaDream.project'
+const DRAFT_KEY = 'spritebook.wuxiaDream.project'
 /** Where a draft that could not be read is set aside before new drafts take its key. */
-const UNREADABLE_KEY = 'frameronin.wuxiaDream.unreadableDraft'
+const UNREADABLE_KEY = 'spritebook.wuxiaDream.unreadableDraft'
 const DRAFT_DELAY_MS = 400
 
 /** How this browser's draft was found when the page opened; an unreadable draft's text is kept for download. */

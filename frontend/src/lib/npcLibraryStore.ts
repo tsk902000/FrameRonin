@@ -4,7 +4,7 @@ import { pngSize, type NpcRecord } from './npcLibraryArchive'
 import { NPC_SCHEMA } from './npcLibrary'
 import { validateNpcEntry } from './npcLibraryValidate'
 
-const DB_NAME = 'frameronin-npc-library'
+const DB_NAME = 'spritebook-npc-library'
 const STORE = 'npcs'
 const MAX_RECORDS = 2048
 export const npcLibraryChanges = new EventTarget()
@@ -44,7 +44,7 @@ export async function listNpcRecords(): Promise<NpcRecord[]> {
   return transact<NpcRecord[]>('readonly', (store, done) => {
     const request = store.getAll()
     request.onsuccess = () => done((request.result as StoredRecord[])
-      // Records saved as frameronin-npc/1 have no version 2 fields, so upgrading only renames the schema.
+      // Records saved as spritebook-npc/1 have no version 2 fields, so upgrading only renames the schema.
       .map(({ npc: stored, pack, sprite, raw, savedAt }) => {
         const npc: NpcRecord['npc'] = { ...stored, schema: NPC_SCHEMA }
         return raw ? { npc, pack, sprite, raw, savedAt } : { npc, pack, sprite, savedAt }

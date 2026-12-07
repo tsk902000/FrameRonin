@@ -9,7 +9,7 @@ extends RefCounted
 static func run(test: EditorPlugin, config: Dictionary) -> void:
 	var root: Node = await test._open(str(config.get("scene", "res://main.tscn")))
 	var terrain = root.get_node_or_null(str(config.get("terrain", "Terrain")))
-	var plugin = test._plugin("frameronin_terrain/plugin.gd")
+	var plugin = test._plugin("spritebook_terrain/plugin.gd")
 	var ready: bool = plugin != null and terrain != null and terrain.has_method("has_paint") and terrain.has_paint()
 	test._expect(ready, "a painted terrain or the terrain plugin is missing")
 	if not ready:
@@ -27,7 +27,7 @@ static func run(test: EditorPlugin, config: Dictionary) -> void:
 	test._expect(EditorInterface.save_scene() == OK, "saving the scene failed")
 	await test._frames(2)
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(terrain.data_path))
-	test._expect(saved["format"] == "frameronin-terrain-4", "saved format %s, expected -4 with flowers" % saved["format"])
+	test._expect(saved["format"] == "spritebook-terrain-4", "saved format %s, expected -4 with flowers" % saved["format"])
 	test._expect(not terrain.is_dirty(), "the terrain is still dirty after saving the scene")
 	camera.get_parent().queue_free()
 

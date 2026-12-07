@@ -75,7 +75,7 @@ const tile = (page: Page, frame: number) => page.locator(`[data-frame-index="${f
 test('finds loop points, keeps a match span, sweeps selections and keys frames in both matte modes', async ({ page }) => {
   test.setTimeout(120_000)
   await deterministicFrames(page)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const video = await videoFixture(page)
   await page.getByText('Video to Frames', { exact: true }).first().click()

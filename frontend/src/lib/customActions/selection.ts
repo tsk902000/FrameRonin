@@ -5,11 +5,11 @@ export interface SelectedAction { id: string; frames: number }
 export interface FavoriteSelection { id: string; name: string; choices: SelectedAction[]; createdAt: number }
 export interface ParsedSelection { choices: SelectedAction[]; missing: number; dropped: number }
 
-export const FAVORITES_KEY = 'frameronin-custom-action-favorites'
+export const FAVORITES_KEY = 'spritebook-custom-action-favorites'
 export const MAX_FAVORITES = 50
 export const MAX_FAVORITE_NAME = 60
 export const MAX_IMPORT_BYTES = 256 * 1024
-export const SELECTION_FORMAT = 'frameronin-custom-action-selection'
+export const SELECTION_FORMAT = 'spritebook-custom-action-selection'
 
 export type SelectionErrorCode = 'tooLarge' | 'invalid' | 'empty' | 'full' | 'name'
 

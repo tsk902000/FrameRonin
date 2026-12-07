@@ -61,7 +61,7 @@ test.describe('fine editor style palette', () => {
   test.use({ viewport: { width: 1400, height: 1600 } })
 
   async function openFineEditor(page: Page) {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
     await page.goto('/')
     await page.getByText('Quick & detailed processing', { exact: true }).first().click()
     await page.getByText('Fine Edit', { exact: true }).first().click()
@@ -108,11 +108,11 @@ test.describe('fine editor style palette', () => {
     await page.getByRole('button', { name: 'undo Undo', exact: true }).click()
     await expect.poll(() => read(page, 'fine-editor-canvas', 1, 1)).toEqual([255, 0, 0, 255])
     expect(await read(page, 'fine-editor-canvas', 9, 1)).toEqual([0, 0, 255, 255])
-    expect(await page.evaluate(() => localStorage.getItem('frameronin-fine-style-palettes'))).toContain('#ff0001')
+    expect(await page.evaluate(() => localStorage.getItem('spritebook-fine-style-palettes'))).toContain('#ff0001')
   })
 
   test('remembered edits reopen with the tool and can be restored', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin-fine-style-palettes', JSON.stringify({
+    await page.addInitScript(() => localStorage.setItem('spritebook-fine-style-palettes', JSON.stringify({
       selected: 'ink', edits: { ink: ['#000000', '#413a42', '#596070', '#96a2b3', '#eaf0d8'], 'pico-8': ['bad'] },
     })))
     await openFineEditor(page)

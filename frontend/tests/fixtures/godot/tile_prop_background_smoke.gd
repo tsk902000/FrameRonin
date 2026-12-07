@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin tile map export whose layer holds a stamped prop with a background tile.
+## Headless smoke test for a SpriteBook tile map export whose layer holds a stamped prop with a background tile.
 ## Run: godot --headless --path <project> --script res://tile_prop_background_smoke.gd
 ## Checks that the background tiles sit on their own TileMapLayer right under the prop's layer (drawn first), so the
 ## background shows through the prop's transparent pixels, and that the background layer holds nothing else.

@@ -42,7 +42,7 @@ function parseField(raw: RawField): CharacterField {
 export const CHARACTER_FIELDS: readonly CharacterField[] = RAW_FIELDS.map(parseField)
 const FIELD_KEYS = CHARACTER_FIELDS.map(field => field.key)
 const DEFAULT_INCLUDED = ['age', 'gender', 'occupation', 'species', 'world', 'hair', 'hairColor', 'eyes', 'physique', 'body', 'pants', 'shoes', 'accessory']
-const STORAGE_KEY = 'frameronin.randomCharacterDesign'
+const STORAGE_KEY = 'spritebook.randomCharacterDesign'
 const MAX_VALUE_LENGTH = 80
 
 export function emptyDesign(): CharacterDesign {

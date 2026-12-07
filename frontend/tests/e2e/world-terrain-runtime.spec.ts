@@ -1,6 +1,6 @@
 // Godot exports of the World Generator and the Terrain Editor: cloud sky and shadows, weather switching, water,
 // painted vegetation with collision, navigation and the writable terrain API (checked headless in Godot when
-// FRAMERONIN_GODOT points at a Godot 4 console binary).
+// SPRITEBOOK_GODOT points at a Godot 4 console binary).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
@@ -17,7 +17,7 @@ import { SceneText, worldScene } from '../../src/lib/worldGodotScene'
 import { addNavigation, MAX_NAVIGATION_COLUMNS, MAX_NAVIGATION_LAYERS } from '../../src/lib/worldNavigation'
 import { scaleWorld } from '../../src/lib/worldSample'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 
@@ -150,7 +150,7 @@ test('a terrain export ships the shared environment, water, painted vegetation, 
   for (const api of ['func paint_material(', 'func set_hole(']) expect(layers).toContain(api)
   for (const api of ['func set_height(', 'func deform(', 'func flatten(', 'signal terrain_changed']) expect(await text('terrain/terrain_data.gd')).toContain(api)
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const walk = (gx: number, gz: number) => localXZ(t, gx, gz)
   await runtimeSmoke(zip, testInfo.outputPath('godot-terrain-runtime'), {
     scene: 'res://main.tscn', terrain: 'Terrain', mesh: 'Mesh', environment: 'Environment', colliders: trees + rocks,
@@ -205,7 +205,7 @@ test('a world export bakes navigation, collides with trunks and rocks, and accep
   const colliders = world.vegetation.filter(v => v.kind !== 'shrub' && v.kind !== 'flower').length
   expect(colliders).toBeGreaterThan(0)
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0]
   const entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   await runtimeSmoke(zip, testInfo.outputPath('godot-world-runtime'), {

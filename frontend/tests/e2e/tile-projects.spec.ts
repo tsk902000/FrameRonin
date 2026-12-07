@@ -6,7 +6,7 @@ const pixel = (page: Page, x: number, y: number) => page.getByLabel('Tile map ca
   Array.from((element as HTMLCanvasElement).getContext('2d')!.getImageData(px, py, 1, 1).data), [x, y])
 
 const autosaved = (page: Page) => page.evaluate(() => new Promise<boolean>((resolve) => {
-  const request = indexedDB.open('frameronin-tile-autosave', 1)
+  const request = indexedDB.open('spritebook-tile-autosave', 1)
   request.onupgradeneeded = () => request.result.createObjectStore('projects')
   request.onerror = () => resolve(false)
   request.onsuccess = () => {
@@ -18,7 +18,7 @@ const autosaved = (page: Page) => page.evaluate(() => new Promise<boolean>((reso
 }))
 
 const autosavedAt = (page: Page) => page.evaluate(() => new Promise<number | null>((resolve) => {
-  const request = indexedDB.open('frameronin-tile-autosave', 1)
+  const request = indexedDB.open('spritebook-tile-autosave', 1)
   request.onupgradeneeded = () => request.result.createObjectStore('projects')
   request.onerror = () => resolve(null)
   request.onsuccess = () => {
@@ -42,7 +42,7 @@ async function uploadSolidAtlas(page: Page, colors: string[]) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('opens the tile editor from the /tile deep link and keeps the route in browser history', async ({ page }) => {

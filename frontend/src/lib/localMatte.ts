@@ -7,7 +7,7 @@ export function localMatteAvailable() {
 }
 
 export async function requestLocalMatte(blob: Blob, signal?: AbortSignal) {
-  if (!localMatteAvailable()) throw Error('Open FrameRonin on localhost for local AI.')
+  if (!localMatteAvailable()) throw Error('Open SpriteBook on localhost for local AI.')
   if (!blob.size || blob.size > 20 * 1024 * 1024) throw Error('Local AI input exceeds 20 MiB or is empty.')
   const deadline = AbortSignal.timeout(120_000)
   const response = await fetch('/api/local-matte', {
@@ -15,9 +15,9 @@ export async function requestLocalMatte(blob: Blob, signal?: AbortSignal) {
   })
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}))
-    throw Error(detail.detail || 'Start the FrameRonin backend and install the model.')
+    throw Error(detail.detail || 'Start the SpriteBook backend and install the model.')
   }
-  if (!response.headers.get('content-type')?.startsWith('image/png')) throw Error('Start the FrameRonin local backend.')
+  if (!response.headers.get('content-type')?.startsWith('image/png')) throw Error('Start the SpriteBook local backend.')
   return new File([await response.blob()], 'u2netp-cutout.png', {type:'image/png'})
 }
 

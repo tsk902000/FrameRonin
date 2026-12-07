@@ -1,4 +1,4 @@
-// GDScript and README written next to a Terrain Editor export (original FrameRonin code).
+// GDScript and README written next to a Terrain Editor export (original SpriteBook code).
 import { CONTROL_ARRAY_FILE, MAX_SPLAT_SAMPLERS, usesControlArray } from './terrainSplat'
 
 /**
@@ -7,7 +7,7 @@ import { CONTROL_ARRAY_FILE, MAX_SPLAT_SAMPLERS, usesControlArray } from './terr
  * At run time paint_material and set_hole change the layers, the splat control maps, the mesh and the collision.
  */
 export const TERRAIN_LAYERS_GD = `extends "res://terrain/terrain_data.gd"
-## Paint layers of a FrameRonin terrain: material slots, wetness, holes and named regions.
+## Paint layers of a SpriteBook terrain: material slots, wetness, holes and named regions.
 ## HeightMapShape3D cannot have holes. terrain.tscn keeps one on Ground so the terrain always has collision (also
 ## in the editor, and when the terrain data cannot load); when the terrain has holes, _ready replaces the shape at
 ## collision_path with a ConcavePolygonShape3D of the meshes under mesh_path, which terrain.glb cuts at every hole.
@@ -34,7 +34,7 @@ var _weights := PackedFloat32Array()
 
 func _ready() -> void:
 \tsuper._ready()
-\t# A FrameRoninTerrain (Terrain add-on) as parent or at mesh_path may build its collision after this _ready.
+\t# A SpriteBookTerrain (Terrain add-on) as parent or at mesh_path may build its collision after this _ready.
 \tvar terrain := get_node_or_null(mesh_path)
 \tvar addon := get_parent().has_method("end_stroke") or (terrain != null and terrain.has_method("end_stroke"))
 \tif not _restored.is_empty() and materials.size() == side * side:
@@ -372,7 +372,7 @@ export interface TerrainReadmeInfo {
   plants: number; textureArray: boolean; water: boolean
   /** Plant asset files bundled in terrain/vegetation/. */
   assets?: number
-  /** Format of terrain/terrain.project.json (frameronin-terrain-3, -4 with flowers, -5 above 16 slots). */
+  /** Format of terrain/terrain.project.json (spritebook-terrain-3, -4 with flowers, -5 above 16 slots). */
   format: string
 }
 
@@ -386,7 +386,7 @@ function splatLine(slots: number): string {
 
 export function terrainReadme(info: TerrainReadmeInfo): string {
   return [
-    'FrameRonin terrain export (Godot 4)',
+    'SpriteBook terrain export (Godot 4)',
     '',
     'main.tscn                    Terrain, the environment (terrain/environment.tscn) and an overview camera.',
     'terrain/terrain.tscn         Mesh (terrain.glb + splat material), Ground collision, TerrainData, Regions, Vegetation, Navigation'
@@ -406,7 +406,7 @@ export function terrainReadme(info: TerrainReadmeInfo): string {
     '                             trunks and rocks get static collision.',
     ...(info.assets ? ['terrain/vegetation/           ' + info.assets + ' plant asset file(s) from the Asset Dock (GLB meshes, sprite PNGs);'
       + ' terrain.project.json leaves them out, so import them again after "Load project".'] : []),
-    'terrain/terrain.project.json The Terrain Editor project (format ' + info.format + '); reopen it in FrameRonin to keep editing.',
+    'terrain/terrain.project.json The Terrain Editor project (format ' + info.format + '); reopen it in SpriteBook to keep editing.',
     'terrain/heightmap.r16        ' + info.heightmap + 'x' + info.heightmap + ' little-endian unsigned 16-bit heights; heightmap16.png holds the same values.',
     '',
     info.holes

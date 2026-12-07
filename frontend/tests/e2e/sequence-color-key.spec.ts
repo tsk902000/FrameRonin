@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 test('keys and shrinks each native frame, rebuilds the alpha edges and preserves the original sheet', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   let segmentationRequests = 0
   await page.route('**/api/local-matte', route => {
     if (route.request().method() !== 'GET') segmentationRequests++

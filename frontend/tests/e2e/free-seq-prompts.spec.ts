@@ -42,7 +42,7 @@ async function generatorPrompt(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await openFreeSequence(page)
 })
@@ -194,7 +194,7 @@ test('optimises free and four-field prompts through a local text model with stop
   const calls: { body: { provider: string; model: string; messages: { text: string }[] }; token: string | null }[] = []
   let reply: () => Promise<{ status?: number; json: unknown }> = async () => ({ json: { text: '' } })
   await page.route('**/api/studio/chat', async route => {
-    calls.push({ body: route.request().postDataJSON(), token: await route.request().headerValue('x-frameronin-image-agent-token') })
+    calls.push({ body: route.request().postDataJSON(), token: await route.request().headerValue('x-spritebook-image-agent-token') })
     const next = await reply()
     try { await route.fulfill({ status: next.status ?? 200, json: next.json }) } catch { /* the page aborted this request */ }
   })
@@ -255,7 +255,7 @@ test('optimises free and four-field prompts through a local text model with stop
   expect(calls.length).toBe(before + 1)
   expect(await generatorPrompt(page)).toContain('Basic action: ##T01 idle, polished')
   expect(calls.length).toBe(before + 1)
-  const stored = await page.evaluate(() => localStorage.getItem('frameronin-sequence-optimizer'))
+  const stored = await page.evaluate(() => localStorage.getItem('spritebook-sequence-optimizer'))
   expect(JSON.parse(stored ?? 'null')).toEqual({ provider: 'ollama', model: 'gemma3', beforeGenerate: true })
   expect(stored).not.toContain(TOKEN)
 })
@@ -330,7 +330,7 @@ test('copies the prompt of the shown result and of archived results, and opens t
 })
 
 test('shows the Chinese guide and labels', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'zh'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'zh'))
   await openFreeSequence(page, '自由序列')
   await page.getByRole('button', { name: /说明$/ }).click()
   const guide = page.getByRole('dialog', { name: '自由序列 · 使用说明' })

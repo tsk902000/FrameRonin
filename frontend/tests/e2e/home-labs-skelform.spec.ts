@@ -6,14 +6,14 @@ test('sends stash images into the sandboxed SkelForm editor as textures', async 
   test.setTimeout(90_000)
   await page.addInitScript(() => {
     if (window !== window.top) return
-    localStorage.setItem('frameronin_lang', 'en')
+    localStorage.setItem('spritebook_lang', 'en')
     const canvas = document.createElement('canvas')
     canvas.width = 12
     canvas.height = 20
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = '#c03030'
     ctx.fillRect(2, 2, 8, 16)
-    sessionStorage.setItem('frameronin_stash', JSON.stringify([{ id: 'arm', url: canvas.toDataURL('image/png'), name: 'upper arm.png' }]))
+    sessionStorage.setItem('spritebook_stash', JSON.stringify([{ id: 'arm', url: canvas.toDataURL('image/png'), name: 'upper arm.png' }]))
   })
   await page.route(/^https?:\/\//, route => ['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort())
   await page.goto('/tool/skelForm')

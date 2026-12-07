@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Data folders saved under the app's old name move before any router opens them.
+from .legacy_paths import migrate_legacy_dirs
+
+migrate_legacy_dirs()
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -79,7 +84,7 @@ def _run_watermark_sync(job_id: str, video_path: str):
         _update_wm(job_id, status="failed", error={"code": "PROCESSING_ERROR", "message": str(e)})
 
 app = FastAPI(
-    title="PixelWork - 视频转序列帧",
+    title="SpriteBook - 视频转序列帧",
     version="1.6",
     description="上传视频后自动提取帧、抠图处理，生成序列帧 Sprite Sheet",
 )

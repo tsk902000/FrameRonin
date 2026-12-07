@@ -35,7 +35,7 @@ class HostedResultsTest(unittest.TestCase):
         self.enterContext(patch.object(hosted, "ROOT", self.root))
         self.enterContext(
             patch.dict(
-                os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": "test-local-" + "x" * 32}
+                os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": "test-local-" + "x" * 32}
             )
         )
         self.key = "fixture-hosted"
@@ -44,8 +44,8 @@ class HostedResultsTest(unittest.TestCase):
         )
         self.client.headers.update(
             {
-                "X-FrameRonin-Image-Agent-Token": "test-local-" + "x" * 32,
-                "X-FrameRonin-Hosted-Key": self.key,
+                "X-SpriteBook-Image-Agent-Token": "test-local-" + "x" * 32,
+                "X-SpriteBook-Hosted-Key": self.key,
             }
         )
         self.png = image("PNG")
@@ -105,7 +105,7 @@ class HostedResultsTest(unittest.TestCase):
         self.assertEqual(self.client.get(url).content, self.png)
         self.assertEqual(
             self.client.get(
-                url, headers={"X-FrameRonin-Hosted-Key": "other"}
+                url, headers={"X-SpriteBook-Hosted-Key": "other"}
             ).status_code,
             404,
         )
@@ -410,17 +410,17 @@ class HostedResultsTest(unittest.TestCase):
         )
         self.assertEqual(
             self.client.get(
-                url, headers={"X-FrameRonin-Image-Agent-Token": "wrong"}
+                url, headers={"X-SpriteBook-Image-Agent-Token": "wrong"}
             ).status_code,
             401,
         )
         self.assertEqual(
-            self.client.get(url, headers={"X-FrameRonin-Hosted-Key": ""}).status_code,
+            self.client.get(url, headers={"X-SpriteBook-Hosted-Key": ""}).status_code,
             400,
         )
         self.assertEqual(
             self.client.get(
-                url, headers={"X-FrameRonin-Hosted-Key": "test-local-" + "x" * 32}
+                url, headers={"X-SpriteBook-Hosted-Key": "test-local-" + "x" * 32}
             ).status_code,
             400,
         )

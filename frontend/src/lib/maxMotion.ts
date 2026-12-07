@@ -1,6 +1,6 @@
 import type { MotionData } from './npcMotion'
 
-import standard from '../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
+import standard from '../../../skills/spritebook-local/assets/hd2d/max-layouts.json'
 
 function sequences(width: number, height: number) {
   const layout = Object.values(standard.layouts).find(item => item.width === width && item.height === height)

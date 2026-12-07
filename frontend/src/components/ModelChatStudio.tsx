@@ -126,7 +126,7 @@ export default function ModelChatStudio({ onBack }: { onBack: () => void }) {
           options={[
             { label: 'Ollama', value: 'ollama' },
             { label: 'Alibaba Qwen', value: 'qwen' },
-            { label: l('FrameRonin top-up (GrsAI)', 'FrameRonin 代充（GrsAI）', 'FrameRonin チャージ（GrsAI）'), value: 'grsai' },
+            { label: l('SpriteBook top-up (GrsAI)', 'SpriteBook 代充（GrsAI）', 'SpriteBook チャージ（GrsAI）'), value: 'grsai' },
           ]}
         />
         <StudioConnection value={credentials} service={provider} disabled={busy} change={next => {

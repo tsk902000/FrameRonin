@@ -26,9 +26,9 @@ test('companion executes a saved graph and writes a portable filtered copy', asy
   })
   await writeFile(inputFile, Buffer.from(image, 'base64'))
   await writeFile(graphFile, JSON.stringify(graph))
-  const args = [join(repo, 'skills/frameronin-local/scripts/blueprint.mjs'),
+  const args = [join(repo, 'skills/spritebook-local/scripts/blueprint.mjs'),
     '--repo', repo, '--graph', graphFile, '--input', inputFile, '--output', output]
-  const env = { ...process.env, FRAMERONIN_E2E_BROWSER_CHANNEL: info.project.use.channel }
+  const env = { ...process.env, SPRITEBOOK_E2E_BROWSER_CHANNEL: info.project.use.channel }
   await promisify(execFile)(process.execPath, args, { env })
   const saved = await readFile(join(output, 'workflow.json'), 'utf8')
   expect(saved).not.toContain('private-fixture-field')
@@ -54,7 +54,7 @@ test('companion sends composition and the selected ordered reference to the chos
   test.setTimeout(90000)
   const repo = resolve(info.file, '../../../..')
   const runner = info.outputPath('blueprint.mjs')
-  await writeFile(runner, await readFile(join(repo, 'skills/frameronin-local/scripts/blueprint.mjs')))
+  await writeFile(runner, await readFile(join(repo, 'skills/spritebook-local/scripts/blueprint.mjs')))
   // frontend/package.json declares "type": "module"; give the CommonJS renderer double its own scope.
   await writeFile(info.outputPath('package.json'), JSON.stringify({ type: 'commonjs' }))
   // Run a local renderer double with Node. It records the real command-line files.
@@ -88,7 +88,7 @@ test('companion sends composition and the selected ordered reference to the chos
   await writeFile(graphFile,JSON.stringify(graph))
   const capture = info.outputPath('capture.json')
   const args = [runner,'--repo',repo,'--graph',graphFile,'--input',sources[0],'--input',sources[1],'--output',info.outputPath('out'),'--agent','claude','--python',process.execPath]
-  const env = {...process.env, BLUEPRINT_CAPTURE:capture, FRAMERONIN_E2E_BROWSER_CHANNEL:info.project.use.channel}
+  const env = {...process.env, BLUEPRINT_CAPTURE:capture, SPRITEBOOK_E2E_BROWSER_CHANNEL:info.project.use.channel}
   await promisify(execFile)(process.execPath,args,{env})
   const calls = await readFile(capture,'utf8')
   expect(calls.trim().split('\n').map(s => JSON.parse(s))).toEqual([{
@@ -116,7 +116,7 @@ test('companion sends composition and the selected ordered reference to the chos
 test('blueprint preflight checks file counts, graph size and cumulative image bytes before browser launch', async ({}, info) => {
   const repo = resolve(info.file, '../../../..')
   const graph = info.outputPath('graph.json')
-  const args = [join(repo,'skills/frameronin-local/scripts/blueprint.mjs'),'--repo',repo,'--graph',graph,'--output',info.outputPath('out')]
+  const args = [join(repo,'skills/spritebook-local/scripts/blueprint.mjs'),'--repo',repo,'--graph',graph,'--output',info.outputPath('out')]
   const run = (extra: string[]) => promisify(execFile)(process.execPath,[...args,...extra])
   await expect(run(Array.from({length:65},() => ['--input','missing.png']).flat())).rejects.toThrow(/Maximum 64 input/)
   const handle = await open(graph,'w')

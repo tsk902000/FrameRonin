@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     if (['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1') return route.abort()
     return route.continue()
   })
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 })
 
@@ -31,8 +31,8 @@ async function recover(page: Page, kind: string, result: Record<string, unknown>
   const requests: string[] = []
   await page.route('**/api/studio/hosted-results/**', async route => {
     const req = route.request()
-    expect(req.headers()['x-frameronin-hosted-key']).toBe('fixture-hosted-key')
-    expect(req.headers()['x-frameronin-image-agent-token']).toBe('fixture-local-token')
+    expect(req.headers()['x-spritebook-hosted-key']).toBe('fixture-hosted-key')
+    expect(req.headers()['x-spritebook-image-agent-token']).toBe('fixture-local-token')
     const path = new URL(req.url()).pathname
     requests.push(req.method() + ' ' + path)
     if (path === base) return route.fulfill({ json: { id, status: 'queued', queueAhead: 3 } })
@@ -45,7 +45,7 @@ async function recover(page: Page, kind: string, result: Record<string, unknown>
   await summary.click()
   const form = summary.locator('..')
   await form.getByLabel('Hosted job ID').fill(id)
-  await form.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+  await form.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
   await form.getByLabel('Local connection token').fill('fixture-local-token')
   await page.getByRole('button', { name: 'Check status' }).click()
   await expect(page.getByText(/Jobs ahead 3/)).toBeVisible()
@@ -120,7 +120,7 @@ test('Quick Reskin applies a recovered atlas to the loaded GIF and retains it af
   await page.route('**' + base + '/download/atlas.png', route => route.fulfill({ contentType: 'image/png', body: image }))
   await page.getByText('Recover a hosted job', { exact: true }).click()
   await page.getByLabel('Hosted job ID').fill('e2e-reskin')
-  await page.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+  await page.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
   await page.getByLabel('Local connection token').fill('fixture-local-token')
   await page.getByRole('button', { name: 'Recover files' }).click()
   const open = page.getByRole('button', { name: 'Open in this editor' })
@@ -165,14 +165,14 @@ test('Quick Reskin applies a recovered atlas to the loaded GIF and retains it af
 
 test('loads only advertised hosted tokens and replaces a selected token in the action prompt', async ({ page }) => {
   await page.route('**/api/studio/hosted-paid/sequence/presets', route => {
-    expect(route.request().headers()['x-frameronin-hosted-key']).toBe('fixture-hosted')
+    expect(route.request().headers()['x-spritebook-hosted-key']).toBe('fixture-hosted')
     return route.fulfill({ json: { tokens: ['##T01', '##自转多向'] } })
   })
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const summary = page.getByText('Recover a hosted job', { exact: true }).filter({ visible: true })
   await summary.click()
   const form = summary.locator('..')
-  await form.getByLabel('FrameRonin recharge key').fill('fixture-hosted')
+  await form.getByLabel('SpriteBook recharge key').fill('fixture-hosted')
   await form.getByLabel('Local connection token').fill('fixture-local')
   await form.getByText('Paid hosted sequence', { exact: true }).click()
   await form.getByRole('button', { name: 'Load hosted presets' }).click()
@@ -189,7 +189,7 @@ test('Paid sequence requires a separate approval and hands its hosted ID to reco
   const summary = page.getByText('Recover a hosted job', { exact: true }).filter({ visible: true })
   await summary.click()
   const form = summary.locator('..')
-  await form.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+  await form.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
   await form.getByLabel('Local connection token').fill('fixture-local-token')
   await form.getByText('Paid hosted sequence', { exact: true }).click()
   const calls: string[] = []
@@ -197,7 +197,7 @@ test('Paid sequence requires a separate approval and hands its hosted ID to reco
   const submitGate = new Promise<void>(resolve => { finishSubmit = resolve })
   await page.route('**/api/studio/hosted-paid/sequence/**', async route => {
     const req = route.request()
-    expect(req.headers()['x-frameronin-hosted-key']).toBe('fixture-hosted-key')
+    expect(req.headers()['x-spritebook-hosted-key']).toBe('fixture-hosted-key')
     const action = new URL(req.url()).pathname.split('/').pop()!
     calls.push(action)
     if (action === 'history') return route.fulfill({json: {jobs: [{id: 'retained-task', status: 'succeeded'}]}})
@@ -220,7 +220,7 @@ test('Paid sequence requires a separate approval and hands its hosted ID to reco
   await expect(approve).toBeEnabled()
   expect(calls).toEqual(['jobs', 'quote'])
   await approve.click()
-  await expect(form.getByLabel('FrameRonin recharge key')).toBeDisabled()
+  await expect(form.getByLabel('SpriteBook recharge key')).toBeDisabled()
   await expect(form.getByRole('button', { name: 'prior-task' })).toBeDisabled()
   finishSubmit()
   await expect(form.getByLabel('Hosted job ID')).toHaveValue('new-task')
@@ -262,7 +262,7 @@ test('Recharge Free Image requires one-image authorization and recovers the same
     const path = new URL(req.url()).pathname
     calls.push(path)
     expect(req.headers()['x-grsai-key']).toBe('fixture-provider-key')
-    expect(req.headers()['x-frameronin-image-agent-token']).toBe('fixture-bridge-token')
+    expect(req.headers()['x-spritebook-image-agent-token']).toBe('fixture-bridge-token')
     if (path.endsWith('/job-7')) {
       expect(req.postDataJSON()).toEqual({route: 'domestic'})
       return route.fulfill({json: {id: 'job-7', status: 'succeeded', image: 'data:image/png;base64,' + image.toString('base64')}})

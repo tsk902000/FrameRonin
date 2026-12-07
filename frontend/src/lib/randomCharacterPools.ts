@@ -1,4 +1,4 @@
-// Original FrameRonin character option pools. Each entry is "中文|English|日本語"; a leading "*" marks
+// Original SpriteBook character option pools. Each entry is "中文|English|日本語"; a leading "*" marks
 // an unusual option that the "regular" filter leaves out. The option arrays live in the randomCharacterPools*.ts
 // modules; this file keeps the field order, groups and labels.
 import {

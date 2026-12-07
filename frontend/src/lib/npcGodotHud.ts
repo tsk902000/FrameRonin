@@ -1,4 +1,4 @@
-// GDScript for the FrameRonin NPC runtime HUD: party status with portraits and
+// GDScript for the SpriteBook NPC runtime HUD: party status with portraits and
 // HP bars, a quest tracker, a paged dialogue panel with portrait, emote tags and
 // optional text-to-speech, a shop window, a numbered quick-action bar and short
 // notices. Roles call it via "npc_hud".
@@ -396,7 +396,7 @@ const EMOTE_IDS = `[${NPC_EMOTES.map(id => JSON.stringify(id)).join(', ')}]`
 
 export function npcHudScript(): string {
   return `extends CanvasLayer
-## FrameRonin NPC runtime HUD.
+## SpriteBook NPC runtime HUD.
 
 ${HUD_TEXT}
 

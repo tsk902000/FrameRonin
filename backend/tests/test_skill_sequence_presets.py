@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "skills/frameronin-local/scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills/spritebook-local/scripts"
 with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     import production
     import sequence_presets

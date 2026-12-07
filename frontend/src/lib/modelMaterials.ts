@@ -42,7 +42,7 @@ export function addPlanarUVs(doc: Document, primitive: Primitive) {
 
 export function addMaterialTexture(doc: Document, index: number, name: string, planar = true) {
   const original = index === -1 ? null : doc.getRoot().listMaterials()[index]
-  const material = original ?? doc.createMaterial('FrameRonin material')
+  const material = original ?? doc.createMaterial('SpriteBook material')
   for (const prim of primitives(doc)) {
     if (prim.getMaterial() !== original) continue
     if (planar) addPlanarUVs(doc, prim)

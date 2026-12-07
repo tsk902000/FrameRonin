@@ -1,4 +1,4 @@
-// Runtime proxies for FrameRonin NPC scenes. A proxy is a light marker that keeps
+// Runtime proxies for SpriteBook NPC scenes. A proxy is a light marker that keeps
 // the NPC's spawn point and instantiates the full NPC scene only while it is on
 // screen or close to the camera; far away it frees the scene again and keeps the
 // NPC's state (HP, defeat, position) so it comes back as it was left. An instance
@@ -110,7 +110,7 @@ func _on_instance_gone() -> void:
 `
 
 const PROXY_3D = `extends Node3D
-## FrameRonin NPC runtime proxy (3D). Holds an NPC scene and instantiates it only near the camera.
+## SpriteBook NPC runtime proxy (3D). Holds an NPC scene and instantiates it only near the camera.
 ${PROXY_SHARED}
 func _make_notifier():
     var watcher := VisibleOnScreenNotifier3D.new()
@@ -126,7 +126,7 @@ func camera_distance() -> float:
 `
 
 const PROXY_2D = `extends Node2D
-## FrameRonin NPC runtime proxy (2D). Holds an NPC scene and instantiates it only near the camera.
+## SpriteBook NPC runtime proxy (2D). Holds an NPC scene and instantiates it only near the camera.
 const PIXELS_PER_METER := 36.0
 ${PROXY_SHARED}
 func _make_notifier():

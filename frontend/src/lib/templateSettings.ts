@@ -20,7 +20,7 @@ export type LayoutSource = typeof LAYOUT_SOURCES[number]
 export const MAX_TEMPLATE_COUNT = 8
 export const MAX_DESCRIPTION_LENGTH = 1200
 const MAX_PROMPT_LENGTH = 4000
-const STORAGE_PREFIX = 'frameronin.templateSettings.'
+const STORAGE_PREFIX = 'spritebook.templateSettings.'
 
 export const IMPORTED_BODY_LIMIT = MAX_PROMPT_LENGTH - MAX_DESCRIPTION_LENGTH - 1
 
@@ -161,7 +161,7 @@ function characterLines(template: ApiTemplate, settings: TemplateSettings, plan:
   ]
 }
 
-/** Builds the original FrameRonin request text for one draw. */
+/** Builds the original SpriteBook request text for one draw. */
 export function composeTemplatePrompt(template: ApiTemplate, settings: TemplateSettings, plan: ReferencePlan, description = settings.description): string {
   const text = description.trim().slice(0, MAX_DESCRIPTION_LENGTH)
   if (settings.importedBody) return [settings.importedBody, text].filter(Boolean).join('\n')

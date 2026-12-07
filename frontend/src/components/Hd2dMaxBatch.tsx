@@ -95,7 +95,7 @@ export default function Hd2dMaxBatch({ references, checking, noWeapons, poseGuid
     setBusy(true)
     setError('')
     try {
-      await navigator.locks.request('frameronin-max-batch', { ifAvailable: true }, async lock => {
+      await navigator.locks.request('spritebook-max-batch', { ifAvailable: true }, async lock => {
         if (!lock) throw new Error(c.busy)
         const saved = await batchCheckpoint()
         const base = saved && (saved.revision ?? saved.id)

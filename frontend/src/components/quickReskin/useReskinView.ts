@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 
 export type ReskinView = 'sequence' | 'advanced'
 
-const VIEW_KEY = 'frameronin-quick-reskin-view'
+const VIEW_KEY = 'spritebook-quick-reskin-view'
 
 function readView(): ReskinView {
   try { return localStorage.getItem(VIEW_KEY) === 'advanced' ? 'advanced' : 'sequence' } catch { return 'sequence' }

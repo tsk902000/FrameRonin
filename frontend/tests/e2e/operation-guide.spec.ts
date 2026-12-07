@@ -9,7 +9,7 @@ const locales = [
 ]
 for (const locale of locales) {
   test('searches steps and opens the matched tool in ' + locale.lang, async ({page}) => {
-    await page.addInitScript(lang => localStorage.setItem('frameronin_lang',lang),locale.lang)
+    await page.addInitScript(lang => localStorage.setItem('spritebook_lang',lang),locale.lang)
     await page.route('**/api/local-matte', route=>route.fulfill({json:{ready:false}}))
     await page.goto('/')
     await page.getByRole('button',{name:locale.title,exact:true}).click()
@@ -60,7 +60,7 @@ test('rebuilt tools are described as the local tools they open', () => {
 for (const [languageIndex,locale] of locales.entries()) {
   test('opens a module in every guide family in ' + locale.lang, async ({page}) => {
     test.setTimeout(100_000)
-    await page.addInitScript(lang=>localStorage.setItem('frameronin_lang',lang),locale.lang)
+    await page.addInitScript(lang=>localStorage.setItem('spritebook_lang',lang),locale.lang)
     await page.route('**/api/local-matte', route=>route.fulfill({json:{ready:false}}))
     const destinationsToCheck: [string, string, string][] = [
       ['generate','快速换皮 / 一键生图简单版','input[type=file][multiple]'],

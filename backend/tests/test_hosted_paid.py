@@ -20,8 +20,8 @@ class PaidSequenceTest(unittest.TestCase):
         app.include_router(paid.router)
         self.client = self.enterContext(TestClient(app, base_url="http://localhost", client=("127.0.0.1", 42)))
         token = "local-test-" + "x" * 32
-        self.enterContext(patch.dict(os.environ, FRAMERONIN_IMAGE_AGENT_TOKEN=token))
-        self.client.headers.update({"X-FrameRonin-Image-Agent-Token": token, "X-FrameRonin-Hosted-Key": "fixture"})
+        self.enterContext(patch.dict(os.environ, SPRITEBOOK_IMAGE_AGENT_TOKEN=token))
+        self.client.headers.update({"X-SpriteBook-Image-Agent-Token": token, "X-SpriteBook-Hosted-Key": "fixture"})
         self.enterContext(patch.object(paid, "quotes", {}))
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(paid, "HISTORY", Path(root) / "history.sqlite3"))
@@ -63,16 +63,16 @@ class PaidSequenceTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         authorize = lambda uses: self.client.post(self.base + "/submit", json={"ticket": quote["ticket"], "approvedUses": uses})
         self.assertEqual(authorize(1).status_code, 409)
-        self.client.headers["X-FrameRonin-Hosted-Key"] = "different"
+        self.client.headers["X-SpriteBook-Hosted-Key"] = "different"
         self.assertEqual(authorize(9).status_code, 409)
-        self.client.headers["X-FrameRonin-Hosted-Key"] = "fixture"
+        self.client.headers["X-SpriteBook-Hosted-Key"] = "fixture"
         self.assertEqual(authorize(9).json()["id"], "my-job")
         body = json.loads(self.calls[-1].content)
         self.assertEqual((body["expectedUses"], body["quality"], body["paidMode"]), (9, "optus", True))
         self.assertEqual(authorize(9).status_code, 409)
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(self.client.get(self.base + "/jobs").json(), {"ids": ["my-job"]})
-        self.client.headers["X-FrameRonin-Hosted-Key"] = "different"
+        self.client.headers["X-SpriteBook-Hosted-Key"] = "different"
         self.assertEqual(self.client.get(self.base + "/jobs").json(), {"ids": []})
 
     def test_presets_returns_only_valid_distinct_tokens(self):

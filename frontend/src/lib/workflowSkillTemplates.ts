@@ -1,6 +1,6 @@
 /**
  * Original starter blueprints in `public/workflow-templates/*.json` (also shipped in
- * `skills/frameronin-local/assets/workflows`). They cover the same jobs as the hosted
+ * `skills/spritebook-local/assets/workflows`). They cover the same jobs as the hosted
  * skill's nine templates but are authored locally.
  */
 import type { Lang } from '../i18n/locales'

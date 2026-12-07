@@ -93,7 +93,7 @@ const pixel = (page: Page, x: number, y: number) => page.getByLabel('Tile map ca
   Array.from((element as HTMLCanvasElement).getContext('2d')!.getImageData(px, py, 1, 1).data).join(','), [x, y])
 
 test('groups a palette rectangle as a prop and stamps it as one undoable placement', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {
@@ -136,7 +136,7 @@ test('groups a palette rectangle as a prop and stamps it as one undoable placeme
 })
 
 test('refuses props wider than the loader allows and reloads a project with a prop at the size limit', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {
@@ -188,7 +188,7 @@ async function solidPng(page: Page, color: string): Promise<Buffer> {
 
 test('a stamped prop with a grass background grows a grass ring on dirt in one undo step', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByLabel('Map columns').fill('5')

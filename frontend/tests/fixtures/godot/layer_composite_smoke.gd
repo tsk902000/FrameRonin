@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin Smart Layer Composer Godot export.
+## Headless smoke test for a SpriteBook Smart Layer Composer Godot export.
 ## Run: godot --headless --path <project> --script res://layer_composite_smoke.gd
 ## Checks that the combined scene loads, that every layer has the same number of
 ## frames and keeps playing in lockstep, and that the per-frame weapon scene loads.

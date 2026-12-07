@@ -11,13 +11,13 @@ from backend.app import image_agents
 from backend.app.main import app
 
 TOKEN = "test-" + "y" * 32
-AUTH = {"X-FrameRonin-Image-Agent-Token": TOKEN}
+AUTH = {"X-SpriteBook-Image-Agent-Token": TOKEN}
 PAYLOAD = {"provider": "codex", "prompt": "A pixel-art lantern"}
 
 
 class ImageAgentConcurrencyTest(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        env = patch.dict(os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN})
+        env = patch.dict(os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": TOKEN})
         env.start()
         self.addCleanup(env.stop)
         self.client = httpx.AsyncClient(

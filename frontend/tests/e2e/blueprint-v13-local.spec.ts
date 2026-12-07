@@ -124,9 +124,9 @@ test('keeps input pixels immutable across offsets, uses PNG mask alpha, and chec
 })
 
 test('places hidden matte with M and renders both numbered copy outputs', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   await expect(page.getByText('Perfect matte', { exact: true })).toHaveCount(0)
   await page.keyboard.down('m')

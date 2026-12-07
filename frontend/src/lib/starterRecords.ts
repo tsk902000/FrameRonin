@@ -23,7 +23,7 @@ export interface StarterRecord extends StoredRecord {
   origin?: 'sceneDraw'
 }
 
-export const starterRecords = createRecordStore<StarterRecord>('frameronin-starter-records', {
+export const starterRecords = createRecordStore<StarterRecord>('spritebook-starter-records', {
   maxItems: 60,
   maxBytes: 200 * 1024 * 1024,
   sizeOf: record => record.raw.size + record.outputs.reduce((sum, output) => sum + output.blob.size, 0),

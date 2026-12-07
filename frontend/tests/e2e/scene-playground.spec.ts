@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 test('places generated scenery and an imported NPC, plays dialogue, and restores a portable project', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button', { name:'Scene Playground', exact:true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL())
@@ -58,7 +58,7 @@ test('places generated scenery and an imported NPC, plays dialogue, and restores
 })
 
 test('uses a generated character and rejects remote image references before displaying them', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Scene Playground', exact: true }).click()
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL())
@@ -77,7 +77,7 @@ test('uses a generated character and rejects remote image references before disp
   await expect(player).toHaveAttribute('src', png)
   let requests = 0
   await page.route('https://example.invalid/**', route => { requests++; return route.abort() })
-  const bad = { format: 'frameronin-scene/1', background: 'https://example.invalid/tracker.png',
+  const bad = { format: 'spritebook-scene/1', background: 'https://example.invalid/tracker.png',
     actors: [{ id: 'player', x: 50, y: 50, name: 'Player', dialogue: '', art: null }] }
   await page.locator('input[accept=".json"]').setInputFiles({ name: 'external.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) })
   await expect(page.getByRole('alert')).toBeVisible()
@@ -86,7 +86,7 @@ test('uses a generated character and rejects remote image references before disp
 })
 
 test('optional NPC model conversation uses the chosen local relay without replacing authored dialogue', async ({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(()=>localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Scene Playground',exact:true}).click()
   await page.getByRole('button',{name:'Add NPC'}).click()
@@ -94,7 +94,7 @@ test('optional NPC model conversation uses the chosen local relay without replac
   await page.getByLabel('Dialogue').fill('The last ferry leaves at dusk.')
   const body:{messages:{text:string}[];provider:string;model:string}[]=[]
   await page.route('**/api/studio/chat',route=>{
-    expect(route.request().headers()['x-frameronin-image-agent-token']).toBe('fixture')
+    expect(route.request().headers()['x-spritebook-image-agent-token']).toBe('fixture')
     expect(route.request().headers()['x-model-studio-key']).toBeUndefined()
     body.push(route.request().postDataJSON())
     return route.fulfill({json:{text:'Find the red boat by the pier.'}})

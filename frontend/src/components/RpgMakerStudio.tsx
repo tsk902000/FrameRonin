@@ -9,7 +9,7 @@ import RpgMakerFormatPanel from './RpgMakerFormatPanel'
 
 type Entry = { id: string; title: string; engines: readonly RpgEngine[]; kind: RpgKind; size: string; format?: RpgSheetFormat; templateId?: string }
 
-const FAVORITES_KEY = 'frameronin-rpgmaker-favorites'
+const FAVORITES_KEY = 'spritebook-rpgmaker-favorites'
 /** Engine and kind of the RPG Maker templates in the shared template catalogue. */
 const TEMPLATE_META: Readonly<Record<string, { engines: readonly RpgEngine[]; kind: RpgKind }>> = {
   'rpgmaker-v1': { engines: ['MV', 'MZ'], kind: 'walk' }, 'rpgmaker-v1-1': { engines: ['MV', 'MZ'], kind: 'walk' },

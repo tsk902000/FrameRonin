@@ -26,7 +26,7 @@ async function chooseLayout(page: Page, label: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('HD-2D Max and Full Action 2000 results open in Quick Reskin as local sources', async ({ page }) => {
@@ -69,7 +69,7 @@ test('a recovered hosted Perfect Directions sheet opens in Character Turnaround 
   await history.getByText('Recover a hosted job').click()
   await history.getByLabel('Job type').selectOption('directions')
   await history.getByLabel('Hosted job ID').fill('job42')
-  await history.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+  await history.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
   await history.getByLabel('Local connection token').fill('fixture-local-token')
   await history.getByRole('button', { name: 'Recover files' }).click()
   const files = history.getByRole('status')
@@ -124,7 +124,7 @@ test('a recovered complex Perfect Directions job opens as a complex result, with
   }
   async function recover(scope: Locator, id: string) {
     await scope.getByLabel('Hosted job ID').fill(id)
-    await scope.getByLabel('FrameRonin recharge key').fill('fixture-hosted-key')
+    await scope.getByLabel('SpriteBook recharge key').fill('fixture-hosted-key')
     await scope.getByLabel('Local connection token').fill('fixture-local-token')
     await scope.getByRole('button', { name: 'Recover files' }).click()
     await expect(scope.getByRole('status')).toContainText('diagonal-directions.png')

@@ -15,7 +15,7 @@ import { HOSTED_CHARACTER, hostedOriginalName, hostedStarterRecord } from '../li
 import { useStarterDraws } from './starter/useStarterDraws'
 import { useStarterForm, type StarterSettings } from './starter/useStarterForm'
 
-const TEMPLATE_KEY = 'frameronin.starterCharacter.template'
+const TEMPLATE_KEY = 'spritebook.starterCharacter.template'
 
 function storedTemplate(): StarterTemplateId {
   try {

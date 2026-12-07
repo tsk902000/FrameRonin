@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 
-const token = 'fixture-frameronin-e2e-valid-token'
+const token = 'fixture-spritebook-e2e-valid-token'
 type Rect = [x: number, y: number, w: number, h: number, color: string]
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 async function makePng(page: Page, width: number, height: number, background: string, rects: Rect[]): Promise<Buffer> {
@@ -282,7 +282,7 @@ test('region repaint stays available in the template dialog and does not add a r
   await dialog.getByLabel('Image description').fill('Blue square')
   await dialog.getByRole('button', { name: 'Repaint selection' }).click()
   const output = dialog.getByRole('link', { name: 'Download image' })
-  await expect(output).toHaveAttribute('download', 'frameronin-codex-repaint.png')
+  await expect(output).toHaveAttribute('download', 'spritebook-codex-repaint.png')
   const pixels = await output.evaluate(async link => {
     const bitmap = await createImageBitmap(await (await fetch((link as HTMLAnchorElement).href)).blob())
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
@@ -311,7 +311,7 @@ test('hosted cavalry uses one reviewed publisher ticket and retrieves the same j
   const png = await page.goto('/').then(() => makePng(page, 32, 32, '#ffffff', []))
   await page.route('**/api/studio/protected-templates/**', route => {
     const req = route.request()
-    expect(req.headers()['x-frameronin-hosted-key']).toBe('fixture-studio')
+    expect(req.headers()['x-spritebook-hosted-key']).toBe('fixture-studio')
     const path = new URL(req.url()).pathname.split('/').pop()
     if (path === 'prepare') {
       expect(req.postDataJSON()).toMatchObject({ template: 'three-kingdoms-cavalry', description: 'Blue cavalry', account: 'studio' })
@@ -341,7 +341,7 @@ test('hosted cavalry uses one reviewed publisher ticket and retrieves the same j
 
 test('publisher credentials stay unavailable on a non-loopback deployment', async ({ page, baseURL }) => {
   const forwarded: string[] = []
-  await page.route('https://frameronin.example/**', async route => {
+  await page.route('https://spritebook.example/**', async route => {
     const target = new URL(route.request().url())
     if (target.pathname.startsWith('/api/studio/protected-templates/')) {
       forwarded.push(target.pathname)
@@ -350,11 +350,11 @@ test('publisher credentials stay unavailable on a non-loopback deployment', asyn
     const response = await route.fetch({ url: baseURL + target.pathname + target.search })
     return route.fulfill({ response })
   })
-  await page.goto('https://frameronin.example/api-image')
+  await page.goto('https://spritebook.example/api-image')
   await page.getByRole('button', { name: 'Three Kingdoms cavalry', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Three Kingdoms cavalry', exact: true })
   await dialog.getByText('Publisher template', { exact: true }).click()
-  await expect(dialog.getByText('Open the local FrameRonin app to use publisher credentials.')).toBeVisible()
+  await expect(dialog.getByText('Open the local SpriteBook app to use publisher credentials.')).toBeVisible()
   await expect(dialog.getByLabel('Publisher API key')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Prepare one hosted image' })).toHaveCount(0)
   expect(forwarded).toEqual([])

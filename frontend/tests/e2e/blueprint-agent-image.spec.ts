@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
-const testToken = 'fixture-frameronin-blueprint-token'
+const testToken = 'fixture-spritebook-blueprint-token'
 const prompt = 'A tiny cloaked cartographer in pixel art.'
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAACm53kpAAAAfklEQVR4nGNgoAF4stvpPy3MHVFgNBCpAMgORDtV6f/Y8IjQD1IICjlsmBhDhrR+mOY5/qpYMSFDhrr+AXfAQOvHm3yISUZDXT/YgHILKTiGaUIWI+SAoawfwwBYiJLrgKGmf8BjYKD1D3ghNND6cTYgiG1QDHX9o2AUjEAAABF7ATrjYC5jAAAAAElFTkSuQmCC',
@@ -30,9 +30,9 @@ async function connect(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
 })
 
@@ -40,7 +40,7 @@ test('requires explicit Run and round-trips prompt-only generation settings with
   let submissions = 0
   await page.route('**/api/image-agents/generate', async (route) => {
     submissions += 1
-    expect(await route.request().headerValue('X-FrameRonin-Image-Agent-Token')).toBe(testToken)
+    expect(await route.request().headerValue('X-SpriteBook-Image-Agent-Token')).toBe(testToken)
     expect(route.request().postDataJSON()).toEqual({ provider: 'claude', prompt })
     await route.fulfill({ contentType: 'image/png', body: png })
   })

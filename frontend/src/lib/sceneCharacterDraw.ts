@@ -14,7 +14,7 @@ export function drawCharacterBrief(uniform: boolean) {
 
 async function tavernDB() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('frameronin-scene-tavern', 1)
+    const request = indexedDB.open('spritebook-scene-tavern', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('characters', { keyPath: 'id' }).createIndex('createdAt', 'createdAt')
     request.onsuccess = () => { const db = request.result; db.onversionchange = () => db.close(); resolve(db) }
     request.onerror = () => reject(request.error)

@@ -75,16 +75,16 @@ function infiniteMapMonsterScanPlugin(): Plugin {
   }
 }
 
-const apiPort = Number(process.env.FRAMERONIN_API_PORT ?? 8000)
+const apiPort = Number(process.env.SPRITEBOOK_API_PORT ?? 8000)
 if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
-  throw new Error('FRAMERONIN_API_PORT must be an integer between 1 and 65535.')
+  throw new Error('SPRITEBOOK_API_PORT must be an integer between 1 and 65535.')
 }
 
 // The editor runs in an opaque-origin frame. Only its immutable public assets need anonymous CORS.
 function editorAssets(req: IncomingMessage, res: ServerResponse, next: () => void) {
   const url = req.url ?? ''
-  const skelform = /^\/(?:FrameRonin\/)?skelform-0\.9\.1\/(?:SkelForm(?:_bg\.wasm|\.js)|_skell(?:ina|ington)\.skf|en\.json|ffmpeg-wasm\/(?:814\.ffmpeg\.js|ffmpeg-core\.(?:js|wasm)|ffmpeg\.js))$/.test(url)
-  if (skelform || /^\/(?:FrameRonin\/)?photocraft-0\.10\.0\/(?:photocraft-web-boot-a223668ac1e11b19(?:\.js|_bg\.wasm)|app\/(?:parts\.txt|photocraft-web\.js|photocraft-web-6020ded28f149c6b\.part-aa))$/.test(req.url ?? '')) {
+  const skelform = /^\/(?:SpriteBook\/)?skelform-0\.9\.1\/(?:SkelForm(?:_bg\.wasm|\.js)|_skell(?:ina|ington)\.skf|en\.json|ffmpeg-wasm\/(?:814\.ffmpeg\.js|ffmpeg-core\.(?:js|wasm)|ffmpeg\.js))$/.test(url)
+  if (skelform || /^\/(?:SpriteBook\/)?photocraft-0\.10\.0\/(?:photocraft-web-boot-a223668ac1e11b19(?:\.js|_bg\.wasm)|app\/(?:parts\.txt|photocraft-web\.js|photocraft-web-6020ded28f149c6b\.part-aa))$/.test(req.url ?? '')) {
     res.setHeader('Access-Control-Allow-Origin', '*')
   }
   next()
@@ -108,7 +108,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  base: process.env.GITHUB_ACTIONS ? '/FrameRonin/' : '/',
+  base: process.env.GITHUB_ACTIONS ? '/SpriteBook/' : '/',
   server: {
     port: 5173,
     proxy: {

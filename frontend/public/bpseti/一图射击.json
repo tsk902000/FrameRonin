@@ -1,6 +1,6 @@
 {
   "version": 13,
-  "presetName": "一图射击 · shooter frames (FrameRonin local)",
+  "presetName": "一图射击 · shooter frames (SpriteBook local)",
   "nodes": [
     { "id": "shoot-resize", "type": "resize", "params": { "w": 192, "h": 192, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
     { "id": "shoot-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },

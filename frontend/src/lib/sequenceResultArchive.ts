@@ -42,7 +42,7 @@ export interface SequenceResultArchive {
 
 async function access<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('frameronin-sequence-archive', 1)
+    const request = indexedDB.open('spritebook-sequence-archive', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('results', { keyPath: 'name' })
     request.onerror = () => reject(request.error)
     request.onsuccess = () => resolve(request.result)

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 })
 test('changing the Alibaba workspace starts a separate chat history', async ({ page }) => {
@@ -34,9 +34,9 @@ test('GrsAI uses the selected route and starts fresh when it changes', async ({ 
     return route.fulfill({ json: { text: 'A forest.' } })
   })
   await page.getByRole('button', { name: 'Model Chat', exact: true }).click()
-  await page.getByRole('radio', { name: /FrameRonin top-up/ }).check()
+  await page.getByRole('radio', { name: /SpriteBook top-up/ }).check()
   await page.getByLabel('Local bridge token').fill('fixture-bridge')
-  await page.getByLabel('FrameRonin top-up / GrsAI key').fill('fixture-grsai')
+  await page.getByLabel('SpriteBook top-up / GrsAI key').fill('fixture-grsai')
   await expect(page.getByLabel('Model ID')).toHaveValue('gemini-3.1-pro')
   await page.getByRole('button', { name: 'Write a pixel-art forest scene prompt' }).click()
   const message = page.getByRole('textbox', { name: 'Message', exact: true })
@@ -138,7 +138,7 @@ test('independent tabs retain both Beijing text jobs and resume a task missing f
   page,
 }) => {
   const second = await context.newPage()
-  await second.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await second.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await second.goto('/')
   let sequence = 0
   await context.route('**/api/studio/video', (route) =>
@@ -157,13 +157,13 @@ test('independent tabs retain both Beijing text jobs and resume a task missing f
   }
   await Promise.all([page, second].map((tab) => tab.getByRole('button', { name: 'Submit billable Wan job' }).click()))
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('frameronin.wan.jobs.v1') || '[]').length))
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('spritebook.wan.jobs.v1') || '[]').length))
     .toBe(2)
   await page.getByLabel('Task ID from this workspace').fill('recovered-task')
   await page.getByRole('button', { name: 'Resume by task ID' }).click()
   await expect(page.getByLabel('Local job history')).toHaveValue('recovered-task')
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('frameronin.wan.jobs.v1') || '[]').length))
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('spritebook.wan.jobs.v1') || '[]').length))
     .toBe(3)
 })
 

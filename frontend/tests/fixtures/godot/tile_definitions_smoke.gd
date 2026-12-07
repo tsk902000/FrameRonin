@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin tile map export whose atlas is baked from tile definitions.
+## Headless smoke test for a SpriteBook tile map export whose atlas is baked from tile definitions.
 ## Run: godot --headless --path <project> --script res://tile_definitions_smoke.gd
 ## Checks that the scene and TileSet load, that map cells point at the baked tiles, and that the
 ## baked atlas holds the composite tile (green top over a cut-off red bottom), its proxy and its copy.

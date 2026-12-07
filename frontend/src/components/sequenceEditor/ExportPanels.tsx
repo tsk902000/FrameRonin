@@ -69,7 +69,7 @@ const PROBLEM_COPY: Record<ActionNameProblem, keyof SequenceEditorCopy> = {
   empty: 'nameEmpty', long: 'nameLong', characters: 'nameCharacters', reserved: 'nameReserved', trailing: 'nameTrailing',
 }
 
-/** Downloads <name>.png and <name>.json (TexturePacker / Aseprite hash frames and meta plus the FrameRonin sheet fields). */
+/** Downloads <name>.png and <name>.json (TexturePacker / Aseprite hash frames and meta plus the SpriteBook sheet fields). */
 export function NamedExportPanel({ exportFrames, columns, busy, run, copy }: ExportPanelProps) {
   const [name, setName] = useState('')
   const problem = actionNameProblem(name)

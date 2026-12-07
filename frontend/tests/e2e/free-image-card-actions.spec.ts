@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 type Rect = [number, number, number, number, string]
 
 async function openFreeImage(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
@@ -253,7 +253,7 @@ test('cards run the fine editor inside the canvas and hand off to Perfect Direct
 
   // A reload restores the unsaved canvas from the browser cache.
   await expect.poll(() => page.evaluate(() => new Promise<number>(resolve => {
-    const request = indexedDB.open('frameronin-free-image', 1)
+    const request = indexedDB.open('spritebook-free-image', 1)
     request.onsuccess = () => {
       const db = request.result
       if (!db.objectStoreNames.contains('canvas')) { db.close(); resolve(0); return }

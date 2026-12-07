@@ -26,7 +26,7 @@ async function blankPng(page: Page, width: number, height: number): Promise<Buff
  */
 async function openWithAgent(page: Page, { failures = 3, tile = png }: { failures?: number; tile?: Buffer } = {}) {
   let count = 0
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     count += 1

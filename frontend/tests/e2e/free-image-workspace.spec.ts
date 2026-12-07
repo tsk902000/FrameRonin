@@ -27,7 +27,7 @@ function installFakeFolder() {
 }
 
 async function openFreeImage(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.addInitScript(installFakeFolder)
   await page.goto('/')
   await page.keyboard.press('z')

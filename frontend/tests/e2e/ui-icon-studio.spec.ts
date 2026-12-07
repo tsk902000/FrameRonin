@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
-const token = 'fixture-frameronin-e2e-valid-token'
+const token = 'fixture-spritebook-e2e-valid-token'
 type Rect = [x: number, y: number, w: number, h: number, colour: string]
 
 /** Encode a PNG in the browser so fixtures need no image dependency. */
@@ -58,11 +58,11 @@ async function chooseOption(page: Page, label: string, option: string) {
 }
 
 async function stashNames(page: Page) {
-  return page.evaluate(() => (JSON.parse(sessionStorage.getItem('frameronin_stash') || '[]') as { name?: string }[]).map(item => item.name))
+  return page.evaluate(() => (JSON.parse(sessionStorage.getItem('spritebook_stash') || '[]') as { name?: string }[]).map(item => item.name))
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 })
 
@@ -295,8 +295,8 @@ test('imports a PNG from the agent dialog into the session history', async ({ pa
 })
 
 test('shows the workshop in Chinese with its own quick prompts', async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem('frameronin_lang', 'zh'))
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'zh'))
+  await page.evaluate(() => localStorage.setItem('spritebook_lang', 'zh'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'zh'))
   await page.reload()
   await page.getByRole('button', { name: 'UI&图标', exact: true }).click()
   await expect(page.getByRole('heading', { name: /UI & 图标工坊/ })).toBeVisible()

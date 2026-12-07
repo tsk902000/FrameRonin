@@ -12,7 +12,7 @@ import PausableGif from './officialEffects/PausableGif'
 import { useEffectFavorites } from './officialEffects/useEffectFavorites'
 import { EFFECT_COLOR_PRESETS, effectUiCopy } from './officialEffects/effectUiCopy'
 import { clearEffectDraft, effectVersionLabel, effectVersions, loadEffectDraft, saveEffectDraft, type EffectDraft } from '../lib/officialEffectVariants'
-import records from '../../../skills/frameronin-local/assets/effects/official-catalog.json'
+import records from '../../../skills/spritebook-local/assets/effects/official-catalog.json'
 
 const catalogue: OfficialEffect[] = records
 const copy = {

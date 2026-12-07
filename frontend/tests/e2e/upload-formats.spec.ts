@@ -10,7 +10,7 @@ async function dropBytes(page: Page, megabytes: number, name: string) {
 }
 
 test('Sheet Pro accepts JFIF and 30 MB drops, and reports larger ones instead of dropping them silently', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/ronin-pro?feature=sheetPro')
   const input = page.locator('input[type=file]').first()
   expect(await input.getAttribute('accept')).toContain('.jfif')
@@ -21,7 +21,7 @@ test('Sheet Pro accepts JFIF and 30 MB drops, and reports larger ones instead of
 })
 
 test('sprite sheet and GIF converter pickers list JFIF', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/tool/spritesheet')
   const accepts = await page.locator('input[type=file]').evaluateAll(inputs => inputs.map(input => input.getAttribute('accept') ?? ''))
   expect(accepts.some(accept => accept.includes('.jfif'))).toBe(true)

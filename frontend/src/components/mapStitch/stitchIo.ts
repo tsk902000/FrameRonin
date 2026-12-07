@@ -26,7 +26,7 @@ async function fetchAsset(path: string): Promise<Blob> {
   return response.blob()
 }
 
-/** Original FrameRonin characters bundled with the app (frontend/public/characters). */
+/** Original SpriteBook characters bundled with the app (frontend/public/characters). */
 export async function fetchLocalCharacters(which: 'all' | 'one'): Promise<{ characters: GodotCharacter[]; license: string }> {
   const chosen = which === 'one' ? LOCAL_CHARACTERS.slice(0, 1) : LOCAL_CHARACTERS
   const characters = await Promise.all(chosen.map(async ({ id, name }) => ({

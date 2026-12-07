@@ -44,7 +44,7 @@ async function attachMain(page: Page, name: string, bytes: Buffer) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 })
@@ -64,7 +64,7 @@ test('warns about edge risk, adds and undoes padding, and edits placement with k
   await expect(warning).toBeVisible()
   await page.getByRole('button', { name: 'Don’t remind me' }).click()
   await expect(warning).toHaveCount(0)
-  expect(await page.evaluate(() => localStorage.getItem('frameronin-sequence-padding-reminder'))).toBe('off')
+  expect(await page.evaluate(() => localStorage.getItem('spritebook-sequence-padding-reminder'))).toBe('off')
 
   await page.getByRole('button', { name: 'Preview pose canvases' }).click()
   await expect(page.getByText('64 × 64 · #00ffff')).toBeVisible()

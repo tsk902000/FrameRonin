@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('offers a local ladder strip matching the side-view B1 sheet beside the two original zombie motion briefs', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.route('https://frameronin.com/base/**', route => route.abort())
   const cases = [

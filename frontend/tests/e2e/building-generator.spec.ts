@@ -103,8 +103,8 @@ test('version 1 recipes migrate to version 2 and invalid files are rejected', ()
   }
   const layout = readBuildingLayout(layoutDocument({ recipe: migrated, overrides: { b2: { x: 3, rotY: 90, y: 1.5, floors: 2, classId: 'wx-shop' } } }))
   expect(layout.overrides).toEqual({ b2: { x: 3, rotY: 90, y: 1.5, floors: 2, classId: 'wx-shop' } })
-  expect(() => readBuildingLayout({ format: 'frameronin-building-layout', version: 2, recipe: migrated, overrides: { hack: {} } })).toThrow()
-  expect(() => readBuildingLayout({ format: 'frameronin-building-layout', version: 2, recipe: migrated, overrides: { b1: { rotY: 'x' } } })).toThrow()
+  expect(() => readBuildingLayout({ format: 'spritebook-building-layout', version: 2, recipe: migrated, overrides: { hack: {} } })).toThrow()
+  expect(() => readBuildingLayout({ format: 'spritebook-building-layout', version: 2, recipe: migrated, overrides: { b1: { rotY: 'x' } } })).toThrow()
 })
 
 test('every town layout lays real streets with street-facing, non-overlapping mixed plots around a clear plaza', () => {
@@ -206,7 +206,7 @@ test('scene writer places the town at any origin on a height callback with rotat
     expect(m[9]).toBeCloseTo(b.x, 3)
   })
   expect(t.buildings[1]).toMatchObject({ rotY: 90, y: 1.5, overridden: true })
-  expect(scene).toContain(`metadata/frameronin_class = "${t.buildings[0].classId}"`)
+  expect(scene).toContain(`metadata/spritebook_class = "${t.buildings[0].classId}"`)
   expect(scene).toContain('emission_enabled = true')
   expect(scene).toMatch(/type="OmniLight3D"/)
   const sloped = renderTownScene(t, { heightAt: x => x * 0.2 })
@@ -271,7 +271,7 @@ function canvasStats(canvas: Locator) {
 
 test('builds a walled wuxia town from presets and grouped parameters, exports it and keeps favourites', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   const canvas = page.getByLabel('Building preview')
   const search = page.getByLabel('Search presets (name, roof, floors, balcony…)')
@@ -291,13 +291,13 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
   await choose(page, 'Enclosure', 'City wall with gates')
   await expect(page.getByRole('status').filter({ hasText: 'buildings' })).toContainText('10 buildings')
   const saved = JSON.parse(await downloaded(page, 'Save layout JSON'))
-  expect(saved).toMatchObject({ format: 'frameronin-building-layout', version: 3, recipe: { classId: 'wx-inn', layout: 'lane', center: 'well', enclosure: 'wall', mixClasses: true }, overrides: {} })
+  expect(saved).toMatchObject({ format: 'spritebook-building-layout', version: 3, recipe: { classId: 'wx-inn', layout: 'lane', center: 'well', enclosure: 'wall', mixClasses: true }, overrides: {} })
   const day = await canvasStats(canvas)
   expect(day.filled).toBeGreaterThan(30_000)
   const scene = await downloaded(page, 'Export Godot scene')
   expect(scene.match(/type="StaticBody3D" parent="Buildings"/g)).toHaveLength(10)
-  expect(scene).toContain('metadata/frameronin_class = "gate-wall"')
-  expect(scene).toContain('metadata/frameronin_class = "landmark-well"')
+  expect(scene).toContain('metadata/spritebook_class = "gate-wall"')
+  expect(scene).toContain('metadata/spritebook_class = "landmark-well"')
   expect(scene).toContain('[node name="Street1_0" type="MeshInstance3D" parent="Streets"]')
   // A day export still carries the lamps and glow, switched off until the TownLights node sees night.
   expect(scene).toContain('[node name="TownLights" type="Node" parent="."]\nscript = SubResource("TownLightsScript")\nnight = false')
@@ -322,7 +322,7 @@ test('builds a walled wuxia town from presets and grouped parameters, exports it
 
 test('the preset library filters by look, counts every original preset and applies a seasonal preset of a new class', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   const library = page.getByRole('region', { name: 'Preset library' })
   await choose(page, 'Preset style', 'All styles')
@@ -337,7 +337,7 @@ test('the preset library filters by look, counts every original preset and appli
 
 test('selects, drags, rotates and raises a building with undo and redo, then round-trips the layout JSON', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   const canvas = page.getByLabel('Building preview')
   await page.getByRole('button', { name: 'Top', exact: true }).click()
@@ -378,14 +378,14 @@ test('selects, drags, rotates and raises a building with undo and redo, then rou
   expect(JSON.parse(await downloaded(page, 'Save layout JSON')).recipe).toMatchObject({
     version: 2, style: 'wuxia', classId: 'wx-pavilion', layout: 'grid', count: 6, catalogue: LEGACY_CATALOGUE_WAVE,
   })
-  await loader.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-building-layout","version":2}') })
+  await loader.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"spritebook-building-layout","version":2}') })
   await expect(page.getByRole('alert')).toContainText('Choose a valid building layout or recipe (.json).')
   await testInfo.attach('settlement.tscn', { body: scene, contentType: 'text/plain' })
 })
 
 test('colour and lighting changes keep building edits, geometry changes drop them in one undoable step', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   const canvas = page.getByLabel('Building preview'), heading = page.getByRole('heading', { name: 'Building generator', exact: true })
   await page.getByRole('button', { name: 'Top', exact: true }).click()
@@ -437,7 +437,7 @@ test('colour and lighting changes keep building edits, geometry changes drop the
 })
 
 // ---------- day/night lamps and curved eaves ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_PROBLEMS = /SCRIPT ERROR|ERROR:|WARNING:|Parse Error/
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
@@ -547,7 +547,7 @@ test('the scene writer swaps primitive eaves for ArrayMesh surfaces in the layou
 
 test('the preview switches eaves and time of day, and Godot runs the exported town with lamps that follow time_of_day', async ({ page }, testInfo) => {
   test.setTimeout(6 * 60_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   const canvas = page.getByLabel('Building preview')
   const pixels = () => canvas.evaluate((c: HTMLCanvasElement) => Array.from(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 64 === 0)))
@@ -563,11 +563,11 @@ test('the preview switches eaves and time of day, and Godot runs the exported to
   const scene = await downloaded(page, 'Export Godot scene')
   expect(scene).toContain('[sub_resource type="ArrayMesh"')
   expect(scene).toContain('night = true')
-  if (!GODOT || !existsSync(GODOT)) { testInfo.annotations.push({ type: 'godot', description: 'Set FRAMERONIN_GODOT to run the scene in Godot' }); return }
+  if (!GODOT || !existsSync(GODOT)) { testInfo.annotations.push({ type: 'godot', description: 'Set SPRITEBOOK_GODOT to run the scene in Godot' }); return }
   const dir = testInfo.outputPath('godot-town')
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, 'settlement.tscn'), scene)
-  await writeFile(join(dir, 'project.godot'), 'config_version=5\n\n[application]\nconfig/name="FrameRonin town"\n')
+  await writeFile(join(dir, 'project.godot'), 'config_version=5\n\n[application]\nconfig/name="SpriteBook town"\n')
   await copyFile('tests/fixtures/godot/town_lights_smoke.gd', join(dir, 'town_lights_smoke.gd'))
   const imported = await runGodot(['--headless', '--path', dir, '--import'])
   expect(imported.output).not.toMatch(GODOT_PROBLEMS)
@@ -669,7 +669,7 @@ test('a mixed town saved before the third wave rebuilds unchanged, and a re-roll
   expect(current.catalogue).toBe(CATALOGUE_WAVE)
   // Saved by the 89-class catalogue: the recipe records no wave, and b2 was turned in the editor.
   const saved = Object.fromEntries(Object.entries(current).filter(([key]) => key !== 'catalogue'))
-  const read = readBuildingLayout({ format: 'frameronin-building-layout', version: 3, recipe: saved, overrides: { b2: { rotY: 30 } } })
+  const read = readBuildingLayout({ format: 'spritebook-building-layout', version: 3, recipe: saved, overrides: { b2: { rotY: 30 } } })
   expect(read.recipe).toEqual({ ...current, catalogue: LEGACY_CATALOGUE_WAVE })
   // The classes and positions the 89-class catalogue generated for this recipe (base commit 7601b04), so b2's edit lands on the same building.
   const legacy = buildTown(read.recipe, read.overrides)
@@ -707,13 +707,13 @@ test('a moat town carries every gate street over the water on a gallery or pier 
       expect(Math.min(...gates.map(g => Math.hypot(g.x - b.x, g.z - b.z))), `${style} ${b.id} sits beyond its gate`).toBeCloseTo(7, 0)
       expect(b.parts.map(p => p.name)).toEqual(expect.arrayContaining(style === 'wuxia' ? ['Deck', 'GalleryPost0R'] : ['Deck', 'RampL', 'RampR']))
     }
-    expect(renderTownScene(t)).toContain(`metadata/frameronin_class = "${bridge}"`)
+    expect(renderTownScene(t)).toContain(`metadata/spritebook_class = "${bridge}"`)
   }
 })
 
 test('edits one building’s roof and width from the parameter panel and saves them in the layout JSON', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await openGenerator(page)
   await choose(page, 'Town layout', 'Main street')
   await page.getByLabel('Building', { exact: true }).click()

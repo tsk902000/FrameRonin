@@ -204,7 +204,7 @@ async function decode(page: Page, png: Buffer, points: number[][]): Promise<Rgba
 
 test('Max viewer adds eyes with a per-cell nudge, saves them to the result and undoes them', async ({ page }) => {
   test.setTimeout(120000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const { png, bodies } = await chibiSheet(page)
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()

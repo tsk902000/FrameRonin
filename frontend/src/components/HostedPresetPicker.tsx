@@ -16,7 +16,7 @@ export default function HostedPresetPicker({ hostedKey, token, disabled, onPick 
     setResult({ status: 'loading' })
     try {
       const response = await fetch('/api/studio/hosted-paid/sequence/presets', { cache: 'no-store', credentials: 'omit', redirect: 'error',
-        headers: { 'X-FrameRonin-Hosted-Key': hostedKey.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim() } })
+        headers: { 'X-SpriteBook-Hosted-Key': hostedKey.trim(), 'X-SpriteBook-Image-Agent-Token': token.trim() } })
       if (!response.ok) throw new Error()
       const { tokens } = await response.json()
       if (!Array.isArray(tokens) || !tokens.every(value => typeof value === 'string')) throw new Error()

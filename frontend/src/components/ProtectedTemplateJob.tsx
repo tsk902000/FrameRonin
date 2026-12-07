@@ -24,7 +24,7 @@ const isLoopback = () => ['localhost', '127.0.0.1', '[::1]'].includes(window.loc
 export default function ProtectedTemplateJob(props: Props) {
   const { lang } = useLanguage()
   if (!isLoopback()) return <details><summary>{strings[lang][0]}</summary>
-    <p>{{ en: 'Open the local FrameRonin app to use publisher credentials.', zh: '请打开本机 FrameRonin 应用以使用官方密钥。', ja: '公式キーを使用するにはローカルの FrameRonin を開いてください。' }[lang]}</p>
+    <p>{{ en: 'Open the local SpriteBook app to use publisher credentials.', zh: '请打开本机 SpriteBook 应用以使用官方密钥。', ja: '公式キーを使用するにはローカルの SpriteBook を開いてください。' }[lang]}</p>
   </details>
   return <LocalProtectedTemplateJob {...props} />
 }
@@ -58,7 +58,7 @@ function LocalProtectedTemplateJob({ id, settings, role, disabled, onImage, onBu
     active.current = controller
     setPoll(false); setBusy(true); onBusy(true); setMessage('')
     const signal = controller.signal
-    const headers = { 'Content-Type': 'application/json', 'X-FrameRonin-Hosted-Key': key.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim() }
+    const headers = { 'Content-Type': 'application/json', 'X-SpriteBook-Hosted-Key': key.trim(), 'X-SpriteBook-Image-Agent-Token': token.trim() }
     async function call(path: string, body?: object) {
       const response = await fetch('/api/studio/protected-templates/' + path, {
         method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,

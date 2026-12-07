@@ -111,4 +111,4 @@ export function roninNavigationTarget(id: string | null): RoninProNavigation | u
   return feature && Object.hasOwn(RONIN_FEATURE_NAVIGATION, feature) ? RONIN_FEATURE_NAVIGATION[feature] : undefined
 }
 
-export const RONIN_PRO_BACK: RoninProLabel = { zh: '返回 RoninPro', en: 'Back to RoninPro', ja: 'RoninPro へ戻る' }
+export const RONIN_PRO_BACK: RoninProLabel = { zh: '返回 SpriteBook Pro', en: 'Back to SpriteBook Pro', ja: 'SpriteBook Pro へ戻る' }

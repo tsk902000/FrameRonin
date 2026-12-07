@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import type { ImgHTMLAttributes } from 'react'
 
-const STASH_DRAG_TYPE = 'application/x-frameronin-stash-url'
+const STASH_DRAG_TYPE = 'application/x-spritebook-stash-url'
 
 interface StashableImageProps extends ImgHTMLAttributes<HTMLImageElement> {
   src: string

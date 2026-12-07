@@ -43,6 +43,14 @@ export function setFrameGrip(config: WeaponConfig, actionId: string, frame: numb
   return { ...config, frameGrips: { ...config.frameGrips, [actionId]: { ...(config.frameGrips[actionId] ?? {}), [frame]: point } } }
 }
 
+/** Mirrors one action's hand-placed grips left-right, to follow its frames after they were flipped. */
+export function mirrorGrips(config: WeaponConfig, actionId: string, cell: number): WeaponConfig {
+  const grips = config.frameGrips[actionId]
+  if (!grips) return config
+  const mirrored = Object.fromEntries(Object.entries(grips).map(([frame, [x, y]]) => [frame, [cell - x, y] as [number, number]]))
+  return { ...config, frameGrips: { ...config.frameGrips, [actionId]: mirrored } }
+}
+
 export function clearFrameGrips(config: WeaponConfig, actionId: string): WeaponConfig {
   const rest = Object.fromEntries(Object.entries(config.frameGrips).filter(([id]) => id !== actionId))
   return { ...config, frameGrips: rest }

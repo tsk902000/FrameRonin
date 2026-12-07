@@ -1,9 +1,9 @@
 import { TILE_MAP_MAX_BRUSH } from './tileLayers'
 
-const DB_NAME = 'frameronin-tile-autosave'
+const DB_NAME = 'spritebook-tile-autosave'
 const STORE = 'projects'
 const KEY = 'current'
-const PREFS_KEY = 'frameronin-tile-preferences'
+const PREFS_KEY = 'spritebook-tile-preferences'
 
 export interface TileAutosave {
   savedAt: number

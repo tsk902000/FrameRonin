@@ -87,7 +87,7 @@ function ModelFields({ settings, onChange, copy }: SettingsProps) {
         }}>
           <option value="ollama">Ollama</option>
           <option value="qwen">Alibaba Model Studio</option>
-          <option value="grsai">FrameRonin / GrsAI</option>
+          <option value="grsai">SpriteBook / GrsAI</option>
         </select>
       </label>
       <label className="fan-world-field">

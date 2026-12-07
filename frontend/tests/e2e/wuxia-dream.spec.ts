@@ -20,7 +20,7 @@ import { wuxiaHints } from '../../src/lib/wuxiaGodotScript'
 import { footprintCorners } from '../../src/lib/buildingMath'
 
 // ---------- helpers ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 180_000
 const GODOT_ERRORS = /SCRIPT ERROR|ERROR:|Parse Error/
 
@@ -280,10 +280,10 @@ test('built-in placeholder figures are original sheets with front and back rows 
 
 // ---------- page ----------
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
-const DRAFT_KEY = 'frameronin.wuxiaDream.project'
+const DRAFT_KEY = 'spritebook.wuxiaDream.project'
 
 async function enterWuxia(page: Page) {
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
@@ -344,7 +344,7 @@ test('the browser draft survives a trip to another tool: the last edit is kept, 
 })
 
 test('an unreadable draft is set aside and offered for download instead of being overwritten', async ({ page }) => {
-  const broken = JSON.stringify({ format: 'frameronin-wuxia-dream', version: 1, seed: 'Lost town', world: { seed: 'elsewhere' } })
+  const broken = JSON.stringify({ format: 'spritebook-wuxia-dream', version: 1, seed: 'Lost town', world: { seed: 'elsewhere' } })
   await openWuxia(page, broken)
   await expect(page.getByRole('alert').filter({ hasText: 'could not be read' })).toBeVisible()
   await expect(page.getByLabel('Shared seed')).toHaveValue('青石镇')
@@ -354,7 +354,7 @@ test('an unreadable draft is set aside and offered for download instead of being
   // New work is drafted as usual; the old text stays in its own key.
   await page.getByLabel('Shared seed').fill('Fresh start')
   await expect.poll(async () => (await storedDraft(page)).seed).toBe('Fresh start')
-  expect(await page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.unreadableDraft'))).toBe(broken)
+  expect(await page.evaluate(() => localStorage.getItem('spritebook.wuxiaDream.unreadableDraft'))).toBe(broken)
 })
 
 /** Centre of the dashed selection outline the town editor draws around the selected building. */
@@ -542,20 +542,20 @@ test('builds world, town and roster on one seed, saves and reloads the project, 
   await editRoster(page)
 
   const saved = JSON.parse(await downloadText(page, 'Save project JSON'))
-  expect(saved).toMatchObject({ format: 'frameronin-wuxia-dream', version: 1, seed: SEED, world: { seed: SEED, exportScale: 1 }, town: { facing: 'road', recipe: { seed: seedNumber(SEED) }, overrides: { b1: { y: 1 } } } })
+  expect(saved).toMatchObject({ format: 'spritebook-wuxia-dream', version: 1, seed: SEED, world: { seed: SEED, exportScale: 1 }, town: { facing: 'road', recipe: { seed: seedNumber(SEED) }, overrides: { b1: { y: 1 } } } })
   expect(saved.roster.map((a: { source: string; npcId: string; name: string }) => [a.source, a.npcId, a.name])).toEqual([
     ['library', 'lin-feng', 'Lin Feng'], ['library', 'lin-feng', 'Su Yan'], ['placeholder', '', 'Rival'], ['placeholder', '', 'Innkeeper']])
   expect(saved.roster[0].lines).toEqual(['The road brought me here.', 'I am looking for an old friend.'])
   expect(saved.roster[3].gameplay.items.at(-1)).toEqual({ name: 'Plum wine', price: 4, heal: 1 })
   expect(saved.roster[2].gameplay.aggroRadius).toBe(9)
   const { format, ...body } = saved
-  expect(format).toBe('frameronin-wuxia-dream')
+  expect(format).toBe('spritebook-wuxia-dream')
   expect(readWuxiaProject(JSON.stringify(saved))).toEqual(body)
 
   // Change things, reject a broken file, then load the saved project back.
   await page.getByLabel('Shared seed').fill('Somewhere else')
   await page.getByRole('article', { name: 'Hero · player' }).getByLabel('Hero · player Name').fill('Nobody')
-  await page.getByLabel('Load project JSON').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"frameronin-wuxia-dream","version":9}') })
+  await page.getByLabel('Load project JSON').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"spritebook-wuxia-dream","version":9}') })
   await expect(page.getByRole('alert').filter({ hasText: 'This file is not a valid Wuxia Dream project.' })).toBeVisible()
   await page.getByLabel('Load project JSON').setInputFiles({ name: 'project.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) })
   await expect(page.getByLabel('Shared seed')).toHaveValue(SEED)
@@ -570,7 +570,7 @@ test('builds world, town and roster on one seed, saves and reloads the project, 
   const zip = await JSZip.loadAsync(await readFile(file))
   await checkExport(zip, saved)
 
-  if (!GODOT || !existsSync(GODOT)) { testInfo.annotations.push({ type: 'godot', description: 'Set FRAMERONIN_GODOT to run the export in Godot' }); return }
+  if (!GODOT || !existsSync(GODOT)) { testInfo.annotations.push({ type: 'godot', description: 'Set SPRITEBOOK_GODOT to run the export in Godot' }); return }
   const dir = testInfo.outputPath('godot-wuxia')
   await extractZip(zip, dir)
   await importAndRun(dir, 'Wuxia Dream')
@@ -603,7 +603,7 @@ async function checkExport(zip: JSZip, saved: Record<string, unknown>): Promise<
   expect(town).toMatch(/type="OmniLight3D" parent="Lights"/)
   expect(town).toContain('[sub_resource type="ArrayMesh"')
   expect(town).toMatch(/\[node name="Footing" type="MeshInstance3D" parent="Buildings\/B1_/)
-  expect(await text('world/environment.gd')).toContain('add_to_group("frameronin_environment")')
+  expect(await text('world/environment.gd')).toContain('add_to_group("spritebook_environment")')
   expect(await text('world/world.tscn')).toContain('up_vector_enabled = false')
   for (const glb of ['world/terrain.glb', 'world/roads.glb']) {
     const bytes = await zip.file(glb)!.async('nodebuffer')
@@ -629,7 +629,7 @@ async function checkExport(zip: JSZip, saved: Record<string, unknown>): Promise<
 }
 
 test('a plain World Generator export imports and runs in Godot without errors', async ({ page }, testInfo) => {
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * 60_000)
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()

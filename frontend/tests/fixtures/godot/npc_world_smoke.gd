@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for the FrameRonin NPC tile-world sample.
+## Headless smoke test for the SpriteBook NPC tile-world sample.
 ## Run: godot --headless --path <project> --script res://npc_world_smoke.gd
 ## Checks that ground chunks are filled around the camera and erased far behind it, that
 ## the actors and props share y-sorted layers, that the camera follows the player on dry

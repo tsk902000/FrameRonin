@@ -8,8 +8,8 @@ export interface ImageEngineSettings {
   provider: ImageAgent
 }
 
-export const ENGINE_SETTINGS_FORMAT = 'frameronin-image-engine/1'
-const STORAGE_KEY = 'frameronin-image-engine'
+export const ENGINE_SETTINGS_FORMAT = 'spritebook-image-engine/1'
+const STORAGE_KEY = 'spritebook-image-engine'
 const MAX_SETTINGS_BYTES = 16 * 1024
 const AGENTS: readonly ImageAgent[] = ['codex', 'antigravity', 'claude']
 export const DEFAULT_ENGINE_SETTINGS: ImageEngineSettings = { provider: 'codex' }

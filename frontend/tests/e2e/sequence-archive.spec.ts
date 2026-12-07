@@ -9,7 +9,7 @@ async function download(page: Page, button: Locator) {
 }
 
 test('reopens the named current variant with its original, selected frames, timing, and prompt history', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   async function enter() {
     await page.goto('/')
     await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
@@ -69,7 +69,7 @@ test('reopens the named current variant with its original, selected frames, timi
 })
 
 test('browses, searches, sorts and pages archived results, backs them up, clears the cache and re-imports without duplicates', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   const sheet = await page.evaluate(() => {
@@ -110,7 +110,7 @@ test('browses, searches, sorts and pages archived results, backs them up, clears
   const backup = await JSZip.loadAsync(await download(page, page.getByRole('button', { name: 'Export locally' })))
   const manifest = JSON.parse(await backup.file('manifest.json')!.async('string'))
   // Version 2 adds saved references and the pose canvas; version 1 backups still import (checked below).
-  expect(manifest).toMatchObject({ format: 'frameronin-sequence-archive', version: 2 })
+  expect(manifest).toMatchObject({ format: 'spritebook-sequence-archive', version: 2 })
   expect(manifest.entries.map((entry: { name: string }) => entry.name).sort()).toEqual(['Alpha walk', 'Beta jump'])
   expect(backup.file(manifest.entries[0].original)).toBeTruthy()
   const backupBytes = await backup.generateAsync({ type: 'nodebuffer' })

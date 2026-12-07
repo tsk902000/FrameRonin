@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test'
 import JSZip from 'jszip'
 
 test('Free Sequence applies local AI per native frame and retains the original atlas', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.route('**/api/local-matte', route => route.request().method() === 'GET'
-    ? (process.env.FRAMERONIN_TEST_REAL_MATTE === '1' ? route.continue() : route.fulfill({json:{ready:true,model:'u2netp'}}))
+    ? (process.env.SPRITEBOOK_TEST_REAL_MATTE === '1' ? route.continue() : route.fulfill({json:{ready:true,model:'u2netp'}}))
     : route.fallback())
   await page.getByRole('button',{name:'Free Sequence', exact:true}).click()
   const source = await page.evaluate(() => {
@@ -25,8 +25,8 @@ test('Free Sequence applies local AI per native frame and retains the original a
     return canvas.toDataURL().split(',')[1]
   })
   const dimensions: number[][] = []
-  // Set FRAMERONIN_TEST_REAL_MATTE=1 when Vite proxies a local API with the checkpoint installed.
-  const real = process.env.FRAMERONIN_TEST_REAL_MATTE === '1'
+  // Set SPRITEBOOK_TEST_REAL_MATTE=1 when Vite proxies a local API with the checkpoint installed.
+  const real = process.env.SPRITEBOOK_TEST_REAL_MATTE === '1'
   await page.route('**/api/local-matte', async route => {
     if (route.request().method() === 'GET') return route.fallback()
     const body = route.request().postDataBuffer()!
@@ -63,7 +63,7 @@ test('Free Sequence applies local AI per native frame and retains the original a
 })
 
 test('Free Sequence explains native setup and can recheck after installing', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   let status = 403
   let ready = false
   await page.route('**/api/local-matte', route =>

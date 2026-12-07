@@ -111,7 +111,7 @@ export async function packMotionProject(texture: ArrayBuffer, data: MotionData, 
   zip.file('character.tres', frames)
   zip.file('project.godot', `config_version=5
 [application]
-config/name="FrameRonin Character"
+config/name="SpriteBook Character"
 run/main_scene="res://preview.tscn"
 config/features=PackedStringArray("4.0", "GL Compatibility")
 [display]

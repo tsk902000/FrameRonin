@@ -30,9 +30,9 @@ async function pixels(page: Page, png: Buffer) {
 }
 
 test('split overlapping tiles retain the original pixels through loading and saving a Map Stitch project', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Large Map Split', { exact: true }).click()
   const base64 = await page.evaluate(async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="37" height="23"><path fill="#ac3256" fill-opacity=".5" d="M0 0h37v23H0z"/><path fill="#29bb84" d="M3 2l32 17H0z"/></svg>'
@@ -100,9 +100,9 @@ test('split overlapping tiles retain the original pixels through loading and sav
 })
 
 test('single-pixel map opens as a one-tile project and rejects an oversized header', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Large Map Split', { exact: true }).click()
   const data = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

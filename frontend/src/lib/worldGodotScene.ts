@@ -110,13 +110,13 @@ export interface RegionSceneInfo { detail: boolean }
 
 /**
  * How world.tscn holds its terrain. Three layouts: static single (terrain.glb + HeightMapShape3D), static tiled
- * (`regions`) and editable single (`editable`, the add-on's FrameRoninTerrain). An editable terrain is one mesh, so
+ * (`regions`) and editable single (`editable`, the add-on's SpriteBookTerrain). An editable terrain is one mesh, so
  * `editable` and `regions` never come together.
  */
 export interface WorldSceneFiles {
   water: boolean
   roads: boolean
-  /** Terrain is the FrameRonin Terrain add-on's FrameRoninTerrain node, built from terrain.project.json (editable in Godot). */
+  /** Terrain is the SpriteBook Terrain add-on's SpriteBookTerrain node, built from terrain.project.json (editable in Godot). */
   editable?: boolean
   /** Region-tiled terrain (terrain_regions.gd and regions/) instead of terrain.glb with one HeightMapShape3D. */
   regions?: RegionSceneInfo
@@ -126,7 +126,7 @@ export interface WorldSceneFiles {
 
 /** TerrainData reads the paint layers (materials, holes, wetness) through terrain_layers.gd in every world export. */
 const WORLD_LAYER_PROPS: readonly string[] = ['data_path = "res://world/terrain.project.json"', 'world_data_path = "res://world/world.data.json"']
-/** Collision node the FrameRonin Terrain add-on generates under its FrameRoninTerrain node. */
+/** Collision node the SpriteBook Terrain add-on generates under its SpriteBookTerrain node. */
 export const EDITABLE_TERRAIN_COLLISION = 'Terrain/TerrainBody/Shape'
 
 /** The imported terrain.glb with the splat material, and a HeightMapShape3D on Ground; returns TerrainData's paths. */
@@ -143,7 +143,7 @@ function addStaticTerrain(scene: SceneText, world: GeneratedWorld, material: str
   return ['collision_path = NodePath("../Ground/Shape")', 'mesh_path = NodePath("../Terrain")']
 }
 
-/** A FrameRoninTerrain node that builds its mesh and collision from terrain.project.json; returns TerrainData's paths. */
+/** A SpriteBookTerrain node that builds its mesh and collision from terrain.project.json; returns TerrainData's paths. */
 function addEditableTerrain(scene: SceneText, material: string): string[] {
   const node = scene.ext('Script', `res://addons/${GODOT_ADDON_DIRS.terrain}/terrain_node.gd`)
   scene.node('Terrain', { type: 'Node3D' }, '.', ['script = ' + node, 'data_path = "res://world/terrain.project.json"', 'material = ' + material])
@@ -174,7 +174,7 @@ function addSea(scene: SceneText, world: GeneratedWorld): void {
 }
 
 /**
- * world/world.tscn: terrain (static GLB, region-tiled, or the add-on's editable FrameRoninTerrain), collision, the
+ * world/world.tscn: terrain (static GLB, region-tiled, or the add-on's editable SpriteBookTerrain), collision, the
  * data node with the paint layers, water, roads, paths, markers, vegetation and navigation.
  */
 export function worldScene(world: GeneratedWorld, files: WorldSceneFiles): string {

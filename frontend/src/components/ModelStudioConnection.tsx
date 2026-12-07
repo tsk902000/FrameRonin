@@ -34,7 +34,7 @@ export function StudioConnection({
             <option value="global">{l('International route','国际线路','海外')}</option>
           </select>
         </label>
-        <label>{l('FrameRonin top-up / GrsAI key','FrameRonin 代充 / GrsAI Key','FrameRonin チャージ / GrsAI キー')}{' '}
+        <label>{l('SpriteBook top-up / GrsAI key','SpriteBook 代充 / GrsAI Key','SpriteBook チャージ / GrsAI キー')}{' '}
           <Input.Password autoComplete="off" disabled={disabled} value={value.grsaiKey} onChange={e => input('grsaiKey', e.target.value)} />
         </label>
       </>}

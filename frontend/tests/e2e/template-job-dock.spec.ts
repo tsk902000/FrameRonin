@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-const token = 'fixture-frameronin-e2e-dock-token'
+const token = 'fixture-spritebook-e2e-dock-token'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('https://frameronin.com/base/**', route => route.abort())
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true } }))
   await page.route('**/api/image-agents/concurrency', route => route.fulfill({ json: { limit: 2 } }))

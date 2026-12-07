@@ -44,7 +44,7 @@ test.describe('editors', () => {
   test.use({ viewport: { width: 1900, height: 1500 } })
 
   test('advanced blueprint nodes get labelled editors instead of raw parameter keys', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
     await page.goto('/ronin-pro?feature=customWorkflow')
     const nodes = [
       { id: 'matte', type: 'perfectMatte', x: 20, y: 20, params: {} },

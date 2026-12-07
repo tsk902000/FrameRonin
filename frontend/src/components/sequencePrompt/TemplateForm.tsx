@@ -71,7 +71,7 @@ export default function TemplateForm({ template, onInsert }: Props) {
   const [values, setValues] = useState(() => initialValues(template, lang))
   const set = (id: string, value: string) => setValues(previous => ({ ...previous, [id]: value }))
   const invalid = invalidFields(template, values)
-  const storageKey = 'frameronin.sequenceTemplateBody.' + template.id
+  const storageKey = 'spritebook.sequenceTemplateBody.' + template.id
   const [body, setBody] = useState(() => {
     try { return sessionStorage.getItem(storageKey) ?? '' } catch { return '' }
   })

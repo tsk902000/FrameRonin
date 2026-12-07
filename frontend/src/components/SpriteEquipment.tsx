@@ -224,7 +224,7 @@ export default function SpriteEquipment({onBack, onContinue, initialOperation = 
       {busy && <Button onClick={() => controller.current?.abort()}>{l('Cancel','取消','キャンセル')}</Button>}
       {progress && <span role="status">{progress}</span>}
     </Flex>
-    {!browser && !local && <Alert type="info" title={l('Open FrameRonin on localhost to connect to your CLI.','请在 localhost 打开 FrameRonin 以连接本地 CLI。','CLI に接続するには localhost で FrameRonin を開いてください。')}/>}
+    {!browser && !local && <Alert type="info" title={l('Open SpriteBook on localhost to connect to your CLI.','请在 localhost 打开 SpriteBook 以连接本地 CLI。','CLI に接続するには localhost で SpriteBook を開いてください。')}/>}
     {!browser && connection.agents && !connected && <Alert type="warning" title={l('Selected CLI is unavailable.','所选 CLI 不可用。','選択した CLI は使用できません。')}/>}
     {error && <Alert type="error" title={error}/>}
     {results.length > 0 && <Flex wrap gap={8}>{results.map((file,index) => <label key={file.name}>

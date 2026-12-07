@@ -1,6 +1,6 @@
 // Directional NPCs from the two direction tools: Action Pack jobs and Perfect Eight Directions results are packed into
 // one sprite sheet with 4- or 8-direction clip sets, saved to the NPC library, previewed per direction in the NPC
-// studio and, with FRAMERONIN_GODOT set, played by the exported Godot 2D and 3D bodies with the same picks.
+// studio and, with SPRITEBOOK_GODOT set, played by the exported Godot 2D and 3D bodies with the same picks.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
@@ -14,11 +14,11 @@ import { planDirectionalSheet, sampleFrames, type DirectionalSource } from '../.
 import type { NpcRecord } from '../../src/lib/npcLibraryArchive'
 import { buildNpcGodotProject } from '../../src/lib/npcGodotProject'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 async function home(page: Page): Promise<void> {
@@ -46,7 +46,7 @@ async function atlas(page: Page, columns: number, rows: number, size: number): P
 async function storedRecord(page: Page, id: string): Promise<{ npc: NpcEntry; sprite: Buffer }> {
   const stored = await page.evaluate(async key => {
     const db = await new Promise<IDBDatabase>((done, fail) => {
-      const open = indexedDB.open('frameronin-npc-library')
+      const open = indexedDB.open('spritebook-npc-library')
       open.onsuccess = () => done(open.result)
       open.onerror = () => fail(open.error)
     })
@@ -193,7 +193,7 @@ test('Action Pack registers a directional NPC that the studio previews per direc
   }
 
   if (!GODOT || !existsSync(GODOT)) {
-    test.info().annotations.push({ type: 'godot', description: 'Godot run skipped: set FRAMERONIN_GODOT to a Godot 4 console binary' })
+    test.info().annotations.push({ type: 'godot', description: 'Godot run skipped: set SPRITEBOOK_GODOT to a Godot 4 console binary' })
     return
   }
   const walkerRecord: NpcRecord = { npc, pack: 'action-pack', sprite: sprite as unknown as Blob, savedAt: 1 }

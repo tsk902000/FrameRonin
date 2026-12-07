@@ -13,7 +13,7 @@ import { monoScriptMeta, prefabMeta, spriteTextureMeta, textAssetMeta, unityNumb
 
 /** Ground and objects are the highest order of their band: each tile gets its own order below it (see tileSortingOrders). */
 export const UNITY_SORTING = { ground: -10, objects: -2, adjust: -1, occlusion: 90, top: 100 } as const
-export const UNITY_ANNOTATIONS_FORMAT = 'frameronin-map-stitch-unity-annotations'
+export const UNITY_ANNOTATIONS_FORMAT = 'spritebook-map-stitch-unity-annotations'
 export const UNITY_PIXELS_PER_UNIT = 1
 
 export interface UnityMapInput {
@@ -52,7 +52,7 @@ function packageWriter(name: string): PackageWriter {
     chunks.push(...tarMember(`${guid}/pathname`, utf8.encode(path)), ...tarMember(`${guid}/asset`, data),
       ...tarMember(`${guid}/asset.meta`, utf8.encode(meta)))
   }
-  return { root: `Assets/FrameRoninMaps/${name}_${newGuid().slice(0, 6)}`, chunks, add }
+  return { root: `Assets/SpriteBookMaps/${name}_${newGuid().slice(0, 6)}`, chunks, add }
 }
 
 async function addSprite(writer: PackageWriter, path: string, blob: Blob): Promise<string> {
@@ -170,7 +170,7 @@ function canvasSize(tiles: readonly GodotTileInput[]): { width: number; height: 
 
 export function unityReadme(name: string): string {
   return [
-    `FrameRonin Map Stitch - Unity package for "${name}"`, '',
+    `SpriteBook Map Stitch - Unity package for "${name}"`, '',
     `1. Import the package, then drag ${name}.prefab from this folder into a scene (Unity 2022.3 or later).`,
     `2. Sprites use point filtering, no compression and ${UNITY_PIXELS_PER_UNIT} pixel per unit, with a top-left pivot.`,
     '   One unit is one map pixel: set an orthographic camera size of half the view height in pixels, or use a Pixel Perfect Camera with Assets PPU 1.',
@@ -180,7 +180,7 @@ export function unityReadme(name: string): string {
     `   Adjust regions use ${UNITY_SORTING.adjust} until runtime sorting starts, occlusion regions ${UNITY_SORTING.occlusion}, top regions ${UNITY_SORTING.top}.`,
     '   The annotations JSON lists each tile\'s draw order and sorting orders. Keep your character on the Default sorting layer near order 0.',
     '4. The black and white helper layers are not exported.',
-    '5. Runtime regions are off by default. Enable the FrameRoninMapRegions component on the map root to turn on collision,',
+    '5. Runtime regions are off by default. Enable the SpriteBookMapRegions component on the map root to turn on collision,',
     '   occlusion fading and adjust sorting. Assign your character to Player, or tag it Player.',
     '6. The foot point comes from a child SpriteRenderer whose name or parent name contains Shadow, Foot, Feet, 影 or 脚;',
     '   without one, the bottom centre of the character\'s first sprite is used.',

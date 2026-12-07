@@ -101,7 +101,7 @@ export function ornamentScene(rects: readonly OrnamentRect[], width: number, hei
 
 /** GDScript that re-pins ornament nodes on any NinePatchRect from the .slice.json data. */
 export function ornamentSnippet(resDir: string, sliceFile: string): string {
-  return `# FrameRonin ornament re-pin. Attach to a NinePatchRect; ornaments follow the slice.json pins.
+  return `# SpriteBook ornament re-pin. Attach to a NinePatchRect; ornaments follow the slice.json pins.
 extends NinePatchRect
 
 const SLICE_PATH := "${resDir}${sliceFile}"
@@ -161,7 +161,7 @@ export async function buildOrnamentZip(source: ImageData, rects: readonly Orname
   zip.file(baseFile, await encode(patchBase(source, rects)))
   for (const r of rects) zip.file(`ornaments/${r.name}.png`, await encode(cropImage(source, r)))
   zip.file(sliceFile, JSON.stringify({
-    format: 'frameronin-slice', version: 1, image: baseFile, width, height, margins,
+    format: 'spritebook-slice', version: 1, image: baseFile, width, height, margins,
     ornaments: rects.map(r => ({ ...r, file: `ornaments/${r.name}.png`, pin: ornamentPins(r, width, height) })),
   }, null, 2))
   zip.file(`${stem}_frame.tscn`, ornamentScene(rects, width, height, margins, resDir, baseFile))

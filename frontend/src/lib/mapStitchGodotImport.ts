@@ -13,7 +13,7 @@ import { readMapView } from './mapView'
 export { GodotImagesMissingError, type RestoredGodotStitch } from './mapStitchGodotFiles'
 
 const IMAGE_PATH = /^(?:images|regions)\/[\w.,-]+\.png$/
-/** JSON files probed for a hosted manifest when the selection has no FrameRonin manifest. */
+/** JSON files probed for a hosted manifest when the selection has no SpriteBook manifest. */
 const MAX_JSON_PROBES = 32
 
 interface LocalContext { set: GodotSourceSet; base: string; loader: GodotImageLoader; manifest: string }
@@ -43,7 +43,7 @@ function readRegions(raw: unknown, width: number, height: number): StitchRegion[
   })
 }
 
-/** Every image path a FrameRonin manifest needs, so missing files are reported together before decoding. */
+/** Every image path a SpriteBook manifest needs, so missing files are reported together before decoding. */
 function localImagePaths(tiles: readonly unknown[], modern: boolean): string[] {
   return tiles.flatMap(raw => {
     if (!isRecord(raw)) return []
@@ -128,7 +128,7 @@ async function readLocalGodot(set: GodotSourceSet, file: GodotSourceFile, manife
 
 type FoundManifest = { kind: 'local' | 'hosted'; file: GodotSourceFile; manifest: Record<string, unknown> }
 
-/** FrameRonin's map_stitch_godot.json first, then a hosted `<name>_godot.json`, then any other JSON in the selection. */
+/** SpriteBook's map_stitch_godot.json first, then a hosted `<name>_godot.json`, then any other JSON in the selection. */
 async function findManifest(set: GodotSourceSet): Promise<FoundManifest> {
   const byDepth = (a: GodotSourceFile, b: GodotSourceFile) => a.path.split('/').length - b.path.split('/').length
   const local = set.files.filter(file => file.path.split('/').pop()!.toLowerCase() === GODOT_MANIFEST_NAME).sort(byDepth)[0]
@@ -152,7 +152,7 @@ async function findManifest(set: GodotSourceSet): Promise<FoundManifest> {
 }
 
 /**
- * Rebuild an editable Map Stitch project from a Godot export: a FrameRonin ZIP or a hosted Map Stitch 2 ZIP, or the
+ * Rebuild an editable Map Stitch project from a Godot export: a SpriteBook ZIP or a hosted Map Stitch 2 ZIP, or the
  * manifest JSON with its images picked from an unzipped folder. Throws GodotImagesMissingError when images are missing.
  */
 export async function readGodotStitch(files: readonly File[]): Promise<RestoredGodotStitch> {

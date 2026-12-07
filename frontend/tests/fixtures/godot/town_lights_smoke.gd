@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless smoke test for a Building Generator settlement.tscn.
 ## Run: godot --headless --path <project> --script res://town_lights_smoke.gd
 ## Checks that the TownLights controller follows the time_of_day of a node in the
-## "frameronin_environment" group (lamps and window glow on at midnight, off at noon), that
+## "spritebook_environment" group (lamps and window glow on at midnight, off at noon), that
 ## it can be driven by hand without one, and that curved ArrayMesh eaves load with normals
 ## that face the same way as Godot's own winding.
 
@@ -41,7 +41,7 @@ func _fake_environment(time_of_day: float) -> Node:
 	var clock := Node.new()
 	clock.set_script(script)
 	clock.set("time_of_day", time_of_day)
-	clock.add_to_group("frameronin_environment")
+	clock.add_to_group("spritebook_environment")
 	return clock
 
 

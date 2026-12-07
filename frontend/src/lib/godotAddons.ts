@@ -1,4 +1,4 @@
-// FrameRonin's own Godot 4 editor add-ons (original GDScript under lib/godotAddons/): the terrain brush, the NPC
+// SpriteBook's own Godot 4 editor add-ons (original GDScript under lib/godotAddons/): the terrain brush, the NPC
 // library dock and the parametric building node. This module writes an add-on folder into an export ZIP and
 // enables it in project.godot; godotAddonSources.ts loads the bundled files in the browser.
 import JSZip from 'jszip'
@@ -7,7 +7,7 @@ export type GodotAddonId = 'terrain' | 'npc' | 'building'
 
 /** Folder of each add-on under res://addons/. */
 export const GODOT_ADDON_DIRS: Readonly<Record<GodotAddonId, string>> = {
-  terrain: 'frameronin_terrain', npc: 'frameronin_npc_library', building: 'frameronin_building',
+  terrain: 'spritebook_terrain', npc: 'spritebook_npc_library', building: 'spritebook_building',
 }
 
 /** Files of one add-on folder: file name inside the folder -> text. */

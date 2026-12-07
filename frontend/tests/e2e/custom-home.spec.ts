@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('customizes, reorders, restores and resets the home modules', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const edit = page.getByRole('button', { name: 'Customize home', exact: true })
   await edit.click()

@@ -7,7 +7,7 @@ import { readPlacements, readProjectDocument, PROJECT_FILE } from './project'
 import { loadSheetImage, MAX_IMAGE_MB, releaseSheetImage } from './render'
 import type { CharacterActions, FrameMode, Placement, SheetAsset, SheetImage } from './types'
 
-/** Loads a project ZIP written by this composer, or a FrameRonin Max/NPC Godot project ZIP. */
+/** Loads a project ZIP written by this composer, or a SpriteBook Max/NPC Godot project ZIP. */
 
 const MAX_ZIP_BYTES = 256 * 1024 * 1024
 const MAX_ENTRIES = 8192

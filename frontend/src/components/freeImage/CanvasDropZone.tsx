@@ -6,8 +6,8 @@ import { imageTypes } from '../../lib/freeImageCanvas'
 import type { StashItem } from '../../stash/context'
 import { useCardText } from './useCardText'
 
-const STASH_URL = 'application/x-frameronin-stash-url'
-const STASH_NAME = 'application/x-frameronin-stash-name'
+const STASH_URL = 'application/x-spritebook-stash-url'
+const STASH_NAME = 'application/x-spritebook-stash-name'
 
 interface CanvasDropZoneProps {
   busy: boolean

@@ -1,4 +1,4 @@
-// Original FrameRonin option pools for the identity and world fields of the random character designer.
+// Original SpriteBook option pools for the identity and world fields of the random character designer.
 // Entries are "中文|English|日本語"; a leading "*" marks an unusual option that the "regular" filter leaves out.
 
 export const GENDER_POOL: readonly string[] = [

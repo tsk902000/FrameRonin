@@ -9,7 +9,7 @@ export const BACKGROUND_PRESETS = ['#000000', '#ffffff', '#808080', '#22c55e', '
 export const MAX_ERASE_UNDO = MAX_ERASE_HISTORY_STEPS
 export const CELL = 64
 
-const BACKGROUND_KEY = 'frameronin-max-viewer-background'
+const BACKGROUND_KEY = 'spritebook-max-viewer-background'
 
 export function loadViewerBackground(): string {
   try {

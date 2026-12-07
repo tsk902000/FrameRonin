@@ -30,10 +30,10 @@ test('projects square tiles in source order with transparent corners, padding an
   })
 })
 
-test('converts an uploaded atlas and exports a transparent PNG through RoninPro', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+test('converts an uploaded atlas and exports a transparent PNG through SpriteBook Pro', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Square to Isometric/ }).click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -62,9 +62,9 @@ test('converts an uploaded atlas and exports a transparent PNG through RoninPro'
 })
 
 test('keeps a rejected generator result available and retains the original atlas', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Square to Isometric/ }).click()
   const fixture = async (width: number) => Buffer.from(await page.evaluate(w => {
     const canvas = document.createElement('canvas')

@@ -3,13 +3,13 @@ import { decodeBoundedRaster } from './rasterDimensions'
 
 export type Point = { x: number; y: number }
 export type Actor = Point & { id: string; name: string; dialogue: string; art: string | null }
-export type Scene = { format: 'frameronin-scene/1'; background: string | null; actors: Actor[] }
+export type Scene = { format: 'spritebook-scene/1'; background: string | null; actors: Actor[] }
 export const maxActors = 12
 const MiB = 1024 * 1024
 const projectBytes = 16 * MiB
 
 export function newScene(): Scene {
-  return { format: 'frameronin-scene/1', background: null, actors: [
+  return { format: 'spritebook-scene/1', background: null, actors: [
     { id: 'player', name: 'Player', dialogue: '', art: null, x: 50, y: 55 },
   ] }
 }
@@ -39,7 +39,7 @@ async function restoreArt(value: unknown) {
 export async function openScene(file: File): Promise<Scene> {
   if (file.size > projectBytes) throw new Error('Project exceeds 16 MiB.')
   const raw = JSON.parse(await file.text())
-  if (raw?.format !== 'frameronin-scene/1' || !Array.isArray(raw.actors) || !raw.actors.length || raw.actors.length > maxActors ||
+  if (raw?.format !== 'spritebook-scene/1' || !Array.isArray(raw.actors) || !raw.actors.length || raw.actors.length > maxActors ||
     raw.actors[0]?.id !== 'player') throw new Error('Invalid scene project.')
   const scene: Scene = { format: raw.format, background: await restoreArt(raw.background), actors: [] }
   for (const actor of raw.actors) {

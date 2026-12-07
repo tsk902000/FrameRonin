@@ -57,7 +57,7 @@ function wangSets(input: TileExportInput) {
 
 function metadata(input: TileExportInput) {
   return JSON.stringify({
-    generator: 'FrameRonin', rule: input.rule ?? null, relations: input.relations ?? [], proxies: input.proxies ?? {},
+    generator: 'SpriteBook', rule: input.rule ?? null, relations: input.relations ?? [], proxies: input.proxies ?? {},
     variations: input.variations, variationWeights: input.variationWeights ?? {},
   })
 }
@@ -71,7 +71,7 @@ function tilesetJson(input: TileExportInput, imageSize: { width: number; height:
     tilewidth: grid.tileWidth, tileheight: grid.tileHeight, tilecount: layout.columns * layout.rows,
     columns: layout.columns, margin: 0, spacing: 0,
     ...(sets.length ? { wangsets: sets } : {}),
-    properties: [{ name: 'frameronin', type: 'string', value: metadata(input) }],
+    properties: [{ name: 'spritebook', type: 'string', value: metadata(input) }],
   }
 }
 
@@ -88,7 +88,7 @@ function mapJson(input: TileExportInput) {
       opacity: 1, visible: layer.visible, data: layer.cells.map(cell => cell < 0 ? 0 : cell + 1),
     })),
     tilesets: [{ firstgid: 1, source: 'tileset.tsj' }],
-    properties: [{ name: 'frameronin', type: 'string', value: metadata(input) }],
+    properties: [{ name: 'spritebook', type: 'string', value: metadata(input) }],
   }
 }
 

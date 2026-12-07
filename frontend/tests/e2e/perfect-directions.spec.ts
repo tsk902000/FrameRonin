@@ -80,7 +80,7 @@ async function shownImage(page: Page, name: string): Promise<Buffer> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Character Turnaround', exact: true }).click()

@@ -53,7 +53,7 @@ export async function studioRequest(
   if (!canConnect(credentials, service)) throw Error('Check the local token and provider settings.')
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-FrameRonin-Image-Agent-Token': credentials.token.trim(),
+    'X-SpriteBook-Image-Agent-Token': credentials.token.trim(),
   }
   if (service === 'qwen') headers['X-Model-Studio-Key'] = credentials.apiKey.trim()
   if (service === 'grsai') headers['X-Grsai-Key'] = credentials.grsaiKey.trim()
@@ -72,7 +72,7 @@ export async function studioRequest(
     )
   }
   if (!/^(application\/json|video\/mp4)\b/.test(response.headers.get('content-type') || ''))
-    throw Error('Start the local FrameRonin backend.')
+    throw Error('Start the local SpriteBook backend.')
   return response
 }
 export async function referenceData(file: File, video = false) {

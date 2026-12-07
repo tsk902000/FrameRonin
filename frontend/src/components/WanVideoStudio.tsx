@@ -78,7 +78,7 @@ function VideoSession({
   const { t, lang } = useLanguage()
   const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
   const grsai = service === 'grsai'
-  const storeKey = grsai ? 'frameronin.grsai.video.jobs.v1.' + credentials.grsaiRoute : 'frameronin.wan.jobs.v1'
+  const storeKey = grsai ? 'spritebook.grsai.video.jobs.v1.' + credentials.grsaiRoute : 'spritebook.wan.jobs.v1'
   const path = grsai ? 'grsai-video' : 'video'
   const [grsaiModel, setGrsaiModel] = useState('wan-3.0')
   const wan = grsaiModel === 'wan-3.0'

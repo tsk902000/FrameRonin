@@ -16,7 +16,7 @@ async function pngFixture(page: Page, foreground: boolean) {
 }
 
 test('composes an imported and a generated layer and exports a transparent PNG', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Layer Composer', { exact: true }).click()
   await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
@@ -62,7 +62,7 @@ test('composes an imported and a generated layer and exports a transparent PNG',
   await generator.getByRole('button', { name: 'Generate image', exact: true }).click()
   await generator.getByRole('button', { name: 'Use in this tool', exact: true }).click()
   await expect(generator).toBeHidden()
-  await expect(page.getByRole('button', { name: 'frameronin-antigravity.png', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'spritebook-antigravity.png', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   await place(2, 2)
   await expect.poll(() => pixel(2, 2)).toEqual([0, 0, 255, 255])

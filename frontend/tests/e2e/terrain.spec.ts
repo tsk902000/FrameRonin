@@ -37,7 +37,7 @@ test('seed, brushes and project validation preserve the normalized grid', () => 
   applyBrush(field,16,16,'flatten',3,1,0.25)
   expect(field.heights[i]).toBe(0.25)
   expect(field.heights[0]).toBe(original[0])
-  const p={...field, format:'frameronin-terrain-1', heights:Array.from(field.heights)}
+  const p={...field, format:'spritebook-terrain-1', heights:Array.from(field.heights)}
   expect(readProject(JSON.stringify(p))).toEqual(field)
   for(const invalid of [{side:2049},{span:0},{relief:1025},{heights:p.heights.map(()=>2)}]) {
     expect(()=>readProject(JSON.stringify({...p,...invalid}))).toThrow()
@@ -45,7 +45,7 @@ test('seed, brushes and project validation preserve the normalized grid', () => 
 })
 
 test('paints, restores a project, imports heightmap and exports a Godot mesh', async ({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(()=>localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByText('Terrain Editor',{exact:true}).click()
   const button=(name:string)=>page.getByRole('button',{name,exact:true})

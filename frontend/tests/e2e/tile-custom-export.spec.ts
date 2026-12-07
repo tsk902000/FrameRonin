@@ -5,7 +5,7 @@ import { EXAMPLE_EXPORT_FORMAT, parseExportFormat } from '../../src/lib/tileExpo
 import { checkTemplate, parseTemplate, renderTemplate } from '../../src/lib/tileExport/template'
 
 const format = (files: unknown[], extra: Record<string, unknown> = {}) =>
-  JSON.stringify({ format: 'frameronin-tile-export', version: 1, name: 'Test', files, ...extra })
+  JSON.stringify({ format: 'spritebook-tile-export', version: 1, name: 'Test', files, ...extra })
 
 test('format files are validated with messages that say what to fix', () => {
   expect(parseExportFormat(EXAMPLE_EXPORT_FORMAT).files).toHaveLength(4)
@@ -33,7 +33,7 @@ test('templates loop with first/last, escape per filter and call the GUID source
 })
 
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
@@ -77,7 +77,7 @@ test('adds a custom format, exports text, the atlas and per-tile images, keeps i
 
   // A path that leaves the export folder is refused when the format renders it.
   await formats.getByLabel('Add export format').setInputFiles({ name: 'escape.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ format: 'frameronin-tile-export', version: 1, name: 'Escape', files: [{ path: '../{{project}}.txt', text: 'x' }] })) })
+    buffer: Buffer.from(JSON.stringify({ format: 'spritebook-tile-export', version: 1, name: 'Escape', files: [{ path: '../{{project}}.txt', text: 'x' }] })) })
   await formats.getByRole('button', { name: 'Export Escape' }).click()
   await expect(page.getByText('The export failed: The output path "../tile-map.txt" is not allowed.')).toBeVisible()
 

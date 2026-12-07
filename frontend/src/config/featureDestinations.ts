@@ -1,6 +1,6 @@
 import type { AppMode } from '../components/ModeSelector'
 
-export type HomeAction = 'generate' | 'stash' | 'shortcuts' | 'history' | 'pixelLab' | 'presets' | 'scenePreset' | 'rpgPreset' | 'follow'
+export type HomeAction = 'generate' | 'stash' | 'shortcuts' | 'history' | 'pixelLab' | 'presets' | 'scenePreset' | 'rpgPreset'
 export type Destination = { mode: Exclude<AppMode, null>; feature?: string } | { action: HomeAction }
 
 // Numbers follow the hosted Periodic Table. Several products have more than one entry.
@@ -18,7 +18,7 @@ export const destinations: Partial<Record<number, Destination>> = {
   37: { mode: 'fanAIWorld' }, 38: { mode: 'hd2d', feature: 'max1' },
   40: { mode: 'modelOptimizer' }, 41: { mode: 'spriteEquipment' }, 42: { mode: 'photoEditor' },
   43: { mode: 'roninPro' }, 44: { mode: 'aiPixelAnimals' }, 45: { mode: 'gemPixelPotpourri' },
-  46: { mode: 'assetsAndSource' }, 47: { action: 'follow' }, 48: { action: 'shortcuts' }, 49: { action: 'history' },
+  46: { mode: 'assetsAndSource' }, 48: { action: 'shortcuts' }, 49: { action: 'history' },
   50: { mode: 'cameraView' }, 51: { mode: 'wawaji' }, 52: { mode: 'videoTimeline' },
   53: { mode: 'skelForm' }, 54: { mode: 'skeletalAnimator' }, 55: { mode: 'tileMap' }, 56: { mode: 'tileMap', feature: 'wall16' },
   57: { mode: 'terrainEditor' }, 58: { mode: 'mapStitch2' }, 59: { mode: 'tileAdjust' }, 60: { mode: 'controlTest' },

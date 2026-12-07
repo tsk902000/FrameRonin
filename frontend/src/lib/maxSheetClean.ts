@@ -9,7 +9,7 @@
  * 4. Redraws each frame into its 64-pixel cell with one uniform scale, the feet on the baseline and the
  *    legs centred, using crisp pixel sampling.
  */
-import standard from '../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
+import standard from '../../../skills/spritebook-local/assets/hd2d/max-layouts.json'
 import { downsampleModeCrisp } from './pixelScale'
 
 export const MAX_CELL = 64
@@ -100,17 +100,70 @@ export function detectMaxBackground(image: ImageData): 'alpha' | Rgb[] | null {
   return (checker ? [first.c, second.c] : [first.c]).map(c => c.map(Math.round) as Rgb)
 }
 
+/** Keys tinted at least this strongly (a green or blue screen) are compared by tint; grey and checker keys are not. */
+const TINTED_KEY = 60
+/** Tints shorter than this are noise (near-black or grey pixels) and never match a key. */
+const TINT_NOISE = 8
+/** Cosine between two tints that counts as the same hue. */
+const SAME_HUE = 0.9
+/** A shade of the key at most this bright (relative luma) is dark enough to be a drawn line. */
+const DARK_SHADE = 0.6
+/** Pixels next to a found grid line that JPEG blended with it are cleared this far out. */
+const LINE_FRINGE = 2
+/** Smallest enclosed pocket of a coloured screen that is cleared; smaller ones are noise for removeSpecks. */
+const SCREEN_POCKET = 4
+
+const luma = (r: number, g: number, b: number) => r * 0.299 + g * 0.587 + b * 0.114
+
 /**
- * Grid lines the model drew between cells: straight runs of one grey or black colour longer than 1.5 cells.
- * Sprite parts (even a spear) are never that long, so only the drawn grid matches.
+ * Tests a pixel's tint (its colour minus its grey level) against each strongly tinted key. JPEG turns a black grid
+ * line on a green screen into dark green and leaves a washed-out green fringe around lines and sprites; both point
+ * the same way as the key's tint while dark outlines, skin, cloth and grey shading do not.
+ */
+function keyTint(data: Uint8ClampedArray, keys: readonly Rgb[]) {
+  const tinted = keys.flatMap(key => {
+    const grey = (key[0] + key[1] + key[2]) / 3
+    const tint = [key[0] - grey, key[1] - grey, key[2] - grey]
+    const size = Math.hypot(tint[0]!, tint[1]!, tint[2]!)
+    return size >= TINTED_KEY ? [{ tint, size, luma: luma(...key) }] : []
+  })
+  const match = (p: number, accept: (size: number, key: typeof tinted[number]) => boolean) => {
+    if (!tinted.length) return false
+    const i = p * 4
+    const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!
+    const grey = (r + g + b) / 3
+    const own = [r - grey, g - grey, b - grey]
+    const size = Math.hypot(own[0]!, own[1]!, own[2]!)
+    if (size < TINT_NOISE) return false
+    return tinted.some(key => accept(size, key) &&
+      (own[0]! * key.tint[0]! + own[1]! * key.tint[1]! + own[2]! * key.tint[2]!) / (size * key.size) >= SAME_HUE)
+  }
+  return {
+    /** The background is a coloured screen (green, blue, magenta…) rather than white, grey or a checkerboard. */
+    screen: tinted.length > 0,
+    /** A shade of the key at least `share` as strongly tinted: the screen colour bleeding into a sprite or line edge. */
+    tinted: (p: number, share: number) => match(p, (size, key) => size >= key.size * share),
+    /** A dark shade of the key: a drawn black or grey line after JPEG compression. */
+    dark: (p: number) => match(p, (_, key) => luma(data[p * 4]!, data[p * 4 + 1]!, data[p * 4 + 2]!) <= key.luma * DARK_SHADE),
+  }
+}
+
+/**
+ * Grid lines the model drew between cells: straight runs of one grey or black colour (or a dark shade of the key,
+ * which JPEG makes of black lines on a coloured screen) longer than 1.5 cells. Sprite parts (even a spear) are never
+ * that long, so only the drawn grid matches. The washed-out fringe JPEG leaves beside a line goes with it.
  */
 function gridLines(image: ImageData, keys: readonly Rgb[], cellW: number, cellH: number): Uint8Array {
   const { width, height, data } = image
   const line = new Uint8Array(width * height)
+  const tint = keyTint(data, keys)
+  const shade = new Uint8Array(width * height)
+  for (let p = 0; p < shade.length; p++) shade[p] = data[p * 4 + 3]! >= 128 && tint.dark(p) ? 1 : 0
   const candidate = (p: number) => {
     const i = p * 4
     const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!
-    return data[i + 3]! >= 128 && Math.max(r, g, b) - Math.min(r, g, b) <= 40 && !keys.some(k => distSq(data, i, k) <= 44 ** 2)
+    if (data[i + 3]! < 128 || keys.some(k => distSq(data, i, k) <= 44 ** 2)) return false
+    return Math.max(r, g, b) - Math.min(r, g, b) <= 40 || shade[p] === 1
   }
   const scan = (lines: number, length: number, at: (line: number, k: number) => number, min: number) => {
     for (let l = 0; l < lines; l++) {
@@ -118,8 +171,9 @@ function gridLines(image: ImageData, keys: readonly Rgb[], cellW: number, cellH:
       for (let k = 1; k <= length; k++) {
         const first = at(l, start)
         const p = k < length ? at(l, k) : -1
-        const same = p >= 0 && candidate(first) && candidate(p) &&
-          distSq(data, p * 4, [data[first * 4]!, data[first * 4 + 1]!, data[first * 4 + 2]!]) <= 40 ** 2
+        // JPEG varies a dark-shade line by more than the grey tolerance along its length, so shades always join.
+        const same = p >= 0 && candidate(first) && candidate(p) && ((shade[first] === 1 && shade[p] === 1) ||
+          distSq(data, p * 4, [data[first * 4]!, data[first * 4 + 1]!, data[first * 4 + 2]!]) <= 40 ** 2)
         if (same) continue
         if (candidate(first) && k - start >= min) for (let j = start; j < k; j++) line[at(l, j)] = 1
         start = k
@@ -147,7 +201,29 @@ function gridLines(image: ImageData, keys: readonly Rgb[], cellW: number, cellH:
     for (let y = 0; y < height; y++) if (thin(y * width + x, 1, x, width)) score++
     if (score >= height / 3) for (let y = 0; y < height; y++) if (thin(y * width + x, 1, x, width)) line[y * width + x] = 1
   }
-  return line
+  return withLineFringe(image, line, keys, tint)
+}
+
+/**
+ * Adds the pixels beside a found line that JPEG blended with it and the screen: near the key colour or tinted like
+ * it. Sprite pixels touching a line are neither, so they stay.
+ */
+function withLineFringe(image: ImageData, line: Uint8Array, keys: readonly Rgb[], tint: ReturnType<typeof keyTint>): Uint8Array {
+  const { width, height, data } = image
+  const out = line.slice()
+  const blended = (q: number) => data[q * 4 + 3]! >= 128 && (keys.some(k => distSq(data, q * 4, k) <= 110 ** 2) || tint.tinted(q, 0.25))
+  for (let p = 0; p < line.length; p++) {
+    if (!line[p]) continue
+    const x = p % width, y = (p - x) / width
+    for (let d = 1; d <= LINE_FRINGE; d++) {
+      for (const [qx, qy] of [[x - d, y], [x + d, y], [x, y - d], [x, y + d]] as const) {
+        if (qx < 0 || qy < 0 || qx >= width || qy >= height) continue
+        const q = qy * width + qx
+        if (!line[q] && blended(q)) out[q] = 1
+      }
+    }
+  }
+  return out
 }
 
 /** Clears the border-connected background, large enclosed pockets of it and the light halo around sprites; returns the foreground mask. */
@@ -155,7 +231,10 @@ function removeBackground(image: ImageData, keys: readonly Rgb[], cellArea: numb
   const { width, height, data } = image
   const n = width * height
   const KEY = 44 ** 2, POCKET = 30 ** 2, STEP = 12 ** 2, GRADIENT = 110 ** 2, HALO = 72 ** 2, BLEND = 28 ** 2
+  /** Edge pixels tinted like the screen at least this strongly are spill (a green fringe), not sprite. */
+  const SPILL = 0.2
   const nearKey = (p: number, limit: number) => keys.some(k => distSq(data, p * 4, k) <= limit)
+  const tint = keyTint(data, keys)
   const bg = new Uint8Array(n)
   const queue = new Int32Array(n)
   let tail = 0
@@ -183,7 +262,9 @@ function removeBackground(image: ImageData, keys: readonly Rgb[], cellArea: numb
   }
 
   const seen = new Uint8Array(n)
-  const minPocket = Math.max(12, cellArea * 0.02)
+  // Enclosed background (between a staff and the body). On white or grey a small pocket is more likely an eye or a
+  // highlight, so only large ones go; a coloured screen's colour never belongs to the character, so any pocket goes.
+  const minPocket = tint.screen ? SCREEN_POCKET : Math.max(12, cellArea * 0.02)
   for (let s = 0; s < n; s++) {
     if (bg[s] || seen[s] || data[s * 4 + 3]! < 128 || !nearKey(s, POCKET)) continue
     const pocket = [s]
@@ -218,6 +299,15 @@ function removeBackground(image: ImageData, keys: readonly Rgb[], cellArea: numb
       if (!around.some(q => bg[q])) continue
       if (nearKey(p, HALO) || around.some(q => !bg[q] && blend(p, q))) peel.push(p)
     }
+    for (const p of peel) bg[p] = 1
+  }
+  // Spill around sprites (a lime fringe from the model or from JPEG): edge pixels tinted like the screen, peeled a few
+  // pixels deep, deeper in large cells. A sprite's dark outline stops it, and the depth limit spares a green costume.
+  const spillDepth = Math.max(1, Math.ceil(Math.sqrt(cellArea) / 64))
+  for (let pass = 0; pass < spillDepth; pass++) {
+    const peel: number[] = []
+    for (let p = 0; p < n; p++) if (!bg[p] && tint.tinted(p, SPILL) && neighbours(p).some(q => bg[q])) peel.push(p)
+    if (!peel.length) break
     for (const p of peel) bg[p] = 1
   }
   return keepForeground(image, p => !bg[p])

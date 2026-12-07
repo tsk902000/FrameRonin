@@ -11,7 +11,7 @@ import { derivedLayers, type DerivedLayer } from './mapTileLayers'
 import type { MapView } from './mapView'
 
 export const GODOT_MANIFEST_NAME = 'map_stitch_godot.json'
-export const GODOT_MANIFEST_FORMAT = 'frameronin-map-stitch-godot'
+export const GODOT_MANIFEST_FORMAT = 'spritebook-map-stitch-godot'
 const CHARACTER_FRAME = 32
 
 export interface GodotPixelRect { x: number; y: number; width: number; height: number }

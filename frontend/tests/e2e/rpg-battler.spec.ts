@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('both battler variants use the MV/MZ motion layout and preserve the source while exporting 54 cells', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const makeSheet = async (count: number) => Buffer.from(await page.evaluate(n => {
     const canvas = document.createElement('canvas')

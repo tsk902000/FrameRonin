@@ -1,13 +1,13 @@
 extends SceneTree
-## Headless check of the FrameRonin Terrain add-on's plants, tint, wetness, holes, regions, re-grounding and saving
+## Headless check of the SpriteBook Terrain add-on's plants, tint, wetness, holes, regions, re-grounding and saving
 ## (driven by tests/e2e/terrain-addon-layers.spec.ts).
 ## Run: godot --headless --path <project> --script res://terrain_layers_smoke.gd
 ## Reads res://layers_expect.json: mode ("terrain" or "world"), the scene, the terrain and vegetation node paths and
 ## the grid points to edit. Writes res://layers_result.json for the spec, which reads the saved project back.
 
 const TOLERANCE := 0.02
-const TerrainFile := preload("res://addons/frameronin_terrain/terrain_file.gd")
-const GROUP := "frameronin_ground_follow"
+const TerrainFile := preload("res://addons/spritebook_terrain/terrain_file.gd")
+const GROUP := "spritebook_ground_follow"
 
 var failures := PackedStringArray()
 var result := {}
@@ -148,7 +148,7 @@ func _grid(value: Array) -> Vector2:
 
 func _flowers(terrain: Variant, vegetation: Node, expect: Dictionary) -> void:
 	terrain.seed_plants(11)
-	_expect(terrain.save_format() == "frameronin-terrain-3", "a terrain with trees saves as %s" % terrain.save_format())
+	_expect(terrain.save_format() == "spritebook-terrain-3", "a terrain with trees saves as %s" % terrain.save_format())
 	_expect(terrain.paint_plants(_grid(expect["flowers"]), 4.0, "flower", 10.0), "the plant brush refused flowers")
 	var flowers: int = terrain.plant_counts()[4]
 	_expect(flowers > 3, "the plant brush planted %d flowers" % flowers)
@@ -157,7 +157,7 @@ func _flowers(terrain: Variant, vegetation: Node, expect: Dictionary) -> void:
 	for item in shown:
 		var ground: float = terrain.get_height(item["global"])
 		_expect(absf(item["global"].y - ground - 0.2 * item["tall"]) < TOLERANCE, "a flower floats at %s (ground %.3f)" % [item["global"], ground])
-	_expect(terrain.save_format() == "frameronin-terrain-4", "flowers do not raise the format to -4: %s" % terrain.save_format())
+	_expect(terrain.save_format() == "spritebook-terrain-4", "flowers do not raise the format to -4: %s" % terrain.save_format())
 
 
 func _erase(terrain: Variant, vegetation: Node, expect: Dictionary) -> void:
@@ -265,7 +265,7 @@ func _reground(main: Node, terrain: Variant, vegetation: Node, expect: Dictionar
 func _save(terrain: Variant, expect: Dictionary) -> void:
 	_expect(terrain.save() == OK, "save() failed")
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(terrain.data_path))
-	_expect(saved["format"] == "frameronin-terrain-4", "saved format %s" % saved["format"])
+	_expect(saved["format"] == "spritebook-terrain-4", "saved format %s" % saved["format"])
 	var tint := Image.load_from_file(ProjectSettings.globalize_path("res://terrain/tint.png"))
 	var wet := Image.load_from_file(ProjectSettings.globalize_path("res://terrain/wetness.png"))
 	var t := _grid(expect["tint"])
@@ -276,7 +276,7 @@ func _save(terrain: Variant, expect: Dictionary) -> void:
 	# Erasing every flower would bring the next save back to -3.
 	var kept: PackedFloat64Array = terrain.plants
 	terrain.paint_plants(_grid(expect["flowers"]), 30.0, "flower", 2.0, true)
-	_expect(terrain.save_format() == "frameronin-terrain-3", "without flowers the format stays %s" % terrain.save_format())
+	_expect(terrain.save_format() == "spritebook-terrain-3", "without flowers the format stays %s" % terrain.save_format())
 	terrain.plants = kept
 
 
@@ -375,7 +375,7 @@ func _world(main: Node, terrain: Variant) -> void:
 # ---------- format ladder ----------
 
 func _doc(paint: Variant, extra := {}) -> Dictionary:
-	var doc := {"format": "frameronin-terrain-1", "side": 2, "span": 4.0, "relief": 1.0, "heights": [0, 0, 0, 0]}
+	var doc := {"format": "spritebook-terrain-1", "side": 2, "span": 4.0, "relief": 1.0, "heights": [0, 0, 0, 0]}
 	if paint != null:
 		doc["paint"] = paint
 	doc.merge(extra, true)

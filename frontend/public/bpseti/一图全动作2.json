@@ -1,6 +1,6 @@
 {
   "version": 13,
-  "presetName": "一图全动作2 · 6 × 8 action atlas frames (FrameRonin local)",
+  "presetName": "一图全动作2 · 6 × 8 action atlas frames (SpriteBook local)",
   "nodes": [
     { "id": "allact2-resize", "type": "resize", "params": { "w": 252, "h": 256, "keepAspect": 0, "pixelated": 1 }, "x": 0, "y": 0 },
     { "id": "allact2-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },

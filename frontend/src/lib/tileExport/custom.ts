@@ -6,11 +6,11 @@ import {
 } from './template'
 
 /**
- * Custom tile export formats: a JSON file (original to FrameRonin) listing output files whose paths and text are
+ * Custom tile export formats: a JSON file (original to SpriteBook) listing output files whose paths and text are
  * templates over the map, its layers, rows, cells, tiles and terrain sets, plus image outputs (the atlas, or one
  * PNG per tile). Formats are validated on import and rendered without running any code from them.
  */
-export const TILE_EXPORT_FORMAT_ID = 'frameronin-tile-export'
+export const TILE_EXPORT_FORMAT_ID = 'spritebook-tile-export'
 export const TILE_EXPORT_FORMAT_VERSION = 1
 export const TILE_EXPORT_FORMAT_MAX_BYTES = 64 * 1024
 const MAX_FILES = 32

@@ -28,7 +28,7 @@ interface WorldCopy {
   refinedScaled: (span: string, scale: string, exported: string) => string
   /** Pinned town sites that had to be chosen again on the refined terrain. */
   pinMoved: (sites: string) => string
-  /** The FrameRonin Terrain add-on option of the Godot export. */
+  /** The SpriteBook Terrain add-on option of the Godot export. */
   includeAddon: string; addonHint: string
   /** Shown while the add-on is included: the editable terrain is one mesh, so the export is never region-tiled. */
   addonOneTerrain: string
@@ -63,7 +63,7 @@ const en: WorldCopy = {
   refinedScaled: (span, scale, exported) => `The refined width is outside 64–1,024 m, so it is kept through the export scale: the world is generated ${span} m wide at export scale ×${scale}, and the Godot export is ${exported} m wide.`,
   pinMoved: sites => `${sites}: the pad is no longer buildable where it was pinned (water, cliff or map edge), so the site was chosen again.`,
   includeAddon: 'Include Godot editor add-on (sculpt and paint in Godot)',
-  addonHint: 'The world terrain becomes a FrameRoninTerrain node: open world/world.tscn, select Terrain and sculpt or paint it in the Godot editor. Water, roads, sites, vegetation and navigation stay in the scene.',
+  addonHint: 'The world terrain becomes a SpriteBookTerrain node: open world/world.tscn, select Terrain and sculpt or paint it in the Godot editor. Water, roads, sites, vegetation and navigation stay in the scene.',
   addonOneTerrain: 'With the Godot editor add-on the terrain is one editable mesh, so Terrain regions is off for this export (the world is not split into regions).',
   saveRecipe: 'Save world recipe', loadRecipe: 'Load world recipe', recipeError: 'This file is not a valid world recipe.',
   generateError: 'These settings cannot produce a world. Showing the last valid world.',
@@ -102,7 +102,7 @@ const zh: WorldCopy = {
   refinedScaled: (span, scale, exported) => `精修后的宽度超出 64–1024 米，因此通过导出缩放保留：世界按 ${span} 米宽生成，导出缩放为 ×${scale}，Godot 导出宽 ${exported} 米。`,
   pinMoved: sites => `${sites}：原选址已无法建造（水面、陡坡或地图边缘），已重新选择。`,
   includeAddon: '附带 Godot 编辑器插件（在 Godot 中雕刻与绘制）',
-  addonHint: '世界地形会变成 FrameRoninTerrain 节点：打开 world/world.tscn，选中 Terrain，即可在 Godot 编辑器里雕刻坡面、绘制地表。水体、道路、站点、植被与导航仍保留在场景中。',
+  addonHint: '世界地形会变成 SpriteBookTerrain 节点：打开 world/world.tscn，选中 Terrain，即可在 Godot 编辑器里雕刻坡面、绘制地表。水体、道路、站点、植被与导航仍保留在场景中。',
   addonOneTerrain: '附带 Godot 编辑器插件时，地形是一个可编辑的整体网格，因此本次导出关闭“地形分区”（世界不会切分为分区）。',
   saveRecipe: '保存世界参数', loadRecipe: '载入世界参数', recipeError: '此文件不是有效的世界参数。',
   generateError: '当前参数无法生成世界，正在显示上一个有效结果。',
@@ -141,7 +141,7 @@ const ja: WorldCopy = {
   refinedScaled: (span, scale, exported) => `仕上げた幅が 64〜1,024 m の範囲外なので、書き出し倍率で保ちます。ワールドは幅 ${span} m、書き出し倍率 ×${scale} で生成し、Godot 書き出しの幅は ${exported} m です。`,
   pinMoved: sites => `${sites}：固定していた場所に町の平地を作れなくなったため（水面・崖・マップ端）、候補地を選び直しました。`,
   includeAddon: 'Godot エディター用アドオンを同梱（Godot で彫刻・ペイント）',
-  addonHint: 'ワールドの地形が FrameRoninTerrain ノードになります。world/world.tscn を開いて Terrain を選ぶと、Godot エディターで斜面の彫刻や地表のペイントができます。水、道路、サイト、植生、ナビゲーションはシーンに残ります。',
+  addonHint: 'ワールドの地形が SpriteBookTerrain ノードになります。world/world.tscn を開いて Terrain を選ぶと、Godot エディターで斜面の彫刻や地表のペイントができます。水、道路、サイト、植生、ナビゲーションはシーンに残ります。',
   addonOneTerrain: 'Godot エディター用アドオンを同梱すると地形は編集できる 1 つのメッシュになるため、この書き出しでは「地形リージョン」はオフになります（ワールドはリージョンに分かれません）。',
   saveRecipe: 'ワールド設定を保存', loadRecipe: 'ワールド設定を読み込む', recipeError: '有効なワールド設定ファイルではありません。',
   generateError: 'この設定ではワールドを作れません。最後に有効だったワールドを表示しています。',

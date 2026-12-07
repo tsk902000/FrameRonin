@@ -2,7 +2,7 @@ import type { ActionClip, CharacterActions, FrameRef, PixelRect } from './types'
 
 /**
  * Character action JSON. Three shapes are understood:
- *  - FrameRonin motion data (`version: 1`, `image`, `animations[{ name, fps, loop, frames[{ x, y, width, height }] }]`)
+ *  - SpriteBook motion data (`version: 1`, `image`, `animations[{ name, fps, loop, frames[{ x, y, width, height }] }]`)
  *  - Aseprite sheets (`frames` with `frame: { x, y, w, h }`, optional `meta.frameTags[{ name, from, to }]`)
  *  - grid descriptions (`columns`/`rows`/`frameWidth`/`fps` with `animations`, `actions` or `clips`
  *    as a name → spec map or a list of `{ name, ...spec }`; a spec is a list of indices or rects,

@@ -21,7 +21,7 @@ export type AutosaveStatus = 'idle' | 'restoring' | 'saving' | 'saved' | 'paused
 
 /** Quiet time after the last change before the project is cached. */
 const SAVE_DELAY_MS = 1200
-const ENABLED_KEY = 'frameronin.mapStitch2.cacheEnabled'
+const ENABLED_KEY = 'spritebook.mapStitch2.cacheEnabled'
 
 export interface RestoredStitch { snapshot: StitchSnapshot; layerCopy: RegionMap | null }
 

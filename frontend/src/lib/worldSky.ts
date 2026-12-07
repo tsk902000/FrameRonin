@@ -1,9 +1,9 @@
-// Drifting cloud layer shared by the exported sky and the terrain splat shader (original FrameRonin shader code).
+// Drifting cloud layer shared by the exported sky and the terrain splat shader (original SpriteBook shader code).
 // Both evaluate the same noise in world metres, so the shadows on the ground move with the clouds in the sky.
 import type { WorldWeather } from './worldTypes'
 
 /** Group of nodes that take cloud shadow updates from environment.gd (the terrain material script joins it). */
-export const CLOUD_SHADOW_GROUP = 'frameronin_cloud_shadow'
+export const CLOUD_SHADOW_GROUP = 'spritebook_cloud_shadow'
 
 /** Default cloud cover (0-1) for each export weather. */
 export const CLOUD_COVER: Readonly<Record<WorldWeather, number>> = { clear: 0.35, rain: 0.8, snow: 0.7 }
@@ -66,7 +66,7 @@ export function cloudUniforms(cover: number, scale: number): string[] {
 export function skyShader(cover: number, scale: number, height: number): string {
   return `shader_type sky;
 
-// FrameRonin sky: day/night colours from environment.gd, sun disc and drifting clouds.
+// SpriteBook sky: day/night colours from environment.gd, sun disc and drifting clouds.
 uniform vec3 sky_top_color : source_color = vec3(0.32, 0.5, 0.78);
 uniform vec3 sky_horizon_color : source_color = vec3(0.72, 0.78, 0.84);
 uniform vec3 ground_bottom_color : source_color = vec3(0.2, 0.18, 0.16);

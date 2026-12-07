@@ -84,7 +84,7 @@ export default function PlantAssetDock({ assets, onChange }: Props) {
     {PLANT_KINDS.map(kind => <AssetSlot key={kind} kind={kind} asset={assets[kind]} c={c}
       onFile={(k, type, file) => void importFile(k, type, file)} onSize={resize} onReset={k => onChange(withoutAsset(assets, k))} />)}
     <Flex gap={10} wrap align="center">
-      <Button disabled={!hasAssets(assets)} onClick={() => download('frameronin-plant-assets.json', assetPackJson(assets), 'application/json')}>{c.savePack}</Button>
+      <Button disabled={!hasAssets(assets)} onClick={() => download('spritebook-plant-assets.json', assetPackJson(assets), 'application/json')}>{c.savePack}</Button>
       <label>{c.loadPack} <FileInput label={c.loadPack} accept=".json,application/json" onFile={file => void loadPack(file)} /></label>
     </Flex>
     {error && <Alert type="error" showIcon role="alert" title={error} />}

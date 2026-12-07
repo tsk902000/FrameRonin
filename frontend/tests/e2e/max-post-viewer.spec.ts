@@ -82,7 +82,7 @@ async function maxSheet(page: Page) {
 }
 
 async function openMax(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
@@ -150,7 +150,7 @@ test('Max result: post-processing panel, viewer zoom and background, action play
   await expect(canvas).toHaveAttribute('data-zoom', '2')
   await viewer.getByRole('button', { name: 'Preview background #22c55e' }).click()
   await expect(viewer.getByTestId('max-viewer-area')).toHaveCSS('background-color', 'rgb(34, 197, 94)')
-  expect(await page.evaluate(() => localStorage.getItem('frameronin-max-viewer-background'))).toBe('#22c55e')
+  expect(await page.evaluate(() => localStorage.getItem('spritebook-max-viewer-background'))).toBe('#22c55e')
 
   const player = viewer.getByLabel('Sequence preview', { exact: true })
   await viewer.getByRole('combobox', { name: 'Action' }).click()

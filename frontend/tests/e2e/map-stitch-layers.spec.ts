@@ -86,7 +86,7 @@ test('composites masks, reopens and appends maps, and produces engine packages',
 test('opens the layered map from home, imports legacy Godot tiles and prepares neighbor references', async ({
   page,
 }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Map layer editor', { exact: true }).first().click()
   const image = await page.evaluate(() => {
@@ -110,7 +110,7 @@ test('opens the layered map from home, imports legacy Godot tiles and prepares n
       tiles: [{ image: 'images/source.png', pixel: { x: 0, y: 0, width: 4, height: 2 } }],
     }),
   )
-  await page.getByLabel('Open project or FrameRonin Godot ZIP').setInputFiles({
+  await page.getByLabel('Open project or SpriteBook Godot ZIP').setInputFiles({
     name: 'legacy.zip',
     mimeType: 'application/zip',
     buffer: await zip.generateAsync({ type: 'nodebuffer' }),
@@ -126,7 +126,7 @@ test('opens the layered map from home, imports legacy Godot tiles and prepares n
   const full = new JSZip()
   full.file('sources/source.png', Buffer.from(image, 'base64'))
   full.file(
-    'frameronin-map.json',
+    'spritebook-map.json',
     JSON.stringify({
       version: 1,
       width: 4,
@@ -141,7 +141,7 @@ test('opens the layered map from home, imports legacy Godot tiles and prepares n
     }),
   )
   await page
-    .getByLabel('Open project or FrameRonin Godot ZIP')
+    .getByLabel('Open project or SpriteBook Godot ZIP')
     .setInputFiles({
       name: 'neighbors.zip',
       mimeType: 'application/zip',

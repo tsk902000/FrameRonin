@@ -4,7 +4,7 @@ import JSZip from 'jszip'
 import { expect, test, type Download, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 /** A fake generated sheet: flat green background with one coloured body per used cell. */
@@ -116,7 +116,7 @@ async function expectManifestFiles(zip: JSZip) {
 /** Reads every stored recent result straight from IndexedDB, optionally patching each record first. */
 function recentRecords(page: Page, patch?: Record<string, unknown>) {
   return page.evaluate(patch => new Promise<{ name: string; fps: number }[]>((resolve, reject) => {
-    const request = indexedDB.open('frameronin-custom-actions', 1)
+    const request = indexedDB.open('spritebook-custom-actions', 1)
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
       const db = request.result
@@ -156,7 +156,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await page.getByRole('button', { name: 'Save selection as favorite' }).click()
   const exported = await download(page, 'Export selection JSON')
   const json = JSON.parse(await readFile((await exported.path())!, 'utf8'))
-  expect(json).toMatchObject({ format: 'frameronin-custom-action-selection', version: 1 })
+  expect(json).toMatchObject({ format: 'spritebook-custom-action-selection', version: 1 })
   expect(json.choices.map((choice: { id: string; frames: number }) => [choice.id, choice.frames])).toEqual([['a001', 6], ['a102', 4], ['a104', 5]])
 
   await page.reload()
@@ -170,9 +170,9 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await expect(page.getByText('Imported 2 actions; skipped 1 unknown actions.')).toBeVisible()
   await expect(status).toHaveText('2 actions selected · 9 frames')
   await page.getByLabel('Import action JSON').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') })
-  await expect(page.getByText('Choose an action selection JSON exported by FrameRonin.')).toBeVisible()
+  await expect(page.getByText('Choose an action selection JSON exported by SpriteBook.')).toBeVisible()
 
-  await page.evaluate(() => localStorage.setItem('frameronin-custom-action-favorites', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
+  await page.evaluate(() => localStorage.setItem('spritebook-custom-action-favorites', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
     ({ id: 'f' + i, name: 'Set ' + i, createdAt: i, choices: [{ id: 'a001', frames: 6 }] })))))
   await page.reload()
   await browse(page)
@@ -186,12 +186,12 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
 
   const ids = await page.locator('.ca-tile').evaluateAll(tiles => tiles.map(tile => (tile as HTMLElement).dataset.actionId!))
   expect(ids).toHaveLength(113)
-  const many = { format: 'frameronin-custom-action-selection', version: 1, choices: ids.slice(0, 70).map(id => ({ id })) }
+  const many = { format: 'spritebook-custom-action-selection', version: 1, choices: ids.slice(0, 70).map(id => ({ id })) }
   await page.getByLabel('Import action JSON').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
   await expect(page.getByText('Imported 64 actions.')).toBeVisible()
   await expect(page.getByText('A task can hold up to 64 actions, so the last 6 in catalogue order were left out.')).toBeVisible()
   await expect(status).toHaveText(/^64 actions selected · \d+ frames$/)
-  await page.evaluate(choices => localStorage.setItem('frameronin-custom-action-favorites',
+  await page.evaluate(choices => localStorage.setItem('spritebook-custom-action-favorites',
     JSON.stringify([{ id: 'big', name: 'Big', createdAt: 1, choices }])), many.choices)
   await page.reload()
   await browse(page)
@@ -281,7 +281,7 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   const layeredDownload = download(page, 'Download Godot layered project')
   const layered = await unzip(layeredDownload)
   const project = await layered.file('project.godot')!.async('text')
-  expect(project).toContain('config/name="FrameRonin red-haired swordswoman"')
+  expect(project).toContain('config/name="SpriteBook red-haired swordswoman"')
   expect(project).not.toMatch(/^config\/name=.*\\n/m)
   expect(project).toContain('run/main_scene="res://preview.tscn"')
   const layeredManifest = await expectManifestFiles(layered)
@@ -351,7 +351,7 @@ test('local agent generates a combined sheet, composites weapon layers and expor
   expect(reopenedManifest.actions[1].weapon).toBe('sword-iron-fire-1')
   expect(reopenedManifest.fps).toBe(12)
   const reopenedGodot = await unzip(download(page, 'Download Godot composite project'))
-  expect(await reopenedGodot.file('project.godot')!.async('text')).toContain('config/name="FrameRonin red-haired swordswoman"')
+  expect(await reopenedGodot.file('project.godot')!.async('text')).toContain('config/name="SpriteBook red-haired swordswoman"')
 })
 
 test('dialog generation, imported Max+1 sheet and automatic reference compression', async ({ page }) => {

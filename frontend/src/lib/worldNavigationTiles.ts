@@ -1,20 +1,20 @@
-// navigation_tiles.gd for region-tiled world exports (original FrameRonin GDScript): one NavigationRegion3D per loaded
+// navigation_tiles.gd for region-tiled world exports (original SpriteBook GDScript): one NavigationRegion3D per loaded
 // terrain region, each baked on a worker thread from that region's ground and obstacles, joined by the navigation map.
 import { navigationCellSize, navigationMeshProps, type NavigationSettings } from './worldNavigation'
 import type { SceneText } from './worldGodotScene'
 
 export const NAVIGATION_TILES_SCRIPT = 'navigation_tiles.gd'
 /** Group whose static colliders (buildings, walls placed by the game) the tiles bake in as obstacles. */
-export const NAVIGATION_OBSTACLE_GROUP = 'frameronin_navigation_obstacles'
+export const NAVIGATION_OBSTACLE_GROUP = 'spritebook_navigation_obstacles'
 
 export const NAVIGATION_TILES_GD = `extends Node3D
-## Tiled navigation of a region-tiled FrameRonin world (needs Godot 4.3 or later). Every loaded terrain region gets its
+## Tiled navigation of a region-tiled SpriteBook world (needs Godot 4.3 or later). Every loaded terrain region gets its
 ## own NavigationRegion3D (Tile_X_Z), baked on a worker thread from that region's ground (the TerrainData heights, holes
 ## left out) with \`border\` metres of its neighbours, the trunks and rocks of the vegetation standing there, and the
 ## static colliders of nodes in obstacle_group. Each tile ends exactly on the region edge (border_size), so the
 ## navigation map joins neighbouring tiles. A tile bakes when its region loads and is freed when the region unloads;
 ## run-time terrain edits (TerrainData terrain_changed) bake the tiles they touch again after rebake_delay seconds.
-## NavigationAgent3D nodes path across the loaded tiles; FrameRonin NPC roles walk straight until a tile is ready.
+## NavigationAgent3D nodes path across the loaded tiles; SpriteBook NPC roles walk straight until a tile is ready.
 
 ## Emitted when a tile's navigation mesh is in place.
 signal tile_baked(coords: Vector2i)

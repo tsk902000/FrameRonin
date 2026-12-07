@@ -22,7 +22,7 @@ export interface PlantAsset {
 
 export type PlantAssets = Partial<Readonly<Record<PlantKind, PlantAsset>>>
 
-export const PLANT_ASSET_FORMAT = 'frameronin-plant-assets-1'
+export const PLANT_ASSET_FORMAT = 'spritebook-plant-assets-1'
 export const MAX_MESH_BYTES = 16 * 1024 * 1024
 export const MAX_SPRITE_BYTES = 4 * 1024 * 1024
 /** All assets of one project or pack together (raw bytes, before base64). */

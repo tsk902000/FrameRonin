@@ -1,5 +1,5 @@
 extends Node
-## Headless check of the run-time features of a FrameRonin world or terrain export (driven by
+## Headless check of the run-time features of a SpriteBook world or terrain export (driven by
 ## tests/e2e/world-terrain-runtime.spec.ts). It runs as the main scene (smoke_main.tscn), because the navigation
 ## server only syncs regions in a normal main loop. Reads res://smoke_expect.json:
 ##   scene, terrain (node with TerrainData, Ground and the mesh), mesh, environment, colliders,
@@ -24,10 +24,10 @@ extends Node
 const HEIGHT_TOLERANCE := 0.05
 const SEAM_TOLERANCE := 0.001
 const NAV_FRAMES := 1200
-## Built nodes of vegetation.gd: metadata frameronin_level is the detail level, -1 for the shadow proxy or -2 for the
-## shadow impostor; frameronin_part marks the second and later mesh nodes of a multi-node asset level.
-const LEVEL_META := "frameronin_level"
-const PART_META := "frameronin_part"
+## Built nodes of vegetation.gd: metadata spritebook_level is the detail level, -1 for the shadow proxy or -2 for the
+## shadow impostor; spritebook_part marks the second and later mesh nodes of a multi-node asset level.
+const LEVEL_META := "spritebook_level"
+const PART_META := "spritebook_part"
 const IMPOSTOR_LEVEL := -2
 ## Triangles of vegetation.gd's impostor spindle (two rings of six).
 const IMPOSTOR_TRIANGLES := 12

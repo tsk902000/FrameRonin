@@ -10,8 +10,8 @@ from unittest.mock import patch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "skills/frameronin-local/scripts/render.py"
-spec = importlib.util.spec_from_file_location("frameronin_local_render", SCRIPT)
+SCRIPT = ROOT / "skills/spritebook-local/scripts/render.py"
+spec = importlib.util.spec_from_file_location("spritebook_local_render", SCRIPT)
 render = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(render)
 
@@ -85,6 +85,21 @@ class LocalSkillTest(unittest.TestCase):
         echoed = b'{"event":"user","message":{"content":"a sign saying no capacity available (503)"}}\n'
         self.assertFalse(_reported_quota(BytesIO(echoed)))
         self.assertFalse(_reported_quota(BytesIO(b'{"event":"result","result":"Saved image to C:/out/503.png"}\n')))
+
+    def test_quota_message_names_the_cause_and_the_reset_time(self):
+        from backend.app.image_agent_runner import _quota_message
+
+        quota = (
+            "image generation quota exceeded, try again later: transport error (ResourceExhausted, HTTP 429): "
+            "You have exhausted your capacity on this model. Your quota will reset after 12m25s."
+        )
+        self.assertEqual(_quota_message("Antigravity", quota), "Antigravity's image generation quota is used up. It resets in about 13 min.")
+        self.assertIn("about 1 h 5 min", _quota_message("Antigravity", "RESOURCE_EXHAUSTED: quota resets in 1h4m30s"))
+        outage = 'HTTP 503 UNAVAILABLE: "No capacity available for model gemini-3.1-flash-image on the server"'
+        self.assertIn("not your quota", _quota_message("Antigravity", outage))
+        self.assertIn("quota or capacity limit", _quota_message("Codex", "Quota exceeded"))
+        # Only the wait time is taken from the report; the rest of it never reaches the message.
+        self.assertNotIn("transport", _quota_message("Antigravity", quota))
 
     def test_starter_preserves_raw_and_trims_to_height(self):
         def generate(agent, prompt, work_dir, timeout, *, reference_images):

@@ -1,6 +1,6 @@
 {
   "version": 13,
-  "presetName": "一键全动作 · all-actions cleanup (FrameRonin local)",
+  "presetName": "一键全动作 · all-actions cleanup (SpriteBook local)",
   "nodes": [
     { "id": "allact-resize", "type": "resize", "params": { "w": 256, "h": 256, "keepAspect": 0, "pixelated": 1 }, "x": 0, "y": 0 },
     { "id": "allact-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 5 }, "x": 280, "y": 0 },

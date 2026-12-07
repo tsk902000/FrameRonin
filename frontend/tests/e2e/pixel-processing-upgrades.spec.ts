@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 type Decoded = { width: number; height: number; colors: string[]; alphas: number[]; pixels: number[] }
 
 async function openPixelTool(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Pixel image transform & optimize', { exact: true }).first().click()
 }

@@ -1,11 +1,11 @@
-// vegetation.gd for world and terrain exports (original FrameRonin GDScript): detail levels, shadow proxies and
+// vegetation.gd for world and terrain exports (original SpriteBook GDScript): detail levels, shadow proxies and
 // shadow-only impostors, imported plant assets (GLB meshes that keep Godot's automatic mesh LODs, artist-made
 // *_LOD0..*_LOD9 levels) and static collision for trunks and rocks.
 
 /** Detail levels, shadow proxies and impostors, imported plant meshes and trunk and rock collision for the vegetation MultiMeshes. */
 export const VEGETATION_GD = `@tool
 extends Node3D
-## FrameRonin vegetation: chunked MultiMesh trees, shrubs, flowers and rocks.
+## SpriteBook vegetation: chunked MultiMesh trees, shrubs, flowers and rocks.
 ## Detail levels: a MultiMeshInstance3D with metadata/lod_ranges (end distance of each level, metres) shows its own
 ## mesh up to the first distance, and the meshes in metadata/lod_meshes take over up to the next ones. Beyond the last
 ## distance the plants are culled. metadata/far_shadows = false keeps shadows on the first level only.
@@ -30,9 +30,9 @@ const MAX_LEVELS := 10
 const MAX_LEVEL_PARTS := 16
 const LEVEL_MARGIN := 8.0
 ## Metadata of the built nodes: the detail level, PROXY_LEVEL for the shadow proxy, IMPOSTOR_LEVEL for the impostor.
-const LEVEL_META := "frameronin_level"
+const LEVEL_META := "spritebook_level"
 ## Metadata of the second and later mesh nodes of a multi-node asset level: their index in the level.
-const PART_META := "frameronin_part"
+const PART_META := "spritebook_part"
 const PROXY_LEVEL := -1
 const IMPOSTOR_LEVEL := -2
 ## Sides of the impostor spindle (two rings of triangles: 2 x IMPOSTOR_SIDES triangles).

@@ -21,7 +21,7 @@ export interface TemplateHistoryEntry {
   processed: readonly TemplateHistoryAsset[]
 }
 
-const DB_NAME = 'frameronin-template-history'
+const DB_NAME = 'spritebook-template-history'
 const STORE = 'jobs'
 const MAX_ENTRIES = 60
 const MAX_BYTES = 200 * 1024 * 1024

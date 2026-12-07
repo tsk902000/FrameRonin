@@ -7,6 +7,7 @@ import { CATALOG_BY_ID } from '../lib/customActions/catalog'
 import { catalogAction } from '../lib/customActions/jobs'
 import { fill, type CustomCopy } from '../lib/customActions/copy'
 import type { MaxCleanReport } from '../lib/maxSheetClean'
+import { useFileUrl } from './mapStitch/useFileUrl'
 import { jobReferences, type JobEntry, type JobState } from './useCustomActionJobs'
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
@@ -26,6 +27,15 @@ function download(file: File) {
   link.download = file.name
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+/** The cleaned frames of a finished sheet, and the generated image it came from. */
+function SheetPreview({ file, raw, title, copy }: { file: File; raw?: File; title: string; copy: CustomCopy }) {
+  const url = useFileUrl(file)
+  return <div className="ca-job-preview">
+    {url && <img src={url} alt={fill(copy.batchFrames, { title })} />}
+    {raw && <Button size="small" type="link" onClick={() => download(raw)}>{copy.originalImage}</Button>}
+  </div>
 }
 
 export function JobRow({ entry, state, copy, disabled, onGenerate, onImport }: JobRowProps) {
@@ -50,6 +60,7 @@ export function JobRow({ entry, state, copy, disabled, onGenerate, onImport }: J
     {state?.error && <Typography.Text type="danger" style={{ flexBasis: '100%' }}>{state.error}</Typography.Text>}
     {state?.aspect && <Typography.Text type="warning" style={{ flexBasis: '100%' }}>{copy.aspect}</Typography.Text>}
     {state?.report && <CleanNotes report={state.report} copy={copy} />}
+    {status === 'done' && state?.file && <SheetPreview file={state.file} raw={state.raw} title={title} copy={copy} />}
   </div>
 }
 

@@ -21,8 +21,8 @@ class RechargeImageTest(unittest.TestCase):
         app.include_router(image.router)
         self.client = self.enterContext(TestClient(app, base_url="http://localhost", client=("127.0.0.1", 42)))
         token = "local-test-" + "x" * 32
-        self.enterContext(patch.dict(os.environ, FRAMERONIN_IMAGE_AGENT_TOKEN=token))
-        self.client.headers.update({"X-FrameRonin-Image-Agent-Token": token, "X-GrsAI-Key": "fixture"})
+        self.enterContext(patch.dict(os.environ, SPRITEBOOK_IMAGE_AGENT_TOKEN=token))
+        self.client.headers.update({"X-SpriteBook-Image-Agent-Token": token, "X-GrsAI-Key": "fixture"})
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(image, "ATTEMPTS", Path(root) / "attempts.sqlite3"))
         self.fetch = self.enterContext(patch.object(image, "fetch", new_callable=AsyncMock))

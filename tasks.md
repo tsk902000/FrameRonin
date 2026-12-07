@@ -2,7 +2,7 @@
 
 Last updated December 6, 2026, on branch `codex/image-agents`.
 
-This list records what the local fork still lacks compared with https://frameronin.com and the official FrameRonin skill, and the work that remains. The detailed state of every local tool is in [docs/hosted-feature-parity.md](docs/hosted-feature-parity.md).
+This list records what the local fork still lacks compared with https://frameronin.com and the official SpriteBook skill, and the work that remains. The detailed state of every local tool is in [docs/hosted-feature-parity.md](docs/hosted-feature-parity.md).
 
 ## Where things stand
 
@@ -35,7 +35,7 @@ This list records what the local fork still lacks compared with https://frameron
 - [ ] **Layout planner placement.** The planner is only in the beginner wizard, not in the toolbar's generate-first-map flow.
 - [ ] **Style inference through the image agents.** Inference uses the local vision chat route; the Codex/Antigravity/Claude bridge returns only PNGs. The Qwen region is fixed to `ap-southeast-1`.
 - [ ] **Godot editor preview and export build.** The 25% editor previews were not tested in the editor, and it was not checked that `map_tiles.json` ends up in an exported game build.
-- [ ] **Load Godot hint.** `copy.loadGodotHint` still mentions only the FrameRonin ZIP.
+- [ ] **Load Godot hint.** `copy.loadGodotHint` still mentions only the SpriteBook ZIP.
 
 ### Quick Reskin advanced projects
 - [ ] **Whole-sheet refine / apply to sequence (同步编辑 / 整图精修 / 应用到序列).** Not built; per-frame editing and repair runs cover the main repair use.
@@ -61,8 +61,8 @@ This list records what the local fork still lacks compared with https://frameron
 
 ## 3. Not built or not verified (needs a tool or a decision)
 
-- [ ] **Full suite on the sixth-round merge.** Run the full Playwright suite (with `FRAMERONIN_GODOT` and `FRAMERONIN_UNITY_DATA` when wanted).
-- [ ] **Godot 4.7.1 checks.** Every Godot export was verified on Godot 4.5.1 only; the hosted plugins target 4.7.1. Needs Godot 4.7.1 installed (the folder `Downloads/Compressed/Godot_v4.7.1-stable_win64.exe` is empty), then rerun the specs with `FRAMERONIN_GODOT` pointing to it.
+- [ ] **Full suite on the sixth-round merge.** Run the full Playwright suite (with `SPRITEBOOK_GODOT` and `SPRITEBOOK_UNITY_DATA` when wanted).
+- [ ] **Godot 4.7.1 checks.** Every Godot export was verified on Godot 4.5.1 only; the hosted plugins target 4.7.1. Needs Godot 4.7.1 installed (the folder `Downloads/Compressed/Godot_v4.7.1-stable_win64.exe` is empty), then rerun the specs with `SPRITEBOOK_GODOT` pointing to it.
 - [ ] **GPU visual checks.** Headless Godot uses a dummy renderer, so billboards, LOD hand-over, impostor shadows, region switching, skirts, splats and the new buildings were not compared on a GPU.
 - [ ] **Unity Editor import.** The Map Stitch Unity package was never imported or played in the Unity Editor (licence inactive); the tile Unity and Defold exports were checked structurally only.
 - [ ] **GameMaker Studio 2 tile export.** Not built: the `.yy`/`.yyp` schema cannot be validated without a GameMaker install or a format reference. Tiled JSON is the current route.
@@ -86,4 +86,4 @@ Output fidelity depends on the selected local agent, so poses, facing and image 
 - [ ] **Pre-existing lint errors.** `SpriteSheetAdjust.tsx` (3), `infiniteMap/InfiniteMapScene.tsx` (7), `ImageMatte.tsx` (prefer-const) and `blueprint-companion.spec.ts` (empty pattern) predate this work.
 - [x] **Hosted API activation & Global API Settings.** Added top-header **API 设置 (Global API Settings)** modal supporting **代充模式** (`国内线路（免魔法）` / `海外线路`, `激活 API`, live `查询次数` balance check, model picker), Browser API keys, and Local Bridge token. The key, route and model pre-fill Free Image's 代充 panel, which keeps its one-image approval.
 - [ ] **代充 tab in the shared generator (hidden).** The tab submitted paid images without asking and paid for every draw of a batch from one click, so `RECHARGE_GENERATOR_TAB` in `frontend/src/agentImage/rechargeClient.ts` hides it, along with the resolution and ratio defaults that only it used. Turn it back on only after it asks for approval before each paid run and shows how many images a batch will pay for.
-- [x] **Layout, sprite splitting & prompt quality overhaul.** Expanded the cramped `840px`/`980px` centered shell to a wide left-aligned responsive layout (`1440px`/`1680px` + 2-column studio grid for Free Image Canvas and left-aligned home cards); fixed sprite splitting across `superSplitTransparent.ts`, `sheetGridDetect.ts`, `RoninProCustomSlice.tsx`, `reskin.ts`, `hd2dMax.ts` (preventing aspect-ratio squashing on mismatched AI sheets), and `SpriteSheetTool.tsx` (added live visual grid overlay, Auto-Detect Grid, L7 smart seam, and Smart Auto-Split + foot alignment); upgraded HD-2D pixel-art craft prompts and crisp pixel downscaling in `starterTemplates.ts`, `starterImage.ts`, `freeImagePresets.ts`, `templateSettings.ts`, `Hd2dCharacterSheets.tsx`, `ImageSequenceStudio.tsx`, `perfectDirections.ts`, `reskinRun.ts`, and `skills/frameronin-local/scripts/render.py`.
+- [x] **Layout, sprite splitting & prompt quality overhaul.** Expanded the cramped `840px`/`980px` centered shell to a wide left-aligned responsive layout (`1440px`/`1680px` + 2-column studio grid for Free Image Canvas and left-aligned home cards); fixed sprite splitting across `superSplitTransparent.ts`, `sheetGridDetect.ts`, `RoninProCustomSlice.tsx`, `reskin.ts`, `hd2dMax.ts` (preventing aspect-ratio squashing on mismatched AI sheets), and `SpriteSheetTool.tsx` (added live visual grid overlay, Auto-Detect Grid, L7 smart seam, and Smart Auto-Split + foot alignment); upgraded HD-2D pixel-art craft prompts and crisp pixel downscaling in `starterTemplates.ts`, `starterImage.ts`, `freeImagePresets.ts`, `templateSettings.ts`, `Hd2dCharacterSheets.tsx`, `ImageSequenceStudio.tsx`, `perfectDirections.ts`, `reskinRun.ts`, and `skills/spritebook-local/scripts/render.py`.

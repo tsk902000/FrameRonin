@@ -1,4 +1,4 @@
-// Helpers for the headless Godot checks of the FrameRonin Terrain add-on and the run-time terrain scripts
+// Helpers for the headless Godot checks of the SpriteBook Terrain add-on and the run-time terrain scripts
 // (terrain-addon-layers.spec.ts, terrain-runtime-save.spec.ts): run Godot, unpack exports, import projects and run
 // the test-only editor plugin. Not a spec file.
 import { execFile } from 'node:child_process'
@@ -9,7 +9,7 @@ import type JSZip from 'jszip'
 import { expect } from '@playwright/test'
 import { GODOT_ADDON_DIRS, type GodotAddonFiles, type GodotAddonId } from '../../src/lib/godotAddons'
 
-export const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+export const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 export const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|Parse Error|Compile Error/
 const SELFTEST_PLUGIN = 'res://addons/addon_selftest/plugin.cfg'
@@ -43,7 +43,7 @@ export async function extractZip(zip: JSZip, dir: string): Promise<void> {
   }
 }
 
-/** The bundled files of one FrameRonin add-on, read from the source folder. */
+/** The bundled files of one SpriteBook add-on, read from the source folder. */
 export async function readAddon(id: GodotAddonId): Promise<GodotAddonFiles> {
   const dir = join('src/lib/godotAddons', GODOT_ADDON_DIRS[id])
   const names = await readdir(dir)

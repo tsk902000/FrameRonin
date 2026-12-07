@@ -19,7 +19,7 @@ export type SceneOptions = {
   night?: boolean
   /**
    * Always writes the lamps and window glow, plus a TownLights node that switches them with the time_of_day of a
-   * FrameRonin world environment (group "frameronin_environment"), or with its own `night` flag when there is none.
+   * SpriteBook world environment (group "spritebook_environment"), or with its own `night` flag when there is none.
    */
   dayNight?: boolean
   /** Upturned eaves as curved ArrayMesh surfaces instead of primitive skirts and corner pieces. */
@@ -31,7 +31,7 @@ export type SceneOptions = {
    */
   environment?: { ambient: number }
   /**
-   * Buildings as FrameRoninBuilding nodes of the FrameRonin Building add-on (addons/frameronin_building must be in the
+   * Buildings as SpriteBookBuilding nodes of the SpriteBook Building add-on (addons/spritebook_building must be in the
    * project): their recipe parameters become Inspector properties and the add-on builds meshes, collision and lamps.
    */
   editableBuildings?: boolean
@@ -138,7 +138,7 @@ function groundUnder(item: TownItem, o: SceneOptions): { top: number; low: numbe
 function itemNodes(w: Writer, group: string, item: TownItem, name: string): void {
   const ground = groundUnder(item, w.options)
   const frame = itemTransform(item, ground.top)
-  const meta = [`metadata/frameronin_id = "${item.id}"`, `metadata/frameronin_class = "${item.classId}"`]
+  const meta = [`metadata/spritebook_id = "${item.id}"`, `metadata/spritebook_class = "${item.classId}"`]
   w.nodes.push(`[node name="${name}" type="StaticBody3D" parent="${group}"]\ntransform = ${transform3D(frame)}\n${meta.join('\n')}`)
   // On terrain a raised building (height offset) stands on its footing instead of floating above the ground.
   const raised = w.options.heightAt ? Math.max(0, item.y) : 0
@@ -229,7 +229,7 @@ function environmentBlocks(night: boolean, ambient: number): { resource: string;
     night ? 'background_color = Color(0.04, 0.06, 0.12, 1)' : 'background_color = Color(0.62, 0.72, 0.82, 1)', 'ambient_light_source = 2',
     night ? 'ambient_light_color = Color(0.45, 0.5, 0.75, 1)' : 'ambient_light_color = Color(0.8, 0.82, 0.86, 1)',
     `ambient_light_energy = ${fmt(night ? level * 1.5 : 0.7)}`, 'tonemap_mode = 2'].join('\n')
-  const note = 'metadata/frameronin_note = "Preview lighting for the town on its own; remove it when the town goes into a level with its own WorldEnvironment."'
+  const note = 'metadata/spritebook_note = "Preview lighting for the town on its own; remove it when the town goes into a level with its own WorldEnvironment."'
   return {
     resource,
     nodes: [

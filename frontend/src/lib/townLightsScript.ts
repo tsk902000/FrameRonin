@@ -1,7 +1,7 @@
-// Runtime light controller written into exported town scenes (original FrameRonin GDScript).
+// Runtime light controller written into exported town scenes (original SpriteBook GDScript).
 
-/** Group that a FrameRonin world's environment.gd joins; the town lights read its time_of_day. */
-export const ENVIRONMENT_GROUP = 'frameronin_environment'
+/** Group that a SpriteBook world's environment.gd joins; the town lights read its time_of_day. */
+export const ENVIRONMENT_GROUP = 'spritebook_environment'
 
 /** Node name of the controller under the town root. */
 export const TOWN_LIGHTS_NODE = 'TownLights'
@@ -11,9 +11,9 @@ export const TOWN_LIGHTS_NODE = 'TownLights'
  * Lamps live under ../Lights; glow materials are the emissive materials of the town's meshes.
  */
 export const TOWN_LIGHTS_GD = `extends Node
-## FrameRonin town lights: lamps and window glow are on at night and off by day.
+## SpriteBook town lights: lamps and window glow are on at night and off by day.
 ## Follows time_of_day (0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset) of the first node in the
-## "${ENVIRONMENT_GROUP}" group, such as the environment.gd of a FrameRonin world.
+## "${ENVIRONMENT_GROUP}" group, such as the environment.gd of a SpriteBook world.
 ## Without one, set night in the Inspector or call set_night() from your own day cycle.
 
 signal night_changed(is_night: bool)

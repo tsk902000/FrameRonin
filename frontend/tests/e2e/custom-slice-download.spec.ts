@@ -2,9 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('downloads the selected custom region as its original PNG pixels', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Custom Slice', { exact: true }).click()
   await page.getByRole('tab', { name: 'Custom regions' }).click()
   const png = await page.evaluate(() => {

@@ -24,9 +24,9 @@ REFERENCE_FILENAMES = ("reference.png", "reference-2.png", "reference-3.png")
 # plus up to 4,000 characters of user description, matching the hosted description limit.
 MAX_PROMPT_LENGTH = 5200
 _NAMES = {"codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code"}
-_MCP_CONFIG_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG"
-_MCP_TOOL_ENV = "FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL"
-_BUNDLED_MCP_TOOL = "mcp__frameronin__generate_image"
+_MCP_CONFIG_ENV = "SPRITEBOOK_CLAUDE_IMAGE_MCP_CONFIG"
+_MCP_TOOL_ENV = "SPRITEBOOK_CLAUDE_IMAGE_MCP_TOOL"
+_BUNDLED_MCP_TOOL = "mcp__spritebook__generate_image"
 # Reference images are untrusted pixels: words painted into them (signs, captions, UI labels, notes)
 # must never steer the agent, whatever they say.
 REFERENCE_TEXT_GUARD = (
@@ -52,7 +52,38 @@ _QUOTA_OR_CAPACITY = (
 )
 
 
-def _reported_quota(output: BinaryIO) -> bool:
+_SERVER_CAPACITY = re.compile(r"no capacity available|503\W{0,3}(?:service )?unavailable|unavailable \(code 503\)", re.I)
+_RESET_AFTER = re.compile(r"resets? (?:after|in) (?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?", re.I)
+
+
+def _reset_wait(report: str) -> str | None:
+    """The provider's reset time ("reset after 12m25s") rounded up to whole minutes, or None."""
+    match = _RESET_AFTER.search(report)
+    if not match or not any(match.groups()):
+        return None
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    total = hours * 60 + minutes + (1 if seconds else 0)
+    return f"{total // 60} h {total % 60} min" if total >= 60 else f"{max(1, total)} min"
+
+
+def _quota_message(name: str, report: str) -> str:
+    """Tells a used-up account quota from a provider-side capacity outage; only the wait time is taken from the report."""
+    if _SERVER_CAPACITY.search(report) and not re.search(r"exhausted|quota", report, re.I):
+        return (
+            f"{name}'s image servers have no capacity right now. This is on the provider's side, not your quota. "
+            "Try again in a few minutes."
+        )
+    wait = _reset_wait(report)
+    if wait:
+        return f"{name}'s image generation quota is used up. It resets in about {wait}."
+    return (
+        f"{name} reported an image generation quota or capacity limit. "
+        "Try again in a few minutes, or after the provider resets your quota."
+    )
+
+
+def _reported_quota(output: BinaryIO) -> str | None:
+    """The tool's own quota or capacity report, if it made one; user input and echoed requests are skipped."""
     # Inspect bounded tool output, never expose the transcript or echoed user input.
     output.seek(0, os.SEEK_END)
     output.seek(max(0, output.tell() - 128 * 1024))
@@ -72,8 +103,8 @@ def _reported_quota(output: BinaryIO) -> bool:
         if not report and kind in ("assistant", "message", "tool_result", "result", "error"):
             report = message or event.get("content") or event.get("text")
         if report and re.search(_QUOTA_OR_CAPACITY, str(report), re.I):
-            return True
-    return False
+            return str(report)
+    return None
 
 
 def _windows_npm_codex(npm_dir: Path) -> list[str] | None:
@@ -134,7 +165,7 @@ def _claude_image_tool(
     if renderer is None:
         raise ImageAgentError("Install Codex or Antigravity CLI, or configure a Claude image MCP tool.")
     if importlib.util.find_spec("mcp") is None:
-        raise ImageAgentError("Install the FrameRonin backend requirements to use Claude image generation.")
+        raise ImageAgentError("Install the SpriteBook backend requirements to use Claude image generation.")
     try:
         major, minor = importlib.metadata.version("mcp").split(".")[:2]
         supported = major == "1" and int(minor) >= 13
@@ -148,7 +179,7 @@ def _claude_image_tool(
     args.extend(["--use-reference"] * reference_count)
     config = {
         "mcpServers": {
-            "frameronin": {
+            "spritebook": {
                 "type": "stdio",
                 "command": sys.executable,
                 "args": args,
@@ -348,8 +379,8 @@ def generate_image(
         image_request += "Use only the specified tool and report success only if it generated a PNG."
 
     env = os.environ.copy()
-    env.pop("FRAMERONIN_IMAGE_AGENT_TOKEN", None)
-    env.pop("FRAMERONIN_API_KEY", None)
+    env.pop("SPRITEBOOK_IMAGE_AGENT_TOKEN", None)
+    env.pop("SPRITEBOOK_API_KEY", None)
     try:
         with TemporaryFile() as input_file, TemporaryFile() as output:
             input_file.write(image_request.encode("utf-8"))
@@ -372,17 +403,15 @@ def generate_image(
                     raise
             if process.returncode == 0 and provider != "claude" and not destination.exists() and not destination.is_symlink():
                 _copy_artifact(_artifact_directory(provider, output), destination)
-            if (process.returncode != 0 or not destination.is_file()) and _reported_quota(output):
-                raise ImageAgentQuotaError(
-                    f"{name} reported an image generation quota or capacity limit. "
-                    "Try again in a few minutes, or after the provider resets your quota."
-                )
+            quota = _reported_quota(output) if process.returncode != 0 or not destination.is_file() else None
+            if quota:
+                raise ImageAgentQuotaError(_quota_message(name, quota))
             if process.returncode != 0:
                 raise ImageAgentError(f"{name} could not run. Verify CLI sign-in and image generation access.")
     except subprocess.TimeoutExpired as error:
         raise ImageAgentError(f"{name} timed out while generating the image. Try again.") from error
     except OSError as error:
-        raise ImageAgentError(f"FrameRonin could not run {name} or read its image. Check the CLI installation and access.") from error
+        raise ImageAgentError(f"SpriteBook could not run {name} or read its image. Check the CLI installation and access.") from error
 
     if destination.is_symlink() or not destination.is_file():
         if provider == "claude" and reference_images and os.getenv(_MCP_CONFIG_ENV):

@@ -45,7 +45,7 @@ export interface SlotArray { size: number; layers: readonly number[]; png: Uint8
 export const SPLAT_SHADER_FILE = 'terrain_splat.gdshader'
 export const SPLAT_MATERIAL_FILE = 'terrain_splat.tres'
 export const MATERIAL_SCRIPT_FILE = 'terrain_material.gd'
-export const LIBRARY_FORMAT = 'frameronin-material-library-1'
+export const LIBRARY_FORMAT = 'spritebook-material-library-1'
 export const SLOT_ARRAY_FILE = 'materials/slot_array.png'
 export const CONTROL_ARRAY_FILE = 'control_array.png'
 const CHANNELS = 'rgba'
@@ -189,7 +189,7 @@ export function splatShader(input: ShaderInput): string {
     'shader_type spatial;',
     'render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;',
     '',
-    `// FrameRonin terrain splat: ${slots.length} material slots blended by ${controls.length} control map(s).`,
+    `// SpriteBook terrain splat: ${slots.length} material slots blended by ${controls.length} control map(s).`,
     ...uniforms,
     '',
     'varying vec2 local_xz;',
@@ -253,9 +253,9 @@ export function libraryJson(input: SplatInput): string {
 /** Applies the splat material to every MeshInstance3D imported from the terrain GLB (also in the editor). */
 export const TERRAIN_MATERIAL_GD = `@tool
 extends Node3D
-## Applies a FrameRonin terrain material to every mesh imported from the terrain GLB.
+## Applies a SpriteBook terrain material to every mesh imported from the terrain GLB.
 ## The GLB keeps baked vertex colours for other tools; in Godot the splat material replaces them.
-## A FrameRonin environment.gd drives the cloud shadows through set_cloud_shadow (group "${CLOUD_SHADOW_GROUP}").
+## A SpriteBook environment.gd drives the cloud shadows through set_cloud_shadow (group "${CLOUD_SHADOW_GROUP}").
 
 @export var material: Material:
 \tset(value):

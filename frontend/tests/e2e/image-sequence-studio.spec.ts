@@ -59,7 +59,7 @@ async function expectGrid(page: Page, columns: number, rows: number) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', (route) =>
     route.fulfill({ json: { codex: true, antigravity: true, claude: true } }),
   )

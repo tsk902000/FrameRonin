@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('previews and aligns eleven pose bands to Max cells while keeping the source PNG', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()

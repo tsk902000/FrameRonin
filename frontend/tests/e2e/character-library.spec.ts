@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 
 test('browse an original character, export its actions and split a selected sheet', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
@@ -31,7 +31,7 @@ test('browse an original character, export its actions and split a selected shee
 })
 
 test('imports catalogue-format sheets locally and exports the selected action row', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()
@@ -79,7 +79,7 @@ test('imports catalogue-format sheets locally and exports the selected action ro
 
 test('official pack download enforces size and can be cancelled', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('frameronin_lang', 'en')
+    localStorage.setItem('spritebook_lang', 'en')
     const original = window.fetch
     let attempts = 0
     window.fetch = (input, init) => {
@@ -118,7 +118,7 @@ test('official pack download enforces size and can be cancelled', async ({ page 
 })
 
 test('plays the selected catalogue action strip in Control Test while moving the player', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Free characters', exact: true }).click()

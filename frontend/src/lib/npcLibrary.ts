@@ -1,11 +1,11 @@
-// FrameRonin's own portable NPC description, "frameronin-npc/2".
+// SpriteBook's own portable NPC description, "spritebook-npc/2".
 // A library is a folder tree <library>/<pack>/<id>/ holding npc.json, sprite.png
 // and an optional raw.png. npcLibraryValidate.ts checks every field when read.
 // Version 2 adds optional directional clip sets and emotes; version 1 entries
 // are read unchanged and upgraded to version 2.
 
-export const NPC_SCHEMA = 'frameronin-npc/2'
-export const NPC_SCHEMA_V1 = 'frameronin-npc/1'
+export const NPC_SCHEMA = 'spritebook-npc/2'
+export const NPC_SCHEMA_V1 = 'spritebook-npc/1'
 export const NPC_ROLES = ['player', 'enemy', 'party', 'merchant', 'talker'] as const
 export const NPC_STANDARD_CLIPS = ['idle', 'walk', 'run', 'attack', 'hit'] as const
 export const DEFEAT_MODES = ['vanish', 'corpse', 'drop'] as const

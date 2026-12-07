@@ -1,15 +1,15 @@
-// NavigationRegion3D for world, terrain and Wuxia exports (original FrameRonin GDScript): the navigation mesh is
+// NavigationRegion3D for world, terrain and Wuxia exports (original SpriteBook GDScript): the navigation mesh is
 // baked when the scene starts from the static colliders under the world root, above the water line.
 import type { SceneText } from './worldGodotScene'
 
 /** Group the navigation mesh parses for source geometry; the region script puts the world root into it. */
-export const NAVIGATION_GROUP = 'frameronin_navigation'
+export const NAVIGATION_GROUP = 'spritebook_navigation'
 export const NAVIGATION_SCRIPT = 'navigation.gd'
 
 export const NAVIGATION_GD = `extends NavigationRegion3D
-## Walkable area for FrameRonin NPCs. When the scene starts, the navigation mesh is baked on a worker thread from
+## Walkable area for SpriteBook NPCs. When the scene starts, the navigation mesh is baked on a worker thread from
 ## the static colliders under source_path (terrain, town buildings, tree trunks and rocks), above the water line
-## set by the mesh's filter_baking_aabb. NavigationAgent3D nodes path on it; FrameRonin NPC roles walk straight
+## set by the mesh's filter_baking_aabb. NavigationAgent3D nodes path on it; SpriteBook NPC roles walk straight
 ## until it is ready, and in levels without one. When the TerrainData node under source_path reports a run-time
 ## edit (terrain_changed), or a region-tiled Terrain loads, frees or rebuilds regions (regions_changed), the mesh is
 ## baked again after rebake_delay seconds.

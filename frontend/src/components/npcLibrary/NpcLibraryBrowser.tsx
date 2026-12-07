@@ -89,7 +89,7 @@ function ImportBar({ records, busy, copy, run, onReport }: {
     <Button loading={busy === 'import'} onClick={() => zipInput.current?.click()}>{copy.importZip}</Button>
     <Button disabled={busy === 'import'} onClick={() => folderInput.current?.click()}>{copy.importFolder}</Button>
     <Button loading={busy === 'export'} disabled={!records.length} onClick={() => run('export', async () =>
-      downloadBlob(await buildNpcLibraryZip(records), 'FrameRonin-NPC-Library.zip'))}>{copy.exportZip}</Button>
+      downloadBlob(await buildNpcLibraryZip(records), 'SpriteBook-NPC-Library.zip'))}>{copy.exportZip}</Button>
     <Checkbox checked={replace} onChange={event => setReplace(event.target.checked)}>{copy.replaceExisting}</Checkbox>
     <input ref={zipInput} type="file" accept=".zip,application/zip" hidden aria-label={copy.importZip} onChange={event => {
       const file = event.target.files?.[0]
@@ -113,7 +113,7 @@ function ExportCard({ chosen, shown, busy, copy, run, onCheck }: {
   const [withAddon, setWithAddon] = useState(false)
   const exportProject = () => run('godot', async () => {
     const addon = withAddon ? await loadGodotAddon('npc') : undefined
-    downloadBlob(await buildNpcGodotProject(chosen, dimension, { proxies, addon }), `frameronin-npcs-${dimension}.zip`)
+    downloadBlob(await buildNpcGodotProject(chosen, dimension, { proxies, addon }), `spritebook-npcs-${dimension}.zip`)
   })
   return <Card size="small" title={copy.exportTitle}>
     <Flex gap={8} wrap="wrap" align="center">
@@ -127,7 +127,7 @@ function ExportCard({ chosen, shown, busy, copy, run, onCheck }: {
       <Button loading={busy === 'addon'} onClick={() => run('addon', async () =>
         downloadBlob(await godotAddonZip('npc', await loadGodotAddon('npc')), godotAddonZipName('npc')))}>{copy.addonOnly}</Button>
       <Button loading={busy === 'world'} disabled={!chosen.length} onClick={() => run('world', async () =>
-        downloadBlob(await buildNpcTileWorldProject(chosen), 'frameronin-npc-tile-world.zip'))}>{copy.tileWorld}</Button>
+        downloadBlob(await buildNpcTileWorldProject(chosen), 'spritebook-npc-tile-world.zip'))}>{copy.tileWorld}</Button>
     </Flex>
     {withAddon && <Typography.Text type="secondary">{copy.addonHint}</Typography.Text>}
     <Typography.Text type="secondary">{copy.tileWorldHelp}</Typography.Text>

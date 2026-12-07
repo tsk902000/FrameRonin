@@ -9,7 +9,7 @@ import {
   GEM_SCENE_URL_4, GEM_V2_URL, GEM_V2_URL_2, GEM_V3_URL, GEM_V4TX3_URL,
 } from './gemPixelUrls'
 
-// Original FrameRonin layout briefs. Publisher sample sheets are never bundled; their file names
+// Original SpriteBook layout briefs. Publisher sample sheets are never bundled; their file names
 // refer to https://frameronin.com/base/ and are downloaded only when the user selects them.
 
 const t = (en: string, zh: string, ja: string): L10n => ({ en, zh, ja })

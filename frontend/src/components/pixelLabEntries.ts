@@ -41,7 +41,7 @@ export const PIXEL_LAB_ENTRIES: readonly PixelLabEntry[] = [
     description: l3('Assign pivots and parents to transparent parts and preview the motion.', '为透明部件设置轴点与父级并预览动作。', '透明パーツに軸と親を設定し、動きを確認します。') },
   { key: 'openTerrain', periodic: 57, title: l3('OpenTerrain', 'OpenTerrain 地形编辑器', 'OpenTerrain'),
     description: l3('Sculpt a heightmap, paint materials and export the terrain.', '雕刻高度图、绘制材质并导出地形。', 'ハイトマップを造形し、素材を塗って書き出します。') },
-  { key: 'roninCut', periodic: 52, title: l3('RoninCut video editor', 'RoninCut 视频编辑器', 'RoninCut 動画エディター'),
+  { key: 'roninCut', periodic: 52, title: l3('Video editor', '视频编辑器', '動画エディター'),
     description: l3('Trim shots on a timeline and add timed overlays and titles.', '在时间轴上剪辑镜头，添加定时叠加与标题。', 'タイムラインでカットし、オーバーレイや字幕を重ねます。') },
   { key: 'pixelCreation', periodic: 4, title: l3('Pixel creation', '像素创造', 'ピクセル制作'),
     description: l3('Free Sequence: generate a frame sheet from a reference and edit the timing.', '自由序列：从参考图生成序列帧并调整时长。', '自由シーケンス：参照からコマシートを生成し、タイミングを編集します。') },

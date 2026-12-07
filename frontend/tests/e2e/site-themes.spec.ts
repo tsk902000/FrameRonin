@@ -13,7 +13,7 @@ async function chooseTheme(page: Page, label: string) {
 const layoutBackground = (page: Page) => page.locator('.app-layout').evaluate(node => getComputedStyle(node).backgroundImage)
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('the theme switch keeps the three original themes and adds dark, paper, neutral and red', () => {
@@ -38,7 +38,7 @@ test('each new theme recolours the page through CSS variables and is remembered 
   for (const [theme, label] of [['midnight', 'Midnight (dark)'], ['paper', 'Paper'], ['neutral', 'Neutral light'], ['crimson', 'Crimson']]) {
     await chooseTheme(page, label)
     await expect(root).toHaveAttribute('data-site-theme', theme)
-    expect(await page.evaluate(() => localStorage.getItem('frameronin-theme'))).toBe(theme)
+    expect(await page.evaluate(() => localStorage.getItem('spritebook-theme'))).toBe(theme)
     const background = await layoutBackground(page)
     expect(background).toContain('linear-gradient')
     seen.add(background)
@@ -54,13 +54,13 @@ test('each new theme recolours the page through CSS variables and is remembered 
     return card ? getComputedStyle(card).backgroundImage : ''
   })
   expect(homeCard).toBe('linear-gradient(rgb(27, 31, 42) 0%, rgb(23, 26, 36) 100%)')
-  const shot = process.env.FRAMERONIN_THEME_SCREENSHOT
+  const shot = process.env.SPRITEBOOK_THEME_SCREENSHOT
   if (shot) await page.screenshot({ path: shot, fullPage: false })
 })
 
 test('modules with their own paper surfaces stay readable under the dark theme', async ({ page }) => {
   const WASTELAND_INK = 'rgb(61, 52, 40)'
-  await page.addInitScript(() => localStorage.setItem('frameronin-theme', 'midnight'))
+  await page.addInitScript(() => localStorage.setItem('spritebook-theme', 'midnight'))
   await page.goto('/pixel-lab')
   await expect(page.getByRole('list', { name: 'Pixel Lab' }).getByRole('button').first()).toHaveCSS('color', WASTELAND_INK)
   await page.goto('/tool/mapStitch')
@@ -69,7 +69,7 @@ test('modules with their own paper surfaces stay readable under the dark theme',
   await page.goto('/tool/uiIcons')
   await expect(page.locator('.ui-icon-header h2')).toHaveCSS('color', 'rgb(228, 231, 239)')
   // Init scripts run in order, so this one wins on the next load.
-  await page.addInitScript(() => localStorage.setItem('frameronin-theme', 'wasteland'))
+  await page.addInitScript(() => localStorage.setItem('spritebook-theme', 'wasteland'))
   await page.goto('/tool/mapStitch')
   await expect(page.locator('.map-stitch-fullscreen')).toBeVisible()
   await expect(page.locator('.fr-light-scope')).toHaveCount(0)
@@ -79,13 +79,13 @@ test('the original themes keep their look and unknown stored values fall back to
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('seeded')) {
       sessionStorage.setItem('seeded', '1')
-      localStorage.setItem('frameronin-theme', 'ocean')
+      localStorage.setItem('spritebook-theme', 'ocean')
     }
   })
   await openHome(page)
   await expect(page.locator('html')).toHaveAttribute('data-site-theme', 'ocean')
   expect(await layoutBackground(page)).toBe('linear-gradient(rgb(220, 232, 238), rgb(172, 197, 213))')
-  await page.evaluate(() => localStorage.setItem('frameronin-theme', 'not-a-theme'))
+  await page.evaluate(() => localStorage.setItem('spritebook-theme', 'not-a-theme'))
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-site-theme', 'wasteland')
   expect(await layoutBackground(page)).toBe('linear-gradient(rgb(201, 191, 176) 0%, rgb(184, 171, 154) 100%)')

@@ -14,7 +14,7 @@ const CLIFF_FACE = [0x48, 0x5a, 0x6e]
 const PROP_NAMES = ['Cliff face', 'Cave notch', 'Uphill notch', 'Wall face', 'Decoration 1', 'Decoration 2', 'Decoration 3', 'Decoration 4']
 
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }

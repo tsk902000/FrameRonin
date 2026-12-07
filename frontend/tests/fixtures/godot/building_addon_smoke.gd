@@ -1,8 +1,8 @@
 extends SceneTree
-## Headless check of the FrameRonin Building add-on (driven by tests/e2e/godot-addons.spec.ts).
+## Headless check of the SpriteBook Building add-on (driven by tests/e2e/godot-addons.spec.ts).
 ## Run: godot --headless --path <project> --script res://building_addon_smoke.gd
 ## res://addon_expect.json lists pairs of scenes written by the web Building Generator for the same town: one with
-## baked part nodes and one with FrameRoninBuilding nodes. Every building's meshes, collision shapes and lamps must
+## baked part nodes and one with SpriteBookBuilding nodes. Every building's meshes, collision shapes and lamps must
 ## match. Then parameters of one building are edited (rebuild, invalid value, recipe JSON in and out).
 
 const TOLERANCE := 0.002
@@ -197,7 +197,7 @@ func _check_editing(expect: Dictionary) -> void:
 	_expect(building.last_error != "" and building.part_count == 0, "an out-of-range width was accepted")
 	building.width = 8.0
 	await process_frame
-	var copy = (load("res://addons/frameronin_building/building_node.gd") as GDScript).new()
+	var copy = (load("res://addons/spritebook_building/building_node.gd") as GDScript).new()
 	town.add_child(copy)
 	_expect(copy.apply_recipe_json(building.recipe_json()) == "", "recipe JSON of a building is rejected")
 	await process_frame

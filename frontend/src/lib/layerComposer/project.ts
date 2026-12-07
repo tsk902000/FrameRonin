@@ -7,9 +7,9 @@ import type {
 } from './types'
 
 /** `layer_composer.json`: the editable project and the per-frame parameters for game engines. */
-export const PROJECT_FORMAT = 'frameronin-layer-composer'
+export const PROJECT_FORMAT = 'spritebook-layer-composer'
 export const PROJECT_FILE = 'layer_composer.json'
-const COMPATIBLE_TOOLS = new Set(['frameronin-smart-layer-composer', 'roninProLayerComposer'])
+const COMPATIBLE_TOOLS = new Set(['spritebook-smart-layer-composer', 'roninProLayerComposer'])
 /** Same range as the rotation field of the transform panel. */
 const ROTATION_LIMIT = 360
 
@@ -104,7 +104,7 @@ export function buildProjectJson(input: ComposeInput, meta: ProjectMeta): string
   const doc = {
     format: PROJECT_FORMAT,
     version: 1,
-    tool: 'frameronin-smart-layer-composer',
+    tool: 'spritebook-smart-layer-composer',
     generatedAt: new Date().toISOString(),
     character: {
       fileName: input.character.file.name,

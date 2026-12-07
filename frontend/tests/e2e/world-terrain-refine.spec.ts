@@ -1,6 +1,6 @@
 // Refining a generated world in the Terrain Editor and bringing it back (World Generator and Wuxia Dream), the
 // terrain plugin route and view switch, plants in projects, high-resolution heightmaps, the slot texture array and
-// the building night ambient control. Godot runs need FRAMERONIN_GODOT (a Godot 4 console binary).
+// the building night ambient control. Godot runs need SPRITEBOOK_GODOT (a Godot 4 console binary).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -20,7 +20,7 @@ import {
   defaultWuxiaProject, readWuxiaDraft, readWuxiaProject, withRefinedTerrain, withSeed, withWorldRecipe, wuxiaProjectJson,
 } from '../../src/lib/wuxiaProject'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 
@@ -225,7 +225,7 @@ test('a refined Wuxia world exports navigation for its NPCs: the rival paths to 
   expect(await zip.file('world/terrain_layers.gd')!.async('string')).toContain('extends "res://world/terrain_data.gd"')
   expect(await zip.file('npc_runtime/npc_role.gd')!.async('string')).toContain('func steer_toward(target: Vector2) -> Vector2:')
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = refinedWorld.sites.find(s => s.id === (project.town.siteId || refinedWorld.sites[0].id)) ?? refinedWorld.sites[0]
   // Roads are flattened, open ground: a path between two of their points must exist.
   const road = refinedWorld.roads.find(r => r.kind === 'main' && !r.bridges.length)?.points ?? refinedWorld.roads[0].points
@@ -297,7 +297,7 @@ test('the detail heightmap leaves the ground under plants and hotspot markers on
 // ---------- browser: texture array, routes and round trips ----------
 
 async function home(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 }
 
@@ -347,7 +347,7 @@ test('the plant brush paints and erases trees and rocks, keeps them in the proje
   await clickSample(page, 40, 40, 65)
   await expect.poll(async () => Number((await count.textContent())!.match(/\d+/)![0])).toBeLessThan(painted)
   const project = JSON.parse((await download(page, 'Save project')).toString())
-  expect(project.format).toBe('frameronin-terrain-3')
+  expect(project.format).toBe('spritebook-terrain-3')
   expect(project.paint.plants.length).toBeGreaterThan(5)
   await page.getByLabel('Starting weather').selectOption('snow')
   await page.getByLabel('Water level (% of height)').fill('20')
@@ -388,7 +388,7 @@ test('more textured slots than separate samplers export as one Texture2DArray th
   const library = JSON.parse(await zip.file('terrain/materials/library.json')!.async('string'))
   expect(library.slots[11].arrayLayer).toBe(11)
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   await runtimeSmoke(zip, testInfo.outputPath('godot-texture-array'), {
     scene: 'res://main.tscn', terrain: 'Terrain', mesh: 'Mesh', environment: 'Environment', colliders: 0, array_layers: 12,
     nav: { from: { x: -10, z: -5 }, to: { x: 10, z: 5 } }, deform: { x: 0, z: 0, radius: 6, amount: 1 },
@@ -446,14 +446,14 @@ test('Wuxia Dream sends its terrain to the Terrain Editor and keeps the refined 
   expect(project.terrain.side).toBe(project.world.side)
   expect(readWuxiaProject(saved).terrain!.paint!.plants.length).toBeGreaterThan(0)
   // The draft this browser keeps for trips to other tools holds the refined terrain too, and no storage warning shows.
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('frameronin.wuxiaDream.project') ?? '')).toContain('"terrain": {"side":129')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('spritebook.wuxiaDream.project') ?? '')).toContain('"terrain": {"side":129')
   const storageWarning = page.getByText(/project draft could not be saved/)
   await expect(storageWarning).toHaveCount(0)
   // Full storage: a draft with the refined terrain is refused, and the page says the terrain would be lost.
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem
     Storage.prototype.setItem = function (key: string, value: string) {
-      if (key === 'frameronin.wuxiaDream.project' && value.includes('"terrain"')) throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      if (key === 'spritebook.wuxiaDream.project' && value.includes('"terrain"')) throw new DOMException('Quota exceeded', 'QuotaExceededError')
       setItem.call(this, key, value)
     }
   })

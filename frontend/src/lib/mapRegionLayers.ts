@@ -23,7 +23,7 @@ export interface RegionMap {
 export const newRegion = (x: number, y: number): MapRegion => ({ x, y, hidden: false, cached: false, polygons: [], files: {} })
 export const emptyMap = (): RegionMap => ({ width: 0, height: 0, regions: [newRegion(0, 0)] })
 const maxBytes = 128 * 1024 * 1024
-const manifestName = 'frameronin-map.json'
+const manifestName = 'spritebook-map.json'
 export function mapCanvas(width: number, height: number) {
   if (width < 1 || height < 1 || width > 16384 || height > 16384 || width * height > 32_000_000)
     throw Error('Maximum canvas: 16384 px / 32 MP')
@@ -121,7 +121,7 @@ const layerLimit = 32 * 1024 * 1024
 
 async function openLegacyGodotMap(zip: JSZip, reader: MapArchiveReader): Promise<RegionMap> {
   const entry = zip.file('map_stitch_godot.json')
-  if (!entry) throw Error('Missing FrameRonin map manifest')
+  if (!entry) throw Error('Missing SpriteBook map manifest')
   const manifest = JSON.parse(await (await reader.read(entry, 1024 * 1024)).text())
   const w = manifest.source?.width,
     h = manifest.source?.height
@@ -336,7 +336,7 @@ export async function godotRegionMap(map: RegionMap, scale: RegionExportScale = 
   )
   zip.file(
     'project.godot',
-    'config_version=5\n[application]\nconfig/name="FrameRonin Map"\nrun/main_scene="res://Map.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
+    'config_version=5\n[application]\nconfig/name="SpriteBook Map"\nrun/main_scene="res://Map.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
   )
   return zip.generateAsync({ type: 'blob' })
 }

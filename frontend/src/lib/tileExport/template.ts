@@ -1,5 +1,5 @@
 /**
- * The template language of custom tile export formats (original to FrameRonin, interpreted, never evaluated):
+ * The template language of custom tile export formats (original to SpriteBook, interpreted, never evaluated):
  *   {{name}} or {{a.b}}          a value, optionally piped through a filter: {{name|xml}} (xml, json, csv, upper, lower)
  *   {{#list}}…{{/list}}          repeat for every item (inside, the item's fields and index/number/first/last are in scope)
  *   {{?flag}}…{{/flag}}          only when the value is truthy; {{^flag}}…{{/flag}} only when it is not

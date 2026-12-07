@@ -1,7 +1,7 @@
 // Run-time terrain edits in Godot exports: plants follow set_height, deform and flatten (crowns, trunks, detail levels
 // and trunk collision), save_edits() writes the edited terrain as a project in the lowest format to user:// (res://
 // only from the editor build or with allow_res_save, unsafe paths refused), and restore_saved loads it back.
-// The written file is read with the web Terrain Editor's reader. Needs FRAMERONIN_GODOT for the Godot part.
+// The written file is read with the web Terrain Editor's reader. Needs SPRITEBOOK_GODOT for the Godot part.
 import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -35,11 +35,11 @@ test('terrain_data.gd and terrain_layers.gd carry the save API, path checks and 
   const layers = terrainLayersScript('world')
   for (const api of ['func _saved_doc() -> Dictionary:', 'func _restore_layers(layer_side: int) -> void:']) expect(layers, api).toContain(api)
   // The saved copy goes to user:// unless the game asks for another path.
-  expect(TERRAIN_DATA_GD).toContain('var save_path := "user://frameronin/terrain.project.json"')
+  expect(TERRAIN_DATA_GD).toContain('var save_path := "user://spritebook/terrain.project.json"')
 })
 
 test('Godot: plants follow run-time deform, save_edits writes a readable project, restore_saved loads it', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const t = plantedTerrain()
   const tree = t.paint.plants.find(p => p.kind === 'broadleaf')!

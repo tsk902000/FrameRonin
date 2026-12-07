@@ -1,7 +1,7 @@
-// One version ladder for Terrain Editor projects (frameronin-terrain-1 to -5): -4 adds flowers and plant assets, -5 adds
+// One version ladder for Terrain Editor projects (spritebook-terrain-1 to -5): -4 adds flowers and plant assets, -5 adds
 // 17 to 32 material slots on top of everything -4 holds. The writer picks the lowest version that holds a project; the
 // web reader and the Godot Terrain add-on both apply the limits of the file's own version. Also: an editable (add-on)
-// world export is one terrain and never region-tiled, and the World Generator says so. Godot runs need FRAMERONIN_GODOT.
+// world export is one terrain and never region-tiled, and the World Generator says so. Godot runs need SPRITEBOOK_GODOT.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -22,7 +22,7 @@ import { worldRegionPlan, writeGodotWorld } from '../../src/lib/worldGodotExport
 import { worldScene } from '../../src/lib/worldGodotScene'
 import { encodePng } from '../../src/lib/worldRasters'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const hasGodot = () => Boolean(GODOT) && existsSync(GODOT)
@@ -108,7 +108,7 @@ function slotViolations(): { name: string; text: string; limit: number }[] {
 // ---------- the web reader ----------
 
 test('the writer picks the lowest version: 3 plain, 4 with flowers or plant assets, 5 above 16 slots with or without them', () => {
-  expect([...FORMAT_RULES.keys()]).toEqual(['frameronin-terrain-1', 'frameronin-terrain-2', 'frameronin-terrain-3', 'frameronin-terrain-4', 'frameronin-terrain-5'])
+  expect([...FORMAT_RULES.keys()]).toEqual(['spritebook-terrain-1', 'spritebook-terrain-2', 'spritebook-terrain-3', 'spritebook-terrain-4', 'spritebook-terrain-5'])
   expect(terrainFormat(terrainWith(LEGACY_MAX_SLOTS, PLANTS_3))).toBe(TERRAIN_FORMAT)
   expect(terrainFormat(terrainWith(8, PLANTS_4))).toBe(ASSET_TERRAIN_FORMAT)
   expect(terrainFormat(terrainWith(8, [], spriteAsset()))).toBe(ASSET_TERRAIN_FORMAT)
@@ -137,7 +137,7 @@ test('the web reader loads every version with the limits of its own version', ()
   expect(() => readProject(JSON.stringify({ ...flowered, format: TERRAIN_FORMAT })), 'a flower in a version 3 file').toThrow(/plant/)
   const assetsIn3 = { ...flowered, format: TERRAIN_FORMAT, paint: { ...flowered.paint, plants: flowered.paint.plants.slice(0, 2) } }
   expect(readProject(JSON.stringify(assetsIn3)).plantAssets).toBeUndefined()
-  expect(() => readProject(JSON.stringify({ ...flowered, format: 'frameronin-terrain-6' }))).toThrow('Invalid terrain project')
+  expect(() => readProject(JSON.stringify({ ...flowered, format: 'spritebook-terrain-6' }))).toThrow('Invalid terrain project')
   // File size: versions 1 to 4 end at MAX_PROJECT_BYTES, version 5 at MAX_WIDE_PROJECT_BYTES.
   const pad = 'x'.repeat(MAX_PROJECT_BYTES)
   const small = JSON.parse(valid[2].text), wide = JSON.parse(valid[5].text)
@@ -151,7 +151,7 @@ test('the web reader loads every version with the limits of its own version', ()
 const LADDER_GD = `extends SceneTree
 ## Reads every ladder file with the Terrain add-on's terrain_file.gd, writes the valid ones back with one changed
 ## height and material sample, and checks the per-version size limits on parsed documents.
-const TerrainFile := preload("res://addons/frameronin_terrain/terrain_file.gd")
+const TerrainFile := preload("res://addons/spritebook_terrain/terrain_file.gd")
 
 func _initialize() -> void:
 	var names: Array = JSON.parse_string(FileAccess.get_file_as_string("res://ladder/names.json"))
@@ -184,7 +184,7 @@ func _initialize() -> void:
 
 test('the Godot Terrain add-on reads every version with the same limits and writes each back in its own version', async () => {
   test.setTimeout(5 * 60_000)
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = test.info().outputPath('godot-ladder')
   const addonDir = join(dir, 'addons', GODOT_ADDON_DIRS.terrain)
   await mkdir(addonDir, { recursive: true })
@@ -192,7 +192,7 @@ test('the Godot Terrain add-on reads every version with the same limits and writ
   const valid = validFiles(), invalid = slotViolations()
   await mkdir(join(dir, 'ladder'), { recursive: true })
   for (const file of [...valid, ...invalid]) await writeFile(join(dir, 'ladder', file.name + '.json'), file.text)
-  await writeFile(join(dir, 'ladder', 'unknown.json'), JSON.stringify({ ...JSON.parse(valid[2].text), format: 'frameronin-terrain-6' }))
+  await writeFile(join(dir, 'ladder', 'unknown.json'), JSON.stringify({ ...JSON.parse(valid[2].text), format: 'spritebook-terrain-6' }))
   await writeFile(join(dir, 'ladder', 'names.json'), JSON.stringify([...valid, ...invalid].map(f => f.name).concat('unknown')))
   await writeFile(join(dir, 'project.godot'), 'config_version=5\n[application]\nconfig/name="Ladder"\n')
   await writeFile(join(dir, 'ladder_check.gd'), LADDER_GD)
@@ -215,7 +215,7 @@ test('the Godot Terrain add-on reads every version with the same limits and writ
     expect(Boolean(back.plantAssets?.flower), file.name).toBe(file.assets)
   }
   for (const file of invalid) expect(String(row(file.name).error), file.name).toContain(`1 to ${file.limit} material slots`)
-  expect(String(row('unknown').error)).toContain('Not a FrameRonin terrain project')
+  expect(String(row('unknown').error)).toContain('Not a SpriteBook terrain project')
   expect(report.sizes).toEqual({
     'v3@100000000': true, 'v3@100000001': false, 'v3@140000000': false, 'v3@140000001': false,
     'v5_wide@100000000': true, 'v5_wide@100000001': true, 'v5_wide@140000000': true, 'v5_wide@140000001': false,
@@ -236,13 +236,13 @@ test('an editable world export is one terrain even when its settings would tile 
   const text = (name: string) => zip.file(name)!.async('string')
   expect(Object.keys(zip.files).some(name => name.startsWith('world/regions/'))).toBe(false)
   const scene = await text('world/world.tscn')
-  expect(scene).toContain('res://addons/frameronin_terrain/terrain_node.gd')
+  expect(scene).toContain('res://addons/spritebook_terrain/terrain_node.gd')
   expect(scene).not.toContain('terrain_regions.gd')
   expect(await text('overview.tscn')).not.toContain('load_all')
-  expect(await text('world/README.txt')).toContain('editable FrameRoninTerrain; one mesh, never region-tiled')
+  expect(await text('world/README.txt')).toContain('editable SpriteBookTerrain; one mesh, never region-tiled')
   const project = readProject(await text('world/terrain.project.json'))
   expect(project.paint!.slots).toHaveLength(12)
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = test.info().outputPath('godot-editable-untiled')
   await extractZip(zip, dir)
   const imported = await runGodot(['--headless', '--path', dir, '--import'])
@@ -253,7 +253,7 @@ test('an editable world export is one terrain even when its settings would tile 
 })
 
 async function openWorldGenerator(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()

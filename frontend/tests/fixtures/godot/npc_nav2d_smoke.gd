@@ -1,5 +1,5 @@
 extends Node
-## Headless check of 2D navigation in FrameRonin NPC exports (driven by tests/e2e/npc-runtime-world.spec.ts). It runs
+## Headless check of 2D navigation in SpriteBook NPC exports (driven by tests/e2e/npc-runtime-world.spec.ts). It runs
 ## as the main scene (nav2d_main.tscn) so the navigation server syncs regions in a normal main loop.
 ## Reads res://nav2d_expect.json:
 ##   kind "level": the 2D demo level; enemy (node path) must path around the wall (rect x, y, w, h in pixels) to

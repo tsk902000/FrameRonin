@@ -153,7 +153,7 @@ export function readBuildingRecipe(input: unknown): BuildingRecipe {
   return { ...values, version: 2, style: r.style as BuildingStyle, classId: cls.id, catalogue: readCatalogue(r.catalogue) } as BuildingRecipe
 }
 
-export const LAYOUT_FORMAT = 'frameronin-building-layout'
+export const LAYOUT_FORMAT = 'spritebook-building-layout'
 /**
  * Version 3 adds per-building parameter patches (override.params); version 2 layouts read unchanged. Recipes record
  * their catalogue wave (recipe.catalogue); a recipe without one reads as the legacy wave, so its town does not re-roll.

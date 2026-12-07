@@ -23,7 +23,7 @@ export interface MaxSessionRecord extends StoredRecord, MaxSessionState {
   version: typeof MAX_SESSION_VERSION
 }
 
-const store = createRecordStore<MaxSessionRecord>('frameronin-max-session', {
+const store = createRecordStore<MaxSessionRecord>('spritebook-max-session', {
   maxItems: 1,
   maxBytes: MAX_SESSION_BYTES,
   sizeOf: record => [record.sheet, record.original, record.alignment, record.edited].reduce((sum, file) => sum + (file?.size ?? 0), 0),

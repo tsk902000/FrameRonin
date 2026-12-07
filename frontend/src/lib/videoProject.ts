@@ -16,7 +16,7 @@ export function saveTimeline(clips: Clip[], sound: Sound | null, titles: Title[]
   return new Blob([prefix.buffer,header,...clips.map(c=>c.file),...(sound ? [sound.file] : []),...overlays.map(o=>o.file),...(voiceover ? [voiceover.file] : [])])
 }
 
-const invalid = () => new Error('Invalid RoninCut project.')
+const invalid = () => new Error('Invalid video project.')
 const bounded = (v: unknown,min:number,max:number) => typeof v==='number' && Number.isFinite(v) && v>=min && v<=max
 export async function openTimeline(project: File) {
   if (project.size<5 || project.size>449*1024*1024) throw invalid()

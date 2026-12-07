@@ -197,7 +197,7 @@ export default function RoninPro({
           </Button>
         ) : null}
         <Typography.Title level={4} style={{ margin: 0 }}>
-          RoninPro
+          {t('moduleRoninPro')}
         </Typography.Title>
       </div>
       {!displayedFeature ? grid : displayedFeature === 'controlTest' ? controlTestPicker : renderFeature(displayedFeature, onSendToFineProcess)}

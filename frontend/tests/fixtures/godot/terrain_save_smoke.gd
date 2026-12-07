@@ -117,7 +117,7 @@ func _deform(data: Node, vegetation: Node, crown: Dictionary, trunk: Dictionary)
 	_expect(absf(_y(trunk) - trunk_y - lift) < TOLERANCE, "the trunk moved %.3f with the ground %.3f" % [_y(trunk) - trunk_y, lift])
 	var source := crown["node"] as MultiMeshInstance3D
 	for level in source.get_children(true):
-		if level.has_meta("frameronin_level"):
+		if level.has_meta("spritebook_level"):
 			_expect((level as MultiMeshInstance3D).multimesh.buffer == source.multimesh.buffer, "detail level %s kept the old positions" % level.name)
 	var moved: PackedFloat32Array = (trunk["node"] as Node).get_meta("colliders", PackedFloat32Array())
 	var k: int = trunk["index"] * 5

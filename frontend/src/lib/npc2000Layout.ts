@@ -1,4 +1,4 @@
-import layout from '../../../skills/frameronin-local/assets/hd2d/full-action-2000.json'
+import layout from '../../../skills/spritebook-local/assets/hd2d/full-action-2000.json'
 import type { MotionData } from './npcMotion'
 import { MANNEQUIN_PRESETS } from './reskinPresets/presets'
 import { canvasPng, renderCompactSheet } from './reskinPresets/render'

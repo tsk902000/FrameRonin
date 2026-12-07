@@ -18,14 +18,14 @@ from backend.app import image_agent_runner, image_agents
 from backend.app.main import app
 
 TOKEN = "test-" + "x" * 32
-AUTH = {"X-FrameRonin-Image-Agent-Token": TOKEN}
+AUTH = {"X-SpriteBook-Image-Agent-Token": TOKEN}
 PAYLOAD = {"provider": "codex", "prompt": "A pixel-art mushroom"}
 REFERENCE_ENDPOINT = "/image-agents/generate-with-reference"
 
 
 class ImageAgentRoutesTest(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        env = patch.dict(os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN})
+        env = patch.dict(os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": TOKEN})
         env.start()
         self.addCleanup(env.stop)
         self.client = httpx.AsyncClient(
@@ -35,7 +35,7 @@ class ImageAgentRoutesTest(IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.aclose)
 
     async def test_bridge_requires_opt_in_and_token(self):
-        with patch.dict(os.environ, {"FRAMERONIN_IMAGE_AGENT_TOKEN": ""}):
+        with patch.dict(os.environ, {"SPRITEBOOK_IMAGE_AGENT_TOKEN": ""}):
             response = await self.client.get("/image-agents", headers=AUTH)
         self.assertEqual(response.status_code, 404)
         response = await self.client.get("/image-agents")
@@ -375,11 +375,11 @@ class ImageAgentReferenceCommandTest(TestCase):
                 directory = Path(work).resolve()
                 reference = directory / "reference.png"
                 paths = tuple(directory / name for name in image_agent_runner.REFERENCE_FILENAMES[:count])
-                env = {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN, "FRAMERONIN_API_KEY": "hosted-key-fixture"}
+                env = {"SPRITEBOOK_IMAGE_AGENT_TOKEN": TOKEN, "SPRITEBOOK_API_KEY": "hosted-key-fixture"}
                 if provider == "custom":
                     config_path = directory / "config.json"
                     config_path.write_text("{}")
-                    env.update(FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG=str(config_path), FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL="mcp__example__render")
+                    env.update(SPRITEBOOK_CLAUDE_IMAGE_MCP_CONFIG=str(config_path), SPRITEBOOK_CLAUDE_IMAGE_MCP_TOOL="mcp__example__render")
                 for path in paths:
                     Image.new("RGB", (5, 4), "red").save(path)
                 captured = {}
@@ -387,8 +387,8 @@ class ImageAgentReferenceCommandTest(TestCase):
                 def launch(command, *, stdin, cwd, shell, env, captured=captured, **_kwargs):
                     captured.update(command=command, prompt=stdin.read().decode("utf-8"))
                     self.assertFalse(shell)
-                    self.assertNotIn("FRAMERONIN_IMAGE_AGENT_TOKEN", env)
-                    self.assertNotIn("FRAMERONIN_API_KEY", env)
+                    self.assertNotIn("SPRITEBOOK_IMAGE_AGENT_TOKEN", env)
+                    self.assertNotIn("SPRITEBOOK_API_KEY", env)
                     Image.new("RGB", (2, 3), "green").save(cwd / "image.png")
                     return MagicMock(__enter__=lambda _self: MagicMock(returncode=0))
 
@@ -414,7 +414,7 @@ class ImageAgentReferenceCommandTest(TestCase):
                     self.assertIn(json.dumps(list(map(str, paths)), ensure_ascii=False), prompt)
                 else:
                     config = json.loads(command[command.index("--mcp-config") + 1])
-                    args = config["mcpServers"]["frameronin"]["args"]
+                    args = config["mcpServers"]["spritebook"]["args"]
                     self.assertEqual(args[1:], ["codex", str(directory), "75"] + ["--use-reference"] * count)
                     self.assertNotIn(str(reference), prompt)
 

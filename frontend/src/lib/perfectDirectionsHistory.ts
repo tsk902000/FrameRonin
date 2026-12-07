@@ -31,7 +31,7 @@ export interface DirectionRecord extends StoredRecord {
   brief?: string
 }
 
-export const directionHistory = createRecordStore<DirectionRecord>('frameronin-perfect-directions', {
+export const directionHistory = createRecordStore<DirectionRecord>('spritebook-perfect-directions', {
   maxItems: 40,
   maxBytes: 160 * 1024 * 1024,
   sizeOf: record => record.grid.size + (record.diagonal?.size ?? 0),

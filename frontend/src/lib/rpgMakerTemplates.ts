@@ -2,7 +2,7 @@ import type { Lang } from '../i18n/locales'
 
 /**
  * Locally written RPG Maker sheet formats. Cell sizes follow the engines' character and
- * side-view battler conventions; prompts and layouts are original FrameRonin text.
+ * side-view battler conventions; prompts and layouts are original SpriteBook text.
  */
 export type RpgEngine = 'MV' | 'MZ' | 'VX' | 'XP'
 export type RpgKind = 'walk' | 'battle'

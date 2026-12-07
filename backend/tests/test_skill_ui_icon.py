@@ -11,7 +11,7 @@ from PIL import Image
 from backend.app import image_agent_runner
 
 ROOT = Path(__file__).resolve().parents[2]
-with patch.object(sys, "path", [str(ROOT / "skills/frameronin-local/scripts"), *sys.path]):
+with patch.object(sys, "path", [str(ROOT / "skills/spritebook-local/scripts"), *sys.path]):
     import ui_icon
 
 

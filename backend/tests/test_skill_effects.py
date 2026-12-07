@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "skills/frameronin-local/scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills/spritebook-local/scripts"
 with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     import effects
 

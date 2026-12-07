@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 type Box = [x: number, y: number, w: number, h: number, color: string]
@@ -94,8 +94,8 @@ test('camera view draws centre target presets and a sprite on the centre plane',
 
   await page.locator('section[aria-label="Reference sprite on the centre plane"] > div').first().evaluate((zone, data) => {
     const transfer = new DataTransfer()
-    transfer.setData('application/x-frameronin-stash-url', 'data:image/png;base64,' + data)
-    transfer.setData('application/x-frameronin-stash-name', 'stash-hero.png')
+    transfer.setData('application/x-spritebook-stash-url', 'data:image/png;base64,' + data)
+    transfer.setData('application/x-spritebook-stash-name', 'stash-hero.png')
     zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
   }, sprite.toString('base64'))
   await expect.poll(() => count([255, 0, 255], 10)).toBeGreaterThan(400)
@@ -158,7 +158,7 @@ test('Wawaji Godot export writes AnimationPlayer, SpriteFrames, merged copies an
   expect(await frames.file('npc/npc_sprite_frames.tres')!.async('string')).toContain('region = Rect2(16, 0, 16, 16)')
   const npc = await JSZip.loadAsync(await download(page, () => page.getByRole('button', { name: 'Download NPC.json (ZIP)' }).click()))
   const npcJson = JSON.parse(await npc.file('npc/npc.json')!.async('string'))
-  expect(npcJson).toMatchObject({ format: 'frameronin-npc-sheets', targetHeightMetres: 1.7, sheets: [{ columns: 2, rows: 1, frameWidth: 16 }],
+  expect(npcJson).toMatchObject({ format: 'spritebook-npc-sheets', targetHeightMetres: 1.7, sheets: [{ columns: 2, rows: 1, frameWidth: 16 }],
     actions: [{ name: 'row_1', frames: [0, 1], loop: true }] })
   expect(npcJson.pixelsPerMetre).toBeCloseTo(16 / 1.7, 3)
 
@@ -167,7 +167,7 @@ test('Wawaji Godot export writes AnimationPlayer, SpriteFrames, merged copies an
   const merge = page.getByLabel('Write into a copy of my .tscn / .tres')
   const mergedScene = await JSZip.loadAsync(await download(page, () => merge.setInputFiles({ name: 'host.tscn', mimeType: 'text/plain', buffer: Buffer.from(host) })))
   const mergedText = await mergedScene.file('npc/host.tscn')!.async('string')
-  expect(mergedText).toContain('[node name="FrameRoninSprite" type="Sprite2D" parent="."]')
+  expect(mergedText).toContain('[node name="SpriteBookSprite" type="Sprite2D" parent="."]')
   expect(mergedText).toContain('shape = SubResource("RectangleShape2D_a")')
   const mergedFrames = await JSZip.loadAsync(await download(page, () => merge.setInputFiles({ name: 'host_frames.tres', mimeType: 'text/plain', buffer: Buffer.from(hostFrames) })))
   const mergedFramesText = await mergedFrames.file('npc/host_frames.tres')!.async('string')
@@ -175,7 +175,7 @@ test('Wawaji Godot export writes AnimationPlayer, SpriteFrames, merged copies an
   await merge.setInputFiles({ name: 'broken.tscn', mimeType: 'text/plain', buffer: Buffer.from('not a scene') })
   await expect(page.getByRole('alert')).toContainText('Godot 4 text scene')
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const project = testInfo.outputPath('godot-wawaji-npc')
   await mkdir(project, { recursive: true })
   await writeFile(join(project, 'project.godot'), 'config_version=5\n\n[application]\n\nconfig/name="Wawaji smoke"\n')

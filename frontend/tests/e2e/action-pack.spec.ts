@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 
 test('checkpoints five direction jobs, retries only the failed job, and mirrors each exported frame', async ({page}) => {
   test.setTimeout(90000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   async function open() {
     await page.goto('/')
     await page.getByRole('button',{name:/eight.direction action pack/i}).click()
@@ -110,7 +110,7 @@ test('preserves pixels for 1024px grids and rejects wrong aspect, oversized and 
 
 test('prepares eight independent references from generated 1024px turnaround and rejects stale tab runs', async ({page,context}) => {
   test.setTimeout(90000)
-  await context.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await context.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Eight-direction action pack',exact:true}).click()
   const fixture = await page.evaluate(() => {
@@ -213,7 +213,7 @@ test('keeps reference pixels, caps requested atlas sizes and cleans only the ori
 })
 
 test('selects four visually distinct spin frames and records the chosen frame numbers', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:/eight.direction action pack/i}).click()
   await page.getByText('Select directions from a spin',{exact:true}).click()

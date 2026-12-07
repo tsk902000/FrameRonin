@@ -5,7 +5,7 @@ import {
 
 /** Saves the GIF composition (frames as PNG blobs) to IndexedDB and restores it on the next visit. */
 
-const DB_NAME = 'frameronin-gif-composer'
+const DB_NAME = 'spritebook-gif-composer'
 const STORE = 'state'
 const KEY = 'current'
 const VERSION = 1

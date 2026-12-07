@@ -21,7 +21,7 @@ func _expect(ok: bool, what: String) -> void:
 func _run() -> void:
 	await _check_ornaments()
 	await _check_player("res://npc/npc_animation.tscn", "AnimationPlayer", "Sprite2D")
-	await _check_player("res://npc/host.tscn", "FrameRoninAnimation", "FrameRoninSprite")
+	await _check_player("res://npc/host.tscn", "SpriteBookAnimation", "SpriteBookSprite")
 	_check_frames("res://npc/npc_sprite_frames.tres", ["row_1"])
 	_check_frames("res://npc/host_frames.tres", ["idle", "row_1"])
 	if failures.is_empty():

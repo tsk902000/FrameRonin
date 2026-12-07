@@ -50,9 +50,9 @@ async function downloadZip(page: Page, button: string): Promise<{ zip: JSZip; do
 }
 
 async function openComposer(page: Page, init = true) {
-  if (init) await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  if (init) await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: /Smart Layer Composer/ }).click()
   await expect(page.getByRole('heading', { name: 'Smart Layer Composer' })).toBeVisible()
 }
@@ -95,7 +95,7 @@ test('composes weapon, effect and occlusion layers per frame and exports decodab
   const { zip } = await downloadZip(page, 'Export layer ZIP')
   const doc = JSON.parse(await zip.file('layer_composer.json')!.async('text'))
   const { originX, originY } = doc.output.viewport
-  expect(doc.format).toBe('frameronin-layer-composer')
+  expect(doc.format).toBe('spritebook-layer-composer')
   expect(doc.frames).toHaveLength(2)
   expect(doc.frames[0]).toMatchObject({ weapon: { visible: true, assetId: 'weapon_blade', x: 1, y: 1, pivot: { x: 1, y: 1 }, rotationDeg: 0, scale: 1 },
     effect: { visible: true, x: 4, y: 0, frame: 1, opacity: 1 }, occlusionBehind: false, occlusionRects: [{ x: 0, y: 0, w: 2, h: 2 }] })
@@ -249,7 +249,7 @@ test('selects actions from character JSON, exports a weapon library and merges w
 })
 
 test('home tile 27 opens the smart composer with the PSD composer as a second tab, and publisher weapons load on demand', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const body = await png(page, 1, 3, 3, ['#123456'])
   const requests: string[] = []
@@ -475,8 +475,8 @@ test('raises the output columns so tall layer sheets stay within the 8192 px God
   expect(await zip.file('layers/character.tres')!.async('text')).toContain(`region = Rect2(0, ${h}, ${w}, ${h})`)
 })
 
-// ---------- Godot export (set FRAMERONIN_GODOT to a Godot 4 console binary for the headless run) ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+// ---------- Godot export (set SPRITEBOOK_GODOT to a Godot 4 console binary for the headless run) ----------
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
@@ -497,7 +497,7 @@ test('exports a Godot project with one SpriteFrames per layer, a synced combined
   const scene = await zip.file('LayerComposite.tscn')!.async('text')
   expect(scene.match(/type="AnimatedSprite2D"/g)).toHaveLength(4)
   expect(await zip.file('weapon/WeaponComposite.tscn')!.async('text')).toContain('position = Vector2(2, 2)')
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = testInfo.outputPath('godot')
   for (const file of Object.values(zip.files)) {
     if (file.dir) continue

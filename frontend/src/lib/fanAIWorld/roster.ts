@@ -1,5 +1,5 @@
 // Builds the fanAIworld NPC roster from the original built-in roles and from the
-// user's local NPC library (frameronin-npc/1 records).
+// user's local NPC library (spritebook-npc/1 records).
 import type { NpcEntry } from '../npcLibrary'
 import { FAN_FACTIONS, FAN_HAIR_COLOURS, FAN_NAMES, FAN_ROLES, FAN_SKIN_TONES, type FanRoleDef } from './rosterData'
 import type { FanLang, FanLook, FanNpcProfile, FanTemperament } from './types'

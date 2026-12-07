@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { expect, test } from '@playwright/test'
 
 test('Max batch checkpoints each job, resumes pending jobs and retries one failed job', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   async function openBatch() {
     await page.goto('/')
     await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
@@ -64,7 +64,7 @@ test('Max batch checkpoints each job, resumes pending jobs and retries one faile
 
 test('keeps an unsaved completed sheet downloadable until its checkpoint can be retried', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('frameronin_lang', 'en')
+    localStorage.setItem('spritebook_lang', 'en')
     let fail = true
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (value, key) {
@@ -106,7 +106,7 @@ test('keeps an unsaved completed sheet downloadable until its checkpoint can be 
 })
 
 test('routes reference-only characters and Max+1 conversions to independent jobs', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()
   await page.getByLabel('Layout', { exact: true }).click()
@@ -147,8 +147,8 @@ test('routes reference-only characters and Max+1 conversions to independent jobs
 
 test('adds rows that each draw their own random character and sends them per job', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('frameronin_lang', 'en')
-    localStorage.setItem('frameronin.randomCharacterDesign', JSON.stringify({ values: {}, included: ['occupation', 'hairColor'], locked: [], regular: true }))
+    localStorage.setItem('spritebook_lang', 'en')
+    localStorage.setItem('spritebook.randomCharacterDesign', JSON.stringify({ values: {}, included: ['occupation', 'hairColor'], locked: [], regular: true }))
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Character Sheets', exact: true }).click()

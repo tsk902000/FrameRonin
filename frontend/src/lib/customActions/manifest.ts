@@ -61,7 +61,7 @@ export function buildManifest(result: CustomResult, lang: Lang, layout: Manifest
     }
   })
   return JSON.stringify({
-    format: 'frameronin-custom-actions', version: 1, catalogVersion: CATALOG_VERSION,
+    format: 'spritebook-custom-actions', version: 1, catalogVersion: CATALOG_VERSION,
     image: layout.image, cell: result.cell, pivot: resultPivot(result.cell), fps: result.fps,
     layers: layout.layers, weapons: layout.weapons,
     maxPlusOne: result.maxPlusOne ? { file: layout.maxPlusOne, ...MAX_PLUS_ONE_SIZE, pivot: MAX_PLUS_ONE_PIVOT } : null,

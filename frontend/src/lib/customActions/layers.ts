@@ -135,6 +135,24 @@ export function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<Fil
     : reject(new Error('PNG encoding failed')), 'image/png'))
 }
 
+/**
+ * Flips every frame of one action row left-right inside its own cell, for an action the model drew facing the wrong
+ * way. Frames stand centred in their cells, so the feet stay where they were.
+ */
+export async function mirrorRow(file: File, row: number, frames: number, cell: number): Promise<File> {
+  const source = await loadCanvas(file)
+  const canvas = newCanvas(source.width, source.height)
+  const ctx = context(canvas)
+  ctx.drawImage(source, 0, 0)
+  ctx.clearRect(0, row * cell, frames * cell, cell)
+  for (let frame = 0; frame < frames; frame++) {
+    ctx.setTransform(-1, 0, 0, 1, (frame + 1) * cell, row * cell)
+    ctx.drawImage(source, frame * cell, row * cell, cell, cell, 0, 0, cell, cell)
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  return canvasFile(canvas, file.name)
+}
+
 /** Crops whole action rows (one row per action) for the sequence ZIP. */
 export function actionRowCanvas(source: HTMLCanvasElement, row: AtlasRow, index: number, cell: number): HTMLCanvasElement {
   const canvas = newCanvas(row.frames * cell, cell)

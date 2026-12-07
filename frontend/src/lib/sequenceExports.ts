@@ -79,7 +79,7 @@ export interface HashFrameTag {
 
 /**
  * Named export JSON: `frames` and `meta` follow the TexturePacker / Aseprite hash schema so engine importers
- * (Phaser, PixiJS, Aseprite importers for Godot and Unity) can read it; the FrameRonin sheet fields stay at the
+ * (Phaser, PixiJS, Aseprite importers for Godot and Unity) can read it; the SpriteBook sheet fields stay at the
  * top level, with the per-frame rectangles moved to `cells`.
  */
 export interface NamedSpriteJson extends Omit<NamedSheetJson, 'frames'> {
@@ -116,7 +116,7 @@ export function namedSpriteJson(action: string, frames: readonly SheetFrameInfo[
   return {
     ...fields, frames: hash, cells,
     meta: {
-      app: 'FrameRonin', version: NAMED_EXPORT_VERSION, image: sheet.image, format: 'RGBA8888',
+      app: 'SpriteBook', version: NAMED_EXPORT_VERSION, image: sheet.image, format: 'RGBA8888',
       size: { w: sheet.columns * sheet.frameWidth, h: sheet.rows * sheet.frameHeight }, scale: '1',
       frameTags: [{ name: action, from: 0, to: cells.length - 1, direction: 'forward' }],
     },
@@ -134,7 +134,7 @@ function sequenceMotion(json: NamedSheetJson): MotionData {
 
 const PROJECT = (name: string) => `config_version=5
 [application]
-config/name=${JSON.stringify(`FrameRonin ${name}`)}
+config/name=${JSON.stringify(`SpriteBook ${name}`)}
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.0", "GL Compatibility")
 [display]

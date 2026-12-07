@@ -26,7 +26,7 @@ const groups = {
   resources: ['Resources & plugins','素材与插件','素材・プラグイン'], workspace: ['Workspace','工作台','ワークスペース'],
 }
 const labIds = [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 62]
-const storageKey = 'frameronin-pinned-features'
+const storageKey = 'spritebook-pinned-features'
 const presetMenus = {
   presets: [[GEM_V2_URL, 'gemV2Link1'], [GEM_V2_URL_2, 'gemV2Link2'], [GEM_V3_URL, 'gemV2Link3']],
   scenePreset: [[GEM_SCENE_URL, 'nanobananaSceneLink1'], [GEM_SCENE_URL_2, 'nanobananaSceneLink2'], [GEM_SCENE_URL_3, 'nanobananaSceneLink3'], [GEM_SCENE_URL_4, 'nanobananaSceneLink4']],
@@ -55,7 +55,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
   const [guide, setGuide] = useState(false)
   const [history, setHistory] = useState(false)
   const [keys, setKeys] = useState(false)
-  const [menu, setMenu] = useState<keyof typeof presetMenus | 'follow' | null>(null)
+  const [menu, setMenu] = useState<keyof typeof presetMenus | null>(null)
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState('')
   const [pins, setPins] = useState(readPins)
@@ -86,7 +86,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       case 'history': setHistory(true); break
       case 'shortcuts': setKeys(true); break
       case 'stash': onStash(); break
-      case 'follow': case 'presets': case 'scenePreset': case 'rpgPreset': setMenu(destination.action); break
+      case 'presets': case 'scenePreset': case 'rpgPreset': setMenu(destination.action); break
     }
   }
   const query = search.trim().toLowerCase()
@@ -143,12 +143,8 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
     }} />
     <AgentImageHistory open={history} onClose={() => setHistory(false)} onOpenDirections={onOpenDirections} />
     <Modal open={menu !== null} onCancel={() => setMenu(null)} footer={null}
-      title={inventory.find(r => r.id === ({ follow: 47, presets: 8, scenePreset: 13, rpgPreset: 32 }[menu ?? 'presets']))?.[lang]}>
-      {menu === 'follow' ? <Flex gap={12} wrap="wrap">
-        {[['Bilibili', 'https://space.bilibili.com/285760'], ['抖音', 'https://v.douyin.com/DDd1bCkG9qs/'],
-          ['小红书', 'https://www.xiaohongshu.com/user/profile/6980a91100000000210208bf']].map(([name, href]) =>
-          <a key={name} href={href} target="_blank" rel="noopener noreferrer">{name}</a>)}</Flex>
-        : menu && <Flex gap={8} wrap="wrap">{presetMenus[menu].map(([url, key]) => <Button key={key} onClick={() => {
+      title={inventory.find(r => r.id === ({ presets: 8, scenePreset: 13, rpgPreset: 32 }[menu ?? 'presets']))?.[lang]}>
+      {menu && <Flex gap={8} wrap="wrap">{presetMenus[menu].map(([url, key]) => <Button key={key} onClick={() => {
           setMenu(null); preset(url, key)
         }}>{t(key)}</Button>)}{menu === 'rpgPreset' && <RpgBattlerStudio />}</Flex>}
     </Modal>

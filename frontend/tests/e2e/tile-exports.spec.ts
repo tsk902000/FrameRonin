@@ -10,7 +10,7 @@ test('engine names keep non-Latin letters, drop leading dashes and stay unique; 
 })
 
 async function paintTwoLayers(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {

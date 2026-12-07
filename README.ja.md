@@ -1,4 +1,4 @@
-# FrameRonin - 動画→フレーム · マット · スプライトシート **V3**
+# SpriteBook - 動画→フレーム · マット · スプライトシート **V3**
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
@@ -44,7 +44,7 @@ AIピクセルショップK プレビュー
 
 ホームの「機能一覧」では公式サイトの79項目を検索でき、外部サイトを開く項目も確認できます。各ツールの検証結果と相違点は[機能対照表](docs/hosted-feature-parity.md)に記載しています。
 
-会話からローカル CLI を利用するには `skills/frameronin-local` を Codex または Antigravity のスキルディレクトリにコピーします。実行例は[ローカルスキル](skills/frameronin-local/SKILL.md)にあります。
+会話からローカル CLI を利用するには `skills/spritebook-local` を Codex または Antigravity のスキルディレクトリにコピーします。実行例は[ローカルスキル](skills/spritebook-local/SKILL.md)にあります。
 
 - ローカルバックエンドから Codex CLI、Antigravity CLI、Claude Code を使って PNG を生成し、ダウンロードまたは画像ストックに保存できます。別のエージェントセッションで生成した画像の取り込みにも対応しています。[ローカル設定](README.en.md#local-image-generation)
 
@@ -133,11 +133,11 @@ GitHub Actionsで`main`へのプッシュ時に自動ビルド・デプロイ。
 
 **初回：Pages有効化**
 
-1. [https://github.com/systemchester/FrameRonin/settings/pages](https://github.com/systemchester/FrameRonin/settings/pages) を開く
+1. リポジトリの **Settings → Pages** を開く
 2. **Build and deployment**で**Source**を**GitHub Actions**に
 3. 保存。以降`main`プッシュで自動デプロイ
 
-**URL:** [https://systemchester.github.io/FrameRonin/](https://systemchester.github.io/FrameRonin/)
+**URL:** `https://<ユーザー名>.github.io/<リポジトリ名>/`
 
 > 現在はフロントエンドのみデプロイ。GIF のフレーム抽出・合成、ピクセル画像処理（精密編集含む）、クロマキー、簡易ステッチ、Sprite Sheet、RPGMAKER ワンクリック、動画→フレームが利用可能。
 
@@ -176,10 +176,6 @@ docker-compose up -d
   ]
 }
 ```
-
-## リンク
-
-- **Bilibili**: [https://space.bilibili.com/285760](https://space.bilibili.com/285760)
 
 ## ドキュメント
 

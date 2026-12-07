@@ -10,7 +10,7 @@ export const SITE_THEMES = ['wasteland', 'forest', 'ocean', 'midnight', 'paper',
 export type HomeTheme = typeof SITE_THEMES[number]
 
 export const DEFAULT_SITE_THEME: HomeTheme = 'wasteland'
-export const SITE_THEME_STORAGE_KEY = 'frameronin-theme'
+export const SITE_THEME_STORAGE_KEY = 'spritebook-theme'
 
 interface Palette {
   primary: string

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/local-matte', route => route.fulfill({ json: { ready: false } }))
 })
 
@@ -57,7 +57,7 @@ test('periodic table places all tiles on the 18-column grid, filters by legend c
   await expect(table.locator('[data-periodic-module]')).toHaveCount(79)
   await page.getByRole('button', { name: 'Back to standard home' }).click()
   await expect(table).toHaveCount(0)
-  expect(await page.evaluate(() => sessionStorage.getItem('frameronin.periodic-home'))).toBeNull()
+  expect(await page.evaluate(() => sessionStorage.getItem('spritebook.periodic-home'))).toBeNull()
 })
 
 test('shortcut guide starts folded, remembers being opened and W opens the full pixel page', async ({ page }) => {
@@ -89,7 +89,7 @@ test('tools keep their own URL across reloads and Back leaves them', async ({ pa
   await page.goBack()
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { name: 'Camera View Prompt' })).toBeHidden()
-  for (const [path, heading] of [['/skill', 'FrameRonin local skill'], ['/codex-skill', 'FrameRonin local skill'],
+  for (const [path, heading] of [['/skill', 'SpriteBook local skill'], ['/codex-skill', 'SpriteBook local skill'],
     ['/rpg-maker', 'RPG Maker collection'], ['/pixel-lab', 'Pixel Lab'], ['/tool/wawaji', 'Wawaji Art Workshop']] as const) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
@@ -105,7 +105,7 @@ test('tools keep their own URL across reloads and Back leaves them', async ({ pa
   await expect(page.locator('[data-feature-home]')).toBeVisible()
 })
 
-test('RoninPro sub-tools are pushed to the URL, survive a reload and follow Back and Forward', async ({ page }) => {
+test('SpriteBook Pro sub-tools are pushed to the URL, survive a reload and follow Back and Forward', async ({ page }) => {
   await home(page)
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('KeyR')
@@ -162,21 +162,21 @@ test('skill page builds a checksummed ZIP of the local skill with install paths 
   const zipDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download skill ZIP' }).click()
   const zipFile = await zipDownload
-  expect(zipFile.suggestedFilename()).toBe('frameronin-local-skill.zip')
+  expect(zipFile.suggestedFilename()).toBe('spritebook-local-skill.zip')
   const bytes = await readFile(await zipFile.path())
   const digest = createHash('sha256').update(bytes).digest('hex')
   await expect(sha).toHaveText(digest)
   const shaDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download SHA-256' }).click()
-  expect((await readFile(await (await shaDownload).path(), 'utf8')).trim()).toBe(`${digest}  frameronin-local-skill.zip`)
+  expect((await readFile(await (await shaDownload).path(), 'utf8')).trim()).toBe(`${digest}  spritebook-local-skill.zip`)
   const zip = await JSZip.loadAsync(bytes)
   const names = Object.keys(zip.files)
-  expect(names.every(name => name.startsWith('frameronin-local/'))).toBe(true)
-  expect(names).toContain('frameronin-local/scripts/render.py')
-  expect(names).toContain('frameronin-local/assets/effects/comet.png')
-  expect(await zip.file('frameronin-local/SKILL.md')!.async('string')).toContain('name: frameronin-local')
-  const source = await readFile('../skills/frameronin-local/assets/effects/comet.png')
-  expect(Buffer.from(await zip.file('frameronin-local/assets/effects/comet.png')!.async('nodebuffer')).equals(source)).toBe(true)
+  expect(names.every(name => name.startsWith('spritebook-local/'))).toBe(true)
+  expect(names).toContain('spritebook-local/scripts/render.py')
+  expect(names).toContain('spritebook-local/assets/effects/comet.png')
+  expect(await zip.file('spritebook-local/SKILL.md')!.async('string')).toContain('name: spritebook-local')
+  const source = await readFile('../skills/spritebook-local/assets/effects/comet.png')
+  expect(Buffer.from(await zip.file('spritebook-local/assets/effects/comet.png')!.async('nodebuffer')).equals(source)).toBe(true)
   await page.reload()
   await expect(sha).toHaveText(digest)
   await expect(page.locator('section[aria-labelledby^="skill-prompts-"]')).toHaveCount(6)

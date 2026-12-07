@@ -9,7 +9,7 @@ import { derivedLayers } from './mapTileLayers'
  * Images are written once: a file keeps its cache path for as long as the page holds it, so later saves
  * only rewrite the manifest and the files that changed.
  */
-export const STITCH_CACHE_DB = 'frameronin-map-stitch2-cache'
+export const STITCH_CACHE_DB = 'spritebook-map-stitch2-cache'
 /** Stored entry format. Bump it (and read the old one) whenever the stored shape changes. */
 export const STITCH_CACHE_FORMAT = 1
 /** Where the restored state archive expects the layer-editor copy. */

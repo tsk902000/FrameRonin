@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin Free Sequence Godot example.
+## Headless smoke test for a SpriteBook Free Sequence Godot example.
 ## Run: godot --headless --path <project> --script res://sequence_loop_smoke.gd
 ## Checks that the scene loads, the player builds the same playlist as sequence.json
 ## (intro, loop range repeated, remaining frames) and that playback advances frames.

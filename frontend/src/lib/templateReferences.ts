@@ -78,7 +78,7 @@ function drawPoseMarker(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
   ctx.stroke()
 }
 
-/** Draws the original FrameRonin layout guide: outlined frames, pose markers, a baseline and row captions. */
+/** Draws the original SpriteBook layout guide: outlined frames, pose markers, a baseline and row captions. */
 export async function drawLayoutGuide(spec: LayoutGuideSpec, name: string): Promise<File> {
   const scale = Math.max(1, Math.ceil(GUIDE_MIN_CELL / Math.min(spec.cellW, spec.cellH)))
   const cw = spec.cellW * scale

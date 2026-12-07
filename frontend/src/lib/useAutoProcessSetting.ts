@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-const KEY = 'frameronin-sequence-auto-process'
+const KEY = 'spritebook-sequence-auto-process'
 
 function load(): boolean {
   try { return localStorage.getItem(KEY) === 'on' } catch { return false }

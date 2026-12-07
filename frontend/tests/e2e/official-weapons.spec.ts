@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 test('searches the 177 publisher silhouettes and sends the selected PNG to the local agent', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const requests: string[] = []
   const png = Buffer.from(await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]), 'base64')
   await page.route('https://frameronin.com/weapon-presets/**', route => {
     requests.push(route.request().url())
     expect(route.request().headers()['authorization']).toBeUndefined()
-    expect(route.request().headers()['x-frameronin-image-agent-token']).toBeUndefined()
+    expect(route.request().headers()['x-spritebook-image-agent-token']).toBeUndefined()
     return route.fulfill({ contentType: 'image/png', body: png, headers: { 'access-control-allow-origin': '*' } })
   })
   await page.goto('/')
@@ -38,7 +38,7 @@ test('searches the 177 publisher silhouettes and sends the selected PNG to the l
 })
 
 test('replaces a single character using the sample dimensions and the separate portrait', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   await page.getByRole('button', { name: 'Replace a single character' }).click()

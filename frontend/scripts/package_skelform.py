@@ -1,4 +1,4 @@
-"""Package a release build of the pinned upstream SkelForm editor for FrameRonin."""
+"""Package a release build of the pinned upstream SkelForm editor for SpriteBook."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -40,22 +40,22 @@ def verify_commit(source):
 
 def prepare(source):
     verify_commit(source)
-    integration = Path(__file__).parent / "skelform" / "frameronin_godot.rs"
-    shutil.copyfile(integration, source / "src/frameronin_godot.rs")
+    integration = Path(__file__).parent / "skelform" / "spritebook_godot.rs"
+    shutil.copyfile(integration, source / "src/spritebook_godot.rs")
     lib = source / "src/lib.rs"
     code = lib.read_text(encoding="utf-8")
-    if "mod frameronin_godot;" not in code:
-        code = replace_once(code, "pub mod atlas_modal;", '#[cfg(target_arch = "wasm32")]\nmod frameronin_godot;\npub mod atlas_modal;')
+    if "mod spritebook_godot;" not in code:
+        code = replace_once(code, "pub mod atlas_modal;", '#[cfg(target_arch = "wasm32")]\nmod spritebook_godot;\npub mod atlas_modal;')
         point = "let bufs = utils::encode_spritesheets(armature, shared_ui, self);"
-        code = replace_once(code, point, point + '\n            #[cfg(target_arch = "wasm32")]\n            frameronin_godot::remember(&bufs, armature, shared_ui);')
+        code = replace_once(code, point, point + '\n            #[cfg(target_arch = "wasm32")]\n            spritebook_godot::remember(&bufs, armature, shared_ui);')
         lib.write_text(code, encoding="utf-8")
 
 
 def package(source):
     verify_commit(source)
     dist = source / "dist"
-    integration = Path(__file__).parent / "skelform/frameronin_godot.rs"
-    if ((source / "src/frameronin_godot.rs").read_text(encoding="utf-8") != integration.read_text(encoding="utf-8") or
+    integration = Path(__file__).parent / "skelform/spritebook_godot.rs"
+    if ((source / "src/spritebook_godot.rs").read_text(encoding="utf-8") != integration.read_text(encoding="utf-8") or
             "frameRoninBakedProject" not in (dist / "SkelForm.js").read_text(encoding="utf-8")):
         raise ValueError("Prepare the pinned checkout and rebuild it before packaging")
     DESTINATION.mkdir(parents=True, exist_ok=True)
@@ -84,16 +84,16 @@ def package(source):
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             });
 
-            const FRAMERONIN_PNG = [137, 80, 78, 71, 13, 10, 26, 10];
+            const SPRITEBOOK_PNG = [137, 80, 78, 71, 13, 10, 26, 10];
             window.addEventListener('message', event => {
                 if (event.source !== parent || event.origin !== location.origin ||
-                    !event.data || event.data.type !== 'frameronin-load-images') return;
+                    !event.data || event.data.type !== 'spritebook-load-images') return;
                 const images = Array.isArray(event.data.images) ? event.data.images.slice(0, 64) : [];
                 let count = 0;
                 for (const image of images) {
                     if (!image || typeof image.name !== 'string' || !(image.bytes instanceof ArrayBuffer)) continue;
                     const bytes = new Uint8Array(image.bytes);
-                    if (bytes.length > 16 * 1024 * 1024 || !FRAMERONIN_PNG.every((value, i) => bytes[i] === value)) continue;
+                    if (bytes.length > 16 * 1024 * 1024 || !SPRITEBOOK_PNG.every((value, i) => bytes[i] === value)) continue;
                     loadedImages.push(bytes);
                     loadedImageNames.push(image.name.replace(/[^\\w.-]/g, '_').slice(0, 80) || 'image.png');
                     count++;
@@ -147,9 +147,9 @@ def package(source):
             archive.write(source / name, "SkelForm/" + name)
         for name in ("_skellington.skf", "_skellina.skf"):
             archive.write(source / "samples" / name, "SkelForm/samples/" + name)
-        archive.write(source / "src/frameronin_godot.rs", "SkelForm/src/frameronin_godot.rs")
-        archive.write(integration, "frameronin/skelform/frameronin_godot.rs")
-        archive.write(__file__, "frameronin/package_skelform.py")
+        archive.write(source / "src/spritebook_godot.rs", "SkelForm/src/spritebook_godot.rs")
+        archive.write(integration, "spritebook/skelform/spritebook_godot.rs")
+        archive.write(__file__, "spritebook/package_skelform.py")
 
     files = sorted(path for path in DESTINATION.rglob("*") if path.is_file() and path.name != "SHA256SUMS")
     (DESTINATION / "SHA256SUMS").write_text("".join(

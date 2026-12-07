@@ -11,7 +11,7 @@ import {
   migrateLegacyRelation, parseRelations, parseTerrainProxies, parseVariationWeights,
 } from '../../src/lib/tileTerrainFile'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const masks = ruleLayout('terrain47').masks
 const settings = (kind: 'blob' | 'wang', base: string, border: string): BorderRelation =>
   ({ kind, base, border, fill: 0, full: 0, edge: 25, style: 'rounded', outline: false })
@@ -64,7 +64,7 @@ test('version 3 relations, proxies and weights are validated and a version 2 rel
 })
 
 async function openEditor(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
 }
@@ -187,7 +187,7 @@ test('keeps several border sets in one project, paints both, undoes Build Border
   const tres = await godot.file('tiles/tileset.tres')!.async('string')
   expect(tres).toContain('terrain_set_1/terrain_1/name = "Water"')
   expect(tres).toMatch(/^0:6\/0\/terrain_set = 1$/m)
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   await runSmoke(godot, testInfo.outputPath('godot-terrain-sets'))
 })
 

@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef } f
 import type { Lang } from './locales'
 import { t as tFn } from './locales'
 
-const STORAGE_KEY = 'frameronin_lang'
+const STORAGE_KEY = 'spritebook_lang'
 
 const HTML_LANG: Record<Lang, string> = { zh: 'zh-CN', en: 'en', ja: 'ja' }
 

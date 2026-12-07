@@ -1,4 +1,4 @@
-// Vegetation of world and terrain exports (original FrameRonin code): chunked MultiMeshInstance3D nodes per plant
+// Vegetation of world and terrain exports (original SpriteBook code): chunked MultiMeshInstance3D nodes per plant
 // part with detail levels (visibility ranges, no never-culled trees), optional far-level shadow casting and shadow
 // proxies, imported plant assets (GLB meshes, sprite billboards) and the trunk and rock collision data vegetation.gd
 // builds at start.
@@ -28,7 +28,7 @@ export interface VegetationExportOptions {
   scriptAlways?: boolean
   /**
    * True: the vegetation is exactly the plant list of the exported terrain.project.json. The Vegetation node is
-   * stamped (metadata/frameronin_plant_list) so the Terrain add-on may rebuild it from that list when the scene loads.
+   * stamped (metadata/spritebook_plant_list) so the Terrain add-on may rebuild it from that list when the scene loads.
    */
   fromPlantList?: boolean
   /**
@@ -234,7 +234,7 @@ function multimesh(scene: SceneText, key: string, group: Group, mesh: string | n
 export function addVegetationNodes(scene: SceneText, vegetation: readonly VegetationInstance[], options: VegetationNodeOptions): void {
   const script = vegetation.length || options.scriptAlways ? scene.ext('Script', `res://${options.dir}/vegetation.gd`) : ''
   scene.node('Vegetation', { type: 'Node3D' }, '.', [...(script ? ['script = ' + script] : []),
-    ...(options.fromPlantList ? ['metadata/frameronin_plant_list = true'] : [])])
+    ...(options.fromPlantList ? ['metadata/spritebook_plant_list = true'] : [])])
   if (!vegetation.length) return
   const assets = options.assets ?? {}
   const groups = groupVegetation(vegetation, options.span, assets)

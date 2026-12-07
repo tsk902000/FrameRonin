@@ -1,4 +1,4 @@
-import catalog from '../../../skills/frameronin-local/assets/sequence/motions.json'
+import catalog from '../../../skills/spritebook-local/assets/sequence/motions.json'
 import type { Lang } from '../i18n/locales'
 
 export type MotionCategory = 'turn' | 'move' | 'attack' | 'idle'

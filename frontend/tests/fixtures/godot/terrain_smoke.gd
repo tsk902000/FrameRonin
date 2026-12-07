@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check of a FrameRonin terrain or world export (driven by tests/e2e/terrain-paint.spec.ts).
+## Headless check of a SpriteBook terrain or world export (driven by tests/e2e/terrain-paint.spec.ts).
 ## Run: godot --headless --path <project> --script res://terrain_smoke.gd
 ## Reads res://smoke_expect.json: the scene to load, the terrain node, where the splat material should be,
 ## ground samples (height must match a downward ray), hole samples (no ground), painted materials and regions.

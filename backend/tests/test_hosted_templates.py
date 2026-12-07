@@ -14,8 +14,8 @@ class ProtectedTemplatesTest(unittest.TestCase):
         app.include_router(hosted.router)
         self.client = self.enterContext(TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1)))
         secret = "fixture-local-" + "x" * 32
-        self.enterContext(patch.dict(os.environ, FRAMERONIN_IMAGE_AGENT_TOKEN=secret))
-        self.client.headers.update({"X-FrameRonin-Image-Agent-Token": secret, "X-FrameRonin-Hosted-Key": "fixture-studio"})
+        self.enterContext(patch.dict(os.environ, SPRITEBOOK_IMAGE_AGENT_TOKEN=secret))
+        self.client.headers.update({"X-SpriteBook-Image-Agent-Token": secret, "X-SpriteBook-Hosted-Key": "fixture-studio"})
         self.enterContext(patch.object(hosted, "pending", {}))
         self.upstream = self.enterContext(patch.object(hosted, "payload"))
         self.enterContext(patch.object(hosted, "connection"))

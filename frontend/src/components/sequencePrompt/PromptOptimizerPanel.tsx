@@ -12,7 +12,7 @@ interface Props {
   hasPrompt: boolean
 }
 
-const PROVIDER_NAMES: Readonly<Record<StudioService, string>> = { ollama: 'Ollama', qwen: 'Alibaba Model Studio', grsai: 'FrameRonin / GrsAI' }
+const PROVIDER_NAMES: Readonly<Record<StudioService, string>> = { ollama: 'Ollama', qwen: 'Alibaba Model Studio', grsai: 'SpriteBook / GrsAI' }
 
 function RouteSettings({ optimizer }: { optimizer: PromptOptimizer }) {
   const { lang } = useLanguage()

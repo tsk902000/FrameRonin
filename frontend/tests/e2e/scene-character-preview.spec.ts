@@ -12,7 +12,7 @@ async function fixturePng(page: Page): Promise<Buffer> {
 }
 
 test('a character on stage opens a close-up with download, stash and remove', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/tool/sceneDraw')
   const png = await fixturePng(page)
   await page.route('**/api/image-agents/generate', route => route.fulfill({ contentType: 'image/png', body: png }))
@@ -29,7 +29,7 @@ test('a character on stage opens a close-up with download, stash and remove', as
   await dialog.getByRole('button', { name: 'Download PNG' }).click()
   expect((await download).suggestedFilename()).toMatch(/^scene-character-[0-9a-f]{8}\.png$/)
   await dialog.getByRole('button', { name: 'Stash character' }).click()
-  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('frameronin_stash') ?? '[]').length)).toBe(1)
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('spritebook_stash') ?? '[]').length)).toBe(1)
   await dialog.getByRole('button', { name: 'Remove from scene' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByTestId('stage-count')).toHaveText('On stage 0/10')
@@ -42,7 +42,7 @@ test('a character on stage opens a close-up with download, stash and remove', as
 })
 
 test('Starter Character records can be put on the scene stage', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const png = await fixturePng(page)
   await page.evaluate(async encoded => {
@@ -62,7 +62,7 @@ test('Starter Character records can be put on the scene stage', async ({ page })
 })
 
 test('scene draws keep their own store, so a large batch never evicts Starter records', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const png = await fixturePng(page)
   // 64 mixed records: when scene draws shared the Starter store (at most 60 records), the oldest Starter record was evicted.

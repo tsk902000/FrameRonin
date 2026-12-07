@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import JSZip from 'jszip'
 
 test('edit region polygons, move the region and round-trip engine coordinates', async ({ page }, info) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByText('Map layer editor', { exact: true }).first().click()
   const image = await page.evaluate(() => {
@@ -43,7 +43,7 @@ test('edit region polygons, move the region and round-trip engine coordinates', 
     return readFile((await (await result).path())!)
   }
   const project = await download('Save map project')
-  await page.getByLabel('Open project or FrameRonin Godot ZIP').setInputFiles({name:'map.zip',mimeType:'application/zip',buffer:project})
+  await page.getByLabel('Open project or SpriteBook Godot ZIP').setInputFiles({name:'map.zip',mimeType:'application/zip',buffer:project})
   await select.selectOption('0')
   await expect(vertices).toHaveValue('1, 1\n9, 1\n9, 8\n1, 8')
   const archive = await download('Godot 4 ZIP')
@@ -53,7 +53,7 @@ test('edit region polygons, move the region and round-trip engine coordinates', 
   expect(scene).toContain('type="CollisionPolygon2D"')
   expect(scene).toContain('type="LightOccluder2D"')
   expect(scene).toContain('position = Vector2(-32, 36)')
-  const manifest = JSON.parse(await zip.file('frameronin-map.json')!.async('text'))
+  const manifest = JSON.parse(await zip.file('spritebook-map.json')!.async('text'))
   expect(manifest.regions[0].polygons).toEqual([{kind:'collision',points:[[1,1],[9,1],[9,8],[1,8]]},{kind:'occlusion',points:[[2,2],[7,2],[4,6]]}])
   const unity = gunzipSync(await download('Unity Package')).toString('utf8')
   expect(unity).toContain('PolygonCollider2D:')
@@ -82,7 +82,7 @@ test('edit region polygons, move the region and round-trip engine coordinates', 
   expect(smallerScene).toContain('scale = Vector2(2, 2)')
   expect(smallerScene).toContain('position = Vector2(-32, 36)')
   expect(smallerScene).toContain('polygon = PackedVector2Array(2, 2, 7, 2, 4, 6)')
-  expect(JSON.parse(await smaller.file('frameronin-map.json')!.async('text'))).toEqual(manifest)
+  expect(JSON.parse(await smaller.file('spritebook-map.json')!.async('text'))).toEqual(manifest)
   const halfUrp = gunzipSync(await download('Unity Package'))
   const pngOffset = halfUrp.indexOf(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   expect(pngOffset).toBeGreaterThan(0)

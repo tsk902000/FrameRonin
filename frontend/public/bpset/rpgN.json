@@ -1,6 +1,6 @@
 {
   "version": 13,
-  "presetName": "RPG N (FrameRonin local)",
+  "presetName": "RPG N (SpriteBook local)",
   "nodes": [
     { "id": "rpgn-resize", "type": "resize", "params": { "w": 240, "h": 240, "keepAspect": 1, "pixelated": 1 }, "x": 0, "y": 0 },
     { "id": "rpgn-matte", "type": "matteContiguous", "params": { "tolerance": 80, "feather": 0 }, "x": 280, "y": 0 },

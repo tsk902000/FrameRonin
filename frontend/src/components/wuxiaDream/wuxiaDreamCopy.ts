@@ -37,7 +37,7 @@ export interface WuxiaCopy {
   /** Pinned town sites of a refined terrain that had to be chosen again (their pad is no longer buildable). */
   pinMoved: (sites: string) => string
   editTown: string; editTownHint: string; editCanvas: string; curvedEaves: string; curvedEavesHint: string
-  /** The FrameRonin Terrain add-on option of the Godot export. */
+  /** The SpriteBook Terrain add-on option of the Godot export. */
   terrainAddon: string; terrainAddonHint: string
   source: string; placeholder: string; fromLibrary: string; pickNpc: string; createNpc: string; createTitle: string; libraryEmpty: string
   name: string; lines: string; linesHint: string; preview: (name: string) => string
@@ -118,7 +118,7 @@ const en: WuxiaCopy = {
   editCanvas: 'Town layout editor',
   curvedEaves: 'Curved eaves', curvedEavesHint: 'Curved eaves are written as ArrayMesh surfaces (Godot 4.2 or later).',
   terrainAddon: 'Include Godot editor add-on',
-  terrainAddonHint: 'The world terrain becomes a FrameRoninTerrain node you can sculpt and paint in the Godot editor (open world/world.tscn and select Terrain). The town, water, roads, vegetation and navigation stay in place.',
+  terrainAddonHint: 'The world terrain becomes a SpriteBookTerrain node you can sculpt and paint in the Godot editor (open world/world.tscn and select Terrain). The town, water, roads, vegetation and navigation stay in place.',
   source: 'Character', placeholder: 'Built-in figure', fromLibrary: 'From my NPC library', pickNpc: 'Library NPC', createNpc: 'Create with image agent', createTitle: 'Create an NPC',
   libraryEmpty: 'Your NPC library is empty. Create one with the image agent or import a library in the NPC tool.',
   name: 'Name', lines: 'Dialogue lines', linesHint: 'One line per row, up to 8.', preview: name => `${name} preview`,
@@ -200,7 +200,7 @@ const zh: WuxiaCopy = {
   editCanvas: '小镇布局编辑器',
   curvedEaves: '曲面飞檐', curvedEavesHint: '曲面飞檐以 ArrayMesh 曲面导出（需 Godot 4.2 及以上）。',
   terrainAddon: '附带 Godot 编辑器插件',
-  terrainAddonHint: '世界地形会变成 FrameRoninTerrain 节点，可在 Godot 编辑器中雕刻坡面、绘制地表（打开 world/world.tscn 并选中 Terrain）。小镇、水体、道路、植被与导航保持不变。',
+  terrainAddonHint: '世界地形会变成 SpriteBookTerrain 节点，可在 Godot 编辑器中雕刻坡面、绘制地表（打开 world/world.tscn 并选中 Terrain）。小镇、水体、道路、植被与导航保持不变。',
   source: '人物', placeholder: '内置人物', fromLibrary: '来自我的 NPC 库', pickNpc: '库中 NPC', createNpc: '用图像代理创建', createTitle: '创建 NPC',
   libraryEmpty: 'NPC 库是空的。可以用图像代理创建，或在 NPC 工具中导入资源库。',
   name: '名字', lines: '台词', linesHint: '每行一句，最多 8 句。', preview: name => `${name} 预览`,
@@ -282,7 +282,7 @@ const ja: WuxiaCopy = {
   editCanvas: '町の配置エディター',
   curvedEaves: '曲線の反り軒', curvedEavesHint: '曲線の反り軒は ArrayMesh として書き出されます（Godot 4.2 以降）。',
   terrainAddon: 'Godot エディター用アドオンを同梱',
-  terrainAddonHint: 'ワールドの地形が FrameRoninTerrain ノードになり、Godot エディターで彫刻やペイントができます（world/world.tscn を開いて Terrain を選択）。町、水、道路、植生、ナビゲーションはそのまま残ります。',
+  terrainAddonHint: 'ワールドの地形が SpriteBookTerrain ノードになり、Godot エディターで彫刻やペイントができます（world/world.tscn を開いて Terrain を選択）。町、水、道路、植生、ナビゲーションはそのまま残ります。',
   source: '人物', placeholder: '内蔵の人物', fromLibrary: '自分の NPC ライブラリから', pickNpc: 'ライブラリの NPC', createNpc: '画像エージェントで作る', createTitle: 'NPC を作る',
   libraryEmpty: 'NPC ライブラリは空です。画像エージェントで作るか、NPC ツールでライブラリを読み込んでください。',
   name: '名前', lines: 'セリフ', linesHint: '1 行に 1 つ、最大 8 行。', preview: name => `${name} のプレビュー`,

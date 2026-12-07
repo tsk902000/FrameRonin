@@ -4,7 +4,7 @@ import { BUSY_STATUSES, MAX_BUSY_RETRIES, busyBackoff } from './jobs'
 
 /**
  * Helpers for tools that send several generations to the local bridge at once. The bridge runs at most its
- * configured limit (FRAMERONIN_IMAGE_AGENT_CONCURRENCY) and answers 409 when full; such "nothing ran" answers
+ * configured limit (SPRITEBOOK_IMAGE_AGENT_CONCURRENCY) and answers 409 when full; such "nothing ran" answers
  * are retried, every other failure is reported, because retrying it would spend agent quota again.
  */
 

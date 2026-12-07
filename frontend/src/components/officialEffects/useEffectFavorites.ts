@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-export const EFFECT_FAVORITES_KEY = 'frameronin-official-effect-favorites'
+export const EFFECT_FAVORITES_KEY = 'spritebook-official-effect-favorites'
 /** More names than the catalogue holds are never needed; the cap keeps a tampered entry from growing unbounded. */
 const MAX_FAVORITES = 500
 const MAX_NAME = 200

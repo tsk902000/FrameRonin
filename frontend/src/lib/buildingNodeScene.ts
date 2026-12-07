@@ -1,11 +1,11 @@
-// Editable buildings for town exports: with the FrameRonin Building add-on, each building is written as a
-// FrameRoninBuilding node (the add-on's parametric StaticBody3D) that carries its recipe parameters as Inspector
+// Editable buildings for town exports: with the SpriteBook Building add-on, each building is written as a
+// SpriteBookBuilding node (the add-on's parametric StaticBody3D) that carries its recipe parameters as Inspector
 // properties and rebuilds its own meshes, collision and lamps in Godot, instead of baked part nodes.
 import type { BuildParams, TownItem } from './buildingTypes'
 import { GODOT_ADDON_DIRS } from './godotAddons'
 
 export const BUILDING_NODE_SCRIPT = `res://addons/${GODOT_ADDON_DIRS.building}/building_node.gd`
-export const BUILDING_SCRIPT_ID = 'FrameRoninBuilding'
+export const BUILDING_SCRIPT_ID = 'SpriteBookBuilding'
 
 /** Light and eave settings shared by every building of a town scene. */
 export interface EditableBuildingOptions { night: boolean; glow: boolean; curvedEaves: boolean; wallTexture: boolean }
@@ -21,7 +21,7 @@ const colour = (hex: string): string => {
   return `Color(${[1, 3, 5].map(i => float(parseInt(hex.slice(i, i + 2), 16) / 255)).join(', ')}, 1.0)`
 }
 
-/** Inspector properties of a FrameRoninBuilding for a class, its parameters and its detail seed. */
+/** Inspector properties of a SpriteBookBuilding for a class, its parameters and its detail seed. */
 export function buildingProperties(classId: string, p: BuildParams, seed: number): string[] {
   return [
     `class_id = ${JSON.stringify(classId)}`, `detail_seed = ${whole(seed)}`,
@@ -41,8 +41,8 @@ export function editableBuildingNode(item: TownItem, name: string, parent: strin
     `[node name="${name}" type="StaticBody3D" parent="${parent}"]`,
     `transform = ${transform}`,
     `script = ExtResource("${BUILDING_SCRIPT_ID}")`,
-    `metadata/frameronin_id = "${item.id}"`,
-    `metadata/frameronin_class = "${item.classId}"`,
+    `metadata/spritebook_id = "${item.id}"`,
+    `metadata/spritebook_class = "${item.classId}"`,
     ...buildingProperties(item.classId, item.params, item.seed ?? 0),
     `curved_eaves = ${o.curvedEaves}`, `night = ${o.night}`, `glow = ${o.glow}`, `footing_depth = ${float(footing)}`,
     ...(o.wallTexture ? ['wall_texture = ExtResource("WallTexture")'] : []),

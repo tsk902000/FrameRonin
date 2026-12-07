@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 
 test('the workshop preserves frame motion, exports nine stretch layers and NPC frame rectangles', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Wawaji Workshop',exact:true}).click()
   await page.getByRole('button',{name:'Try sample'}).click()
@@ -58,7 +58,7 @@ test('rotates only saturated pixels and distinguishes interior outlines from ext
 
 test('batch hue preserves animated GIF timing, disposal, palette indices and loop metadata', async ({page}) => {
   const encoded='R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBEwABACwAAAAABAAEAIEA/wAAAAAAAAAAAAAICQABCBxIsCCAgAA7'
-  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(()=>localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Wawaji Workshop',exact:true}).click()
   await page.getByRole('button',{name:'Effect hue'}).click()

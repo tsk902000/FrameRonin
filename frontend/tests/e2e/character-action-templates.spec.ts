@@ -27,7 +27,7 @@ async function references(page: Page, request: Request) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('https://frameronin.com/base/**', route => route.abort())
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true } }))
 })
@@ -52,7 +52,7 @@ test('One Image Pro runs as a template and 续战八 carries its front and back 
   const pro = page.getByRole('dialog', { name: 'One Image Pro' })
   await pro.getByLabel('Character description').fill('Explorer with a green scarf')
   await expect(pro.getByLabel('Image description')).toHaveValue(/Template: One Image Pro\.[\s\S]*Character: Explorer with a green scarf\.[\s\S]*Column 1 of rows 1 and 2 holds the standing front pose/)
-  await pro.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
+  await pro.getByLabel('Local connection token').fill('fixture-spritebook-e2e-valid-token')
   await pro.getByRole('button', { name: 'Connect', exact: true }).click()
   await pro.getByRole('button', { name: /^Generate image/ }).click()
   await expect(pro.locator('[data-template-result]')).toHaveCount(1)
@@ -83,7 +83,7 @@ test('the Pro route keeps results in template history and the dock offers 续战
   await page.route('**/api/image-agents/generate-with-reference', route => route.fulfill({ contentType: 'image/png', body: sheet }))
   await page.goto('/api-image/simple?preset=pro')
   const pro = page.locator('[data-template-job="one-image-all-actions-pro"]')
-  await pro.getByLabel('Local connection token').fill('fixture-frameronin-e2e-valid-token')
+  await pro.getByLabel('Local connection token').fill('fixture-spritebook-e2e-valid-token')
   await pro.getByRole('button', { name: 'Connect', exact: true }).click()
   await pro.getByRole('button', { name: 'Run in background (1)' }).click()
   const job = page.getByRole('region', { name: 'Background image jobs' }).getByRole('group', { name: '#1 One Image Pro' })

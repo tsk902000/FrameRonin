@@ -70,7 +70,7 @@ export const PERIODIC_COPY = {
   },
 } as const
 
-export const PERIODIC_VIEW_KEY = 'frameronin.periodic-home'
+export const PERIODIC_VIEW_KEY = 'spritebook.periodic-home'
 
 export function readPeriodicView(): boolean {
   try { return sessionStorage.getItem(PERIODIC_VIEW_KEY) === '1' } catch { return false }
@@ -88,9 +88,9 @@ const RONIN_PRO_TILES = { first: 58, last: 79 } as const
 const PIXEL_LAB_TILES = { first: 50, last: 57 } as const
 const PIXEL_LAB_NAMES = ['Pixel Lab', '像素实验区', 'ピクセルラボ', 'ピクセル実験区'] as const
 
-/** Extra search words for a tile, so "RoninPro" or "Pixel Lab" also find the tools inside those modules. */
+/** Extra search words for a tile, so "SpriteBook Pro" or "Pixel Lab" also find the tools inside those modules. */
 export function searchKeywords(id: number): readonly string[] {
-  if (id >= RONIN_PRO_TILES.first && id <= RONIN_PRO_TILES.last) return ['RoninPro']
+  if (id >= RONIN_PRO_TILES.first && id <= RONIN_PRO_TILES.last) return ['SpriteBook Pro']
   if (id >= PIXEL_LAB_TILES.first && id <= PIXEL_LAB_TILES.last) return PIXEL_LAB_NAMES
   return []
 }

@@ -1,4 +1,4 @@
-// Strict reader for frameronin-npc/2 entries (frameronin-npc/1 is read and upgraded).
+// Strict reader for spritebook-npc/2 entries (spritebook-npc/1 is read and upgraded).
 // Every problem is collected with its JSON path so the library browser can show
 // all of them on the card at once.
 import {
@@ -226,7 +226,7 @@ function readEmotes(c: Checker, value: unknown): NpcEmoteMap | undefined {
 const V1_FIELDS = ['schema', 'id', 'meta', 'gameplay', 'textures', 'sheet', 'pivot', 'clips', 'clipMap', 'dialogue', 'weapon', 'generation']
 const TOP_FIELDS = [...V1_FIELDS, 'directions', 'emotes']
 
-/** Validates an entry; a frameronin-npc/1 entry (no directions or emotes) comes back upgraded to frameronin-npc/2. */
+/** Validates an entry; a spritebook-npc/1 entry (no directions or emotes) comes back upgraded to spritebook-npc/2. */
 export function validateNpcEntry(value: unknown): NpcValidation {
   const c = new Checker()
   const v1 = !!value && typeof value === 'object' && (value as Obj).schema === NPC_SCHEMA_V1

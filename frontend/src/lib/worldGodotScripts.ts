@@ -1,4 +1,4 @@
-// GDScript and shader sources written next to an exported world (original FrameRonin code).
+// GDScript and shader sources written next to an exported world (original SpriteBook code).
 import { ENVIRONMENT_GROUP } from './townLightsScript'
 import { CLOUD_COVER, CLOUD_SHADOW_GROUP, CLOUD_SHADOW_STRENGTH } from './worldSky'
 import { STANDARD_MAX_SIDE as LARGEST_EDITOR_SIDE } from './worldLargeGrid'
@@ -8,7 +8,7 @@ export { VEGETATION_GD } from './vegetationScript'
 
 /** World root: exposes the data node and gives rivers and lakes the animated sea material. */
 export const WORLD_GD = `extends Node3D
-## Root of a generated FrameRonin world.
+## Root of a generated SpriteBook world.
 ## Ground lookups: var y: float = $World.data.get_height(global_position)
 
 @onready var data: Node = $TerrainData
@@ -25,7 +25,7 @@ func _ready() -> void:
 
 /** Sun path, sky and cloud colours, fog and cloud shadows over a day; weather can change at run time. */
 export const ENVIRONMENT_GD = `extends Node3D
-## Day and night cycle, drifting clouds with ground shadows, and rain or snow for a FrameRonin world.
+## Day and night cycle, drifting clouds with ground shadows, and rain or snow for a SpriteBook world.
 ## time_of_day: 0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset.
 ## set_weather("clear" | "rain" | "snow") switches the precipitation and the cloud cover while the game runs;
 ## set_cloud_cover(0..1) only changes the clouds. Terrain materials in the "${CLOUD_SHADOW_GROUP}" group get
@@ -171,7 +171,7 @@ export interface WorldReadmeInfo {
   detail: number
   /** The splat material blends painted layers (a refined world, or an editable one) instead of control.png weights. */
   painted: boolean
-  /** Terrain is the FrameRonin Terrain add-on's editable FrameRoninTerrain node. */
+  /** Terrain is the SpriteBook Terrain add-on's editable SpriteBookTerrain node. */
   editable?: boolean
   /** Plant asset files bundled in vegetation/. */
   assets?: number
@@ -216,14 +216,14 @@ function regionLines(regions: NonNullable<WorldReadmeInfo['regions']>): string[]
     'navigation_tiles.gd Tiled navigation (Godot 4.3+): every loaded region gets its own NavigationRegion3D (Tile_X_Z),',
     '                    baked on a worker thread from its ground, trunks and rocks when it loads and freed when it unloads;',
     '                    run-time edits bake only the tiles they touch. Add static colliders to the group',
-    '                    frameronin_navigation_obstacles to bake them into the tiles.',
+    '                    spritebook_navigation_obstacles to bake them into the tiles.',
   ]
 }
 
 /** README lines for the splat material: the biome library, or the painted slots of a refined world. */
 function splatLines(sizes: WorldReadmeInfo): string[] {
   const target = sizes.regions ? 'terrain_regions.gd applies it to every region mesh.'
-    : sizes.editable ? 'the FrameRoninTerrain node uses it as its material.' : 'terrain_material.gd applies it to the Terrain GLB meshes.'
+    : sizes.editable ? 'the SpriteBookTerrain node uses it as its material.' : 'terrain_material.gd applies it to the Terrain GLB meshes.'
   if (sizes.painted) return [
     'control*.png        Splat weights of the ' + sizes.slots + ' painted slots (4 per map; one control_array.png above 16 slots).',
     'terrain_splat.tres  ShaderMaterial (terrain_splat.gdshader) blending the painted slots of materials/; ' + target,
@@ -238,8 +238,8 @@ function splatLines(sizes: WorldReadmeInfo): string[] {
 }
 
 const EDITABLE_README = [
-  'Editable terrain: addons/frameronin_terrain is enabled in project.godot. Open world/world.tscn, select Terrain (a',
-  '                    FrameRoninTerrain node built from terrain.project.json) and sculpt it, paint materials, tint, wetness',
+  'Editable terrain: addons/spritebook_terrain is enabled in project.godot. Open world/world.tscn, select Terrain (a',
+  '                    SpriteBookTerrain node built from terrain.project.json) and sculpt it, paint materials, tint, wetness',
   '                    and holes, paint plants and draw regions in the 3D viewport; saving the scene writes terrain.project.json',
   '                    and the splat maps. Plants, sites, hotspots and the road and river paths follow the sculpted ground;',
   '                    the water and road meshes, terrain.glb and the heightmaps are snapshots from export time, and',
@@ -247,10 +247,10 @@ const EDITABLE_README = [
 ]
 
 export function worldReadme(sizes: WorldReadmeInfo): string {
-  const terrain = sizes.editable ? 'Terrain (editable FrameRoninTerrain; one mesh, never region-tiled)'
+  const terrain = sizes.editable ? 'Terrain (editable SpriteBookTerrain; one mesh, never region-tiled)'
     : sizes.regions ? 'Terrain (region-tiled, see below)' : 'Terrain (GLB + HeightMapShape3D collision)'
   return [
-    'FrameRonin world export (Godot 4)',
+    'SpriteBook world export (Godot 4)',
     '',
     'world.tscn          ' + terrain + ', sea, rivers, lakes, roads, sites, hotspots, vegetation, Navigation.',
     ...(sizes.editable ? EDITABLE_README : []),

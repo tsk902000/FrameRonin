@@ -43,7 +43,7 @@ async function downloadZip(page: Page): Promise<JSZip> {
 }
 
 test('Scatter Slice runs Perfect Pixel on each detected slice and exports the results', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/ronin-pro?feature=scatterSlice')
   const sheet = await pixelSheet(page)
   await page.locator('main input[type=file]').first().setInputFiles({ name: 'sheet.png', mimeType: 'image/png', buffer: sheet })

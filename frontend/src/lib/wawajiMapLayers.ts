@@ -181,7 +181,7 @@ export async function buildMapLayerZip(image: ImageData, segmentation: Segmentat
     entries.push({ id: region.id, file, x: region.x, y: region.y, width: region.w, height: region.h, area: region.area,
       ...(region.label ? { label: region.label } : {}), tiles: tileBounds(region, options.tileSize) })
   }
-  zip.file('manifest.json', JSON.stringify({ format: 'frameronin-map-layers', version: 1, width, height, mode: options.mode,
+  zip.file('manifest.json', JSON.stringify({ format: 'spritebook-map-layers', version: 1, width, height, mode: options.mode,
     tileSize: options.tileSize, minRegion: options.minRegion, fill: options.fill, background: 'background.png', mask: 'mask.png', regions: entries }, null, 2))
   return zip.generateAsync({ type: 'blob' })
 }

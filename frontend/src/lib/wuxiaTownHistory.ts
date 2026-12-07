@@ -3,13 +3,13 @@
 // recipe and one current set of edits; a history for another seed, recipe or edit state is dropped when read.
 import { readOverrides, type BuildingOverrides, type BuildingRecipe } from './buildingGenerator'
 
-export const TOWN_HISTORY_KEY = 'frameronin.wuxiaDream.townHistory'
+export const TOWN_HISTORY_KEY = 'spritebook.wuxiaDream.townHistory'
 /**
  * Stored history text limit, kept small beside the multi-megabyte draft; the oldest undo steps and the farthest redo
  * steps are dropped first to fit it.
  */
 export const MAX_TOWN_HISTORY_CHARS = 64 * 1024
-const FORMAT = 'frameronin-wuxia-town-history'
+const FORMAT = 'spritebook-wuxia-town-history'
 
 export interface TownHistory { past: BuildingOverrides[]; future: BuildingOverrides[] }
 

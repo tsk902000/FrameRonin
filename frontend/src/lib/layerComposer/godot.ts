@@ -68,7 +68,7 @@ export function layerCompositeScene(anim: LayerAnimation, layers: readonly Godot
 }
 
 export const LAYER_COMPOSITE_SCRIPT = `extends Node2D
-## Plays the layers exported by FrameRonin's Smart Layer Composer in lockstep.
+## Plays the layers exported by SpriteBook's Smart Layer Composer in lockstep.
 ## Children are drawn in order: Character, Weapon, Effect, Occlusion. The occlusion
 ## layer repeats the character pixels that must cover the weapon.
 

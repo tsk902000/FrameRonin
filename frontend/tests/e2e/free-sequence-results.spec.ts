@@ -9,7 +9,7 @@ async function enter(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 /** A 4 × 2 sheet of 8 × 8 cells: `backdrop` everywhere (null = transparent) with a 4 × 4 `sprite` square in each cell. */
@@ -131,7 +131,7 @@ test('automatic post-processing keeps cutout and original versions side by side 
 
 async function sessionDraft(page: Page) {
   return page.evaluate(() => new Promise<unknown>(resolve => {
-    const request = indexedDB.open('frameronin-sequence-session')
+    const request = indexedDB.open('spritebook-sequence-session')
     request.onsuccess = () => {
       const db = request.result
       if (!db.objectStoreNames.contains('draft')) { db.close(); resolve(null); return }

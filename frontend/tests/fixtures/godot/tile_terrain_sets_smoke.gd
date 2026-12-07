@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin tile map export with two terrain relation sets.
+## Headless smoke test for a SpriteBook tile map export with two terrain relation sets.
 ## Run: godot --headless --path <project> --script res://tile_terrain_sets_smoke.gd
 ## Checks that the TileSet has a blob terrain set (Grass / Dirt, corners and sides) and a Wang terrain set
 ## (Dirt / Water, corners), that relation tiles carry those terrains, and that Godot's own terrain painting

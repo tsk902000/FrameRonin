@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('opens a two-action template with the correct layout and an editable prompt', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   await page.getByLabel('Target character').fill('Explorer wearing a green scarf')
@@ -24,7 +24,7 @@ test('opens a two-action template with the correct layout and an editable prompt
 })
 
 test('applies editable motion templates with their direction, swing and element', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
   await page.getByText('Motion prompt library (23)').click()

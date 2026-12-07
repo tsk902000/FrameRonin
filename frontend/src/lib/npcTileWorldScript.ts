@@ -7,7 +7,7 @@ const at = (name: typeof WORLD_TILES[number]) => `Vector2i(${WORLD_TILES.indexOf
 const region = ([x, y, w, h]: readonly number[]) => `Rect2(${x}, ${y}, ${w}, ${h})`
 
 export const WORLD_GD = `extends Node2D
-## FrameRonin endless tile world (original sample). Ground cells are filled chunk by
+## SpriteBook endless tile world (original sample). Ground cells are filled chunk by
 ## chunk around the camera from seeded value noise and erased again far behind it.
 ## Trees, bushes and rocks are y-sorted with the characters; a tree in front of the
 ## player fades so the player stays visible. Deep water blocks movement.

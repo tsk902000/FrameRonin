@@ -26,12 +26,12 @@ export type TerrainHeightmapSize = typeof HEIGHTMAP_SIZES[number]
 export interface TerrainEnvironmentOptions { weather: WorldWeather; waterLevel: number }
 export const DEFAULT_TERRAIN_ENVIRONMENT: TerrainEnvironmentOptions = { weather: 'clear', waterLevel: 0 }
 export const MAX_WATER_LEVEL = 90
-/** Collision node the FrameRonin Terrain add-on generates under its FrameRoninTerrain node. */
+/** Collision node the SpriteBook Terrain add-on generates under its SpriteBookTerrain node. */
 const ADDON_COLLISION_NODE = 'TerrainBody/Shape'
 
 /** Export settings: starting weather and water level (defaults: clear, no water) and the optional Terrain add-on. */
 export interface TerrainGodotOptions extends Partial<TerrainEnvironmentOptions> {
-  /** FrameRonin Terrain add-on files: included and enabled, and terrain.tscn becomes an editable FrameRoninTerrain. */
+  /** SpriteBook Terrain add-on files: included and enabled, and terrain.tscn becomes an editable SpriteBookTerrain. */
   addon?: GodotAddonFiles
   /** False: only the nearest vegetation detail level casts shadows. Default true. */
   farShadows?: boolean
@@ -41,7 +41,7 @@ export interface TerrainGodotOptions extends Partial<TerrainEnvironmentOptions> 
   shadowImpostors?: boolean
 }
 
-/** writeGodotTerrain settings: the environment, whether terrain.tscn is the add-on's FrameRoninTerrain, vegetation shadows. */
+/** writeGodotTerrain settings: the environment, whether terrain.tscn is the add-on's SpriteBookTerrain, vegetation shadows. */
 export interface TerrainWriteOptions extends Partial<TerrainEnvironmentOptions> {
   editable?: boolean; farShadows?: boolean; shadowProxies?: boolean; shadowImpostors?: boolean
 }
@@ -150,10 +150,10 @@ export function terrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnviro
 }
 
 /**
- * terrain/terrain.tscn for the FrameRonin Terrain add-on: a FrameRoninTerrain node that builds its mesh and collision
+ * terrain/terrain.tscn for the SpriteBook Terrain add-on: a SpriteBookTerrain node that builds its mesh and collision
  * from terrain.project.json (so it can be sculpted and painted in the Godot editor), with the same splat material,
  * TerrainData, regions, water, painted vegetation and navigation as terrainScene. TerrainData's run-time edits reach
- * the generated mesh (mesh_path) and collision (collision_path) of the FrameRoninTerrain.
+ * the generated mesh (mesh_path) and collision (collision_path) of the SpriteBookTerrain.
  */
 export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: TerrainEnvironmentOptions = DEFAULT_TERRAIN_ENVIRONMENT,
   vegetation: VegetationExportOptions = {}): string {
@@ -170,7 +170,7 @@ export function editableTerrainScene(t: Terrain, paint: TerrainPaint, env: Terra
 }
 
 const EDITABLE_NOTE = [
-  'Editable terrain: terrain.tscn is a FrameRoninTerrain node (addons/frameronin_terrain, enabled in project.godot). It builds the',
+  'Editable terrain: terrain.tscn is a SpriteBookTerrain node (addons/spritebook_terrain, enabled in project.godot). It builds the',
   'mesh, collision, painted plants and region boxes from terrain.project.json; select it in the editor to sculpt, paint materials,',
   'tint, wetness and holes, paint plants and draw regions. terrain.glb and the heightmaps are snapshots from export time.',
   'TerrainData run-time edits change the generated mesh and collision; save_edits() writes them to user://.',
@@ -214,7 +214,7 @@ export async function writePaintedSplat(zip: JSZip, dir: string, t: Terrain & { 
 
 /**
  * Writes terrain/ into a Godot project ZIP; terrains without paint get the default slots (named `slotNames`) first.
- * `options.editable` writes terrain.tscn for the FrameRonin Terrain add-on instead of the GLB-based scene.
+ * `options.editable` writes terrain.tscn for the SpriteBook Terrain add-on instead of the GLB-based scene.
  */
 export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[],
   options: TerrainWriteOptions = {}): Promise<TerrainExportSummary> {
@@ -251,11 +251,11 @@ export async function writeGodotTerrain(zip: JSZip, source: Terrain, heightmapSi
   return summary
 }
 
-const PROJECT_GODOT = 'config_version=5\n[application]\nconfig/name="FrameRonin Terrain"\nrun/main_scene="res://main.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+const PROJECT_GODOT = 'config_version=5\n[application]\nconfig/name="SpriteBook Terrain"\nrun/main_scene="res://main.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
 
 /**
  * A runnable Godot 4 project: project.godot, main.tscn and terrain/, with the starting weather and water level of
- * `options`. With `options.addon` (the FrameRonin Terrain add-on files) the terrain is editable in the Godot editor
+ * `options`. With `options.addon` (the SpriteBook Terrain add-on files) the terrain is editable in the Godot editor
  * and the add-on is included and enabled.
  */
 export async function terrainGodotProject(t: Terrain, heightmapSize: TerrainHeightmapSize, slotNames?: readonly string[],

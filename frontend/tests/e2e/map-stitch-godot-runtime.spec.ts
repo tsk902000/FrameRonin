@@ -8,10 +8,10 @@ import { expect, test, type Page } from '@playwright/test'
 /**
  * Map Stitch Godot export: runtime tile streaming with editor previews, and the reusable runtime-regions script
  * (occlusion fade, adjust ghost, air-wall hint, player/NPC groups, Inspector toggles). The Godot checks run headless
- * when FRAMERONIN_GODOT points at a Godot 4 console binary.
+ * when SPRITEBOOK_GODOT points at a Godot 4 console binary.
  */
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 /** Five 1000×600 tiles in a row; tile 0,0 carries a collision square, an adjust region and an occlusion region. */
@@ -141,7 +141,7 @@ async function smoke(project: Buffer, dir: string, okText: string): Promise<void
 }
 
 test('Godot streams tiles around the player and runs the runtime regions in streamed and static exports', async ({ page }) => {
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * GODOT_TIMEOUT_MS)
   await page.goto('/')
   const streamed = await buildExport(page, true)

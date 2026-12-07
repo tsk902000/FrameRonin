@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 async function solidPng(page: Page, width: number, height: number, colour: string): Promise<Buffer> {
@@ -68,7 +68,7 @@ async function texturedPng(page: Page, marked: boolean): Promise<Buffer> {
 }
 
 async function start(page: Page, path = '/tool/mapStitch2') {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.goto(path)
 }
@@ -349,7 +349,7 @@ test('the Godot export enlarges the map up to 200% with its regions, and Godot 4
   expect(await pngSize(page, await enlargedZip.file(renderPath)!.async('nodebuffer'))).toEqual([400, 200])
 
   if (!GODOT || !existsSync(GODOT)) {
-    info.annotations.push({ type: 'godot', description: 'Set FRAMERONIN_GODOT to open the 200% export in Godot' })
+    info.annotations.push({ type: 'godot', description: 'Set SPRITEBOOK_GODOT to open the 200% export in Godot' })
     return
   }
   const dir = info.outputPath('godot-200')

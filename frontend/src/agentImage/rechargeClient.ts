@@ -77,8 +77,8 @@ export async function queryRechargeBalance(
     cache: 'no-store',
     credentials: 'omit',
     headers: {
-      'X-FrameRonin-Hosted-Key': apiKey.trim(),
-      'X-FrameRonin-Image-Agent-Token': localToken.trim(),
+      'X-SpriteBook-Hosted-Key': apiKey.trim(),
+      'X-SpriteBook-Image-Agent-Token': localToken.trim(),
     },
   })
   const data = await response.json().catch(() => ({}))
@@ -131,7 +131,7 @@ export async function generateRechargeImage(options: GenerateRechargeOptions): P
   const headers = {
     'Content-Type': 'application/json',
     'X-GrsAI-Key': trimmedKey,
-    'X-FrameRonin-Image-Agent-Token': trimmedToken,
+    'X-SpriteBook-Image-Agent-Token': trimmedToken,
   }
 
   const submitRes = await fetch('/api/studio/recharge-image', {

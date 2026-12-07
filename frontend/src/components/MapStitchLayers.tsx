@@ -463,9 +463,9 @@ export default function MapStitchLayers({ onBack, initialMap, onReturn }: { onBa
         </Flex>
         {input(
           l(
-            'Open project or FrameRonin Godot ZIP',
-            '打开工程或 FrameRonin Godot ZIP',
-            'プロジェクトまたは FrameRonin Godot ZIP を開く',
+            'Open project or SpriteBook Godot ZIP',
+            '打开工程或 SpriteBook Godot ZIP',
+            'プロジェクトまたは SpriteBook Godot ZIP を開く',
           ),
           '.zip',
           (file) => load(file, false),

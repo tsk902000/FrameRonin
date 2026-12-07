@@ -27,14 +27,14 @@ export interface WuxiaExportInput {
   /** Upturned eaves as curved ArrayMesh surfaces (default) or as primitive skirts and corner pieces. */
   curvedEaves?: boolean
   /**
-   * FrameRonin Terrain add-on files: included and enabled, and the world terrain becomes an editable FrameRoninTerrain
+   * SpriteBook Terrain add-on files: included and enabled, and the world terrain becomes an editable SpriteBookTerrain
    * (sculpt and paint it in the Godot editor; the town, water, roads, vegetation and navigation stay).
    */
   addon?: GodotAddonFiles
 }
 
 const ADDON_README = `
-Editable terrain (addons/frameronin_terrain, enabled in project.godot): open world/world.tscn, select Terrain and
+Editable terrain (addons/spritebook_terrain, enabled in project.godot): open world/world.tscn, select Terrain and
 sculpt or paint it in the 3D viewport; saving writes world/terrain.project.json. The town under World/Sites keeps
 its position, so re-level its pad with the flatten brush if you reshape the ground under it.
 `

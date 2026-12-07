@@ -1,4 +1,4 @@
-// Original FrameRonin option pools for the appearance fields of the random character designer.
+// Original SpriteBook option pools for the appearance fields of the random character designer.
 // Entries are "中文|English|日本語"; a leading "*" marks an unusual option that the "regular" filter leaves out.
 // Non-"*" options here are drawn in every regular setting, so they stay neutral between wuxia, fantasy and modern.
 

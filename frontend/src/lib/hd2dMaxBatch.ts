@@ -70,7 +70,7 @@ export function batchPrompt(batch: MaxBatch, job: BatchJob, hasGuide = false) {
 // Each checkpoint commits before another CLI request may start. Files use structured clone.
 export async function batchCheckpoint(value?: MaxBatch | null): Promise<MaxBatch | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open('frameronin-max-batch', 1)
+    const open = indexedDB.open('spritebook-max-batch', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('plans')
     open.onsuccess = () => resolve(open.result)
     open.onerror = () => reject(open.error)

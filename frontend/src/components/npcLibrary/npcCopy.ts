@@ -28,7 +28,7 @@ const en = {
   replaceExisting: 'Replace NPCs already in the library',
   roles: { player: 'Player', enemy: 'Enemy', party: 'Party member', merchant: 'Merchant', talker: 'Talker' } as Roles,
   issue: {
-    json: 'Invalid JSON', schema: 'Unsupported schema (expected frameronin-npc/2 or /1)', field: 'Missing or unexpected field',
+    json: 'Invalid JSON', schema: 'Unsupported schema (expected spritebook-npc/2 or /1)', field: 'Missing or unexpected field',
     id: 'Invalid ID (a-z, 0-9, _ or -)', text: 'Text missing or too long', number: 'Number out of range', enum: 'Unknown option',
     texture: 'Invalid texture path', clip: 'Invalid or missing clip', region: 'Frame outside the sprite', weapon: 'Unknown weapon',
     'duplicate-id': 'Duplicate NPC ID', folder: 'Folder does not match <pack>/<id>', 'missing-file': 'Missing texture file',
@@ -127,7 +127,7 @@ const zh: NpcCopy = {
   replaceExisting: '替换资源库中已有的同 ID NPC',
   roles: { player: '玩家', enemy: '敌人', party: '队友', merchant: '商人', talker: '对话 NPC' },
   issue: {
-    json: 'JSON 无效', schema: '不支持的格式（应为 frameronin-npc/2 或 /1）', field: '字段缺失或多余',
+    json: 'JSON 无效', schema: '不支持的格式（应为 spritebook-npc/2 或 /1）', field: '字段缺失或多余',
     id: 'ID 无效（仅限 a-z、0-9、_ 或 -）', text: '文本缺失或过长', number: '数值超出范围', enum: '未知选项',
     texture: '贴图路径无效', clip: '动作缺失或无效', region: '帧区域超出贴图', weapon: '未知武器',
     'duplicate-id': 'NPC ID 重复', folder: '目录与 <分包>/<ID> 不符', 'missing-file': '缺少贴图文件',
@@ -224,7 +224,7 @@ const ja: NpcCopy = {
   replaceExisting: 'ライブラリにある同じ ID の NPC を置き換える',
   roles: { player: 'プレイヤー', enemy: '敵', party: '仲間', merchant: '商人', talker: '会話 NPC' },
   issue: {
-    json: 'JSON が不正です', schema: '未対応の形式（frameronin-npc/2 または /1 が必要）', field: '項目が不足または不要',
+    json: 'JSON が不正です', schema: '未対応の形式（spritebook-npc/2 または /1 が必要）', field: '項目が不足または不要',
     id: 'ID が不正（a-z、0-9、_、- のみ）', text: 'テキストがないか長すぎます', number: '数値が範囲外です', enum: '不明な選択肢',
     texture: 'テクスチャのパスが不正', clip: 'アニメーションが不足または不正', region: 'フレームがスプライトの外', weapon: '不明な武器',
     'duplicate-id': 'NPC ID が重複', folder: 'フォルダーが <パック>/<ID> と一致しません', 'missing-file': 'テクスチャファイルがありません',

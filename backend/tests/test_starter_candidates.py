@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-SCRIPT = Path(__file__).resolve().parents[2] / "skills/frameronin-local/scripts/starter_candidates.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "skills/spritebook-local/scripts/starter_candidates.py"
 spec = importlib.util.spec_from_file_location("starter_candidates", SCRIPT)
 starter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(starter)

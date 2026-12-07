@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 /**
  * "Load Godot" restores a map from a hosted Map Stitch 2 Godot export (`<name>_godot.json`, version 3) as a ZIP, as an
- * unzipped folder chosen after the manifest, or from loose FrameRonin manifest + image files. Fixtures are synthetic.
+ * unzipped folder chosen after the manifest, or from loose SpriteBook manifest + image files. Fixtures are synthetic.
  */
 
 function chunk(type: string, data: Buffer): Buffer {
@@ -81,7 +81,7 @@ async function hostedZip(extra?: (zip: JSZip) => void): Promise<Buffer> {
 }
 
 async function openMapStitch(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Map Stitch', { exact: true }).click()
 }
@@ -184,9 +184,9 @@ test('the Godot image loader stops at the import pixel budget before decoding', 
   expect(result.second).toContain('10 × 10')
 })
 
-test('loose FrameRonin manifest and image files restore without a ZIP', async ({ page }) => {
+test('loose SpriteBook manifest and image files restore without a ZIP', async ({ page }) => {
   const manifest = {
-    version: 1, format: 'frameronin-map-stitch-godot', view: 'topdown', overlap: { horizontal_percent: 10, vertical_percent: 10 }, expand_split: 4,
+    version: 1, format: 'spritebook-map-stitch-godot', view: 'topdown', overlap: { horizontal_percent: 10, vertical_percent: 10 }, expand_split: 4,
     tiles: [
       { key: '0,0', image: 'images/source_overall.png', raw: 'images/source_overall.png', layers: {}, feather: {}, order: 0, regions: [{ kind: 'collision', points: [[0, 0], [40, 0], [40, 30], [0, 30]] }] },
       { key: '0.9,0', tile: { x: 0.9, y: 0, w: 1, h: 1 }, image: 'images/tile_0p9_0_overall.png', raw: 'images/tile_0p9_0_overall.png', layers: {}, feather: {}, order: 0, regions: [] },

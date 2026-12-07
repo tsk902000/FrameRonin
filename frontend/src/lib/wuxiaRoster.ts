@@ -13,7 +13,7 @@ const VOICES: Readonly<Record<WuxiaLang, string>> = { zh: 'zh-CN', en: 'en-US', 
 export function placeholderRecord(slot: WuxiaSlot, displayName: string): NpcRecord {
   const sheet = placeholderSheet(slot)
   const npc = newNpcEntry({ id: slot, displayName, role: SLOT_ROLES[slot], sheet: { width: sheet.width, height: sheet.height }, clips: sheet.clips, directions: PLACEHOLDER_DIRECTIONS,
-    meta: { style: 'pixel', category: 'wuxia-placeholder', description: 'FrameRonin built-in placeholder figure.' } })
+    meta: { style: 'pixel', category: 'wuxia-placeholder', description: 'SpriteBook built-in placeholder figure.' } })
   return { npc, pack: 'wuxia-dream', sprite: new Blob([sheet.png as BlobPart], { type: 'image/png' }), savedAt: 0 }
 }
 

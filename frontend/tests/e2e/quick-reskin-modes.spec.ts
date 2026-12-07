@@ -45,7 +45,7 @@ async function connect(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('weapon subject drives the prompt, three synchronized draws become tabs with edge cleanup, and history restores the run', async ({ page }) => {

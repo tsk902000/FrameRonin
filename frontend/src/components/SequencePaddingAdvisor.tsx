@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/context'
 import { analyzeEdgeRisk, suggestPadding, type CanvasSide, type EdgeRisk } from '../lib/sequenceEdgeRisk'
 import { poseCanvasSize, prepareEndpoints, type CanvasSize, type EndpointOptions, type PoseLayout } from '../lib/sequencePoseLayout'
 
-const REMINDER_KEY = 'frameronin-sequence-padding-reminder'
+const REMINDER_KEY = 'spritebook-sequence-padding-reminder'
 const ANALYZE_DELAY_MS = 250
 
 const COPY = {

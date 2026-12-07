@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { parseSettingsJson, settingsJson, type MapStitchSettings } from '../../lib/mapStitchSettings'
 
 /** Per-browser Map Stitch 2.0 preferences, stored as the settings JSON (which never holds the connection token). */
-export const PREFS_KEY = 'frameronin.mapStitch2.settings'
+export const PREFS_KEY = 'spritebook.mapStitch2.settings'
 
 export function readStoredSettings(fallback: MapStitchSettings): MapStitchSettings | null {
   try {

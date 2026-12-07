@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 
 async function home(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
 }
 
 async function ronin(page: Page, tool: RegExp) {
   await home(page)
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: tool }).click()
 }
 

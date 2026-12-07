@@ -42,7 +42,7 @@ const strings = {
     starter: 'Starter Character',
     unconfirmed: 'The hosted service has no record of this task yet. Check again later; recovering never generates or charges again.',
     jobId: 'Hosted job ID',
-    hostedKey: 'FrameRonin recharge key',
+    hostedKey: 'SpriteBook recharge key',
     localToken: 'Local connection token',
     check: 'Check status',
     recover: 'Recover files',
@@ -65,7 +65,7 @@ const strings = {
     starter: '入门角色',
     unconfirmed: '云端暂未查到这次任务，请稍后再查。领取不会重新生图或扣费。',
     jobId: '云端任务 ID',
-    hostedKey: 'FrameRonin 代充 Key',
+    hostedKey: 'SpriteBook 代充 Key',
     localToken: '本地连接令牌',
     check: '查询状态',
     recover: '领取文件',
@@ -88,7 +88,7 @@ const strings = {
     starter: 'キャラクター入門',
     unconfirmed: 'クラウド側でまだこのタスクを確認できません。後でもう一度確認してください。受け取りで再生成や課金は発生しません。',
     jobId: 'クラウドのジョブ ID',
-    hostedKey: 'FrameRonin チャージキー',
+    hostedKey: 'SpriteBook チャージキー',
     localToken: 'ローカル接続トークン',
     check: '状態を確認',
     recover: 'ファイルを取得',
@@ -147,7 +147,7 @@ function RecoveryForm({ kind: fixedKind, canOpen, onOpenImage, openLabel }: Prop
         const query = retained && !filename ? '?retained=true' : ''
         const response = await fetch(base + path + query, {
           method, signal: controller.signal, redirect: 'error', cache: 'no-store', credentials: 'omit',
-          headers: { 'X-FrameRonin-Hosted-Key': key.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim() },
+          headers: { 'X-SpriteBook-Hosted-Key': key.trim(), 'X-SpriteBook-Image-Agent-Token': token.trim() },
         })
         if (!response.ok) {
           const detail = await response.json().catch(() => null)

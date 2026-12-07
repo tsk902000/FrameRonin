@@ -1,7 +1,7 @@
 // Writes a generated world into a Godot 4 project ZIP (scaled once by options.exportScale). The terrain is one of:
 //   static single  terrain.glb with the splat material and one HeightMapShape3D (small worlds, Wuxia Dream)
 //   static tiled   N × N regions (per-region GLB with levels of detail, collision chunks and a streaming loader)
-//   editable       the FrameRonin Terrain add-on's FrameRoninTerrain, built from terrain.project.json (one terrain:
+//   editable       the SpriteBook Terrain add-on's SpriteBookTerrain, built from terrain.project.json (one terrain:
 //                  an export with the add-on is never region-tiled, whatever the Terrain regions setting says)
 // Every export writes paint layers to terrain.project.json (refined, or seeded from the biome material library), so
 // TerrainData (terrain_layers.gd) offers paint_material and set_hole in each of them.
@@ -30,15 +30,15 @@ import { writeSplat } from './terrainSplat'
 import { writeVegetationAssets, type VegetationExportOptions } from './vegetationGodot'
 import { BIOMES, BIOME_COLORS, VEGETATION_KINDS, type GeneratedWorld } from './worldTypes'
 
-export const WORLD_DATA_FORMAT = 'frameronin-world-2'
+export const WORLD_DATA_FORMAT = 'spritebook-world-2'
 export { WORLD_SLOTS, worldSplatSlots } from './worldMaterials'
 export { WORLD_BIOME_MIX } from './worldPaint'
 
 /** Optional parts of a world export. */
 export interface WorldExportOptions {
   /**
-   * FrameRonin Terrain add-on files: included and enabled, and world.tscn's Terrain becomes an editable
-   * FrameRoninTerrain. The add-on edits one terrain, so the export is then never region-tiled.
+   * SpriteBook Terrain add-on files: included and enabled, and world.tscn's Terrain becomes an editable
+   * SpriteBookTerrain. The add-on edits one terrain, so the export is then never region-tiled.
    */
   addon?: GodotAddonFiles
   /** Plant assets (bundled in world/vegetation/), far-level shadows and shadow proxies of the vegetation. */
@@ -69,7 +69,7 @@ export { worldField } from './worldSample'
 
 /**
  * Region layout of an export of `world` (already scaled), or null when the terrain stays one mesh. An editable
- * (add-on) export is always one mesh: the FrameRoninTerrain node cannot be split into regions.
+ * (add-on) export is always one mesh: the SpriteBookTerrain node cannot be split into regions.
  */
 export function worldRegionPlan(world: GeneratedWorld, editable = false): RegionPlan | null {
   if (editable) return null
@@ -128,7 +128,7 @@ async function writeWorldTerrain(zip: JSZip, world: GeneratedWorld, plan: Region
  * Adds the world/ folder (scenes, scripts, meshes, rasters and data) to a Godot project ZIP and returns its region
  * layout (null for one mesh). terrain.project.json always carries paint layers (refined, or seeded from the biomes),
  * so TerrainData offers paint_material and set_hole. With `options.addon` the terrain is the add-on's editable
- * FrameRoninTerrain (one mesh) and the splat blends the paint layers. Throws RegionMemoryError before writing anything
+ * SpriteBookTerrain (one mesh) and the splat blends the paint layers. Throws RegionMemoryError before writing anything
  * when a region-tiled export would need more memory than this device should give it.
  */
 export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, options: WorldExportOptions = {}): Promise<RegionPlan | null> {
@@ -173,7 +173,7 @@ export async function writeGodotWorld(zip: JSZip, source: GeneratedWorld, option
   return plan
 }
 
-const WORLD_PROJECT = 'config_version=5\n[application]\nconfig/name="FrameRonin World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+const WORLD_PROJECT = 'config_version=5\n[application]\nconfig/name="SpriteBook World"\nrun/main_scene="res://overview.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
 
 /** A runnable Godot 4 project of the world; with `options.addon` the terrain add-on is included and enabled. */
 export async function worldProject(world: GeneratedWorld, options: WorldExportOptions = {}): Promise<Blob> {

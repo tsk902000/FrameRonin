@@ -127,7 +127,7 @@ test('the animation preview skips empty cells and leaves out clips with no frame
 })
 
 test('a generated Max+2 sheet is cleaned on use and the page says what moved and what is missing', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const shifted = Buffer.from(await drawSheet(page, { width: 1000, height: 1400, rows: [9, 8, 0, 10, 8, 8, 6, 3, 6, 6, 6, 6, 6, 6] }), 'base64')
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true } }))
@@ -148,4 +148,125 @@ test('a generated Max+2 sheet is cleaned on use and the page says what moved and
   await expect(summary).toContainText('Removed the background (#ffffff).')
   await expect(summary).toContainText('Moved 5 pose rows back to the layout row.')
   await expect(summary).toContainText('Not drawn by the model: 弓箭准备 (row 8).')
+})
+
+test('a JPEG green-screen sheet loses its drawn grid lines and green fringe, and every frame keeps its size', async ({ page }) => {
+  await page.goto('/')
+  // Like an Antigravity batch: 4×3 cells of 200 px on #00ff00, black grid lines that JPEG turns dark green, and a
+  // light green fringe around each sprite. Line 1 holds a 4-frame action, lines 2 and 3 one 6-frame action.
+  const frames = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 600
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, 800, 600)
+    ctx.fillStyle = '#000000'
+    for (let k = 1; k < 4; k++) ctx.fillRect(k * 200 - 1, 0, 3, 600)
+    for (let k = 1; k < 3; k++) ctx.fillRect(0, k * 200 - 1, 800, 3)
+    const counts = [4, 4, 2]
+    counts.forEach((count, line) => {
+      for (let column = 0; column < count; column++) {
+        const x = column * 200 + 70, y = line * 200 + 30
+        ctx.fillStyle = '#88e060'
+        ctx.fillRect(x - 3, y - 3, 66, 156)
+        ctx.fillStyle = '#1a1a2e'
+        ctx.fillRect(x, y, 60, 150)
+        ctx.fillStyle = '#2b4bb0'
+        ctx.fillRect(x + 3, y + 3, 54, 144)
+      }
+    })
+    const jpeg = await (await fetch(canvas.toDataURL('image/jpeg', 0.85))).blob()
+    const bitmap = await createImageBitmap(jpeg)
+    const read = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = read.getContext('2d')!
+    context.drawImage(bitmap, 0, 0)
+    const source = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    const path = '/src/lib/maxSheetClean.ts'
+    const { cleanSpriteGrid } = await import(path)
+    const { image } = await cleanSpriteGrid(source, {
+      columns: 4, cell: 96, scale: 'cells', lines: counts,
+      rows: [{ lines: [0], expected: 4, packed: true, clips: ['channel'] }, { lines: [1, 2], expected: 6, packed: true, clips: ['charge'] }],
+    })
+    const cells = []
+    for (let row = 0; row < 2; row++) for (let column = 0; column < 6; column++) {
+      let x0 = 96, y0 = 96, x1 = -1, y1 = -1, green = 0
+      for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) {
+        const i = ((row * 96 + y) * image.width + column * 96 + x) * 4
+        if (!image.data[i + 3]) continue
+        const [r, g, b] = [image.data[i]!, image.data[i + 1]!, image.data[i + 2]!]
+        if (g > r + 40 && g > b + 40) green++
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+      }
+      cells.push(x1 < 0 ? null : { width: x1 - x0 + 1, height: y1 - y0 + 1, green })
+    }
+    return cells
+  })
+  const drawn = frames.filter(Boolean)
+  expect(drawn).toHaveLength(10)
+  expect(frames.slice(4, 6)).toEqual([null, null])
+  // 60×150 sprites at the 0.48 cell scale: about 29×72 px. A grid line left in a cell would stretch its box to the
+  // cell edge, and a frame shrunk to fit a line would come out shorter than the others.
+  for (const frame of drawn) {
+    expect(frame!.width).toBeLessThanOrEqual(32)
+    expect(frame!.height).toBeGreaterThanOrEqual(70)
+    expect(frame!.height).toBeLessThanOrEqual(75)
+    expect(frame!.green).toBe(0)
+  }
+})
+
+/**
+ * Cleans one line of four sprites, each with a small hole of the background colour (like the gap between a staff and
+ * the body); returns per frame the clear pixels inside the sprite's box and the opaque pixels of the hole colour.
+ */
+function cleanHoles(page: Page, background: string) {
+  return page.evaluate(async (background) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 200
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = background
+    ctx.fillRect(0, 0, 800, 200)
+    for (let column = 0; column < 4; column++) {
+      const x = column * 200 + 70, y = 30
+      ctx.fillStyle = '#1a1a2e'
+      ctx.fillRect(x, y, 60, 150)
+      ctx.fillStyle = '#2b4bb0'
+      ctx.fillRect(x + 3, y + 3, 54, 144)
+      ctx.fillStyle = background
+      ctx.fillRect(x + 24, y + 40, 12, 12)
+    }
+    const read = canvas.getContext('2d')!.getImageData(0, 0, 800, 200)
+    const path = '/src/lib/maxSheetClean.ts'
+    const { cleanSpriteGrid } = await import(path)
+    const { image } = await cleanSpriteGrid(read, {
+      columns: 4, cell: 96, scale: 'cells', lines: [4], rows: [{ lines: [0], expected: 4, packed: true, clips: ['idle'] }],
+    })
+    const key = [1, 3, 5].map(i => parseInt(background.slice(i, i + 2), 16))
+    return Array.from({ length: 4 }, (_, column) => {
+      let x0 = 96, y0 = 96, x1 = -1, y1 = -1
+      const alpha = (x: number, y: number) => image.data[(y * image.width + column * 96 + x) * 4 + 3]!
+      for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) if (alpha(x, y)) {
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+      }
+      let clear = 0, keyed = 0
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = (y * image.width + column * 96 + x) * 4
+        if (!image.data[i + 3]) clear++
+        else if (key.every((value, channel) => Math.abs(image.data[i + channel]! - value) <= 40)) keyed++
+      }
+      return { clear, keyed }
+    })
+  }, background)
+}
+
+test('a small hole of a green-screen colour inside a sprite is cleared, while a white hole on white stays', async ({ page }) => {
+  await page.goto('/')
+  // On a coloured screen the colour never belongs to the character, so even a hole far under 2% of the cell goes.
+  for (const frame of await cleanHoles(page, '#00ff00')) {
+    expect(frame.clear).toBeGreaterThanOrEqual(16)
+    expect(frame.keyed).toBe(0)
+  }
+  // On white, a small white area inside a sprite is more likely an eye or a highlight, so it is kept.
+  for (const frame of await cleanHoles(page, '#ffffff')) expect(frame.clear).toBe(0)
 })

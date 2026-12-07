@@ -4,9 +4,9 @@ import { useAgentImageSession } from './context'
 import { parseEngineSettingsFile, serializeEngineSettings } from './engineSettings'
 
 const labels = {
-  en: { export: 'Export engine settings', import: 'Import engine settings', imported: 'Image engine settings imported.', invalid: 'This is not a FrameRonin image engine settings file.', hint: 'The agent choice is remembered in this browser; the connection token is never saved or exported.' },
-  zh: { export: '导出生图引擎设置', import: '导入生图引擎设置', imported: '已导入生图引擎设置。', invalid: '这不是 FrameRonin 生图引擎设置文件。', hint: '智能体选择会保存在本浏览器中；连接令牌不会被保存或导出。' },
-  ja: { export: '生成エンジン設定を書き出す', import: '生成エンジン設定を読み込む', imported: '生成エンジン設定を読み込みました。', invalid: 'FrameRonin の生成エンジン設定ファイルではありません。', hint: 'エージェントの選択はこのブラウザーに保存されます。接続トークンは保存・書き出しされません。' },
+  en: { export: 'Export engine settings', import: 'Import engine settings', imported: 'Image engine settings imported.', invalid: 'This is not a SpriteBook image engine settings file.', hint: 'The agent choice is remembered in this browser; the connection token is never saved or exported.' },
+  zh: { export: '导出生图引擎设置', import: '导入生图引擎设置', imported: '已导入生图引擎设置。', invalid: '这不是 SpriteBook 生图引擎设置文件。', hint: '智能体选择会保存在本浏览器中；连接令牌不会被保存或导出。' },
+  ja: { export: '生成エンジン設定を書き出す', import: '生成エンジン設定を読み込む', imported: '生成エンジン設定を読み込みました。', invalid: 'SpriteBook の生成エンジン設定ファイルではありません。', hint: 'エージェントの選択はこのブラウザーに保存されます。接続トークンは保存・書き出しされません。' },
 }
 
 /** Export/import of the persisted global image-engine choice (never includes the bridge token). */
@@ -27,7 +27,7 @@ export default function EngineSettingsButtons({ disabled }: { disabled: boolean 
     const url = URL.createObjectURL(new Blob([serializeEngineSettings({ provider })], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'frameronin-image-engine.json'
+    link.download = 'spritebook-image-engine.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }

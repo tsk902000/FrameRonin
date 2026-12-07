@@ -64,8 +64,8 @@ export interface ImageProject {
 }
 export const emptyProject: ImageProject = { aspect: '', draws: 1, cards: [], prompt: '', content: null, styles: [], references: [], preset: 'custom', artStyle: '', avoid: '', resolution: '', quality: '', transparent: false, history: [] }
 /** Saved canvas format; version 1 files (a single style card, no tray or positions) still load. */
-export const PROJECT_FORMAT = 'frameronin-image-canvas/2'
-const LEGACY_FORMAT = 'frameronin-image-canvas/1'
+export const PROJECT_FORMAT = 'spritebook-image-canvas/2'
+const LEGACY_FORMAT = 'spritebook-image-canvas/1'
 const MAX_POSITION = 1_000_000
 const MiB = 1024 * 1024
 const maxPixels = 16 * MiB

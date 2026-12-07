@@ -69,7 +69,7 @@ export default function ActionPackStudio({onBack}: {onBack: () => void}) {
     setError('')
     try {
       if (readOnly) { await fn(); return }
-      await navigator.locks.request('frameronin-action-pack', {ifAvailable:true}, async lock => {
+      await navigator.locks.request('spritebook-action-pack', {ifAvailable:true}, async lock => {
         if (!lock) throw new Error(l('Another tab is using this pack.','其他标签页正在使用此动作包。','別のタブが使用中です。'))
         const latest = await packCheckpoint()
         if (latest?.revision !== lastSaved.current) {

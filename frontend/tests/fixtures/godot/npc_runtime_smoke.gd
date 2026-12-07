@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for the FrameRonin NPC runtime features of an exported demo level
+## Headless smoke test for the SpriteBook NPC runtime features of an exported demo level
 ## (built with runtime proxies, an NPC named "walker" with directional walk clips, at least
 ## one enemy, one talker or merchant and a player).
 ## Run: godot --headless --path <project> --script res://npc_runtime_smoke.gd

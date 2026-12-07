@@ -1,11 +1,11 @@
 import JSZip from 'jszip'
 
 /**
- * Builds a ZIP of the companion skill (skills/frameronin-local) in the browser.
+ * Builds a ZIP of the companion skill (skills/spritebook-local) in the browser.
  * The files come from a build-time virtual module, so the download works without the local backend.
  */
-export const SKILL_NAME = 'frameronin-local'
-export const SKILL_ZIP_NAME = 'frameronin-local-skill.zip'
+export const SKILL_NAME = 'spritebook-local'
+export const SKILL_ZIP_NAME = 'spritebook-local-skill.zip'
 
 /** Fixed timestamp so the same skill files always give the same archive bytes and checksum. */
 const ZIP_DATE = new Date(Date.UTC(2026, 0, 1))
@@ -37,9 +37,9 @@ export async function sha256Hex(data: Blob | ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** Collect every skill file under a top-level frameronin-local/ folder and return the archive with its SHA-256. */
+/** Collect every skill file under a top-level spritebook-local/ folder and return the archive with its SHA-256. */
 export async function buildSkillPackage(): Promise<SkillPackage> {
-  const { SKILL_FILES } = await import('virtual:frameronin-skill-files')
+  const { SKILL_FILES } = await import('virtual:spritebook-skill-files')
   const entries = SKILL_FILES.map(file => [checkedPath(file.path), decodeBase64(file.base64)] as const)
     .slice().sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   if (!entries.some(([path]) => path === 'SKILL.md')) throw new Error('SKILL.md is missing from the skill folder')

@@ -28,7 +28,7 @@ function tinyGif(): Buffer {
 }
 
 async function openComposer(page: Page, init = true) {
-  if (init) await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  if (init) await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('g')
   await expect(page.getByRole('region', { name: 'GIF Composer' })).toBeVisible()

@@ -252,7 +252,7 @@ export function readWorldOptions(input: unknown): WorldOptions {
   return Object.fromEntries(Object.keys(defaultWorld).map(key => [key, raw[key as keyof WorldOptions]])) as unknown as WorldOptions
 }
 
-export const WORLD_RECIPE_FORMAT = 'frameronin-world-recipe-1'
+export const WORLD_RECIPE_FORMAT = 'spritebook-world-recipe-1'
 
 export function worldRecipeJson(options: WorldOptions): string {
   return JSON.stringify({ format: WORLD_RECIPE_FORMAT, options }, null, 2)

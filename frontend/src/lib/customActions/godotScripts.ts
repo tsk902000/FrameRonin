@@ -138,7 +138,7 @@ const WALK_SPEED := 140.0
 const RUN_SPEED := 260.0
 const ZOOM := 3.0
 const MAX_SKILLS := 18
-const SAVE_PATH := "user://frameronin_controls.cfg"
+const SAVE_PATH := "user://spritebook_controls.cfg"
 const MOVES := ["move_up", "move_left", "move_down", "move_right", "sprint", "weapon_prev", "weapon_next"]
 
 @onready var player: CharacterBody2D = $Player

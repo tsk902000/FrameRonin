@@ -26,7 +26,7 @@ quotes = {}
 lock = Lock()
 
 
-HISTORY = Path.home() / "Downloads" / "FrameRonin" / "hosted-paid.sqlite3"
+HISTORY = Path.home() / "Downloads" / "SpriteBook" / "hosted-paid.sqlite3"
 
 
 def history_db():
@@ -82,7 +82,7 @@ def offer(key):
         result = payload(client, "/partner/v1/pixel-create/offer", body={"paidMode": True}, limit=MIB)
     data = result.get("data")
     if not isinstance(data, dict) or data.get("pricingVersion") != "rh-pricing-v2":
-        raise HTTPException(409, "Hosted pricing changed. Review pricing on FrameRonin.")
+        raise HTTPException(409, "Hosted pricing changed. Review pricing on SpriteBook.")
     return data
 
 

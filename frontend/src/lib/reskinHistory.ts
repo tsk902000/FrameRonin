@@ -2,7 +2,7 @@
 import type { ReskinColor, ReskinSource } from './reskin'
 import { normalizeReskinSettings, RESKIN_CUTOUTS, type ReskinCutout, type ReskinSettings } from './reskinOptions'
 
-const DB_NAME = 'frameronin-quick-reskin'
+const DB_NAME = 'spritebook-quick-reskin'
 const STORE = 'runs'
 export const MAX_HISTORY_RUNS = 12
 const MAX_RUN_BYTES = 96 * 1024 * 1024

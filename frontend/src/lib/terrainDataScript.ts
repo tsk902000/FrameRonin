@@ -1,18 +1,18 @@
-// terrain_data.gd for world and terrain exports (original FrameRonin GDScript): height, normal and biome lookups
+// terrain_data.gd for world and terrain exports (original SpriteBook GDScript): height, normal and biome lookups
 // over the exported height grid, plus run-time editing that keeps the collision and the mesh in step.
 
 /** Runtime terrain lookups (get_height, get_normal, get_biome) and edits (set_height, deform, flatten). */
 export const TERRAIN_DATA_GD = `extends Node
-## Height, normal and biome lookups for a FrameRonin world or terrain, and run-time terrain editing.
+## Height, normal and biome lookups for a SpriteBook world or terrain, and run-time terrain editing.
 ## Positions are global; the parent Node3D transform (position, rotation, uniform scale) is honoured.
 ## Editing: set_height, deform and flatten change the height grid. At the end of the frame the ground collision
 ## (HeightMapShape3D at collision_path) and the terrain mesh (first MeshInstance3D under mesh_path) are rebuilt
-## for the changed area, then terrain_changed(rect) is emitted; the FrameRonin NavigationRegion3D bakes again on it.
+## for the changed area, then terrain_changed(rect) is emitted; the SpriteBook NavigationRegion3D bakes again on it.
 ## In a region-tiled world (regions_path set) the region loader rebuilds the regions instead.
 ## Plants of the Vegetation node (vegetation_path, or a "Vegetation" sibling) in the changed area are set on the new
 ## ground with their detail levels and trunk and rock collision.
 ## Heights stay between the lowest point (0) and the export's height range (relief).
-## Saving: save_edits() writes the edited terrain as a FrameRonin terrain project (the lowest format that holds it)
+## Saving: save_edits() writes the edited terrain as a SpriteBook terrain project (the lowest format that holds it)
 ## to save_path in user://, or to a res:// path while the game runs from the Godot editor or with allow_res_save.
 ## With restore_saved, a saved copy at save_path replaces data_path's heights (and paint layers) at start.
 ## Add *.json (and *.f32 for tiled worlds) to the export filter of your Godot export preset so these files ship with the game.
@@ -35,7 +35,7 @@ signal edits_saved(path: String)
 ## region-tiled world builds its meshes and collision from. Add *.f32 to the export filter as well.
 @export_file("*.f32") var height_path := ""
 ## Where save_edits() writes by default: a user:// path, or a res:// path (see allow_res_save).
-@export var save_path := "user://frameronin/terrain.project.json"
+@export var save_path := "user://spritebook/terrain.project.json"
 ## Lets save_edits() write res:// paths in exported games too (res:// is read-only inside a .pck). Running from the
 ## Godot editor always may.
 @export var allow_res_save := false
@@ -467,7 +467,7 @@ func _reground_node(node: MultiMeshInstance3D, to_parent: Transform3D, area: Rec
 \t\treturn false
 \tmultimesh.buffer = buffer
 \tfor level in node.get_children(true):
-\t\tif level is MultiMeshInstance3D and level.has_meta("frameronin_level") and (level as MultiMeshInstance3D).multimesh.instance_count == multimesh.instance_count:
+\t\tif level is MultiMeshInstance3D and level.has_meta("spritebook_level") and (level as MultiMeshInstance3D).multimesh.instance_count == multimesh.instance_count:
 \t\t\t(level as MultiMeshInstance3D).multimesh.buffer = buffer
 \tif node.has_meta("colliders"):
 \t\tvar data: PackedFloat32Array = (node.get_meta("colliders") as PackedFloat32Array).duplicate()
@@ -503,7 +503,7 @@ func _rebuild_plant_collision(vegetation: Node) -> void:
 
 ## Largest project file read back (the Terrain Editor's limit for any format).
 const MAX_PROJECT_BYTES := 140000000
-const PROJECT_FORMATS: PackedStringArray = ["frameronin-terrain-1", "frameronin-terrain-2", "frameronin-terrain-3", "frameronin-terrain-4", "frameronin-terrain-5"]
+const PROJECT_FORMATS: PackedStringArray = ["spritebook-terrain-1", "spritebook-terrain-2", "spritebook-terrain-3", "spritebook-terrain-4", "spritebook-terrain-5"]
 
 ## OK for a user:// or res:// .json path without ".." segments, backslashes or drive letters (ERR_INVALID_PARAMETER
 ## otherwise). Reading needs nothing more.
@@ -534,7 +534,7 @@ func check_save_path(path: String) -> Error:
 \t\treturn ERR_UNAUTHORIZED
 \treturn OK
 
-## Writes the edited terrain to \`path\` (save_path when empty) as a FrameRonin terrain project: data_path's document
+## Writes the edited terrain to \`path\` (save_path when empty) as a SpriteBook terrain project: data_path's document
 ## (read again) with the edited heights and paint layers, in the lowest format that holds it. Returns OK or the error.
 func save_edits(path := "") -> Error:
 \tvar target := save_path if path.is_empty() else path
@@ -574,7 +574,7 @@ func _write_json(target: String, doc: Dictionary) -> Error:
 \t\tDirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 \treturn error
 
-## A FrameRonin terrain project read from \`path\` (size and format checked), or {} with a warning.
+## A SpriteBook terrain project read from \`path\` (size and format checked), or {} with a warning.
 static func read_project(path: String) -> Dictionary:
 \tvar file := FileAccess.open(path, FileAccess.READ)
 \tif file == null or file.get_length() > MAX_PROJECT_BYTES:
@@ -582,7 +582,7 @@ static func read_project(path: String) -> Dictionary:
 \t\treturn {}
 \tvar parsed: Variant = JSON.parse_string(file.get_as_text())
 \tif typeof(parsed) != TYPE_DICTIONARY or not PROJECT_FORMATS.has(str((parsed as Dictionary).get("format", ""))):
-\t\tpush_warning("Not a FrameRonin terrain project: " + path)
+\t\tpush_warning("Not a SpriteBook terrain project: " + path)
 \t\treturn {}
 \treturn parsed
 
@@ -603,17 +603,17 @@ func _saved_doc() -> Dictionary:
 \tdoc["heights"] = list
 \treturn doc
 
-## The lowest FrameRonin terrain format that holds a project document: -5 above 16 slots, -4 with flowers or plant
+## The lowest SpriteBook terrain format that holds a project document: -5 above 16 slots, -4 with flowers or plant
 ## assets, -3 with plants, -2 with paint layers, -1 with heights only (the Terrain Editor's format ladder).
 static func saved_format(doc: Dictionary) -> String:
 \tvar assets: Variant = doc.get("plantAssets")
 \tvar has_assets := typeof(assets) == TYPE_ARRAY and not (assets as Array).is_empty()
 \tvar paint: Variant = doc.get("paint")
 \tif typeof(paint) != TYPE_DICTIONARY:
-\t\treturn "frameronin-terrain-4" if has_assets else "frameronin-terrain-1"
+\t\treturn "spritebook-terrain-4" if has_assets else "spritebook-terrain-1"
 \tvar slots: Variant = (paint as Dictionary).get("slots", [])
 \tif typeof(slots) == TYPE_ARRAY and (slots as Array).size() > 16:
-\t\treturn "frameronin-terrain-5"
+\t\treturn "spritebook-terrain-5"
 \tvar plants: Variant = (paint as Dictionary).get("plants", [])
 \tvar listed := typeof(plants) == TYPE_ARRAY and not (plants as Array).is_empty()
 \tvar flowers := false
@@ -621,8 +621,8 @@ static func saved_format(doc: Dictionary) -> String:
 \t\tfor entry: Variant in plants:
 \t\t\tflowers = flowers or (typeof(entry) == TYPE_ARRAY and not (entry as Array).is_empty() and float((entry as Array)[0]) >= 4.0)
 \tif has_assets or flowers:
-\t\treturn "frameronin-terrain-4"
-\treturn "frameronin-terrain-3" if listed else "frameronin-terrain-2"
+\t\treturn "spritebook-terrain-4"
+\treturn "spritebook-terrain-3" if listed else "spritebook-terrain-2"
 
 ## With restore_saved, takes the heights of the copy at save_path when it fits this terrain (same grid, heights 0-1).
 ## A region-tiled world reading a detail grid (height_path) cannot restore a project-grid copy and says so.

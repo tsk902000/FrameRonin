@@ -75,7 +75,7 @@ test('Wang border and erase brushes keep border tiles around the brushed cell of
 })
 
 async function openWithAtlas(page: Page, columns: number, rows: number) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   const png = await page.evaluate(() => {

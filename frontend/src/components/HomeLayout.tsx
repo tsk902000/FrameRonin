@@ -5,7 +5,7 @@ import inventory from '../config/hostedIndex.json'
 import { destinations } from '../config/featureDestinations'
 import HomeModuleCard from './HomeModuleCard'
 
-const storageKey = 'frameronin-home-layout-v1'
+const storageKey = 'spritebook-home-layout-v1'
 const defaults = [1, 4, 21, 29, 24, 28]
 const available = inventory.filter(row => destinations[row.id])
 type Layout = { ids: number[]; autoEnter: boolean }

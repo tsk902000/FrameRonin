@@ -29,7 +29,7 @@ export interface EraseHistoryHead {
   height: number
 }
 
-const store = createRecordStore<EraseHistoryRecord>('frameronin-max-erase-history', {
+const store = createRecordStore<EraseHistoryRecord>('spritebook-max-erase-history', {
   maxItems: 1,
   maxBytes: MAX_HISTORY_BYTES,
   sizeOf: record => record.steps.reduce((sum, step) => sum + step.size, 0),

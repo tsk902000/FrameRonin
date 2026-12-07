@@ -96,7 +96,7 @@ test('a Japanese draw uses Japanese labels and option text', () => {
 })
 
 test('the designer offers Japanese options in the Japanese UI', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'ja'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'ja'))
   await page.goto('/api-image/simple?preset=battle')
   await page.getByRole('button', { name: 'ランダムキャラクター設定' }).click()
   const designer = page.getByRole('dialog', { name: 'ランダムキャラクター設定' })

@@ -8,7 +8,7 @@ function fixture(layers: Layer[]) {
 }
 
 test('opens raster PSD, edits layers, round trips fields and retains original bytes', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Layer Composer', { exact: true }).click()
   await page.getByRole('tab', { name: 'PSD / raster composer' }).click()
@@ -39,7 +39,7 @@ test('opens raster PSD, edits layers, round trips fields and retains original by
 })
 
 test('rejects saved-selection and spot channels while preserving the working canvas', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Layer Composer', { exact: true }).click()
   await page.getByRole('tab', { name: 'PSD / raster composer' }).click()

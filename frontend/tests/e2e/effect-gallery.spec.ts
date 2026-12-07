@@ -29,7 +29,7 @@ async function openLibrary(page: Page) {
 }
 
 test('effect cards play or pause together, switch styles and keep a customization draft', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const gif = fixtureGif()
   await page.route('https://frameronin.com/effects/**', async route => {
     const url = route.request().url()
@@ -92,7 +92,7 @@ test('effect cards play or pause together, switch styles and keep a customizatio
 })
 
 test('cards that first appear while paused still load a still frame', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const gif = fixtureGif()
   await page.route('https://frameronin.com/effects/**', route => route.request().url().endsWith('.gif')
     ? route.fulfill({ contentType: 'image/gif', body: gif }) : route.abort())
@@ -109,7 +109,7 @@ test('cards that first appear while paused still load a still frame', async ({ p
 })
 
 test('cards toggle favourites that persist, and the detail preview pauses and plays', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const gif = fixtureGif()
   await page.route('https://frameronin.com/effects/**', route => route.request().url().endsWith('.gif')
     ? route.fulfill({ contentType: 'image/gif', body: gif }) : route.abort())
@@ -127,7 +127,7 @@ test('cards toggle favourites that persist, and the detail preview pauses and pl
   // The card heart and the detail row's Favorite button share one list.
   await library.locator('[data-effect-card="火焰命中"]').click()
   await expect(library.getByRole('button', { name: 'Favorite', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  expect(await page.evaluate(() => localStorage.getItem('frameronin-official-effect-favorites'))).toBe('["火焰命中"]')
+  expect(await page.evaluate(() => localStorage.getItem('spritebook-official-effect-favorites'))).toBe('["火焰命中"]')
 
   await page.reload()
   library = await openLibrary(page)
@@ -154,8 +154,8 @@ test('cards toggle favourites that persist, and the detail preview pauses and pl
 
 test('unreadable favourite storage still opens the library', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('frameronin_lang', 'en')
-    localStorage.setItem('frameronin-official-effect-favorites', '{not json')
+    localStorage.setItem('spritebook_lang', 'en')
+    localStorage.setItem('spritebook-official-effect-favorites', '{not json')
   })
   await page.route('https://frameronin.com/effects/**', route => route.abort())
   const library = await openLibrary(page)

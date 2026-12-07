@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
 async function openRonin(page: Page, tool: RegExp) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
-  await page.getByText('RoninPro', { exact: true }).first().click()
+  await page.getByText('SpriteBook Pro', { exact: true }).first().click()
   await page.getByRole('button', { name: tool }).click()
 }
 

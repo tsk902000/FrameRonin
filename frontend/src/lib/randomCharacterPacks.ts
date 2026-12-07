@@ -1,7 +1,7 @@
 import type { RandomSource } from './randomCharacter'
 import { parseOption, RAW_FIELDS, type CharacterOption } from './randomCharacterPools'
 
-// Original FrameRonin setting packs for the "regular" random character mode. Each pack keeps occupation, social role,
+// Original SpriteBook setting packs for the "regular" random character mode. Each pack keeps occupation, social role,
 // world, era, home and every outfit field inside one coherent setting, so a wuxia jacket never meets canvas sneakers.
 // Packs name options by their English text; the zh/en/ja wording comes from the shared pools (randomCharacterPools*).
 

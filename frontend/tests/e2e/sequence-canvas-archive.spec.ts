@@ -33,7 +33,7 @@ async function choose(page: Page, button: string, name: string, bytes: Buffer) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 })
@@ -64,7 +64,7 @@ test('GIF download keeps exact colours up to 255 per frame and reports frames it
   await expect(page.getByText('1 of 8 GIF frames have more than 255 colours and were reduced to 255.', { exact: false })).toBeVisible()
 
   await exact.uncheck()
-  expect(await page.evaluate(() => localStorage.getItem('frameronin-sequence-exact-gif'))).toBe('off')
+  expect(await page.evaluate(() => localStorage.getItem('spritebook-sequence-exact-gif'))).toBe('off')
   const reduced = decode(await download(page, gifButton))
   // The default quantizer merges the two shades into one entry.
   expect(Array.from(reduced[1].patch.slice(0, 3))).toEqual(Array.from(reduced[1].patch.slice(4, 7)))

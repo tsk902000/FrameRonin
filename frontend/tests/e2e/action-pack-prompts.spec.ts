@@ -7,7 +7,7 @@ async function open(page: Page) {
 
 test('each action keeps its own editable prompt, saved in the pack and sent with its jobs', async ({ page }) => {
   test.setTimeout(90000)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await open(page)
   const [sheet, animation] = await page.evaluate(() => {
     function png(cols: number, rows: number, size: number) {

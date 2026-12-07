@@ -100,7 +100,7 @@ export async function buildGodotZip(input: ComposeInput, meta: ProjectMeta, colu
   zip.file('LayerComposite.tscn', layerCompositeScene(anim, layers))
   zip.file('layer_composite.gd', LAYER_COMPOSITE_SCRIPT)
   zip.file('preview.tscn', previewScene(input.viewport))
-  zip.file('project.godot', godotProjectFile(`FrameRonin ${anim.action}`))
+  zip.file('project.godot', godotProjectFile(`SpriteBook ${anim.action}`))
   await addWeaponScene(zip, input, currentFrame)
   addProjectSources(zip, input, meta)
   return zipBlob(zip)
@@ -123,7 +123,7 @@ function effectsJson(input: ComposeInput, meta: ProjectMeta): string {
   return JSON.stringify({
     schemaVersion: 1,
     type: 'ronin_one_image_weapon_effects',
-    tool: 'frameronin-smart-layer-composer',
+    tool: 'spritebook-smart-layer-composer',
     generatedAt: new Date().toISOString(),
     assets: { weaponJsonPath: 'weapon.json', frameDirectory: 'effects' },
     effects: {

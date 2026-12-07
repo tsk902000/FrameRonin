@@ -124,7 +124,7 @@ async function sampleImage(page: Page): Promise<Buffer> {
 }
 
 test('Tile Adjustment Pro builds terrain from a 3 × 3 sample and paints with the 47-tile rule', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Tile Map Editor', { exact: true }).click()
   await page.getByRole('button', { name: 'Tile Adjustment Pro' }).click()

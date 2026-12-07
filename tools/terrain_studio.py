@@ -25,7 +25,7 @@ MAP_ORIGINS = " ".join((
 
 
 def build(directory):
-    marker = directory / ".frameronin-build"
+    marker = directory / ".spritebook-build"
     if marker.is_file() and marker.read_text().strip() == REVISION and (directory / "dist/index.html").is_file():
         return
     if not directory.exists():
@@ -88,7 +88,7 @@ def main():
     parser.add_argument("--install-only", action="store_true")
     args = parser.parse_args()
     cache = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    directory = cache / "FrameRonin" / "terrain-editor" / REVISION
+    directory = cache / "SpriteBook" / "terrain-editor" / REVISION
     directory.parent.mkdir(parents=True, exist_ok=True)
     with (directory.parent / (REVISION + ".lock")).open("a+b") as lock:
         if os.name == "nt":

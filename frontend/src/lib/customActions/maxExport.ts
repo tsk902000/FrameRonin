@@ -2,7 +2,7 @@
  * Exports a One Image Custom result in the Max+2 format: actions that fill a Max+2 slot go into a 640×896 sheet of
  * 64-pixel cells, which HD-2D Character Sheets can import; the other actions keep their own atlas.
  */
-import standard from '../../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
+import standard from '../../../../skills/spritebook-local/assets/hd2d/max-layouts.json'
 import { downsampleBox } from '../maxSheetClean'
 import { CATALOG_BY_ID } from './catalog'
 import type { AtlasRow } from './jobs'

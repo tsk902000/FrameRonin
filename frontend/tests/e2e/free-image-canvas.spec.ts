@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('accepts a desktop-agent WebP result as a canvas card', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await page.getByLabel('Image description').fill('Use my desktop result')
@@ -18,7 +18,7 @@ test('accepts a desktop-agent WebP result as a canvas card', async ({ page }) =>
 })
 
 test('branches a local canvas, restores lineage and rejects a corrupt project atomically', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
@@ -88,7 +88,7 @@ test('branches a local canvas, restores lineage and rejects a corrupt project at
 
 
 test('runs cleanup and palette nodes and preserves the source', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   const data = await page.evaluate(() => {

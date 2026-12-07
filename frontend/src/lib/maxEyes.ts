@@ -5,7 +5,7 @@
  * the neck. Eyes are only painted onto opaque pixels, and cells whose head is unclear (for example a weapon head
  * raised over the figure) are left off until enabled by hand.
  */
-import standard from '../../../skills/frameronin-local/assets/hd2d/max-layouts.json'
+import standard from '../../../skills/spritebook-local/assets/hd2d/max-layouts.json'
 
 export const EYE_CELL = standard.cellSize
 export const EYE_FACINGS = ['front', 'threeQuarter', 'side', 'back'] as const

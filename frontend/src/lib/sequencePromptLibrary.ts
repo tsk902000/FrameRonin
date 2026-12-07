@@ -4,7 +4,7 @@ import { MOTION_PROMPT_LIMIT } from './sequenceModularPrompt'
  * Browser-local Free Sequence prompt library. Prompts stay in this browser's localStorage only.
  * The key is shared with the archive's older prompt history so existing entries carry over.
  */
-export const PROMPT_LIBRARY_KEY = 'frameronin-sequence-motion-history'
+export const PROMPT_LIBRARY_KEY = 'spritebook-sequence-motion-history'
 export const PROMPT_LIBRARY_LIMIT = 200
 /** Matches the Free Sequence motion prompt limit (four-field prompts run longer than free ones). */
 export const PROMPT_MAX_LENGTH = MOTION_PROMPT_LIMIT

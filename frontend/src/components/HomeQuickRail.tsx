@@ -4,7 +4,6 @@ import {
   BankOutlined,
   GiftOutlined,
   GlobalOutlined,
-  HeartOutlined,
   PictureOutlined,
   RobotOutlined,
   TeamOutlined,
@@ -33,9 +32,8 @@ const RIGHT: readonly RailEntry[] = [
   { id: 'free-assets', Icon: GiftOutlined, destination: { mode: 'resourceLibrary' }, label: { zh: '免费素材', en: 'Free assets', ja: '無料素材' } },
 ]
 
-/** Left rail: follow links and the free story / character / building tools. */
+/** Left rail: the free story, character and building tools. */
 const LEFT: readonly RailEntry[] = [
-  { id: 'follow', Icon: HeartOutlined, destination: { action: 'follow' }, label: { zh: '关注入口', en: 'Follow links', ja: 'フォローリンク' } },
   { id: 'wuxia', Icon: ThunderboltOutlined, destination: { mode: 'wuxiaDream' }, label: { zh: '圆梦武侠', en: 'Wuxia Dream', ja: '武侠ドリーム' } },
   { id: 'free-characters', Icon: TeamOutlined, destination: { mode: 'characterLibrary' }, label: { zh: '免费角色', en: 'Free characters', ja: '無料キャラクター' } },
   { id: 'building', Icon: BankOutlined, destination: { mode: 'buildingGenerator' }, label: { zh: '建筑生成器', en: 'Building generator', ja: '建物ジェネレーター' } },

@@ -1,4 +1,4 @@
-"""Free Image recharge provider used by FrameRonin for the Banana models."""
+"""Free Image recharge provider used by SpriteBook for the Banana models."""
 import base64
 import binascii
 import io
@@ -37,7 +37,7 @@ class Generation(Route):
     authorizedOnePaidImage: Literal[True]
 
 
-ATTEMPTS = Path.home() / "Downloads" / "FrameRonin" / "recharge-image.sqlite3"
+ATTEMPTS = Path.home() / "Downloads" / "SpriteBook" / "recharge-image.sqlite3"
 
 
 def reserve_attempt(key, request_id):

@@ -53,7 +53,7 @@ export function tarMember(name: string, data: Uint8Array<ArrayBuffer>): Uint8Arr
 export async function unityRegionMap(map: RegionMap, pipeline: UnityMapPipeline = 'builtin', scale: RegionExportScale = 1) {
   const chunks: BlobPart[] = []
   const material = pipeline === 'urp2d' ? spriteLitMaterial : defaultSpriteMaterial
-  const root = 'Assets/FrameRoninMaps/' + guid().slice(0, 12)
+  const root = 'Assets/SpriteBookMaps/' + guid().slice(0, 12)
   function asset(id: string, path: string, data: Uint8Array<ArrayBuffer>, meta: string) {
     for (const [member, bytes] of [
       ['pathname', utf8.encode(path)],

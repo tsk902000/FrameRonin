@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openFreeImage(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.keyboard.press('z')
   await expect(page.getByRole('heading', { name: 'Free Image Canvas' })).toBeVisible()
@@ -143,7 +143,7 @@ test('core goals reach the agent prompt and round-trip through saved canvases', 
   await expect(canvas.getByLabel('Requested quality')).toHaveValue('high')
   await expect(canvas.getByLabel('Requested resolution')).toHaveValue('1.5K')
 
-  const legacy = { format: 'frameronin-image-canvas/1', cards: [], prompt: 'older file', content: null, style: null }
+  const legacy = { format: 'spritebook-image-canvas/1', cards: [], prompt: 'older file', content: null, style: null }
   await page.locator('input[accept=".json"]').setInputFiles({ name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)) })
   await expect(canvas.getByLabel('Image description')).toHaveValue('older file')
   await expect(canvas.getByLabel('Requested quality')).toHaveValue('')

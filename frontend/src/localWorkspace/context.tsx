@@ -11,7 +11,7 @@ declare global {
 
 export const canUseLocalWorkspace = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 
-const LOCAL_FOLDER_MODE_KEY = 'frameronin-local-folder-mode'
+const LOCAL_FOLDER_MODE_KEY = 'spritebook-local-folder-mode'
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/bmp']
 

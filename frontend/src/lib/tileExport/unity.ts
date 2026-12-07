@@ -126,7 +126,7 @@ function prefabText(input: TileExportInput, tiles: Map<number, UnityTile>) {
 /** Unity package: one sprite and Tile asset per tileset tile plus a Grid prefab with one Tilemap per layer. */
 export async function unityTilePackage(input: TileExportInput): Promise<Blob> {
   const chunks: BlobPart[] = []
-  const root = 'Assets/FrameRoninTiles/' + guid().slice(0, 8)
+  const root = 'Assets/SpriteBookTiles/' + guid().slice(0, 8)
   const asset = (id: string, path: string, data: Uint8Array<ArrayBuffer>, meta: string) => {
     for (const [member, bytes] of [['pathname', utf8.encode(path)], ['asset', data],
       ['asset.meta', utf8.encode(`fileFormatVersion: 2\nguid: ${id}\n${meta}`)]] as const) chunks.push(...tarMember(`${id}/${member}`, bytes))

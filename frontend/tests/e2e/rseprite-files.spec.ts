@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Rseprite', exact: true }).click()
@@ -91,7 +91,7 @@ test('imports pixel art, restores editable cels and exports visible animation fr
 test('rejects a tiny-pixel project exceeding the cel count before creating individual cels', async ({ page }) => {
   const layers = Array.from({ length: 65 }, (_, id) => ({ id: 'l' + id, name: 'L', visible: true, locked: false }))
   const frames = Array.from({ length: 64 }, (_, id) => ({ id: 'f' + id, durationMs: 100 }))
-  const header = Buffer.from(JSON.stringify({ format: 'FrameRonin.Rseprite', version: 1, width: 1, height: 1, layers, frames }))
+  const header = Buffer.from(JSON.stringify({ format: 'SpriteBook.Rseprite', version: 1, width: 1, height: 1, layers, frames }))
   const length = Buffer.alloc(4)
   length.writeUInt32LE(header.length)
   await page.getByLabel('Open project', { exact: true }).setInputFiles({

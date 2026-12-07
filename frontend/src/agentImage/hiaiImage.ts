@@ -4,7 +4,7 @@ import { decodeBoundedRaster } from '../lib/rasterDimensions'
 export const seedreamModel = 'doubao-seedream-5-5-261028'
 const MAX_BYTES = 32 * 1024 * 1024
 const taskPattern = /^[\w-]{1,256}$/
-const storageKey = 'frameronin-hiai-task-ids'
+const storageKey = 'spritebook-hiai-task-ids'
 const changes = new EventTarget()
 let recent: string[] = []
 try {

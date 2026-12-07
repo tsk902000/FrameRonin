@@ -8,14 +8,14 @@ const png = Buffer.from(
 )
 
 test('explicit map queue keeps successful tiles and resumes with overlap and previous image', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   const requests: string[] = []
   let finishFirst!: () => void
   const firstResponse = new Promise<void>(resolve => { finishFirst = resolve })
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     requests.push(route.request().postDataBuffer()!.toString('latin1'))
-    expect(await route.request().headerValue('X-FrameRonin-Image-Agent-Token')).toBe('fixture-map-token')
+    expect(await route.request().headerValue('X-SpriteBook-Image-Agent-Token')).toBe('fixture-map-token')
     if (requests.length === 1) await firstResponse
     if (requests.length === 2) await route.fulfill({ status: 503, json: { detail: 'temporary failure' } })
     else await route.fulfill({ contentType: 'image/png', body: png })
@@ -60,7 +60,7 @@ test('explicit map queue keeps successful tiles and resumes with overlap and pre
 
 
 test('stitch and region projects reopen together with their views and original artwork', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.getByLabel('Map view').selectOption('angled45')

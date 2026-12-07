@@ -33,7 +33,7 @@ interface Props {
   onOpenTerrain: (session: RefineSession) => void
   /** Plant assets of the Asset Dock: bundled into the export and handed to the Terrain Editor. */
   assets?: PlantAssets
-  /** Include the FrameRonin Terrain add-on (the terrain is then one editable mesh, never region-tiled). */
+  /** Include the SpriteBook Terrain add-on (the terrain is then one editable mesh, never region-tiled). */
   withAddon: boolean
   onWithAddonChange: (withAddon: boolean) => void
 }
@@ -57,7 +57,7 @@ export default function WorldExportPanel({ options, world, copy: c, worldFor, on
     try {
       const addon = withAddon ? await loadGodotAddon('terrain') : undefined
       const vegetation = { assets, farShadows, shadowProxies, shadowImpostors }
-      download(await worldProject(await worldFor(options), { addon, vegetation }), 'frameronin-world.zip')
+      download(await worldProject(await worldFor(options), { addon, vegetation }), 'spritebook-world.zip')
     } catch (e) {
       setError(e instanceof RegionMemoryError ? c.regionMemory(e.megabytes, e.limit) : e instanceof WorldTimeoutError ? lc.timeout(e.seconds)
         : e instanceof WorldMemoryError ? lc.memory(e.megabytes, e.limit) : e instanceof Error ? e.message : String(e))

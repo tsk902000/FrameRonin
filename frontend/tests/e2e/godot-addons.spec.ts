@@ -1,5 +1,5 @@
-// FrameRonin Godot editor add-ons: the terrain brush, the NPC library dock and the parametric building node.
-// Export options and ZIP contents are checked in the browser; with FRAMERONIN_GODOT set, Godot 4 runs the add-ons
+// SpriteBook Godot editor add-ons: the terrain brush, the NPC library dock and the parametric building node.
+// Export options and ZIP contents are checked in the browser; with SPRITEBOOK_GODOT set, Godot 4 runs the add-ons
 // headless (brush strokes against the web brush, rebuilt buildings against the web export) and inside a headless
 // editor through a test-only plugin (viewport brush input, dock placement, Inspector edits, undo and saving).
 import { execFile } from 'node:child_process'
@@ -22,7 +22,7 @@ import { buildTown } from '../../src/lib/buildingGenerator'
 import type { Town, TownItem } from '../../src/lib/buildingTypes'
 import { gridClips, newNpcEntry, type NpcEntry } from '../../src/lib/npcLibrary'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 240_000
 const GODOT_ERRORS = /SCRIPT ERROR|Parse Error|Compile Error/
 const ADDON_SOURCES = 'src/lib/godotAddons'
@@ -168,7 +168,7 @@ async function exportBuildings(page: Page): Promise<JSZip> {
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Building generator', exact: true }).click()
   await page.getByRole('switch', { name: 'Editable buildings (Godot add-on)' }).click()
-  await expect(page.getByText('Each building becomes a FrameRoninBuilding node', { exact: false })).toBeVisible()
+  await expect(page.getByText('Each building becomes a SpriteBookBuilding node', { exact: false })).toBeVisible()
   return download(page, () => page.getByRole('button', { name: 'Export Godot scene' }).click())
 }
 
@@ -225,7 +225,7 @@ function presetTown(presets: typeof BUILDING_PRESETS): Town {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 // ---------- tests: library code ----------
@@ -252,13 +252,13 @@ test('enables add-ons in project.godot and writes only checked add-on folders', 
   expect(() => writeGodotAddon(new JSZip(), 'npc', { 'plugin.cfg': '', '../evil.gd': '' })).toThrow('Unexpected add-on file name')
 })
 
-test('writes editable buildings as FrameRoninBuilding nodes with their recipe parameters', () => {
+test('writes editable buildings as SpriteBookBuilding nodes with their recipe parameters', () => {
   const recipe = { ...recipeForClass(defaultBuildingRecipe, 'wx-inn'), layout: 'lane' as const, count: 6, center: 'well' as const }
   const town = buildTown(recipe)
   const baked = renderTownScene(town, { dayNight: true, curvedEaves: true })
   const editable = renderTownScene(town, { dayNight: true, curvedEaves: true, editableBuildings: true })
-  expect(editable).toContain(`[ext_resource type="Script" path="res://addons/${GODOT_ADDON_DIRS.building}/building_node.gd" id="FrameRoninBuilding"]`)
-  expect(editable.match(/script = ExtResource\("FrameRoninBuilding"\)/g)).toHaveLength(town.buildings.length)
+  expect(editable).toContain(`[ext_resource type="Script" path="res://addons/${GODOT_ADDON_DIRS.building}/building_node.gd" id="SpriteBookBuilding"]`)
+  expect(editable.match(/script = ExtResource\("SpriteBookBuilding"\)/g)).toHaveLength(town.buildings.length)
   const first = town.buildings[0]
   for (const line of [`class_id = "${first.classId}"`, `detail_seed = ${first.seed}`, `floors = ${first.params!.floors}`, `roof = "${first.params!.roof}"`, 'curved_eaves = true', 'glow = true'])
     expect(editable).toContain(line)
@@ -269,7 +269,7 @@ test('writes editable buildings as FrameRoninBuilding nodes with their recipe pa
   // Standalone preview lighting and editable buildings combine in one scene.
   const lit = renderTownScene(town, { dayNight: true, curvedEaves: true, editableBuildings: true, environment: { ambient: 0.4 } })
   expect(lit).toContain('[node name="WorldEnvironment" type="WorldEnvironment" parent="."]')
-  expect(lit.match(/script = ExtResource\("FrameRoninBuilding"\)/g)).toHaveLength(town.buildings.length)
+  expect(lit.match(/script = ExtResource\("SpriteBookBuilding"\)/g)).toHaveLength(town.buildings.length)
   expect(Number(lit.match(/load_steps=(\d+)/)![1])).toBe(lit.match(/^\[(ext|sub)_resource /gm)!.length + 1)
 })
 
@@ -279,15 +279,15 @@ test('Terrain Editor exports an editable terrain with the add-on, or the add-on 
   await page.goto('/')
   await page.getByText('Terrain Editor', { exact: true }).click()
   await page.getByText('Include Godot editor add-on (sculpt and paint in Godot)').click()
-  await expect(page.getByText('The terrain becomes a FrameRoninTerrain node', { exact: false })).toBeVisible()
+  await expect(page.getByText('The terrain becomes a SpriteBookTerrain node', { exact: false })).toBeVisible()
   // The environment options still apply to an editable terrain.
   await page.getByLabel('Starting weather').selectOption('rain')
   await page.getByLabel('Water level (% of height)').fill('25')
   const zip = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 terrain' }).click())
-  for (const name of ['plugin.cfg', 'plugin.gd', 'terrain_node.gd', 'terrain_brush.gd', 'README.txt']) expect(zip.file(`addons/frameronin_terrain/${name}`), name).toBeTruthy()
+  for (const name of ['plugin.cfg', 'plugin.gd', 'terrain_node.gd', 'terrain_brush.gd', 'README.txt']) expect(zip.file(`addons/spritebook_terrain/${name}`), name).toBeTruthy()
   expect(await zip.file('project.godot')!.async('string')).toContain(addonPluginPath('terrain'))
   const scene = await zip.file('terrain/terrain.tscn')!.async('string')
-  expect(scene).toContain('res://addons/frameronin_terrain/terrain_node.gd')
+  expect(scene).toContain('res://addons/spritebook_terrain/terrain_node.gd')
   expect(scene).toContain('data_path = "res://terrain/terrain.project.json"')
   expect(scene).not.toContain('terrain.glb')
   for (const node of ['[node name="Sea" type="MeshInstance3D"', '[node name="Navigation" type="NavigationRegion3D"', 'mesh_path = NodePath("..")'])
@@ -299,17 +299,17 @@ test('Terrain Editor exports an editable terrain with the add-on, or the add-on 
   const only = await download(page, () => page.getByRole('button', { name: 'Download terrain add-on only' }).click())
   const names = Object.keys(only.files).filter(name => !only.files[name].dir)
   expect(names.length).toBeGreaterThan(5)
-  expect(names.every(name => name.startsWith('addons/frameronin_terrain/'))).toBe(true)
+  expect(names.every(name => name.startsWith('addons/spritebook_terrain/'))).toBe(true)
 })
 
 test('NPC library exports both scenes of every NPC with the dock add-on', async ({ page }) => {
   await openNpcLibrary(page)
   const plain = await exportNpcs(page, false)
-  expect(plain.file('addons/frameronin_npc_library/plugin.cfg')).toBeNull()
+  expect(plain.file('addons/spritebook_npc_library/plugin.cfg')).toBeNull()
   expect(plain.file('npcs/hero/hero.2d.tscn')).toBeNull()
   const zip = await exportNpcs(page, true)
   for (const id of ['hero', 'bandit', 'monk']) for (const scene of [`${id}.2d.tscn`, `${id}.3d.tscn`, 'npc.json', 'sprite.png']) expect(zip.file(`npcs/${id}/${scene}`), scene).toBeTruthy()
-  for (const name of ['plugin.cfg', 'plugin.gd', 'npc_dock.gd', 'npc_scan.gd', 'npc_list.gd']) expect(zip.file(`addons/frameronin_npc_library/${name}`), name).toBeTruthy()
+  for (const name of ['plugin.cfg', 'plugin.gd', 'npc_dock.gd', 'npc_scan.gd', 'npc_list.gd']) expect(zip.file(`addons/spritebook_npc_library/${name}`), name).toBeTruthy()
   expect(await zip.file('project.godot')!.async('string')).toContain(addonPluginPath('npc'))
   expect(await zip.file('main.tscn')!.async('string')).toContain('npcs/hero/hero.3d.tscn')
   expect(await zip.file('README.txt')!.async('string')).toContain('NPC Library dock')
@@ -320,23 +320,23 @@ test('NPC library exports both scenes of every NPC with the dock add-on', async 
   expect(both.file('npcs/bandit/bandit.2d.tscn')).toBeTruthy()
   expect(await both.file('project.godot')!.async('string')).toContain(addonPluginPath('npc'))
   const only = await download(page, () => page.getByRole('button', { name: 'Download NPC dock add-on only' }).click())
-  expect(Object.keys(only.files).filter(name => !only.files[name].dir).every(name => name.startsWith('addons/frameronin_npc_library/'))).toBe(true)
+  expect(Object.keys(only.files).filter(name => !only.files[name].dir).every(name => name.startsWith('addons/spritebook_npc_library/'))).toBe(true)
 })
 
 test('Building Generator exports editable buildings with the add-on, or the add-on alone', async ({ page }) => {
   const zip = await exportBuildings(page)
   const scene = await zip.file('settlement.tscn')!.async('string')
-  expect(scene).toContain('script = ExtResource("FrameRoninBuilding")')
+  expect(scene).toContain('script = ExtResource("SpriteBookBuilding")')
   expect(scene).toContain('class_id = "wx-inn"')
-  for (const name of ['plugin.cfg', 'plugin.gd', 'building_node.gd', 'building_catalog.gd', 'building_inspector.gd']) expect(zip.file(`addons/frameronin_building/${name}`), name).toBeTruthy()
+  for (const name of ['plugin.cfg', 'plugin.gd', 'building_node.gd', 'building_catalog.gd', 'building_inspector.gd']) expect(zip.file(`addons/spritebook_building/${name}`), name).toBeTruthy()
   const only = await download(page, () => page.getByRole('button', { name: 'Download building add-on only' }).click())
-  expect(Object.keys(only.files).filter(name => !only.files[name].dir).every(name => name.startsWith('addons/frameronin_building/'))).toBe(true)
+  expect(Object.keys(only.files).filter(name => !only.files[name].dir).every(name => name.startsWith('addons/spritebook_building/'))).toBe(true)
 })
 
-// ---------- tests: Godot (set FRAMERONIN_GODOT to a Godot 4 console binary) ----------
+// ---------- tests: Godot (set SPRITEBOOK_GODOT to a Godot 4 console binary) ----------
 
 test('terrain add-on in Godot: strokes match the web brush and save back to the project files', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const { blob } = await terrainGodotProject(generateTerrain('addon-parity', 33), 0, undefined, { addon: await readAddon('terrain') })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
@@ -366,7 +366,7 @@ test('terrain add-on in Godot: strokes match the web brush and save back to the 
 })
 
 test('building add-on in Godot: every class rebuilds exactly like the web export and reacts to edits', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const dir = test.info().outputPath('building-addon')
   const zip = new JSZip()
@@ -399,7 +399,7 @@ test('building add-on in Godot: every class rebuilds exactly like the web export
 })
 
 test('terrain add-on in the Godot editor: viewport brush input, undo and saving the scene', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const { blob } = await terrainGodotProject(generateTerrain('addon-editor', 33), 0, undefined, { addon: await readAddon('terrain') })
   const dir = test.info().outputPath('terrain-editor')
@@ -410,7 +410,7 @@ test('terrain add-on in the Godot editor: viewport brush input, undo and saving 
 })
 
 test('NPC dock in the Godot editor: lists the library, drags and places NPCs, saves the scene', async ({ page }) => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const dir = test.info().outputPath('npc-editor')
   await openNpcLibrary(page)
@@ -419,7 +419,7 @@ test('NPC dock in the Godot editor: lists the library, drags and places NPCs, sa
 })
 
 test('building add-on in the Godot editor: Inspector edits rebuild, recipes paste with undo, scenes save parameters only', async ({ page }) => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const dir = test.info().outputPath('building-editor')
   await extractZip(await exportBuildings(page), dir)

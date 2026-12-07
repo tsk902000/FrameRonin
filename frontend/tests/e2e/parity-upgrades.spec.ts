@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('Global API Settings modal activates Recharge mode and checks credits via backend route', async ({ page }) => {
   await page.route('**/api/studio/hosted-paid/account/balance', async route => {
-    expect(await route.request().headerValue('x-frameronin-hosted-key')).toBe('sk-test-recharge-key')
-    expect(await route.request().headerValue('x-frameronin-image-agent-token')).toBe('fixture-local-token-0123456789abcdef')
+    expect(await route.request().headerValue('x-spritebook-hosted-key')).toBe('sk-test-recharge-key')
+    expect(await route.request().headerValue('x-spritebook-image-agent-token')).toBe('fixture-local-token-0123456789abcdef')
     await route.fulfill({ json: { credits: 329 } })
   })
 

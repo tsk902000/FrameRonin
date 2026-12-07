@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "skills/frameronin-local/scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills/spritebook-local/scripts"
 
 
 class LocalFrameCommands(unittest.TestCase):

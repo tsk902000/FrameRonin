@@ -157,7 +157,7 @@ export default function VideoTimeline({ onBack }: { onBack: () => void }) {
   }
   return <Card style={{maxWidth:980,margin:'16px auto'}}>
     <Flex vertical gap={12}>
-      <Flex justify="space-between"><Typography.Title level={3} style={{margin:0}}>RoninCut · {l('Video Timeline','视频时间线','動画タイムライン')}</Typography.Title>
+      <Flex justify="space-between"><Typography.Title level={3} style={{margin:0}}>{l('Video Timeline','视频时间线','動画タイムライン')}</Typography.Title>
         {button('Back','返回','戻る',onBack)}</Flex>
       <Flex gap={12} wrap align="center">
         {button('Save project','保存项目','プロジェクトを保存',save,busy||(!clips.length&&!overlays.length))}

@@ -19,7 +19,7 @@ export const historyChanges = new EventTarget()
 
 function openHistory(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('frameronin-agent-images', 1)
+    const request = indexedDB.open('spritebook-agent-images', 1)
     let blocked = false
     request.onupgradeneeded = () => {
       request.result.createObjectStore(STORE, { keyPath: 'id' }).createIndex('createdAt', 'createdAt')
@@ -55,7 +55,7 @@ export async function recordGeneratedImage(provider: GeneratedImageProvider, png
   try {
     const id = crypto.randomUUID()
     const entry: GeneratedImageEntry = {
-      id, createdAt: Date.now(), provider, filename: `frameronin-${provider}-${id}.png`, png,
+      id, createdAt: Date.now(), provider, filename: `spritebook-${provider}-${id}.png`, png,
     }
     await withStore('readwrite', (store) => {
       let count = 1

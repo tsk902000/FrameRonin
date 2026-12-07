@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
-MODEL = Path.home() / ".cache" / "frameronin" / "u2netp.onnx"
+MODEL = Path.home() / ".cache" / "spritebook" / "u2netp.onnx"
 URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
 SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
 SIZE = 4574861

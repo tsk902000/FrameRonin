@@ -173,7 +173,7 @@ export class ImageJobRunner {
     try {
       const blob = await this.deps.generate(request.provider, request.prompt, request.token, controller.signal, request.references, request.finishImage)
       const number = this.find(id)?.number ?? 0
-      const file = new File([blob], `frameronin-${request.provider}-job-${number}.png`, { type: blob.type || 'image/png' })
+      const file = new File([blob], `spritebook-${request.provider}-job-${number}.png`, { type: blob.type || 'image/png' })
       this.commit(jobs => patchJob(jobs, id, { status: 'done', result: { file, url: URL.createObjectURL(file) }, finishedAt: Date.now(), detail: '' }))
       generated = true
     } catch (error) {

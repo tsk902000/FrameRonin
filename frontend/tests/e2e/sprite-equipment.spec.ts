@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 for (const destination of ['Character Turnaround','Free Sequence']) {
   test('preserves completed equipment variations and hands selected pixels to ' + destination, async ({page}) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
     await page.goto('/')
     await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
     const sprite = async (color: string) => Buffer.from(await page.evaluate(fill => {
@@ -27,7 +27,7 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
     let calls = 0
     await page.route('**/api/image-agents/generate-with-reference', route => {
       const request = route.request()
-      expect(request.headers()['x-frameronin-image-agent-token']).toBe('fixture-token')
+      expect(request.headers()['x-spritebook-image-agent-token']).toBe('fixture-token')
       const body = request.postDataBuffer()!.toString('latin1')
       expect(body).toContain('filename="hero.png"')
       expect(body).toContain('filename="prop.png"')
@@ -82,7 +82,7 @@ for (const destination of ['Character Turnaround','Free Sequence']) {
 }
 
 test('pose-only editing sends the character and pose guide without an item',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(()=>localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
   const png=Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]),'base64')
@@ -105,7 +105,7 @@ test('pose-only editing sends the character and pose guide without an item',asyn
 })
 
 test('Sprite Equipment can use Gemini without contacting the local bridge', async ({page}) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang','en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang','en'))
   await page.goto('/')
   await page.getByRole('button',{name:'Sprite Equipment',exact:true}).click()
   const data = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])

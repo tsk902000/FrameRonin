@@ -77,7 +77,7 @@ async function drawAllKinds(page: Page, panel: Locator, overlay: Locator) {
 }
 
 test('draws every region kind on the canvas, exports a playable Godot project with recovery, and restores it', async ({ page }, info) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   const seed = await seedPng(page)
   await page.getByText('Map Stitch', { exact: true }).click()
@@ -120,7 +120,7 @@ test('draws every region kind on the canvas, exports a playable Godot project wi
   expect(await zip.file('project.godot')!.async('text')).toContain('run/main_scene="res://Map.tscn"')
   expect(await zip.file('scripts/player.gd')!.async('text')).toContain('KEY_Q')
   const manifest = JSON.parse(await zip.file('map_stitch_godot.json')!.async('text'))
-  expect(manifest.format).toBe('frameronin-map-stitch-godot')
+  expect(manifest.format).toBe('spritebook-map-stitch-godot')
   expect(manifest.export_mode).toBe('lean')
   const spawn = manifest.spawn as { x: number; y: number }
   const centre = manifest.tiles.find((tile: { key: string }) => tile.key === '0,0')

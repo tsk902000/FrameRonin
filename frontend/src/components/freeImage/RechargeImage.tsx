@@ -52,7 +52,7 @@ export default function RechargeImage({project}: {project: ImageProject}) {
       submitted = generate
       const response = await fetch('/api/studio/recharge-image' + (generate ? '' : '/' + encodeURIComponent(id)), {
         method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit',
-        headers: {'Content-Type': 'application/json', 'X-GrsAI-Key': key.trim(), 'X-FrameRonin-Image-Agent-Token': token.trim()},
+        headers: {'Content-Type': 'application/json', 'X-GrsAI-Key': key.trim(), 'X-SpriteBook-Image-Agent-Token': token.trim()},
         body: JSON.stringify(body),
       })
       const result = await response.json()

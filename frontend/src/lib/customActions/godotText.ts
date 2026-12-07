@@ -29,10 +29,10 @@ export const GODOT_TEXT: Record<Lang, Record<string, string>> = {
 
 const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; layered: string[]; max: string }> = {
   en: {
-    title: { layered: 'FrameRonin One Image Custom · layered Godot 4 project', composite: 'FrameRonin One Image Custom · composite Godot 4 project' },
+    title: { layered: 'SpriteBook One Image Custom · layered Godot 4 project', composite: 'SpriteBook One Image Custom · composite Godot 4 project' },
     body: [
       'Open project.godot in Godot 4.3 or later and press F5.',
-      'controls.tscn: W/A/S/D move, hold Shift to run, J/K/L/U/I/O/P/H play the first eight actions and 1–0 the next ten. [ and ] switch weapon appearances. Key settings rebinds every key and saves it to user://frameronin_controls.cfg.',
+      'controls.tscn: W/A/S/D move, hold Shift to run, J/K/L/U/I/O/P/H play the first eight actions and 1–0 the next ten. [ and ] switch weapon appearances. Key settings rebinds every key and saves it to user://spritebook_controls.cfg.',
       'preview.tscn: choose any action, pause, replay and zoom. The two scenes link to each other.',
       'character.tscn is reusable: call $Character.play(&"action_name"). Action names, frame rectangles and timing are listed in actions.json.',
       'Right-facing movement mirrors the left-facing animations.',
@@ -44,10 +44,10 @@ const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; l
     max: 'max-plus-one/ holds the One Image Max+1 sheet. It provides walking and running when the selection has no locomotion actions.',
   },
   zh: {
-    title: { layered: 'FrameRonin 一图自定义 · Godot 4 分层工程', composite: 'FrameRonin 一图自定义 · Godot 4 合成工程' },
+    title: { layered: 'SpriteBook 一图自定义 · Godot 4 分层工程', composite: 'SpriteBook 一图自定义 · Godot 4 合成工程' },
     body: [
       '用 Godot 4.3 或更新版本打开 project.godot，按 F5 运行。',
-      'controls.tscn：W/A/S/D 移动，按住 Shift 奔跑；J/K/L/U/I/O/P/H 播放前八个动作，1–0 播放之后的十个动作；[ 和 ] 切换武器外观。「按键设置」可重新绑定所有按键，并保存到 user://frameronin_controls.cfg。',
+      'controls.tscn：W/A/S/D 移动，按住 Shift 奔跑；J/K/L/U/I/O/P/H 播放前八个动作，1–0 播放之后的十个动作；[ 和 ] 切换武器外观。「按键设置」可重新绑定所有按键，并保存到 user://spritebook_controls.cfg。',
       'preview.tscn：选择任意动作，暂停、重播与缩放。两个场景可以互相切换。',
       'character.tscn 可直接放入自己的场景：调用 $Character.play(&"动作名")。动作名、帧坐标与时长见 actions.json。',
       '向右移动时会镜像朝左的动画。',
@@ -59,10 +59,10 @@ const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; l
     max: 'max-plus-one/ 为一图 Max+1 图集；所选动作没有行走、奔跑时由它提供移动动画。',
   },
   ja: {
-    title: { layered: 'FrameRonin 一枚絵カスタム · Godot 4 レイヤープロジェクト', composite: 'FrameRonin 一枚絵カスタム · Godot 4 合成プロジェクト' },
+    title: { layered: 'SpriteBook 一枚絵カスタム · Godot 4 レイヤープロジェクト', composite: 'SpriteBook 一枚絵カスタム · Godot 4 合成プロジェクト' },
     body: [
       'Godot 4.3 以降で project.godot を開き、F5 で実行します。',
-      'controls.tscn：W/A/S/D で移動、Shift 長押しで走ります。J/K/L/U/I/O/P/H で最初の 8 動作、1–0 で続く 10 動作を再生し、[ と ] で武器の外見を切り替えます。キー設定で全キーを変更でき、user://frameronin_controls.cfg に保存されます。',
+      'controls.tscn：W/A/S/D で移動、Shift 長押しで走ります。J/K/L/U/I/O/P/H で最初の 8 動作、1–0 で続く 10 動作を再生し、[ と ] で武器の外見を切り替えます。キー設定で全キーを変更でき、user://spritebook_controls.cfg に保存されます。',
       'preview.tscn：動作を選び、一時停止・再生・拡大縮小ができます。2 つのシーンは相互に切り替えられます。',
       'character.tscn は自分のシーンに配置できます。$Character.play(&"動作名") で再生します。動作名・座標・時間は actions.json を参照してください。',
       '右向きの移動は左向きアニメーションを反転して表示します。',

@@ -21,11 +21,11 @@ def _capture_request(provider: str, directory: Path, count: int, custom: bool = 
     paths = tuple(directory / name for name in image_agent_runner.REFERENCE_FILENAMES[:count])
     for path in paths:
         Image.new("RGB", (5, 4), "red").save(path)
-    env = {"FRAMERONIN_IMAGE_AGENT_TOKEN": TOKEN}
+    env = {"SPRITEBOOK_IMAGE_AGENT_TOKEN": TOKEN}
     if custom:
         config_path = directory / "config.json"
         config_path.write_text("{}")
-        env.update(FRAMERONIN_CLAUDE_IMAGE_MCP_CONFIG=str(config_path), FRAMERONIN_CLAUDE_IMAGE_MCP_TOOL=CUSTOM_TOOL)
+        env.update(SPRITEBOOK_CLAUDE_IMAGE_MCP_CONFIG=str(config_path), SPRITEBOOK_CLAUDE_IMAGE_MCP_TOOL=CUSTOM_TOOL)
     captured: dict[str, str] = {}
 
     def launch(_command, *, stdin, cwd, **_kwargs):

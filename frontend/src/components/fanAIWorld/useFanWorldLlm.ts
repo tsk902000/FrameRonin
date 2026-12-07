@@ -13,7 +13,7 @@ import { canConnect, studioRequest, studioSettings, type StudioCredentials } fro
 import type { FanWorldController } from './fanWorldController'
 import type { FanUiCopy } from './fanWorldUiCopy'
 
-const STORAGE_KEY = 'frameronin_fanaiworld_llm'
+const STORAGE_KEY = 'spritebook_fanaiworld_llm'
 const HUD_LIMIT = 100
 const TICK_MS = 500
 

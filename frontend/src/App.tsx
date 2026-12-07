@@ -295,10 +295,10 @@ function App() {
           <div className="app-header-bg" aria-hidden="true" />
           <div className="app-header-content">
             <div className="app-header-left">
-              <img src={`${import.meta.env.BASE_URL}logopix.png`} alt="FrameRonin" className="app-header-logo" />
+              <img src={`${import.meta.env.BASE_URL}spritebook-logo.svg`} alt="SpriteBook" className="app-header-logo" />
               <div className="app-header-text">
                 <div className="app-header-row">
-                  <h1 className="app-header-brand">FrameRonin</h1>
+                  <h1 className="app-header-brand">SpriteBook</h1>
                   <span className="app-header-ver">V3</span>
                 </div>
                 <p className="app-header-subtitle">{t('subtitle')}</p>
@@ -719,17 +719,7 @@ function App() {
         <Footer className="app-footer">
           <div className="app-footer-inner">
             <div className="app-footer-copyright">
-              <span>© {new Date().getFullYear()} FrameRonin</span>
-              <span className="app-footer-sep">·</span>
-              <span className="app-footer-powered">
-                {t('poweredBy')}{' '}
-                <img src={`${import.meta.env.BASE_URL}ronincat.png`} alt="RoninCat" className="app-footer-avatar" />
-                <strong>RoninCat</strong>
-              </span>
-              <span className="app-footer-sep">·</span>
-              <a href="https://github.com/systemchester/FrameRonin" target="_blank" rel="noopener noreferrer" className="app-footer-source">
-                {t('footerSourceCode')}
-              </a>
+              <span>© {new Date().getFullYear()} SpriteBook</span>
             </div>
           </div>
         </Footer>

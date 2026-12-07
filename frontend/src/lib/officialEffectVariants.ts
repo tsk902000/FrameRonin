@@ -28,7 +28,7 @@ export interface EffectDraft {
   prompt: string
 }
 
-const DRAFT_PREFIX = 'frameronin-effect-draft:'
+const DRAFT_PREFIX = 'spritebook-effect-draft:'
 
 function isDraft(value: unknown): value is EffectDraft {
   if (!value || typeof value !== 'object') return false

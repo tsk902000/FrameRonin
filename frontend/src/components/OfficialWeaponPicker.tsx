@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Flex, Input } from 'antd'
 import { useLanguage } from '../i18n/context'
-import weaponIds from '../../../skills/frameronin-local/assets/equipment/weapon-ids.json'
+import weaponIds from '../../../skills/spritebook-local/assets/equipment/weapon-ids.json'
 
 const weaponUrl = (id: number) => `https://frameronin.com/weapon-presets/weapon-${id}.png?v=light-gray`
 const perPage = 24

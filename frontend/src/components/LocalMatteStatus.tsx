@@ -19,7 +19,7 @@ export function LocalMatteStatus({state,retry}: ReturnType<typeof useLocalMatteR
     {(state === 'setup' || state === 'native') && <><br/><code>{state === 'native' ? 'python -m pip install -r backend/requirements.txt onnxruntime' : 'python -m pip install onnxruntime'}</code>
       <br/><code>{localMatteSetup}</code></>}
     {state === 'native' && <><br/><code>python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8098</code>
-      <br/><code>{/Win/i.test(navigator.platform) ? '$env:FRAMERONIN_API_PORT="8098"' : 'export FRAMERONIN_API_PORT=8098'}</code>
+      <br/><code>{/Win/i.test(navigator.platform) ? '$env:SPRITEBOOK_API_PORT="8098"' : 'export SPRITEBOOK_API_PORT=8098'}</code>
       <br/><code>npm --prefix frontend ci</code>
       <br/><code>npm --prefix frontend run dev -- --host 127.0.0.1 --port 5188</code></>}
     {state !== 'ready' && state !== 'checking' && <Button size="small" onClick={retry}>{copy.retry}</Button>}

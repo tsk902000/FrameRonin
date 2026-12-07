@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const token = 'fixture-frameronin-e2e-valid-token'
+const token = 'fixture-spritebook-e2e-valid-token'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 async function openTemplate(page: Page, name: string) {
@@ -195,7 +195,7 @@ test('original local presets run on synthetic sheets and appear in the blueprint
   expect(sizes.rpgN).toEqual([240, 320, 0])
   expect(sizes['direct-feavata']).toEqual([96, 96, 0])
 
-  await page.getByText('RoninPro', { exact: true }).click()
+  await page.getByText('SpriteBook Pro', { exact: true }).click()
   await page.getByText('Custom workflow', { exact: true }).click()
   await page.getByRole('button', { name: 'Load finished presets' }).click()
   await expect(page.getByRole('button', { name: 'RPG N', exact: true })).toBeVisible()
@@ -271,7 +271,7 @@ test('a template result whose history save fails can be saved again', async ({ p
     const open = indexedDB.open.bind(indexedDB)
     let failures = 1
     indexedDB.open = ((name: string, version?: number) => {
-      if (name === 'frameronin-template-history' && failures-- > 0) throw new DOMException('Storage is full', 'QuotaExceededError')
+      if (name === 'spritebook-template-history' && failures-- > 0) throw new DOMException('Storage is full', 'QuotaExceededError')
       return open(name, version)
     }) as typeof indexedDB.open
   })

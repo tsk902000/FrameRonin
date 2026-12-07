@@ -1,7 +1,7 @@
 // Paint layers for a generated world: the world's splat look as Terrain Editor paint (each sample's strongest slot of
 // the biome material library as its material, the biome surface colour as a half-strength tint, the vegetation as
 // plants). The Terrain Editor opens a world with them, and every world export writes them to terrain.project.json for
-// the run-time paint and hole API (terrain_layers.gd) and for the terrain the FrameRonin Terrain add-on sculpts in
+// the run-time paint and hole API (terrain_layers.gd) and for the terrain the SpriteBook Terrain add-on sculpts in
 // the Godot editor. The slots are the 12 of the world material library (worldMaterials.ts) in control channel order,
 // so a seeded layer and the plain export's control maps always name the same slots.
 import type { Terrain } from './terrain'

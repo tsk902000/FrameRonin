@@ -39,7 +39,7 @@ const MIRROR: Rect[] = [{ x: 2, y: 0, w: 2, h: 4, color: '#ff0000' }, { x: 0, y:
 const shift = (rects: Rect[], dx: number) => rects.map(rect => ({ ...rect, x: rect.x + dx }))
 
 async function openWithSheet(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Quick Reskin', exact: true }).click()
   await page.getByLabel('Columns', { exact: true }).fill('3')

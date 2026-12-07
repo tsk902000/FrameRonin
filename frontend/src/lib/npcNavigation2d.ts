@@ -1,20 +1,20 @@
-// NavigationRegion2D for 2D NPC exports (original FrameRonin GDScript): the navigation polygon is baked when the level
+// NavigationRegion2D for 2D NPC exports (original SpriteBook GDScript): the navigation polygon is baked when the level
 // starts from its static colliders (StaticBody2D obstacles, TileMapLayer tiles with collision), inside a fixed area or
 // around the camera in endless worlds. NPC roles path on it with NavigationAgent2D (npc_role.gd steer_toward).
 
 export const NAVIGATION_2D_SCRIPT = 'npc_navigation_2d.gd'
 /** Group the navigation polygon parses for source geometry; the region script puts its source node into it. */
-export const NAVIGATION_2D_GROUP = 'frameronin_navigation_2d'
+export const NAVIGATION_2D_GROUP = 'spritebook_navigation_2d'
 /** Bake grid cell in pixels (the 2D navigation map gets the same cell size). */
 const CELL_PIXELS = 2
 /** Clearance around obstacles in pixels: the 10 px feet circle of a 2D NPC plus a margin. */
 const AGENT_RADIUS_PIXELS = 12
 
 export const NAVIGATION_2D_GD = `extends NavigationRegion2D
-## Walkable area for FrameRonin 2D NPCs. The navigation polygon is baked on a worker thread from the static colliders
+## Walkable area for SpriteBook 2D NPCs. The navigation polygon is baked on a worker thread from the static colliders
 ## under source_path (StaticBody2D obstacles and TileMapLayer tiles with collision) inside bake_rect (global pixels),
 ## or, with follow_camera, inside follow_size around the current Camera2D for endless worlds; it bakes again once the
-## camera has moved rebake_distance pixels. Call rebake() after moving obstacles. NavigationAgent2D nodes of FrameRonin
+## camera has moved rebake_distance pixels. Call rebake() after moving obstacles. NavigationAgent2D nodes of SpriteBook
 ## NPC roles path on it; the roles walk straight until it is ready, and in levels without one.
 
 @export var source_path: NodePath = ^".."

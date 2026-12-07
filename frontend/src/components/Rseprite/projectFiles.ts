@@ -4,7 +4,7 @@ import type { Document, Frame, Layer } from './types'
 
 import { maxProjectPixels, ProjectCapacityError, withinProjectCapacity } from './projectCapacity'
 
-const format = 'FrameRonin.Rseprite'
+const format = 'SpriteBook.Rseprite'
 
 const maxHeader = 1024 * 1024
 const maxSide = 8192

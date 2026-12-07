@@ -1,4 +1,4 @@
-// Original FrameRonin option pools for the outfit and equipment fields of the random character designer.
+// Original SpriteBook option pools for the outfit and equipment fields of the random character designer.
 // Entries are "中文|English|日本語"; a leading "*" marks an unusual option that the "regular" filter leaves out.
 // The regular setting packs (randomCharacterPacks.ts) pick their options from these pools by English text.
 

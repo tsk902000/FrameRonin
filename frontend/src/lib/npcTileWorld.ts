@@ -102,7 +102,7 @@ ${actors.join('\n')}
 const PROJECT = `config_version=5
 
 [application]
-config/name="FrameRonin NPC Tile World"
+config/name="SpriteBook NPC Tile World"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
@@ -120,7 +120,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
 `
 
-const README = `FrameRonin NPC tile world (Godot 4.3 or later)
+const README = `SpriteBook NPC tile world (Godot 4.3 or later)
 
 An original sample: your library NPCs in an endless top-down world.
 - world/world.gd fills a TileMapLayer chunk by chunk (16 x 16 tiles) around the camera from seeded value noise and
@@ -132,7 +132,7 @@ An original sample: your library NPCs in an endless top-down world.
   from the trees, rocks and deep water, and again whenever the camera has moved on; NPCs path around them with
   NavigationAgent2D.
 Controls: WASD or arrows move, Shift runs, E talks, J or Space attacks, 1-5 quick actions, R restarts after defeat.
-The tiles and props are original art drawn by FrameRonin; replace world/tiles.png and world/props.png with your own.
+The tiles and props are original art drawn by SpriteBook; replace world/tiles.png and world/props.png with your own.
 `
 
 /** A runnable 2D project with every chosen NPC in the endless tile world. */

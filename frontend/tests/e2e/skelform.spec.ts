@@ -7,7 +7,7 @@ test.use({ launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-s
 test('opens isolated SkelForm from the feature index, edits an SKF project offline and retains it across tools', async ({ page }, testInfo) => {
   test.setTimeout(90_000)
   await page.addInitScript(() => {
-    if (window === window.top) localStorage.setItem('frameronin_lang', 'en')
+    if (window === window.top) localStorage.setItem('spritebook_lang', 'en')
   })
   const external: string[] = []
   await page.route(/^https?:\/\//, async route => {
@@ -30,7 +30,7 @@ test('opens isolated SkelForm from the feature index, edits an SKF project offli
   })
   expect(isolated).toBe(true)
   expect(await canvas.evaluate(() => {
-    try { localStorage.getItem('frameronin_lang'); return false } catch { return true }
+    try { localStorage.getItem('spritebook_lang'); return false } catch { return true }
   })).toBe(true)
   expect(await canvas.evaluate(async () => {
     try { await fetch('/outside-editor-probe'); return false } catch { return true }

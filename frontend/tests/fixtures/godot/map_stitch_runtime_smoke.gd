@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin Map Stitch Godot export (streamed or static).
+## Headless smoke test for a SpriteBook Map Stitch Godot export (streamed or static).
 ## The export must hold five 1000x600 tiles in a row (keys 0,0 to 4,0) and, on tile 0,0, a collision square
 ## (100,100)-(200,200), an adjust region (400,100)-(600,300) and an occlusion region (700,100)-(900,300).
 ## Run: godot --headless --path <project> --script res://map_stitch_runtime_smoke.gd

@@ -230,7 +230,7 @@ export default function AgentImageGenerator({
         : generateAgentImage(provider, drawPrompt, requestToken, signal, references)
     const image = retryBusy ? await retryWhileBusy(generate, signal) : await generate()
     signal.throwIfAborted()
-    const file = new File([image], `frameronin-${outputName}-${index + 1}.png`, { type: image.type })
+    const file = new File([image], `spritebook-${outputName}-${index + 1}.png`, { type: image.type })
     const draw: AgentImageDraw = {
       index,
       prompt: drawPrompt,
@@ -293,7 +293,7 @@ export default function AgentImageGenerator({
         const instructions = REPAINT_PREFIX + description
         const result = await generateAgentImage(provider, instructions, requestToken, request.signal, ref,
           patch => compositeRepaint(area, patch))
-        if (!request.signal.aborted) showImage(result, `frameronin-${provider}-repaint.png`)
+        if (!request.signal.aborted) showImage(result, `spritebook-${provider}-repaint.png`)
       } else if (batch) {
         await runBatch(requestToken, request.signal)
       } else {
@@ -312,7 +312,7 @@ export default function AgentImageGenerator({
                 signal: request.signal,
               })
             : await generateAgentImage(provider, description, requestToken, request.signal, references)
-        if (!request.signal.aborted) showImage(png, `frameronin-${outputName}.png`)
+        if (!request.signal.aborted) showImage(png, `spritebook-${outputName}.png`)
       }
     } catch (error) {
       if (!request.signal.aborted) {

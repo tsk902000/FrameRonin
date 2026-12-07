@@ -1,4 +1,4 @@
-// GDScript for FrameRonin NPC bodies. The 2D and 3D bodies expose the same API
+// GDScript for SpriteBook NPC bodies. The 2D and 3D bodies expose the same API
 // (planar_position, move_planar, play_action, take_damage, portrait, show_emote...)
 // so the role scripts in npcGodotRoleScripts.ts work in either dimension. Distances
 // are metres in both; the 2D body converts with PIXELS_PER_METER.
@@ -299,7 +299,7 @@ func _on_frame_changed() -> void:
 `
 
 const BODY_3D = `extends CharacterBody3D
-## FrameRonin NPC body (3D). Role behaviour lives in the child node "Role".
+## SpriteBook NPC body (3D). Role behaviour lives in the child node "Role".
 ${SHARED.replace('WEAPON_PATH', 'Weapon').replace('PIVOT_Y', 'sprite_pivot.y - size.y')}
 const GRAVITY := 18.0
 ## Metres the weapon sits in front of the billboard so the two quads never z-fight.
@@ -396,7 +396,7 @@ func _update_weapon() -> void:
 `
 
 const BODY_2D = `extends CharacterBody2D
-## FrameRonin NPC body (2D, top-down). Role behaviour lives in the child node "Role".
+## SpriteBook NPC body (2D, top-down). Role behaviour lives in the child node "Role".
 ${SHARED.replace('WEAPON_PATH', 'Sprite/Weapon').replace('PIVOT_Y', '-sprite_pivot.y')}
 const PIXELS_PER_METER := 36.0
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for an exported FrameRonin Wuxia Dream project.
+## Headless smoke test for an exported SpriteBook Wuxia Dream project.
 ## Run: godot --headless --path <project> --script res://wuxia_smoke.gd
 ## Checks the node paths main.tscn promises, that the town sits under its site marker on the
 ## flattened ground, that every actor stands on the terrain, that the hero walks the main street
@@ -168,7 +168,7 @@ func _check_town_lights(main: Node, town: Node) -> void:
 	var environment: Node = main.get_node("Environment")
 	var controller := town.get_node_or_null("TownLights")
 	var lights := town.get_node_or_null("Lights")
-	_expect(environment.is_in_group("frameronin_environment"), "the environment is not in the frameronin_environment group")
+	_expect(environment.is_in_group("spritebook_environment"), "the environment is not in the spritebook_environment group")
 	_expect(controller != null, "the town has no TownLights controller")
 	_expect(lights != null and lights.get_child_count() > 0, "the town has no lamp lights")
 	_expect(_glow_energy(town) >= 0.0, "the town has no emissive windows")

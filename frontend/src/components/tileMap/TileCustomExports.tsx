@@ -7,7 +7,7 @@ import {
 } from '../../lib/tileExport/custom'
 import type { TileExportInput } from '../../lib/tileExport/shared'
 
-const STORAGE_KEY = 'frameronin.tileExportFormats'
+const STORAGE_KEY = 'spritebook.tileExportFormats'
 const MAX_STORED = 20
 
 const COPY = {

@@ -97,7 +97,7 @@ def auth(request, grsai=False):
         raise HTTPException(
             401, f"Enter the {service} API key for this route."
         )
-    if key == request.headers.get("x-frameronin-image-agent-token"):
+    if key == request.headers.get("x-spritebook-image-agent-token"):
         raise HTTPException(401, f"Use a separate {service} key.")
     return {"Authorization": "Bearer " + key}
 

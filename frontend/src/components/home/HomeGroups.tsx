@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n/context'
 import { DEFAULT_OPEN_GROUPS, HOME_GROUPS, searchHomeTools, type HomeGroupId, type HomeTool } from './homeTools'
 import { HomeToolChip, HomeToolTile } from './HomeToolViews'
 
-const STORAGE_KEY = 'frameronin-home-groups-v1'
+const STORAGE_KEY = 'spritebook-home-groups-v1'
 const GROUP_IDS = new Set<string>(HOME_GROUPS.map(group => group.id))
 
 const COPY = {

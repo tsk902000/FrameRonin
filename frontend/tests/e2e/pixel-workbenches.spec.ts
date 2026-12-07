@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test'
 
 // Pixel Engine is now the live optimizer covered by roninpro-pixel-engine.spec.ts.
 for (const tool of ['Pixel Alignment']) {
-  test(tool + ' exports the selected grid through RoninPro', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  test(tool + ' exports the selected grid through SpriteBook Pro', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
     await page.goto('/')
-    await page.getByText('RoninPro', { exact: true }).first().click()
+    await page.getByText('SpriteBook Pro', { exact: true }).first().click()
     await page.getByRole('button', { name: new RegExp(tool) }).click()
     const png = await page.evaluate(() => {
       const c = document.createElement('canvas')

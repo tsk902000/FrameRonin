@@ -35,7 +35,7 @@ async function uploadVia(page: Page, button: string, name: string, buffer: Buffe
 }
 
 test('tile cards upload, unload and download single layers, and replace the main image in place', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByText('Map Stitch', { exact: true }).click()
   await page.locator('input[type=file]').first().setInputFiles({ name: 'seed.png', mimeType: 'image/png', buffer: await solid(page, 400, 200, '#00c800') })
@@ -78,7 +78,7 @@ test('tile cards upload, unload and download single layers, and replace the main
 
 test('tile cards cannot replace the main image or touch layers while auto expansion runs', async ({ page }) => {
   let release: (() => void) | null = null
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.route('**/api/image-agents', route => route.fulfill({ json: { codex: true, antigravity: true, claude: true } }))
   // Each generation is held until the test releases it, so the run stays busy while the card is checked.
   await page.route('**/api/image-agents/generate-with-reference', async route => {

@@ -3,7 +3,7 @@ import { formatUsage, IMAGE_ANIMATION_INSTRUCTION, parseChatReply } from '../../
 
 test.describe('Model Chat reply details', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+    await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
     await page.goto('/')
   })
 

@@ -1,4 +1,4 @@
-// Bundled sources of the FrameRonin Godot add-ons (lib/godotAddons/<folder>/*.gd, plugin.cfg, README.txt), loaded
+// Bundled sources of the SpriteBook Godot add-ons (lib/godotAddons/<folder>/*.gd, plugin.cfg, README.txt), loaded
 // on demand so they only download when an export asks for them. Kept apart from godotAddons.ts because
 // import.meta.glob is a Vite feature; tests read the same folder from disk instead.
 import { GODOT_ADDON_DIRS, type GodotAddonFiles, type GodotAddonId } from './godotAddons'

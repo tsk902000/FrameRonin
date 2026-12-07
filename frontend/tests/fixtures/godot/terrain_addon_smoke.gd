@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check of the FrameRonin Terrain add-on (driven by tests/e2e/godot-addons.spec.ts).
+## Headless check of the SpriteBook Terrain add-on (driven by tests/e2e/godot-addons.spec.ts).
 ## Run: godot --headless --path <project> --script res://terrain_addon_smoke.gd
 ## Reads res://addon_expect.json: the scene and terrain node, ground samples before the edit, a stroke plan
 ## (sculpt and paint strokes in grid coordinates), ground samples after it. Saves the terrain at the end.
@@ -25,7 +25,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var terrain = main.get_node(expect["terrain"])
-	_expect(terrain.get_class() == "Node3D" and terrain.has_method("sculpt_stroke"), "terrain node has no FrameRoninTerrain script")
+	_expect(terrain.get_class() == "Node3D" and terrain.has_method("sculpt_stroke"), "terrain node has no SpriteBookTerrain script")
 	_expect(terrain.is_loaded(), "terrain did not load: " + str(terrain.load_error))
 	if terrain.is_loaded():
 		_check_mesh(terrain, expect)
@@ -67,7 +67,7 @@ func _check_mesh(terrain: Variant, expect: Dictionary) -> void:
 
 
 ## A fresh copy of the saved scene: the exported environment, navigation and cloud shadows reach the editable
-## terrain, and TerrainData's run-time deform rebuilds the FrameRoninTerrain's generated mesh and collision.
+## terrain, and TerrainData's run-time deform rebuilds the SpriteBookTerrain's generated mesh and collision.
 func _check_runtime(expect: Dictionary) -> void:
 	var main: Node = (load(expect["scene"]) as PackedScene).instantiate()
 	root.add_child(main)
@@ -76,7 +76,7 @@ func _check_runtime(expect: Dictionary) -> void:
 	var terrain = main.get_node(expect["terrain"])
 	_expect(main.get_node_or_null("Environment") != null, "main scene has no Environment")
 	_expect(terrain.get_node_or_null("Navigation") is NavigationRegion3D, "terrain has no Navigation region")
-	_expect(terrain.is_in_group("frameronin_cloud_shadow"), "terrain is not in the cloud shadow group")
+	_expect(terrain.is_in_group("spritebook_cloud_shadow"), "terrain is not in the cloud shadow group")
 	var lowest: Dictionary = expect["after"][0]
 	for sample: Dictionary in expect["after"]:
 		if sample["y"] < lowest["y"]:

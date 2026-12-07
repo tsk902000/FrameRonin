@@ -1,4 +1,4 @@
-// Original FrameRonin weapon pixel art for the local NPC library. Each weapon is
+// Original SpriteBook weapon pixel art for the local NPC library. Each weapon is
 // drawn from a character map so the catalogue needs no bundled image files.
 // Blades point to the right; the grip is where the character's hand holds it.
 

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 /** A model answer in a job's wrapped layout: line `i` holds `count` frames of action `action` from frame `start`, on green. */
@@ -122,6 +122,50 @@ test('Max+2 actions generated a few at a time download as a 640×896 Max+2 sheet
   expect([sheet.width, sheet.height]).toEqual([640, 896])
   // Row 6 is the dodge slot and row 12 the down-left run slot; every other row stays empty.
   sheet.rows.forEach((row, index) => expect(row, `row ${index + 1}`).toEqual(index === 5 || index === 11 ? [1, 1, 1, 1, 1, 1, 0, 0, 0, 0] : Array(10).fill(0)))
+})
+
+/** Picks four six-frame cast actions: two batches of two actions, each a 4×4 wrapped grid. */
+async function pickFourCasts(page: Page) {
+  await page.goto('/api-image/custom')
+  await page.getByLabel('Character description').fill('fire mage')
+  await page.getByRole('button', { name: 'Browse all actions' }).click()
+  const drawer = page.locator('.ant-drawer').filter({ hasText: 'Action selection' })
+  for (const id of ['a801', 'a802', 'a803', 'a804']) await drawer.locator(`[data-action-id="${id}"] .ca-toggle`).click()
+  await drawer.getByRole('button', { name: 'Close' }).click()
+}
+
+const TWO_CASTS = [{ action: 0, start: 0, count: 4 }, { action: 0, start: 4, count: 2 }, { action: 1, start: 0, count: 4 }, { action: 1, start: 4, count: 2 }]
+
+test('a finished batch shows its frames and a result can be built from the finished batches alone', async ({ page }) => {
+  await pickFourCasts(page)
+  const first = page.locator('.ca-job[data-job="1"]')
+  await first.getByLabel('Import PNG for sheet 1').setInputFiles({ name: 'batch-1.png', mimeType: 'image/png', buffer: await wrappedSheet(page, 4, TWO_CASTS) })
+  await expect(first).toHaveAttribute('data-status', 'done')
+  await expect(first.getByRole('img', { name: /^Frames of Sheet 1/ })).toBeVisible()
+  await expect(first.getByRole('button', { name: 'Original image' })).toBeVisible()
+  await expect(page.locator('.ca-job[data-job="2"]')).not.toHaveAttribute('data-status', 'done')
+
+  await page.getByRole('button', { name: 'Build result from 1 of 2 batches' }).click()
+  await expect(page.getByRole('heading', { name: 'Result · fire mage' })).toBeVisible()
+  // Only the two finished actions are in the result: six 96 px frames wide, two rows high.
+  await expect(page.getByRole('button', { name: /Download character layer · 576×192/ })).toBeVisible()
+})
+
+test('a quota answer holds the remaining batches back and says why', async ({ page }) => {
+  await pickFourCasts(page)
+  let requests = 0
+  await page.route('**/api/image-agents/generate-with-reference', route => {
+    requests++
+    return route.fulfill({ status: 429, json: { detail: "Antigravity's image generation quota is used up. It resets in about 13 min." } })
+  })
+  await page.getByLabel('Local connection token').fill('fixture-token')
+  await page.getByRole('button', { name: 'Generate 4 actions in 2 batches' }).click()
+  const notice = page.locator('[data-quota-paused]')
+  await expect(notice).toContainText('quota is used up. It resets in about 13 min.')
+  await expect(notice).toContainText('The other batches are on hold')
+  await expect(page.locator('.ca-job[data-job="1"]')).toHaveAttribute('data-status', 'failed')
+  await expect(page.locator('.ca-job[data-job="2"]')).toHaveAttribute('data-status', 'pending')
+  expect(requests).toBe(1)
 })
 
 test('a sprite picked from a sheet becomes the appearance reference', async ({ page }) => {

@@ -35,7 +35,7 @@ async function firstOpaque(page: Page, png: Buffer, rect: [number, number, numbe
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 test('mannequin presets render the hosted geometries with hard-edged poses, props and a separate fishing effect layer', async ({ page }, info) => {
@@ -132,7 +132,7 @@ test('mannequin presets render the hosted geometries with hard-edged poses, prop
   expect(Object.keys(zip.files).sort()).toEqual(['fishing-gathering-clips.json', 'fishing-gathering-compact.png', 'fishing-gathering-stage-character.png',
     'fishing-gathering-stage-effect.png', 'fishing-gathering-stage.png'])
   const clips = JSON.parse(await zip.file('fishing-gathering-clips.json')!.async('text'))
-  expect(clips).toMatchObject({ format: 'frameronin-mannequin-preset', preset: 'fishing-gathering', scale: 1,
+  expect(clips).toMatchObject({ format: 'spritebook-mannequin-preset', preset: 'fishing-gathering', scale: 1,
     compact: { width: 640, height: 256, columns: 10, rows: 4 }, stage: { width: 3600, height: 720, cellWidth: 360, cellHeight: 180, effectLayer: true } })
   expect(clips.clips.map((clip: { name: string }) => clip.name)).toEqual(['fish_cast', 'fish_wait', 'fish_reel', 'gather'])
   const stagePng = await zip.file('fishing-gathering-stage.png')!.async('nodebuffer')

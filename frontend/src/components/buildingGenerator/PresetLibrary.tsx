@@ -10,7 +10,7 @@ import { buildingStyles, categories, type BuildingCategory, type BuildingStyle }
 import { generateTown } from '../../lib/townLayout'
 import { paintTown } from './preview'
 
-export const FAVOURITES_KEY = 'frameronin-building-favourites'
+export const FAVOURITES_KEY = 'spritebook-building-favourites'
 const PAGE_SIZE = 12
 const LOOKS: readonly PresetLook[] = ['classic', ...PRESET_THEMES]
 

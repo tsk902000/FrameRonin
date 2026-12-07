@@ -1,6 +1,6 @@
-// Editable world exports and the vegetation Asset Dock: the FrameRonin Terrain add-on in World Generator and Wuxia
+// Editable world exports and the vegetation Asset Dock: the SpriteBook Terrain add-on in World Generator and Wuxia
 // Dream exports, run-time paint and holes in every world export, flowers, tree detail levels, far shadows and plant
-// assets (GLB meshes, sprite billboards). With FRAMERONIN_GODOT set, Godot 4 runs the exports headless and drives the
+// assets (GLB meshes, sprite billboards). With SPRITEBOOK_GODOT set, Godot 4 runs the exports headless and drives the
 // add-on in a headless editor.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -24,7 +24,7 @@ import { vegetationRanges } from '../../src/lib/vegetationGodot'
 import { partsGLB } from '../../src/lib/worldMeshes'
 import { WORLD_SLOTS, worldControls } from '../../src/lib/worldPaint'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const hasGodot = () => !!GODOT && existsSync(GODOT)
@@ -169,7 +169,7 @@ async function download(page: Page, click: () => Promise<void>): Promise<JSZip> 
 const WORLD = { seed: 'Editable coast', side: 65 as const, span: 192, density: 80 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 // ---------- library ----------
@@ -201,17 +201,17 @@ test('every world export carries paint layers, so terrain_layers.gd offers paint
   // The plain export keeps its smooth splat weights (no painted tint map).
   expect(zip.file('world/tint.png')).toBeNull()
   expect(await text('world/README.txt')).toContain('paint_material(pos, radius, slot)')
-  expect(zip.file('addons/frameronin_terrain/plugin.cfg')).toBeNull()
+  expect(zip.file('addons/spritebook_terrain/plugin.cfg')).toBeNull()
 })
 
-test('an editable world export makes the terrain a FrameRoninTerrain and enables the Terrain add-on', async () => {
+test('an editable world export makes the terrain a SpriteBookTerrain and enables the Terrain add-on', async () => {
   const world = generateWorld(WORLD)
   const zip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain') })).arrayBuffer())
   const text = (name: string) => zip.file(name)!.async('string')
   expect(await text('project.godot')).toContain(addonPluginPath('terrain'))
-  for (const name of ['plugin.cfg', 'plugin.gd', 'terrain_node.gd', 'terrain_file.gd']) expect(zip.file(`addons/frameronin_terrain/${name}`), name).not.toBeNull()
+  for (const name of ['plugin.cfg', 'plugin.gd', 'terrain_node.gd', 'terrain_file.gd']) expect(zip.file(`addons/spritebook_terrain/${name}`), name).not.toBeNull()
   const scene = await text('world/world.tscn')
-  expect(scene).toContain('path="res://addons/frameronin_terrain/terrain_node.gd"')
+  expect(scene).toContain('path="res://addons/spritebook_terrain/terrain_node.gd"')
   expect(scene).toMatch(/\[node name="Terrain" type="Node3D" parent="\."\]\nscript = ExtResource\("\d+"\)\ndata_path = "res:\/\/world\/terrain.project.json"\nmaterial = ExtResource/)
   expect(scene).not.toContain('[node name="Ground"')
   expect(scene).not.toContain('res://world/terrain.glb')
@@ -228,7 +228,7 @@ test('an editable world export makes the terrain a FrameRoninTerrain and enables
   const big = JSON.parse(await scaled.file('world/terrain.project.json')!.async('string'))
   expect(big.span).toBeCloseTo(192 * 8, 3)
   expect(big.paint.slots[0].tile).toBe(64)
-  expect(await readFile('src/lib/godotAddons/frameronin_terrain/terrain_file.gd', 'utf8')).toContain('const MAX_SPAN := 16384.0')
+  expect(await readFile('src/lib/godotAddons/spritebook_terrain/terrain_file.gd', 'utf8')).toContain('const MAX_SPAN := 16384.0')
 })
 
 test('vegetation has flowers, tree detail levels that end, optional far shadows and bundled plant assets', async () => {
@@ -277,7 +277,7 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
   expect(() => makePlantAsset('flower', 'sprite', 'tree.glb', glb)).toThrow('PNG')
   expect(() => makePlantAsset('flower', 'sprite', 'x.png', new Uint8Array(spritePng(8, 8)), 80)).toThrow('size')
   expect(() => withAsset(assets, { ...assets.conifer!, kind: 'rock', data: new Uint8Array(MAX_ASSET_TOTAL_BYTES) })).toThrow('24 MB')
-  expect(() => readAssetPack('{"format":"frameronin-plant-assets-1","assets":[{"kind":"tree","type":"mesh","name":"a","size":1,"data":""}]}')).toThrow()
+  expect(() => readAssetPack('{"format":"spritebook-plant-assets-1","assets":[{"kind":"tree","type":"mesh","name":"a","size":1,"data":""}]}')).toThrow()
   // Terrain projects: version 3 without flowers or assets, version 4 with them; version 4 loads its assets back.
   const plain = withPaint(generateTerrain('Assets', 33))
   expect(JSON.parse(terrainProjectJson(plain)).format).toBe(TERRAIN_FORMAT)
@@ -299,7 +299,7 @@ test('plant assets are validated, round-trip in asset packs and make terrain pro
 test('terrain projects at the size limits of versions 4 and 5 (near-limit slot textures, 24 MB of plant assets) save and load back', async () => {
   test.setTimeout(300_000)
   // The add-on reads the same ladder with the same per-version limits.
-  const addonReader = await readFile('src/lib/godotAddons/frameronin_terrain/terrain_file.gd', 'utf8')
+  const addonReader = await readFile('src/lib/godotAddons/spritebook_terrain/terrain_file.gd', 'utf8')
   expect(addonReader).toContain(`"${ASSET_TERRAIN_FORMAT}", "${WIDE_TERRAIN_FORMAT}"]`)
   expect(addonReader).toContain(`const FORMAT_SLOTS: PackedInt32Array = [0, ${LEGACY_MAX_SLOTS}, ${LEGACY_MAX_SLOTS}, ${LEGACY_MAX_SLOTS}, ${MAX_SLOTS}]`)
   expect(addonReader).toContain(`const FORMAT_BYTES: PackedInt64Array = [${Array(4).fill(MAX_PROJECT_BYTES).join(', ')}, ${MAX_WIDE_PROJECT_BYTES}]`)
@@ -361,9 +361,9 @@ test('World Generator: the Asset Dock takes a GLB and a sprite, and the export b
   const zip = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 world' }).click())
   expect(zip.file('world/vegetation/conifer.glb')).not.toBeNull()
   expect(zip.file('world/vegetation/flower.png')).not.toBeNull()
-  expect(zip.file('addons/frameronin_terrain/terrain_node.gd')).not.toBeNull()
+  expect(zip.file('addons/spritebook_terrain/terrain_node.gd')).not.toBeNull()
   const scene = await zip.file('world/world.tscn')!.async('string')
-  expect(scene).toContain('res://addons/frameronin_terrain/terrain_node.gd')
+  expect(scene).toContain('res://addons/spritebook_terrain/terrain_node.gd')
   expect(scene).toContain('metadata/far_shadows = false\nmetadata/shadow_proxy = true')
   expect(scene).toMatch(/id="Sprite_flower"\]\nmaterial = SubResource\("SpriteMaterial_flower"\)\nsize = Vector2\(0.4, 0.8\)/)
   // The asset pack saves the dock and loads it back after a reset.
@@ -400,10 +400,10 @@ test('Terrain Editor: plant assets are saved in a version 4 project, survive the
   await expect(page.getByRole('group', { name: 'Rock' })).toContainText('Sprite: stone.png (24×24)')
 })
 
-// ---------- Godot (set FRAMERONIN_GODOT to a Godot 4 console binary) ----------
+// ---------- Godot (set SPRITEBOOK_GODOT to a Godot 4 console binary) ----------
 
 test('Godot runs a plain world with run-time paint and holes, tree detail levels, GLB assets with their own LODs and a sprite', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(8 * 60_000)
   const world = generateWorld(WORLD)
   expect(world.vegetation.some(v => v.kind === 'rock')).toBe(true)
@@ -422,8 +422,8 @@ test('Godot runs a plain world with run-time paint and holes, tree detail levels
   }, 'World paint')
 })
 
-test('Godot runs the editable world: FrameRoninTerrain collision, navigation, deform, paint, holes and shadow proxies', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+test('Godot runs the editable world: SpriteBookTerrain collision, navigation, deform, paint, holes and shadow proxies', async () => {
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(8 * 60_000)
   const world = generateWorld(WORLD)
   const zip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain'), vegetation: { shadowProxies: true } })).arrayBuffer())
@@ -440,7 +440,7 @@ test('Godot runs the editable world: FrameRoninTerrain collision, navigation, de
 })
 
 test('the Terrain add-on sculpts, paints and saves the world terrain in the Godot editor', async () => {
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(3 * GODOT_TIMEOUT_MS)
   const world = generateWorld({ ...WORLD, seed: 'Editable lowland', water: 10 })
   const zip = await JSZip.loadAsync(await (await worldProject(world, { addon: await readAddon('terrain') })).arrayBuffer())
@@ -473,16 +473,16 @@ test('Wuxia Dream exports the editable world with the add-on, the town on its si
   await page.getByLabel('Shared seed').fill('Godot Valley')
   await expect(page.getByRole('status').filter({ hasText: /Town on Site \d/ })).toContainText(/\d+ buildings/, { timeout: 30_000 })
   const plain = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 project' }).click())
-  expect(plain.file('addons/frameronin_terrain/plugin.cfg')).toBeNull()
+  expect(plain.file('addons/spritebook_terrain/plugin.cfg')).toBeNull()
   expect(await plain.file('world/world.tscn')!.async('string')).toContain('res://world/terrain_layers.gd')
   await page.getByRole('switch', { name: 'Include Godot editor add-on' }).click()
   const zip = await download(page, () => page.getByRole('button', { name: 'Export Godot 4 project' }).click())
   expect(await zip.file('project.godot')!.async('string')).toContain(addonPluginPath('terrain'))
-  expect(await zip.file('world/world.tscn')!.async('string')).toContain('res://addons/frameronin_terrain/terrain_node.gd')
+  expect(await zip.file('world/world.tscn')!.async('string')).toContain('res://addons/spritebook_terrain/terrain_node.gd')
   expect(await zip.file('main.tscn')!.async('string')).toMatch(/\[node name="Town" parent="World\/Sites\/Site\d+" instance=/)
   expect(await zip.file('README.txt')!.async('string')).toContain('Editable terrain')
 
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = test.info().outputPath('godot-wuxia-editable')
   await extractZip(zip, dir)
   const imported = await runGodot(['--headless', '--path', dir, '--import'])

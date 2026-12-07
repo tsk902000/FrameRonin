@@ -14,7 +14,7 @@ interface Props {
   onChange: <K extends keyof WorldOptions>(key: K, value: WorldOptions[K]) => void
   /** A world refined in the Terrain Editor: generated on its own grid; its regions may still use the detail grid. */
   refined?: boolean
-  /** The export includes the Godot editor add-on: its FrameRoninTerrain is one mesh, never region-tiled. */
+  /** The export includes the Godot editor add-on: its SpriteBookTerrain is one mesh, never region-tiled. */
   editable?: boolean
 }
 

@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const COLORS = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [128, 64, 0], [64, 0, 128]]
 
 async function enter(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Free Sequence', exact: true }).click()
 }
@@ -212,7 +212,7 @@ test('quantizes to a shared palette, shifts hue, resizes with a size preview and
   expect(Object.keys(json.frames)).toEqual(Array.from({ length: 8 }, (_, i) => `walk_cycle_00${i}`))
   expect(json.frames.walk_cycle_005).toEqual({ frame: { x: 4, y: 4, w: 4, h: 4 }, rotated: false, trimmed: false,
     spriteSourceSize: { x: 0, y: 0, w: 4, h: 4 }, sourceSize: { w: 4, h: 4 }, duration: 100 })
-  expect(json.meta).toEqual({ app: 'FrameRonin', version: '1.0', image: 'walk_cycle.png', format: 'RGBA8888', size: { w: 16, h: 8 }, scale: '1',
+  expect(json.meta).toEqual({ app: 'SpriteBook', version: '1.0', image: 'walk_cycle.png', format: 'RGBA8888', size: { w: 16, h: 8 }, scale: '1',
     frameTags: [{ name: 'walk_cycle', from: 0, to: 7, direction: 'forward' }] })
   const named = await decode(page, files.get('walk_cycle.png')!)
   expect([named.width, named.height]).toEqual([16, 8])
@@ -324,8 +324,8 @@ test('hands the sheet to Sheet Pro (embedded, with its grid) and the stash', asy
   await expect(page.getByLabel('Rows M')).toHaveValue('2')
 })
 
-// ---------- loop range + Godot example (set FRAMERONIN_GODOT to a Godot 4 console binary to run it) ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+// ---------- loop range + Godot example (set SPRITEBOOK_GODOT to a Godot 4 console binary to run it) ----------
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
   return new Promise(resolve => execFile(GODOT, args, { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) =>
@@ -359,7 +359,7 @@ test('sets a loop with markers and downloads a Godot example that replays it', a
   expect(await zip.file('loop_player.gd')!.async('string')).toContain('const LOOP_COUNT := 3')
   expect(await zip.file('sequence.tres')!.async('string')).toContain('"name": &"sequence"')
 
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = testInfo.outputPath('godot-sequence')
   for (const file of Object.values(zip.files)) {
     const target = join(dir, file.name)

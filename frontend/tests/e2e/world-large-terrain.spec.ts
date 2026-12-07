@@ -1,7 +1,7 @@
 // Large terrain: the world generator on the 513/1025 detail grid (large output) with stage progress and time and
 // memory guards, refined worlds tiled on the detail grid, the near-region preview in the Godot editor, tiled navigation,
 // shadow-only impostors for far vegetation levels, and GLB plant assets that keep Godot's automatic mesh LODs.
-// Godot runs need FRAMERONIN_GODOT (a Godot 4 console binary).
+// Godot runs need SPRITEBOOK_GODOT (a Godot 4 console binary).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -26,7 +26,7 @@ import { regionPlanForOptions } from '../../src/lib/worldRegionPlan'
 import { regionGrid, resampleNearest } from '../../src/lib/worldRegions'
 import { ROAD_NONE, WATER_SEA, type GeneratedWorld } from '../../src/lib/worldTypes'
 
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 300_000
 const GODOT_ERRORS = /SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error/
 const hasGodot = () => Boolean(GODOT) && existsSync(GODOT)
@@ -269,7 +269,7 @@ test('tiled exports carry the editor preview, tiled navigation, impostor metadat
 // ---------- World Generator page ----------
 
 async function openWorldGenerator(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Feature index', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terrain plugin', exact: true }).click()
@@ -343,7 +343,7 @@ test('Godot runs a large-output world: fine-grid regions, tiled navigation acros
   const assets: PlantAssets = withAsset({}, makePlantAsset('conifer', 'mesh', 'tree.glb', await denseTreeGlb()))
   expect(world.vegetation.some(v => v.kind === 'conifer')).toBe(true)
   const zip = await JSZip.loadAsync(await (await worldProject(world, { vegetation: { assets, shadowImpostors: true } })).arrayBuffer())
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   const [a, b] = pair!
   await runtimeSmoke(zip, test.info().outputPath('godot-large-output'), {
@@ -364,7 +364,7 @@ test('Godot streams a 4096 large-output world generated on the 1025 grid, with n
   expect(worldRegionPlan(world)).toMatchObject({ count: 16, cells: 64, side: 1025, detail: false })
   const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
   expect(zip.file('world/regions/heights.f32'), 'the generator grid is the mesh grid, so TerrainData reads terrain.project.json').toBeNull()
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   await runtimeSmoke(zip, test.info().outputPath('godot-large-4096'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', environment: 'Environment',
@@ -387,7 +387,7 @@ test('Godot runs a refined world on the detail grid: holes cut where TerrainData
   expect(manifest).toMatchObject({ count: 2, cells: 256, side: 513, detail: true })
   expect(manifest.regions.map((r: { holes: boolean }) => r.holes)).toEqual([true, false, false, false])
   expect(zip.file('world/regions/heights.f32')).not.toBeNull()
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const site = world.sites[0], entrance = site.entrances[0] ?? { x: site.x + site.footprint.radius, z: site.z }
   await runtimeSmoke(zip, test.info().outputPath('godot-refined-detail'), {
     scene: 'res://overview.tscn', terrain: 'World', mesh: 'Terrain', environment: 'Environment',
@@ -404,7 +404,7 @@ test('the Godot editor shows the near terrain regions around its camera without 
   const world = generateWorld({ seed: 'Preview ridge', side: 65, span: 1024, density: 0, regionTiles: 8 })
   expect(worldRegionPlan(world)).toMatchObject({ count: 8, cells: 8 })
   const zip = await JSZip.loadAsync(await (await worldProject(world)).arrayBuffer())
-  test.skip(!hasGodot(), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!hasGodot(), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   const dir = test.info().outputPath('godot-region-preview')
   await extractZip(zip, dir)
   await cp('tests/fixtures/godot/region_preview_selftest', join(dir, 'addons', 'region_preview_selftest'), { recursive: true })

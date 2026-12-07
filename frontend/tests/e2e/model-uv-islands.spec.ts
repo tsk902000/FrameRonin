@@ -83,7 +83,7 @@ for (const blocked of [false, true])
   test(
     'UV island export ' + (blocked ? 'rejects new overlap' : 'aligns only tilted island'),
     async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+      await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
       await page.goto('/')
       await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
       const { bytes, uv } = await fixture(blocked)
@@ -146,7 +146,7 @@ test('dense overlapping triangles report a partial scan', async ({ page }) => {
       .setArray(Uint16Array.from({ length: 1800 }, (_, i) => i % 3)),
   )
   doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(prim)))
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   await page
@@ -174,7 +174,7 @@ test('straightening exports connected horizontal and vertical edges and reports 
     [0.11, 0.5],
   ].entries())
     uv.setElement(i, p)
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
   await page.goto('/')
   await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
   const file = page.locator('input[type=file]:not([webkitdirectory])').first()
@@ -244,7 +244,7 @@ for (const thin of [false, true])
         return canvas.toDataURL().split(',')[1]
       })
       prim.getMaterial()!.getBaseColorTexture()!.setImage(Buffer.from(image, 'base64'))
-      await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+      await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
       await page.goto('/')
       await page.getByRole('button', { name: 'HD-2D Model Optimizer', exact: true }).click()
       const file = page.locator('input[type=file]:not([webkitdirectory])').first()

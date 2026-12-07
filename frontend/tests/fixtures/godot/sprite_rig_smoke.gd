@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless smoke test for a FrameRonin Spine lab Godot export.
+## Headless smoke test for a SpriteBook Spine lab Godot export.
 ## Run: godot --headless --path <project> --script res://sprite_rig_smoke.gd
 ## Checks that the rig scene loads, keeps the setup scale and hidden parts,
 ## and that the scale track of the animation actually changes the bone.

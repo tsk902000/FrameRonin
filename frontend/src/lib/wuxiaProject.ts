@@ -1,5 +1,5 @@
 // Wuxia Dream project: one seed shared by the world, the town and the roster.
-// The saved JSON ("frameronin-wuxia-dream") round-trips all three steps and is validated field by field when it is
+// The saved JSON ("spritebook-wuxia-dream") round-trips all three steps and is validated field by field when it is
 // loaded. Version 2 adds an optional terrain refined in the Terrain Editor (written compactly on one line, with exact
 // 32-bit heights); version 3 is the same with more than 16 material slots in that terrain. Version 4 adds the town
 // sites pinned in a refined terrain and the plant assets of the Asset Dock (one compact line). The writer uses the
@@ -61,7 +61,7 @@ export interface WuxiaProject {
   assets?: PlantAssets
 }
 
-export const WUXIA_PROJECT_FORMAT = 'frameronin-wuxia-dream'
+export const WUXIA_PROJECT_FORMAT = 'spritebook-wuxia-dream'
 /** Version 1 projects are small; a refined terrain with paint layers and plants, and plant assets, need more room. */
 export const MAX_WUXIA_PROJECT_BYTES = 8 * 1024 * 1024
 /** Newest saved version. */

@@ -12,7 +12,7 @@ export interface StashItem {
   name?: string
 }
 
-const STORAGE_KEY = 'frameronin_stash'
+const STORAGE_KEY = 'spritebook_stash'
 
 async function urlToDataUrl(url: string): Promise<string> {
   if (url.startsWith('data:')) return url

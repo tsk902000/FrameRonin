@@ -88,11 +88,11 @@ async function decodePixels(page: Page, png: Buffer, points: Array<[number, numb
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('frameronin_lang', 'en'))
+  await page.addInitScript(() => localStorage.setItem('spritebook_lang', 'en'))
 })
 
 // ---------- schema and archive ----------
-test('validates frameronin-npc/1 entries strictly and reports every library problem', async () => {
+test('validates spritebook-npc/1 entries strictly and reports every library problem', async () => {
   const good = entry('hero', 'Hero')
   expect(validateNpcEntry(good).issues).toEqual([])
   expect(readNpcEntry(JSON.parse(JSON.stringify(good)))).toEqual(good)
@@ -309,8 +309,8 @@ test('imports a library ZIP with per-entry problems, filters cards and exports a
   await page.getByRole('button', { name: 'Export library ZIP' }).click()
   const exported = await scanNpcLibrary(await zipSource(new Uint8Array(await readFile(await (await libraryDownload).path()))))
   expect(exported.map(item => [item.path, item.issues.length]).sort()).toEqual([
-    ['FrameRonin-NPC-Library/village/bandit/npc.json', 0], ['FrameRonin-NPC-Library/village/companion/npc.json', 0],
-    ['FrameRonin-NPC-Library/village/hero/npc.json', 0]])
+    ['SpriteBook-NPC-Library/village/bandit/npc.json', 0], ['SpriteBook-NPC-Library/village/companion/npc.json', 0],
+    ['SpriteBook-NPC-Library/village/hero/npc.json', 0]])
 
   // Re-importing keeps the NPCs already in the library unless replacing is chosen.
   const reimport = async () => page.getByLabel('Import library ZIP').setInputFiles({ name: 'library.zip', mimeType: 'application/zip', buffer: await libraryZip() })
@@ -323,8 +323,8 @@ test('imports a library ZIP with per-entry problems, filters cards and exports a
   await expect(openButtons).toHaveCount(3)
 })
 
-// ---------- exported levels in Godot (set FRAMERONIN_GODOT to a Godot 4 console binary) ----------
-const GODOT = process.env.FRAMERONIN_GODOT ?? ''
+// ---------- exported levels in Godot (set SPRITEBOOK_GODOT to a Godot 4 console binary) ----------
+const GODOT = process.env.SPRITEBOOK_GODOT ?? ''
 const GODOT_TIMEOUT_MS = 120_000
 
 function runGodot(args: string[]): Promise<{ code: number; output: string }> {
@@ -342,7 +342,7 @@ async function extractZip(zip: JSZip, dir: string): Promise<void> {
 }
 
 test('runs the exported 2D and 3D demo levels headless with one HUD that resets on reload', async ({ page }, testInfo) => {
-  test.skip(!GODOT || !existsSync(GODOT), 'Set FRAMERONIN_GODOT to a Godot 4 console binary')
+  test.skip(!GODOT || !existsSync(GODOT), 'Set SPRITEBOOK_GODOT to a Godot 4 console binary')
   test.setTimeout(6 * GODOT_TIMEOUT_MS)
   await openStudio(page)
   await importLibrary(page)
@@ -428,12 +428,12 @@ test('registers a Full Action 2000 result with its timed clips into the NPC libr
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download NPC folder ZIP' }).click()
   const zip = await JSZip.loadAsync(await readFile(await (await downloading).path()))
-  const npc = readNpcEntry(JSON.parse(await zip.file('FrameRonin-NPC-Library/npc2000/courier/npc.json')!.async('string')))
+  const npc = readNpcEntry(JSON.parse(await zip.file('SpriteBook-NPC-Library/npc2000/courier/npc.json')!.async('string')))
   expect(Object.keys(npc.clips)).toEqual(['special', '奔跑_朝左'])
   expect(npc.clipMap).toEqual({ run: '奔跑_朝左' })
   expect(npc.clips.special).toEqual({ fps: 8, loop: false, frames: [{ x: 11, y: 3, w: 9, h: 8, duration: 0.25 }, { x: 1, y: 2, w: 7, h: 6 }] })
   expect(npc.pivot).toEqual({ x: 4, y: 6 })
-  expect(await zip.file('FrameRonin-NPC-Library/npc2000/courier/sprite.png')!.async('nodebuffer')).toEqual(png)
+  expect(await zip.file('SpriteBook-NPC-Library/npc2000/courier/sprite.png')!.async('nodebuffer')).toEqual(png)
 })
 
 // ---------- HD-2D Character Sheets hand-off (Godot export panel without a preview) ----------
