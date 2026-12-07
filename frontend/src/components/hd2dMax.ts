@@ -1,6 +1,7 @@
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { createWorkflowNode, runWorkflowOnBlob } from '../lib/roninProWorkflow'
 import { downsampleModeCrisp } from '../lib/pixelScale'
+import { cleanMaxSheet, type MaxCleanReport } from '../lib/maxSheetClean'
 
 export const maxCopy = {
   en: {
@@ -10,6 +11,7 @@ export const maxCopy = {
     original: 'Download original generated image',
     referenceLimit: 'Each Max reference must be a valid PNG, JPEG or WebP up to 4 MiB and 16 million pixels.',
     description: 'Character description', noWeapons: 'No weapons', palette: 'Limit exported atlas to 64 colors',
+    autoClean: 'Auto clean generated sheets (remove the background, put pose rows in place, crisp pixels)',
     poseGuide: 'Attach mannequin pose guide (recommended for accurate cell poses & animations)',
     import: 'Import completed Max+1 PNG', convert: 'Convert Max+1 to Max+2',
     error: 'Choose a complete 384×832 PNG up to 4 MiB.', download: 'Download atlas PNG',
@@ -23,6 +25,7 @@ export const maxCopy = {
     original: '下载生成原图',
     referenceLimit: '每张 Max 参考图必须为有效的 PNG、JPEG 或 WebP，不超过 4 MiB 和 1600 万像素。',
     description: '角色描述', noWeapons: '无武器', palette: '将导出图集限制为 64 色',
+    autoClean: '自动整理生成的图集（去除背景、把动作行放回原位、像素锐利化）',
     poseGuide: '附带标准人偶动作参考图（强烈推荐，保证每格动作、朝向与空位准确）',
     import: '导入已完成的 Max+1 PNG', convert: '将 Max+1 转生为 Max+2',
     error: '请选择完整的 384×832 PNG，大小不超过 4 MiB。', download: '下载 PNG 图集',
@@ -36,6 +39,7 @@ export const maxCopy = {
     original: '生成した元画像を保存',
     referenceLimit: '各 Max 参照画像には、4 MiB 以下かつ1600万画素以下の PNG、JPEG、WebP を指定してください。',
     description: 'キャラクターの説明', noWeapons: '武器なし', palette: '書き出すアトラスを64色に減色',
+    autoClean: '生成したシートを自動で整える（背景を除去、ポーズ行を元の位置へ、ピクセルをくっきり）',
     poseGuide: '標準マネキンポーズガイドを添付（推奨・各セルの動作と向きを安定化）',
     import: '完成した Max+1 PNG を読み込む', convert: 'Max+1 を Max+2 に変換',
     error: '4 MiB 以下の完全な 384×832 PNG を選択してください。', download: 'アトラス PNG を保存',
@@ -234,8 +238,45 @@ export async function normalizeGridSheetIfMismatched(file: File, columns: number
   } finally { image.close() }
 }
 
-export async function normalizeMaxSheet(file: File, columns: number, rows: number, limitPalette: boolean) {
+function checkMaxLayout(columns: number, rows: number): void {
   if (!((columns === 6 && rows === 13) || (columns === 10 && rows === 14))) throw new Error('Invalid Max layout')
+}
+
+const maxFileName = (columns: number) => columns === 6 ? 'max-plus-1.png' : 'max-plus-2.png'
+
+/**
+ * Cleans an AI-generated Max sheet: removes the background, puts each pose row on its layout row and redraws
+ * every frame crisply into 64-pixel cells. The report says what was removed, moved and missing.
+ */
+export async function cleanMaxSheetFile(file: File, columns: number, rows: number, limitPalette: boolean): Promise<{ file: File; report: MaxCleanReport }> {
+  checkMaxLayout(columns, rows)
+  const bitmap = await decodeBoundedRaster(file, 20 * 1024 * 1024, 32 * 1024 * 1024)
+  let source: ImageData
+  try {
+    if (bitmap.width < columns || bitmap.height < rows) throw new Error('Image too small for the selected grid')
+    const read = document.createElement('canvas')
+    read.width = bitmap.width
+    read.height = bitmap.height
+    const context = read.getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('Canvas unavailable')
+    context.drawImage(bitmap, 0, 0)
+    source = context.getImageData(0, 0, bitmap.width, bitmap.height)
+  } finally { bitmap.close() }
+  const { image, report } = await cleanMaxSheet(source, columns, rows, { method: 'box', colors: limitPalette ? 64 : 0 })
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas unavailable')
+  context.putImageData(image, 0, 0)
+  const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
+  return { file: new File([png], maxFileName(columns), { type: 'image/png' }), report }
+}
+
+/** Fits an AI-generated sheet into the Max grid; with `autoClean` off it keeps the earlier cell-by-cell resampling. */
+export async function normalizeMaxSheet(file: File, columns: number, rows: number, limitPalette: boolean, autoClean = true) {
+  if (autoClean) return (await cleanMaxSheetFile(file, columns, rows, limitPalette)).file
+  checkMaxLayout(columns, rows)
   const image = await decodeBoundedRaster(file, 20 * 1024 * 1024, 32 * 1024 * 1024)
   try {
     if (image.width < columns || image.height < rows) throw new Error('Image too small for the selected grid')
@@ -356,6 +397,6 @@ export async function normalizeMaxSheet(file: File, columns: number, rows: numbe
       node.params = { ...node.params, qColors: 64, qDelta: 0 }
       png = await runWorkflowOnBlob(png, [node])
     }
-    return new File([png], columns === 6 ? 'max-plus-1.png' : 'max-plus-2.png', { type: 'image/png' })
+    return new File([png], maxFileName(columns), { type: 'image/png' })
   } finally { image.close() }
 }

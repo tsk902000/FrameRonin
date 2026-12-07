@@ -52,7 +52,7 @@ export default function OperationGuide({open,close,launch}: {open:boolean; close
   const specialLabels: Record<Exclude<GuideLink,number>,Translation> = {
     alignment:['Pixel alignment','像素对齐','ピクセル整列'], zombieB1:['Zombie B1','僵尸 B1','ゾンビ B1'],
     zombieB2:['Zombie B2','僵尸 B2','ゾンビ B2'], v23:['V2.3OT','V2.3OT','V2.3OT'],
-    skill:['Agent skill','代理技能','エージェントスキル'], customActions:['One Image Custom','一图自定义','一枚絵カスタム'],
+    skill:['Agent skill','代理技能','エージェントスキル'], customActions:['Character Studio','角色工作室','キャラクタースタジオ'],
   }
   const nameOf = (link:GuideLink) => typeof link === 'number' ? inventory.find(row=>row.id===link)![lang] : specialLabels[link][index]
   const title = ['Operation guide','使用说明','操作ガイド'][index]

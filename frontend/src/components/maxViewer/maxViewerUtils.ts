@@ -59,6 +59,33 @@ export function timedClips(data: MotionData): ViewerClip[] {
   return data.animations.map(clip => ({ label: clip.label, frames: clip.frames.map(frame => ({ ...frame })) }))
 }
 
+/** Pixels that must differ from the cell's corner before a frame counts as drawn (ignores stray specks). */
+const MIN_CONTENT_PIXELS = 6
+
+/** True when the rectangle holds a drawing: enough pixels differ from its top-left pixel, whether the background is transparent or a flat colour. */
+export function frameHasContent(image: ImageData, frame: ViewerFrame): boolean {
+  const x0 = Math.max(0, frame.x), y0 = Math.max(0, frame.y)
+  const x1 = Math.min(image.width, frame.x + frame.width), y1 = Math.min(image.height, frame.y + frame.height)
+  if (x1 <= x0 || y1 <= y0) return false
+  const d = image.data
+  const base = (y0 * image.width + x0) * 4
+  let differing = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * image.width + x) * 4
+    const alphaGap = Math.abs(d[i + 3]! - d[base + 3]!)
+    const colourGap = d[i + 3]! >= 128 && d[base + 3]! >= 128
+      ? Math.abs(d[i]! - d[base]!) + Math.abs(d[i + 1]! - d[base + 1]!) + Math.abs(d[i + 2]! - d[base + 2]!) : 0
+    if ((alphaGap >= 128 || colourGap > 48) && ++differing >= MIN_CONTENT_PIXELS) return true
+  }
+  return false
+}
+
+/** Clips without their empty cells; clips with no drawn frame at all are left out. */
+export function withoutBlankFrames(clips: readonly ViewerClip[], image: ImageData): ViewerClip[] {
+  return clips.map(clip => ({ ...clip, frames: clip.frames.filter(frame => frameHasContent(image, frame)) }))
+    .filter(clip => clip.frames.length > 0)
+}
+
 /** Frame `tick` of one clip, or of all clips played back to back when `clip` is null. */
 export function clipFrame(clips: readonly ViewerClip[], clip: number | null, tick: number): ({ clip: number } & ViewerFrame) | null {
   if (!clips.length) return null

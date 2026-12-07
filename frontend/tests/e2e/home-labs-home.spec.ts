@@ -60,15 +60,18 @@ test('periodic table places all tiles on the 18-column grid, filters by legend c
   expect(await page.evaluate(() => sessionStorage.getItem('frameronin.periodic-home'))).toBeNull()
 })
 
-test('shortcut guide stays visible, remembers its collapsed state and W opens the full pixel page', async ({ page }) => {
+test('shortcut guide starts folded, remembers being opened and W opens the full pixel page', async ({ page }) => {
   await home(page)
   const guide = page.getByRole('complementary', { name: 'Home shortcuts' })
   await expect(guide).toBeVisible()
-  await expect(guide.locator('li').filter({ hasText: /^W/ })).toContainText('Pixel image transform & optimize')
-  await guide.getByRole('button', { name: 'Hide shortcuts' }).click()
   await expect(guide.getByRole('button', { name: 'Show shortcuts' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(guide.locator('li').first()).toBeHidden()
+  await guide.getByRole('button', { name: 'Show shortcuts' }).click()
+  await expect(guide.locator('li').filter({ hasText: /^W/ })).toContainText('Pixel image transform & optimize')
   await page.reload()
-  await expect(guide.getByRole('button', { name: 'Show shortcuts' })).toBeVisible()
+  await expect(guide.getByRole('button', { name: 'Hide shortcuts' })).toHaveAttribute('aria-expanded', 'true')
+  await guide.getByRole('button', { name: 'Hide shortcuts' }).click()
+  await page.reload()
   await expect(guide.locator('li').first()).toBeHidden()
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('KeyW')

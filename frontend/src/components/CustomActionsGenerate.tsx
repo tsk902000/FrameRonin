@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PictureOutlined } from '@ant-design/icons'
 import { AutoComplete, Button, Checkbox, Flex, Input, InputNumber, Select, Switch, Typography, message } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { CATALOG_BY_ID } from '../lib/customActions/catalog'
 import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
 import { CELL_SIZES, MAX_JOB_ROWS, planJobs, totalFrames, type AtlasRow, type GenerationSettings } from '../lib/customActions/jobs'
 import { localMatteAvailable } from '../lib/localMatte'
-import { BACKGROUND_COLORS, compressReference, parseBackground, ReferenceError, REFERENCE_TYPES } from '../lib/customActions/reference'
+import { BACKGROUND_COLORS, compressReference, parseBackground, ReferenceError, REFERENCE_TYPES, referencePrompt } from '../lib/customActions/reference'
 import type { CustomResult } from '../lib/customActions/result'
 import { AgentRunner, JobRow } from './CustomActionsJobs'
+import CustomActionsReferencePicker from './CustomActionsReferencePicker'
 import { useRunDraft, type RunContext } from './customActionsRun'
 import { entryPrompt, jobReferences, useCustomActionJobs, type JobEntry } from './useCustomActionJobs'
 
@@ -18,11 +20,22 @@ interface Props {
   weaponMode: boolean
   onWeaponMode: (value: boolean) => void
   onResult: (result: CustomResult) => void
+  /** The Actions step: ready-made sets, the chosen actions and the catalogue. */
+  actions: ReactNode
 }
 
-function ReferencePicker({ copy, reference, onChange }: { copy: CustomCopy; reference?: File; onChange: (file?: File) => void }) {
+interface ReferenceProps {
+  copy: CustomCopy
+  reference?: File
+  onChange: (file?: File) => void
+  /** Generates a three-view reference of the described character first. */
+  onGenerate: () => void
+}
+
+function ReferencePicker({ copy, reference, onChange, onGenerate }: ReferenceProps) {
   const input = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
+  const [picking, setPicking] = useState(false)
   async function pick(file: File) {
     try {
       const compressed = await compressReference(file)
@@ -34,20 +47,36 @@ function ReferencePicker({ copy, reference, onChange }: { copy: CustomCopy; refe
       void message.error(code === 'type' ? copy.referenceType : code === 'compress' ? copy.referenceCompress : copy.referenceDecode)
     }
   }
-  return <Flex gap={8} wrap align="center">
-    <Button icon={<PictureOutlined />} onClick={() => input.current?.click()}>{copy.reference}</Button>
+  return <Flex vertical gap={6}>
+    <Flex gap={6} wrap>
+      <Button onClick={onGenerate}>{copy.generateReference}</Button>
+      <Button onClick={() => setPicking(true)}>{copy.pickReference}</Button>
+      <Button icon={<PictureOutlined />} title={copy.referenceHint} onClick={() => input.current?.click()}>{copy.reference}</Button>
+    </Flex>
+    <CustomActionsReferencePicker open={picking} onClose={() => setPicking(false)} onPick={file => void pick(file)} />
     <input ref={input} type="file" hidden accept={REFERENCE_TYPES.join(',')} aria-label={copy.reference} onChange={event => {
       const file = event.currentTarget.files?.[0]
       event.currentTarget.value = ''
       if (file) void pick(file)
     }} />
-    {reference && <><Typography.Text>{reference.name} · {Math.ceil(reference.size / 1024)} KB</Typography.Text>
-      <Button type="link" size="small" onClick={() => { setNote(''); onChange(undefined) }}>{copy.removeReference}</Button></>}
-    <Typography.Text type="secondary">{note || copy.referenceHint}</Typography.Text>
+    {reference && <Flex gap={6} wrap align="center"><Typography.Text>{reference.name} · {Math.ceil(reference.size / 1024)} KB</Typography.Text>
+      <Button type="link" size="small" onClick={() => { setNote(''); onChange(undefined) }}>{copy.removeReference}</Button></Flex>}
+    {note && <Typography.Text type="secondary">{note}</Typography.Text>}
   </Flex>
 }
 
-export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, onWeaponMode, onResult }: Props) {
+/** The large reference beside the steps, so the character every batch copies stays in view. */
+function ReferencePreview({ copy, reference }: { copy: CustomCopy; reference?: File }) {
+  const url = useMemo(() => reference ? URL.createObjectURL(reference) : '', [reference])
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  return url ? <figure className="ca-reference"><img src={url} alt={copy.referencePreview} /></figure> : null
+}
+
+/**
+ * One Image Custom as three steps on the left (character, actions, generate) and the output on the right
+ * (reference, batches), so the whole setup fits on one screen.
+ */
+export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, onWeaponMode, onResult, actions }: Props) {
   const { lang } = useLanguage()
   const copy = CUSTOM_COPY[lang]
   const { openGenerator } = useAgentImageGenerator()
@@ -58,11 +87,13 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
   const [keyBackground, setKeyBackground] = useRunDraft('keyBackground', true)
   const [aiCutout, setAiCutout] = useRunDraft('aiCutout', false)
   const [cell, setCell] = useRunDraft<number>('cell', 96)
-  const [rowsPerJob, setRowsPerJob] = useRunDraft('rowsPerJob', 6)
+  // Two actions per batch: each frame gets far more pixels than in one big sheet, and a bad batch is cheap to redo.
+  const [rowsPerJob, setRowsPerJob] = useRunDraft('rowsPerJob', 2)
   const [perAction, setPerAction] = useRunDraft('perAction', false)
+  const [caster, setCaster] = useRunDraft('caster', false)
   const [building, setBuilding] = useState(false)
   const parsed = parseBackground(background)
-  const settings: GenerationSettings = { description, background: parsed?.hex ?? '#00ff00', backgroundName: parsed?.name ?? 'green', weaponMode }
+  const settings: GenerationSettings = { description, background: parsed?.hex ?? '#00ff00', backgroundName: parsed?.name ?? 'green', weaponMode, caster }
   const cleanup = useMemo(() => ({ keyBackground, aiCutout, background: parsed?.hex ?? '#00ff00' }), [keyBackground, aiCutout, parsed?.hex])
   const plans = useMemo(() => planJobs(rows, rowsPerJob, perAction), [rows, rowsPerJob, perAction])
   const context: RunContext = { rows, plans, maxPlusOne, cell, cleanup, settings, reference, title: copy.title }
@@ -71,7 +102,9 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
   // Max+1 can be generated on its own; catalogue actions are optional when it is ticked.
   const ready = (!!rows.length || maxPlusOne) && !!parsed && (!!description.trim() || !!reference)
   const titleFor = (entry: JobEntry) => entry.plan ? fill(copy.jobSummary, { index: entry.index + 1, rows: entry.plan.rows.length, columns: entry.plan.columns }) : copy.maxJob
-  const runLabel = maxPlusOne ? (rows.length ? copy.maxAndActions : copy.maxOnly) : copy.runAll
+  const runLabel = maxPlusOne ? (rows.length ? copy.maxAndActions : copy.maxOnly)
+    : plans.length > 1 ? fill(copy.runBatches, { n: rows.length, m: plans.length })
+    : rows.length === 1 ? copy.runOne : fill(copy.runActions, { n: rows.length })
 
   // A result finished in the background (also while this page was closed) opens as soon as the page shows it.
   useEffect(() => {
@@ -89,6 +122,18 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
     try { await jobs.assemble() } finally { setBuilding(false) }
   }
 
+  function generateReference() {
+    if (!description.trim()) {
+      void message.warning(copy.referenceNeedsDescription)
+      return
+    }
+    openGenerator({
+      title: copy.referenceDialog,
+      initialPrompt: referencePrompt(description, settings.background, settings.backgroundName, caster),
+      onUseImage: async file => setReference(await compressReference(file)),
+    })
+  }
+
   async function openDialog(entry: JobEntry) {
     const references = await jobReferences(entry, reference, weaponMode)
     openGenerator({
@@ -100,47 +145,71 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
   }
 
   const allDone = jobs.entries.length > 0 && jobs.entries.every(entry => jobs.states[entry.key]?.status === 'done')
-  return <section className="ca-section" aria-labelledby="ca-generate">
-    <Typography.Title level={4} id="ca-generate">{copy.generate}</Typography.Title>
-    <Flex vertical gap={10} align="stretch" style={{ maxWidth: 760 }}>
-      <label>{copy.description}<Input.TextArea aria-label={copy.description} rows={2} maxLength={600} value={description}
-        placeholder={copy.descriptionPlaceholder} onChange={event => setDescription(event.target.value)} /></label>
-      <ReferencePicker copy={copy} reference={reference} onChange={setReference} />
-      <Flex gap={12} wrap align="center">
-        <label>{copy.background} <AutoComplete aria-label={copy.background} value={background} onChange={setBackground} style={{ width: 180 }}
-          options={BACKGROUND_COLORS.map(color => ({ value: color.names[lang], label: `${color.names[lang]} · ${color.hex}` }))} /></label>
-        <span aria-hidden style={{ width: 20, height: 20, borderRadius: 4, border: '1px solid #9a8b78', background: parsed?.hex ?? 'transparent' }} />
-        <Typography.Text type={parsed ? 'secondary' : 'danger'}>{parsed ? copy.backgroundHint : copy.backgroundInvalid}</Typography.Text>
-      </Flex>
-      <Flex gap={16} wrap align="center">
-        <Checkbox checked={keyBackground} onChange={event => setKeyBackground(event.target.checked)}>{copy.keyBackground}</Checkbox>
-        <Checkbox checked={aiCutout} disabled={!localMatteAvailable()} onChange={event => setAiCutout(event.target.checked)} title={copy.aiCutoutLocal}>{copy.aiCutout}</Checkbox>
-      </Flex>
-      <Flex gap={16} wrap align="center">
-        <label>{copy.cell} <Select<number> aria-label={copy.cell} value={cell} onChange={setCell} style={{ width: 110 }}
-          options={CELL_SIZES.map(size => ({ value: size, label: `${size}×${size}` }))} /></label>
-        <label>{copy.rowsPerJob} <InputNumber aria-label={copy.rowsPerJob} min={1} max={MAX_JOB_ROWS} precision={0} value={rowsPerJob} disabled={perAction}
-          onChange={value => { if (value !== null) setRowsPerJob(value) }} /></label>
-        <Checkbox checked={perAction} onChange={event => setPerAction(event.target.checked)}>{copy.perAction}</Checkbox>
-      </Flex>
-      <Flex gap={8} align="center"><Switch aria-label={copy.weaponMode} checked={weaponMode} onChange={onWeaponMode} />
-        <Typography.Text strong>{copy.weaponMode}</Typography.Text></Flex>
-      <Typography.Text type="secondary">{copy.weaponModeHint}</Typography.Text>
-    </Flex>
-    <Typography.Title level={5}>{copy.jobs}</Typography.Title>
-    <Typography.Text>{fill(copy.total, { frames: totalFrames(rows), jobs: jobs.entries.length })}</Typography.Text>
-    {!ready && <Typography.Paragraph type="warning">{rows.length || maxPlusOne ? copy.needIdentity : copy.needSelection}</Typography.Paragraph>}
-    <Flex vertical gap={8} style={{ marginBlock: 12 }}>
-      {jobs.entries.map(entry => <JobRow key={entry.key} entry={entry} state={jobs.states[entry.key]} copy={copy} disabled={!ready || jobs.busy}
-        onGenerate={() => void openDialog(entry)} onImport={file => void accept(entry, file)} />)}
-    </Flex>
-    <AgentRunner copy={copy} busy={jobs.busy} disabled={!ready} onStop={jobs.stop} runLabel={runLabel}
-      onRun={(provider, token) => void jobs.runAll(provider, token, titleFor)} />
-    <Typography.Text type="secondary" className="custom-actions-caption">{copy.continueNote}</Typography.Text>
-    {jobs.error && <Typography.Paragraph type="danger" role="alert">{jobs.error}</Typography.Paragraph>}
-    <Flex gap={8} style={{ marginTop: 12 }}>
-      <Button disabled={!allDone || building} loading={building} onClick={() => void assemble()}>{copy.assemble}</Button>
-      <Button disabled={jobs.busy} onClick={jobs.reset}>{copy.resetJobs}</Button>
-    </Flex>
-  </section>
+  return <div className="ca-studio">
+    <div className="ca-steps">
+      <section className="ca-step" aria-labelledby="ca-step-character">
+        <Typography.Title level={5} id="ca-step-character">{copy.stepCharacter}</Typography.Title>
+        <label>{copy.description}<Input.TextArea aria-label={copy.description} rows={2} maxLength={600} value={description}
+          placeholder={copy.descriptionPlaceholder} onChange={event => setDescription(event.target.value)} /></label>
+        <ReferencePicker copy={copy} reference={reference} onChange={setReference} onGenerate={generateReference} />
+      </section>
+
+      <section className="ca-step" aria-labelledby="ca-step-actions">
+        <Typography.Title level={5} id="ca-step-actions">{copy.stepActions}</Typography.Title>
+        {actions}
+      </section>
+
+      <section className="ca-step" aria-labelledby="ca-generate">
+        <Typography.Title level={5} id="ca-generate">{copy.stepGenerate}</Typography.Title>
+        <Flex gap={8} align="center" title={copy.casterHint}><Switch aria-label={copy.caster} checked={caster} onChange={setCaster} />
+          <Typography.Text strong>{copy.caster}</Typography.Text></Flex>
+        <Flex gap={8} align="center" title={copy.weaponModeHint}><Switch aria-label={copy.weaponMode} checked={weaponMode} disabled={caster} onChange={onWeaponMode} />
+          <Typography.Text strong>{copy.weaponMode}</Typography.Text></Flex>
+        {!ready && <Typography.Text type="warning">{rows.length || maxPlusOne ? copy.needIdentity : copy.needSelection}</Typography.Text>}
+        <AgentRunner copy={copy} busy={jobs.busy} disabled={!ready} onStop={jobs.stop} runLabel={runLabel}
+          onRun={(provider, token) => void jobs.runAll(provider, token, titleFor)} />
+        <details className="ca-advanced">
+          <summary>{copy.advanced}</summary>
+          <Flex vertical gap={10} style={{ marginTop: 10 }}>
+            <Flex gap={8} wrap align="center">
+              <label>{copy.background} <AutoComplete aria-label={copy.background} value={background} onChange={setBackground} style={{ width: 160 }}
+                options={BACKGROUND_COLORS.map(color => ({ value: color.names[lang], label: `${color.names[lang]} · ${color.hex}` }))} /></label>
+              <span aria-hidden style={{ width: 20, height: 20, borderRadius: 4, border: '1px solid #9a8b78', background: parsed?.hex ?? 'transparent' }} />
+              <Typography.Text type={parsed ? 'secondary' : 'danger'}>{parsed ? copy.backgroundHint : copy.backgroundInvalid}</Typography.Text>
+            </Flex>
+            <Checkbox checked={keyBackground} onChange={event => setKeyBackground(event.target.checked)}>{copy.keyBackground}</Checkbox>
+            <Checkbox checked={aiCutout} disabled={!localMatteAvailable()} onChange={event => setAiCutout(event.target.checked)} title={copy.aiCutoutLocal}>{copy.aiCutout}</Checkbox>
+            <Flex gap={12} wrap align="center">
+              <label>{copy.cell} <Select<number> aria-label={copy.cell} value={cell} onChange={setCell} style={{ width: 110 }}
+                options={CELL_SIZES.map(size => ({ value: size, label: `${size}×${size}` }))} /></label>
+              <label>{copy.rowsPerJob} <InputNumber aria-label={copy.rowsPerJob} min={1} max={MAX_JOB_ROWS} precision={0} value={rowsPerJob} disabled={perAction}
+                onChange={value => { if (value !== null) setRowsPerJob(value) }} /></label>
+            </Flex>
+            <Checkbox checked={perAction} onChange={event => setPerAction(event.target.checked)}>{copy.perAction}</Checkbox>
+            <Typography.Text type="secondary">{copy.casterHint}</Typography.Text>
+            <Typography.Text type="secondary">{copy.weaponModeHint}</Typography.Text>
+          </Flex>
+        </details>
+      </section>
+    </div>
+
+    <div className="ca-output">
+      <ReferencePreview copy={copy} reference={reference} />
+      <section className="ca-step" aria-labelledby="ca-batches">
+        <Typography.Title level={5} id="ca-batches">{copy.batches}</Typography.Title>
+        <Typography.Text>{fill(copy.total, { frames: totalFrames(rows), jobs: jobs.entries.length })}</Typography.Text>
+        {rows.some(row => CATALOG_BY_ID.get(row.id)?.maxClip) && <Typography.Text type="secondary">{copy.max2Hint}</Typography.Text>}
+        <Flex vertical gap={8}>
+          {jobs.entries.map(entry => <JobRow key={entry.key} entry={entry} state={jobs.states[entry.key]} copy={copy} disabled={!ready || jobs.busy}
+            onGenerate={() => void openDialog(entry)} onImport={file => void accept(entry, file)} />)}
+        </Flex>
+        <Typography.Text type="secondary" className="custom-actions-caption">{copy.continueNote}</Typography.Text>
+        {jobs.error && <Typography.Paragraph type="danger" role="alert">{jobs.error}</Typography.Paragraph>}
+        <Flex gap={8}>
+          <Button disabled={!allDone || building} loading={building} onClick={() => void assemble()}>{copy.assemble}</Button>
+          <Button disabled={jobs.busy} onClick={jobs.reset}>{copy.resetJobs}</Button>
+        </Flex>
+      </section>
+    </div>
+  </div>
 }

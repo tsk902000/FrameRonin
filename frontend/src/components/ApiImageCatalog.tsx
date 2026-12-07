@@ -92,7 +92,7 @@ export default function ApiImageCatalog({ onBack, onFollowUp, onOpenSheetPro }: 
     </Flex>
     <Typography.Title level={4}>{l('Character action sheets','角色动作图集','キャラクターアクションシート')}</Typography.Title>
     <Flex gap={8} wrap><Button onClick={() => select('pro')}>{pro}</Button><Button onClick={() => select('battle')}>{battle}</Button>
-      <Button onClick={() => select('custom')}>{l('One Image Custom','一图自定义','一枚絵カスタム')}</Button>
+      <Button onClick={() => select('custom')}>{l('Character Studio','角色工作室','キャラクタースタジオ')}</Button>
       <Button onClick={() => select('weapon-config')}>{l('Weapon config','配武器','武器設定')}</Button></Flex>
     <Typography.Paragraph>{l('These local templates use your agent. The publisher offers separate enterprise NPC plugin editions.', '本地模板使用你的智能体。官网另提供企业版 NPC 插件专用模板。', 'ローカルテンプレートは選択したエージェントで実行します。公式版は企業向け NPC プラグイン利用者対象です。')}</Typography.Paragraph>
     <Typography.Title level={4}>{l('Template generation','模板生图','テンプレート生成')}</Typography.Title>

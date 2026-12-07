@@ -20,6 +20,43 @@ function encode(canvas: HTMLCanvasElement, type: string, quality: number) {
   return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality))
 }
 
+/** Prompt for a three-view character reference that every action sheet then copies. */
+export function referencePrompt(description: string, background: string, backgroundName: string, caster: boolean): string {
+  return [
+    `Create one character reference sheet for an HD-2D pixel-art game sprite: the same character three times in one row, evenly spaced on a flat, uniform ${backgroundName} (${background}) background.`,
+    'Left: front view facing the viewer. Middle: left profile. Right: back view. Full body, standing upright with relaxed arms, the same height and scale in all three.',
+    `Character: ${description.trim()}.`,
+    caster ? 'The character fights with spells and holds no weapon.' : '',
+    'Use authentic 16-bit/32-bit HD-2D JRPG pixel art: crisp 1px dark outline, limited palette, hard pixel edges, no anti-aliasing, and a large, readable face with clear eyes.',
+    'No text, labels, grid lines, borders, shadows or scenery.',
+  ].filter(Boolean).join('\n')
+}
+
+/** Smallest side of a sprite picked as the reference after whole-number enlargement. */
+const REFERENCE_SPRITE_SIDE = 256
+
+/** Crops one sprite with a small margin and enlarges it by a whole factor (crisp pixels) so it reads clearly as a reference. */
+export async function spriteReference(image: ImageData, box: { x0: number; y0: number; x1: number; y1: number }): Promise<File> {
+  const margin = 4
+  const x0 = Math.max(0, box.x0 - margin), y0 = Math.max(0, box.y0 - margin)
+  const x1 = Math.min(image.width, box.x1 + margin), y1 = Math.min(image.height, box.y1 + margin)
+  const w = x1 - x0, h = y1 - y0
+  const crop = document.createElement('canvas')
+  crop.width = w
+  crop.height = h
+  crop.getContext('2d')!.putImageData(image, -x0, -y0, x0, y0, w, h)
+  const factor = Math.max(1, Math.min(8, Math.ceil(REFERENCE_SPRITE_SIDE / Math.max(w, h))))
+  const out = document.createElement('canvas')
+  out.width = w * factor
+  out.height = h * factor
+  const ctx = out.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(crop, 0, 0, out.width, out.height)
+  const blob = await encode(out, 'image/png', 1)
+  if (!blob) throw new ReferenceError('compress')
+  return new File([blob], 'reference-sprite.png', { type: 'image/png' })
+}
+
 /**
  * Keeps a reference image at or below 300 KB. Larger files are downscaled and re-encoded as WebP
  * (falling back to JPEG when the browser has no WebP encoder).

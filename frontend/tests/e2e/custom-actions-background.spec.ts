@@ -44,11 +44,13 @@ test('sheets keep generating after leaving One Image Custom and the result opens
     await held
     await route.fulfill({ contentType: 'image/png', body: await sheet(page, Number(columns), Number(rows)) })
   })
+  await page.getByRole('button', { name: 'Browse all actions' }).click()
   await page.getByRole('button', { name: 'Idle · down', exact: true }).click()
+  await page.locator('.ant-drawer').filter({ hasText: 'Action selection' }).getByRole('button', { name: 'Close' }).click()
   await page.getByLabel('Character description').fill('Courier')
   await expect(page.getByText('Generation keeps running if you leave this page; come back to see its progress.')).toBeVisible()
   await page.getByLabel('Local connection token').fill('fixture-token')
-  await page.getByRole('button', { name: 'Run all with local agent' }).click()
+  await page.getByRole('button', { name: 'Generate 1 action' }).click()
   await expect(page.locator('.ca-job[data-job="1"]')).toHaveAttribute('data-status', 'running')
   const job = page.getByRole('region', { name: 'Background image jobs' }).getByRole('group', { name: /^#1 Sheet 1 · 1 rows × \d+ columns$/ })
   await expect(job).toHaveAttribute('data-job-status', 'running')
@@ -59,7 +61,7 @@ test('sheets keep generating after leaving One Image Custom and the result opens
   await expect(job).toHaveAttribute('data-job-status', 'done')
   await expect(job).toContainText('Added to the tool')
 
-  await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
+  await page.getByRole('button', { name: 'Character Studio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Result · Courier' })).toBeVisible()
   await expect(page.locator('.ca-job[data-job="1"]')).toHaveAttribute('data-status', 'done')
   await expect(page.locator('[data-recent]').filter({ hasText: 'Courier' })).toHaveCount(1)

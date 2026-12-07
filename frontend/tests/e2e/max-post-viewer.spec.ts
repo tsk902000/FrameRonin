@@ -188,7 +188,10 @@ test('Max result: post-processing panel, viewer zoom and background, action play
   expect(await decodeAlpha(page, await downloadLink(page, 'Download atlas PNG'), [[15, 15]])).toEqual([255])
 })
 
-/** Alpha at two sheet points of every job's stored file, read back from the persisted batch plan. */
+/**
+ * Alpha of every job's stored file at the red square (erased in these tests) and the dark square (kept),
+ * read back from the persisted batch plan. The green background is already gone after the automatic clean.
+ */
 function storedAlpha(page: Page) {
   return page.evaluate(async () => {
     const path = '/src/lib/hd2dMaxBatch.ts'
@@ -202,7 +205,7 @@ function storedAlpha(page: Page) {
       canvas.height = bitmap.height
       const ctx = canvas.getContext('2d')!
       ctx.drawImage(bitmap, 0, 0)
-      return [ctx.getImageData(300, 700, 1, 1).data[3], ctx.getImageData(15, 15, 1, 1).data[3]]
+      return [ctx.getImageData(15, 15, 1, 1).data[3], ctx.getImageData(101, 101, 1, 1).data[3]]
     }))
   })
 }
@@ -227,7 +230,7 @@ test('Max batch results: retrying an earlier failed job shifts the list without 
   await viewer.getByText('Whole image same colour', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
   await page.getByTitle('100%').last().click()
-  await clickPixel(page, viewer, '002-Smith-max1.png', 2, 2)
+  await clickPixel(page, viewer, '002-Smith-max1.png', 12, 12)
   await expect(viewer.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
   await expect.poll(() => storedAlpha(page)).toEqual([null, [0, 255]])
 
@@ -259,7 +262,7 @@ test('Max batch results: viewer pages through finished sheets, erases into the s
   await viewer.getByText('Whole image same colour', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
   await page.getByTitle('100%').last().click()
-  await clickPixel(page, viewer, '002-Smith-max1.png', 2, 2)
+  await clickPixel(page, viewer, '002-Smith-max1.png', 12, 12)
   await expect(viewer.getByText(/^Erased \d+ pixels$/)).toBeVisible()
   await expect.poll(() => page.evaluate(async () => {
     const path = '/src/lib/hd2dMaxBatch.ts'
@@ -271,7 +274,7 @@ test('Max batch results: viewer pages through finished sheets, erases into the s
     canvas.height = bitmap.height
     const ctx = canvas.getContext('2d')!
     ctx.drawImage(bitmap, 0, 0)
-    return [ctx.getImageData(300, 700, 1, 1).data[3], ctx.getImageData(15, 15, 1, 1).data[3]]
+    return [ctx.getImageData(15, 15, 1, 1).data[3], ctx.getImageData(101, 101, 1, 1).data[3]]
   })).toEqual([0, 255])
 
   await panel.getByText('Post-process completed sheets', { exact: true }).click()

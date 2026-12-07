@@ -11,8 +11,9 @@ const COPY = {
   ja: { title: 'ホームのショートカット', hint: 'ホームでキーを押すとツールが開きます。ツール内で B を押すとホームに戻ります。', show: 'ショートカットを表示', hide: 'ショートカットを隠す' },
 } as const
 
+/** Folded unless the visitor opened it before, so the tools sit higher on the home page. */
 function readCollapsed(): boolean {
-  try { return localStorage.getItem(SHORTCUT_GUIDE_KEY) === '1' } catch { return false }
+  try { return localStorage.getItem(SHORTCUT_GUIDE_KEY) !== '0' } catch { return true }
 }
 
 export default function HomeShortcutGuide() {

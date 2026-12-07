@@ -1,17 +1,17 @@
 import { useState } from 'react'
-import { Button, Checkbox, Empty, Flex, Input, InputNumber, Segmented, Typography, message } from 'antd'
+import { Empty, Flex, Input, InputNumber, Segmented, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { CATEGORIES, MAX_FRAMES, MAX_PLUS_ONE_COVERED, MIN_FRAMES, searchCatalog, type ActionCategory, type CatalogAction } from '../lib/customActions/catalog'
 import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
-import { MAX_SELECTED, totalFrames } from '../lib/customActions/jobs'
+import { MAX_SELECTED } from '../lib/customActions/jobs'
 import { setActionFrames, toggleAction, type SelectedAction } from '../lib/customActions/selection'
 import CustomActionPreview from './CustomActionPreview'
 
 interface Props {
   choices: SelectedAction[]
   onChange: (choices: SelectedAction[]) => void
+  /** Actions the One Image Max+1 sheet already holds are shown disabled. */
   maxPlusOne: boolean
-  onMaxPlusOne: (value: boolean) => void
 }
 
 interface TileProps {
@@ -40,13 +40,13 @@ function ActionTile({ action, choice, covered, copy, name, onToggle, onFrames }:
   </div>
 }
 
-export default function CustomActionsCatalog({ choices, onChange, maxPlusOne, onMaxPlusOne }: Props) {
+/** The full action catalogue: search, categories and one tile per action. */
+export default function CustomActionsCatalog({ choices, onChange, maxPlusOne }: Props) {
   const { lang } = useLanguage()
   const copy = CUSTOM_COPY[lang]
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<ActionCategory | 'all'>('all')
   const visible = searchCatalog(query, category)
-  const effective = choices.filter(choice => !maxPlusOne || !MAX_PLUS_ONE_COVERED.has(choice.id))
 
   function toggle(id: string) {
     const adding = !choices.some(choice => choice.id === id)
@@ -57,17 +57,13 @@ export default function CustomActionsCatalog({ choices, onChange, maxPlusOne, on
     onChange(toggleAction(choices, id))
   }
 
-  return <section aria-labelledby="ca-selection">
-    <Typography.Title level={4} id="ca-selection">{copy.selection}</Typography.Title>
+  return <section aria-label={copy.selection}>
     <Flex gap={12} wrap align="center">
       <Input.Search allowClear aria-label={copy.search} placeholder={copy.search} value={query} onChange={event => setQuery(event.target.value)} style={{ maxWidth: 260 }} />
-      <Segmented<ActionCategory | 'all'> value={category} onChange={setCategory}
-        options={[{ value: 'all', label: copy.all }, ...CATEGORIES.map(value => ({ value, label: copy[value] }))]} />
-    </Flex>
-    <Flex gap={12} wrap align="center" style={{ marginTop: 12 }}>
-      <Checkbox checked={maxPlusOne} onChange={event => onMaxPlusOne(event.target.checked)}>{copy.maxPlusOne}</Checkbox>
-      <Typography.Text strong role="status">{fill(copy.selected, { n: effective.length, frames: totalFrames(effective) })}</Typography.Text>
-      <Button type="link" size="small" disabled={!choices.length} onClick={() => onChange([])}>{copy.clear}</Button>
+      <div style={{ maxWidth: '100%', overflowX: 'auto' }}>
+        <Segmented<ActionCategory | 'all'> value={category} onChange={setCategory}
+          options={[{ value: 'all', label: copy.all }, ...CATEGORIES.map(value => ({ value, label: copy[value] }))]} />
+      </div>
     </Flex>
     <div className="ca-grid">
       {visible.map(action => <ActionTile key={action.id} action={action} copy={copy} name={action.names[lang]}

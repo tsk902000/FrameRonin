@@ -47,6 +47,14 @@ export function toggleAction(choices: readonly SelectedAction[], id: string): Se
     : normalizeSelection([...choices, { id, frames: action.frames }])
 }
 
+/** Appends the listed actions that are not chosen yet, with their default frame counts, up to the task limit. */
+export function addActions(choices: readonly SelectedAction[], ids: readonly string[]): { choices: SelectedAction[]; dropped: number } {
+  const missing = ids.filter(id => CATALOG_BY_ID.has(id) && !choices.some(choice => choice.id === id))
+  const room = Math.max(0, MAX_SELECTED - choices.length)
+  const added = missing.slice(0, room).map(id => ({ id, frames: CATALOG_BY_ID.get(id)!.frames }))
+  return { choices: [...choices, ...added], dropped: missing.length - added.length }
+}
+
 export function setActionFrames(choices: readonly SelectedAction[], id: string, frames: number): SelectedAction[] {
   return choices.map(choice => choice.id === id ? { ...choice, frames: clampFrames(frames) } : choice)
 }

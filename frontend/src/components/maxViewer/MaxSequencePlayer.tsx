@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Flex, Select, Typography } from 'antd'
-import { CELL, clipFrame, FPS_PRESETS, viewerClips, type ViewerClip } from './maxViewerUtils'
+import { CELL, clipFrame, FPS_PRESETS, viewerClips, withoutBlankFrames, type ViewerClip } from './maxViewerUtils'
 import { fillCopy, type MaxViewerCopy } from './maxViewerCopy'
 
 const ALL = -1
@@ -15,9 +15,9 @@ export interface MaxSequencePlayerProps {
   clips?: readonly ViewerClip[]
 }
 
-/** Plays action clips (one action or all of them in turn) at a preset frame rate or at each frame's own duration. */
+/** Plays action clips (one action or all of them in turn) at a preset frame rate or at each frame's own duration, skipping empty cells. */
 export function MaxSequencePlayer({ image, background, copy, clips: given }: MaxSequencePlayerProps) {
-  const clips = useMemo(() => given ?? viewerClips(image.width, image.height), [given, image.width, image.height])
+  const clips = useMemo(() => withoutBlankFrames(given ?? viewerClips(image.width, image.height), image), [given, image])
   const timed = clips.length > 0 && clips.every(item => item.frames.every(frame => frame.duration !== undefined))
   const [clip, setClip] = useState(ALL)
   const [fps, setFps] = useState<number>(8)

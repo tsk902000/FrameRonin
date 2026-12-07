@@ -5,7 +5,7 @@ import type { Facing } from './poses'
 export const CATALOG_VERSION = 'local-1'
 export const WEAPON_TYPES = ['sword', 'dagger', 'spear', 'axe', 'bow', 'staff'] as const
 export type WeaponType = typeof WEAPON_TYPES[number]
-export const CATEGORIES = ['basic', 'sword', 'dagger', 'spear', 'axe', 'bow', 'staff', 'other'] as const
+export const CATEGORIES = ['basic', 'sword', 'dagger', 'spear', 'axe', 'bow', 'staff', 'other', 'magic', 'max2'] as const
 export type ActionCategory = typeof CATEGORIES[number]
 export const MIN_FRAMES = 1
 export const MAX_FRAMES = 10
@@ -21,6 +21,16 @@ export interface CatalogAction {
   /** Animation name used in exports. Lowercase ASCII and unique. */
   slug: string
   prompt: string
+  /** Prompt used when the character casts spells instead of using weapons. */
+  spell?: string
+  /** The action asks for a small spell effect. */
+  effects?: boolean
+  /** Facing text when it differs from the three base facings (the Max+2 diagonals). */
+  facingText?: string
+  /** Weapon drawn with the action when it is not implied by the category. */
+  weapon?: WeaponType
+  /** Max+2 layout clip this action fills. */
+  maxClip?: string
 }
 
 type Row = [id: string, category: ActionCategory, motion: MotionKind, facing: Facing, frames: number, loop: 0 | 1, en: string, zh: string, ja: string, prompt: string]
@@ -115,14 +125,73 @@ const ROWS: Row[] = [
   ['a716', 'other', 'hover', 'down', 4, 1, 'Hover', '悬浮', '浮遊', 'floats above the ground, bobbing gently'],
 ]
 
+type Extra = Omit<CatalogAction, 'names' | 'slug' | 'loop'> & { loop?: boolean; en: string; zh: string; ja: string }
+
+/** Bare-handed caster actions: every one asks for a small spell effect. */
+const MAGIC_ACTIONS: Extra[] = [
+  { id: 'a801', category: 'magic', motion: 'castForward', facing: 'left', frames: 6, en: 'Cast forward', zh: '施法 · 前方', ja: '詠唱・前方', prompt: 'thrusts an open palm forward and releases a spell' },
+  { id: 'a802', category: 'magic', motion: 'castForward', facing: 'down', frames: 6, en: 'Cast forward · down', zh: '施法 · 前方 · 朝下', ja: '詠唱・前方・下向き', prompt: 'facing the viewer, thrusts an open palm forward and releases a spell' },
+  { id: 'a803', category: 'magic', motion: 'castForward', facing: 'up', frames: 6, en: 'Cast forward · up', zh: '施法 · 前方 · 朝上', ja: '詠唱・前方・上向き', prompt: 'facing away, thrusts an open palm forward and releases a spell' },
+  { id: 'a804', category: 'magic', motion: 'castRaise', facing: 'down', frames: 6, en: 'Raised cast', zh: '举手施法', ja: '掲げ詠唱', prompt: 'raises both hands overhead and calls down a spell' },
+  { id: 'a805', category: 'magic', motion: 'channel', facing: 'left', frames: 4, loop: true, en: 'Channel spell', zh: '持续施法', ja: '持続詠唱', prompt: 'holds both hands forward, channelling a steady glowing spell' },
+  { id: 'a806', category: 'magic', motion: 'channel', facing: 'down', frames: 6, en: 'Charge spell', zh: '蓄力施法', ja: '溜め詠唱', prompt: 'gathers a growing orb of energy between both hands' },
+  { id: 'a807', category: 'magic', motion: 'heal', facing: 'down', frames: 6, en: 'Self buff', zh: '自身增益', ja: '自己強化', prompt: 'raises both hands as a glowing aura rises around the body to empower it' },
+  { id: 'a808', category: 'magic', motion: 'castRaise', facing: 'down', frames: 6, en: 'Enchant', zh: '附魔', ja: 'エンチャント', prompt: 'circles both hands as glowing runes gather and wrap around them' },
+  { id: 'a809', category: 'magic', motion: 'summon', facing: 'down', frames: 6, en: 'Area spell', zh: '范围法术', ja: '範囲魔法', prompt: 'strikes a hand toward the ground and a spell circle bursts outward around the feet' },
+  { id: 'a810', category: 'magic', motion: 'summon', facing: 'left', frames: 6, en: 'Summon spirit', zh: '召唤灵体', ja: '精霊召喚', prompt: 'raises one hand and calls a small spirit that appears beside it' },
+  { id: 'a811', category: 'magic', motion: 'heal', facing: 'left', frames: 6, en: 'Heal ally', zh: '治疗队友', ja: '味方回復', prompt: 'reaches forward with both hands, sending out a gentle healing glow' },
+  { id: 'a812', category: 'magic', motion: 'crouch', facing: 'down', frames: 6, en: 'Blink', zh: '闪现', ja: '瞬間移動', prompt: 'vanishes in a burst of light particles and reappears in the same spot' },
+]
+const MAGIC: Extra[] = MAGIC_ACTIONS.map(action => ({ ...action, effects: true }))
+
+const THREE_QUARTER_FRONT = 'facing down-left in a three-quarter front view'
+const THREE_QUARTER_BACK = 'facing up-left in a three-quarter back view'
+
+/** The fourteen Max+2 slots in layout order; `spell` is the caster version of each weapon row. */
+const MAX2: Extra[] = [
+  { id: 'm201', category: 'max2', motion: 'shoot', facing: 'left', frames: 9, weapon: 'bow', maxClip: '弓箭攻击', en: 'Max+2 · Bow attack', zh: 'Max+2 · 弓箭攻击', ja: 'Max+2・弓攻撃',
+    prompt: 'draws a bow, aims and releases an arrow', spell: 'aims an open hand as if drawing a bow and releases a spell bolt' },
+  { id: 'm202', category: 'max2', motion: 'doubleStab', facing: 'left', frames: 8, weapon: 'dagger', maxClip: '匕首攻击', en: 'Max+2 · Dagger attack', zh: 'Max+2 · 匕首攻击', ja: 'Max+2・短剣攻撃',
+    prompt: 'two fast dagger stabs', spell: 'two fast palm strikes, each releasing a small burst of magic' },
+  { id: 'm203', category: 'max2', motion: 'chop', facing: 'left', frames: 10, weapon: 'axe', maxClip: '重锤攻击', en: 'Max+2 · Hammer attack', zh: 'Max+2 · 重锤攻击', ja: 'Max+2・ハンマー攻撃',
+    prompt: 'raises a heavy hammer overhead and slams it down', spell: 'raises both hands overhead and slams down a heavy burst of magic' },
+  { id: 'm204', category: 'max2', motion: 'thrust', facing: 'left', frames: 8, weapon: 'spear', maxClip: '长枪攻击', en: 'Max+2 · Spear attack', zh: 'Max+2 · 长枪攻击', ja: 'Max+2・槍攻撃',
+    prompt: 'long forward spear thrust', spell: 'lunges forward and fires a straight beam of magic' },
+  { id: 'm205', category: 'max2', motion: 'slash', facing: 'left', frames: 8, weapon: 'sword', maxClip: '长剑攻击', en: 'Max+2 · Longsword attack', zh: 'Max+2 · 长剑攻击', ja: 'Max+2・長剣攻撃',
+    prompt: 'wide horizontal longsword slash', spell: 'sweeps one arm wide, trailing an arc of energy' },
+  { id: 'm206', category: 'max2', motion: 'roll', facing: 'left', frames: 6, maxClip: '闪避', en: 'Max+2 · Dodge', zh: 'Max+2 · 闪避', ja: 'Max+2・回避', prompt: 'forward dodge roll' },
+  { id: 'm207', category: 'max2', motion: 'weaponIdle', facing: 'left', frames: 3, loop: true, weapon: 'axe', maxClip: '斧头准备', en: 'Max+2 · Axe ready', zh: 'Max+2 · 斧头准备', ja: 'Max+2・斧の構え',
+    prompt: 'heavy axe combat-ready breathing stance', spell: 'power-charge combat stance with glowing fists' },
+  { id: 'm208', category: 'max2', motion: 'weaponIdle', facing: 'left', frames: 6, loop: true, weapon: 'bow', maxClip: '弓箭准备', en: 'Max+2 · Bow ready', zh: 'Max+2 · 弓箭准备', ja: 'Max+2・弓の構え',
+    prompt: 'bow combat-ready stance', spell: 'ranged-aim ready stance with one hand raised' },
+  { id: 'm209', category: 'max2', motion: 'weaponIdle', facing: 'left', frames: 6, loop: true, weapon: 'dagger', maxClip: '匕首准备', en: 'Max+2 · Dagger ready', zh: 'Max+2 · 匕首准备', ja: 'Max+2・短剣の構え',
+    prompt: 'low agile dagger-ready stance', spell: 'low agile ready stance' },
+  { id: 'm210', category: 'max2', motion: 'weaponIdle', facing: 'left', frames: 6, loop: true, weapon: 'spear', maxClip: '长枪准备', en: 'Max+2 · Spear ready', zh: 'Max+2 · 长枪准备', ja: 'Max+2・槍の構え',
+    prompt: 'spear combat-ready stance', spell: 'channelling ready stance' },
+  { id: 'm211', category: 'max2', motion: 'weaponIdle', facing: 'left', frames: 6, loop: true, weapon: 'sword', maxClip: '长剑准备', en: 'Max+2 · Sword ready', zh: 'Max+2 · 长剑准备', ja: 'Max+2・剣の構え',
+    prompt: 'sword combat-ready stance', spell: 'balanced ready stance' },
+  { id: 'm212', category: 'max2', motion: 'run', facing: 'left', frames: 6, loop: true, maxClip: '奔跑 · 左下', en: 'Max+2 · Run down-left', zh: 'Max+2 · 奔跑 · 左下', ja: 'Max+2・走り・左下',
+    prompt: 'running cycle with long strides', facingText: THREE_QUARTER_FRONT },
+  { id: 'm213', category: 'max2', motion: 'run', facing: 'up', frames: 6, loop: true, maxClip: '奔跑 · 左上', en: 'Max+2 · Run up-left', zh: 'Max+2 · 奔跑 · 左上', ja: 'Max+2・走り・左上',
+    prompt: 'running cycle with long strides', facingText: THREE_QUARTER_BACK },
+  { id: 'm214', category: 'max2', motion: 'walk', facing: 'up', frames: 6, loop: true, maxClip: '行走 · 左上', en: 'Max+2 · Walk up-left', zh: 'Max+2 · 行走 · 左上', ja: 'Max+2・歩行・左上',
+    prompt: 'walking cycle with alternating steps', facingText: THREE_QUARTER_BACK },
+]
+
 function slugify(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 }
 
-export const CATALOG: readonly CatalogAction[] = ROWS.map(([id, category, motion, facing, frames, loop, en, zh, ja, prompt], index, rows) => {
+const DEFINITIONS = [
+  ...ROWS.map(([id, category, motion, facing, frames, loop, en, zh, ja, prompt]): Extra => ({ id, category, motion, facing, frames, loop: loop === 1, en, zh, ja, prompt })),
+  ...MAGIC,
+  ...MAX2,
+]
+
+export const CATALOG: readonly CatalogAction[] = DEFINITIONS.map(({ en, zh, ja, loop, ...action }, index) => {
   const base = slugify(en)
-  const clash = rows.some(([, , , , , , other], i) => i !== index && slugify(other) === base)
-  return { id, category, motion, facing, frames, loop: loop === 1, names: { en, zh, ja }, slug: clash ? `${base}_${id}` : base, prompt }
+  const clash = DEFINITIONS.some((other, i) => i !== index && slugify(other.en) === base)
+  return { ...action, loop: !!loop, names: { en, zh, ja }, slug: clash ? `${base}_${action.id}` : base }
 })
 
 export const CATALOG_BY_ID: ReadonlyMap<string, CatalogAction> = new Map(CATALOG.map(action => [action.id, action]))
@@ -130,7 +199,15 @@ export const CATALOG_BY_ID: ReadonlyMap<string, CatalogAction> = new Map(CATALOG
 /** Catalogue actions the One Image Max+1 layout already contains. */
 export const MAX_PLUS_ONE_COVERED: ReadonlySet<string> = new Set(['a001', 'a004', 'a005', 'a006', 'a007', 'a008', 'a009', 'a012', 'a013', 'a014', 'a015', 'a016', 'a019', 'a028'])
 
+/** The fourteen Max+2 slot actions, in layout order. */
+export const MAX_PLUS_TWO_SET: readonly string[] = MAX2.map(action => action.id)
+/** Idle, walk and run, each facing down, left and up. */
+export const MOVEMENT_SET: readonly string[] = ['a001', 'a002', 'a003', 'a004', 'a005', 'a006', 'a007', 'a008', 'a009']
+/** Every bare-handed spell action. */
+export const MAGIC_SET: readonly string[] = MAGIC.map(action => action.id)
+
 export function weaponTypeOf(action: CatalogAction): WeaponType | undefined {
+  if (action.weapon) return action.weapon
   return (WEAPON_TYPES as readonly string[]).includes(action.category) ? action.category as WeaponType : undefined
 }
 

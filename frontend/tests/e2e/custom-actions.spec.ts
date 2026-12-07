@@ -26,6 +26,41 @@ async function sheet(page: Page, columns: number, frames: number[], cell = 100) 
   }, { columns, frames, cell }), 'base64')
 }
 
+/**
+ * A generated sheet in the wrapped layout a job asks for: line `i` holds `count` frames of action `action`, starting
+ * at frame `start`. Each frame is coloured by its action and frame so the assembled atlas shows where it landed.
+ */
+async function wrappedSheet(page: Page, columns: number, lines: { action: number; start: number; count: number }[], cell = 100) {
+  return Buffer.from(await page.evaluate(({ columns, lines, cell }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = columns * cell
+    canvas.height = lines.length * cell
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    lines.forEach((line, row) => {
+      for (let k = 0; k < line.count; k++) {
+        ctx.fillStyle = `rgb(${120 + line.action * 40}, ${30 + (line.start + k) * 10}, 40)`
+        ctx.fillRect(k * cell + cell * 0.3, row * cell + cell * 0.25, cell * 0.4, cell * 0.65)
+      }
+    })
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, { columns, lines, cell }), 'base64')
+}
+
+const catalogue = (page: Page) => page.locator('.ant-drawer').filter({ hasText: 'Action selection' })
+
+/** Opens the action catalogue drawer (tiles and favourites); the steps beside it stay usable. */
+async function browse(page: Page) {
+  await page.getByRole('button', { name: 'Browse all actions' }).click()
+  await expect(catalogue(page).locator('.ca-grid')).toBeVisible()
+}
+
+async function closeBrowse(page: Page) {
+  await catalogue(page).getByRole('button', { name: 'Close' }).click()
+  await expect(catalogue(page).locator('.ca-grid')).toBeHidden()
+}
+
 async function unzip(download: Promise<Download>) {
   return JSZip.loadAsync(await readFile((await (await download).path())!))
 }
@@ -98,7 +133,8 @@ function recentRecords(page: Page, patch?: Record<string, unknown>) {
 test('catalogue search, per-action frames, Max+1 coverage, favourites and selection JSON', async ({ page }) => {
   await page.goto('/api-image/custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
-  await expect(page.locator('.ca-tile')).toHaveCount(87)
+  await browse(page)
+  await expect(page.locator('.ca-tile')).toHaveCount(113)
   await page.getByText('Bow', { exact: true }).first().click()
   await expect(page.locator('.ca-tile')).toHaveCount(7)
   await page.getByText('All', { exact: true }).first().click()
@@ -125,6 +161,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
 
   await page.reload()
   await expect(status).toHaveText('0 actions selected · 0 frames')
+  await browse(page)
   await page.getByRole('button', { name: /^Swordsman · 3 actions$/ }).click()
   await expect(status).toHaveText('3 actions selected · 15 frames')
   await page.getByRole('button', { name: 'Clear selection' }).click()
@@ -138,6 +175,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await page.evaluate(() => localStorage.setItem('frameronin-custom-action-favorites', JSON.stringify(Array.from({ length: 50 }, (_, i) =>
     ({ id: 'f' + i, name: 'Set ' + i, createdAt: i, choices: [{ id: 'a001', frames: 6 }] })))))
   await page.reload()
+  await browse(page)
   await page.getByRole('button', { name: 'Sword slash', exact: true }).click()
   await page.getByLabel('Favorite name').fill('Fifty-one')
   await page.getByRole('button', { name: 'Save selection as favorite' }).click()
@@ -147,7 +185,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await expect(page.getByRole('button', { name: /^Fifty-one · 1 actions$/ })).toBeVisible()
 
   const ids = await page.locator('.ca-tile').evaluateAll(tiles => tiles.map(tile => (tile as HTMLElement).dataset.actionId!))
-  expect(ids).toHaveLength(87)
+  expect(ids).toHaveLength(113)
   const many = { format: 'frameronin-custom-action-selection', version: 1, choices: ids.slice(0, 70).map(id => ({ id })) }
   await page.getByLabel('Import action JSON').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
   await expect(page.getByText('Imported 64 actions.')).toBeVisible()
@@ -156,6 +194,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await page.evaluate(choices => localStorage.setItem('frameronin-custom-action-favorites',
     JSON.stringify([{ id: 'big', name: 'Big', createdAt: 1, choices }])), many.choices)
   await page.reload()
+  await browse(page)
   await page.getByRole('button', { name: /^Big · 64 actions$/ }).click()
   await expect(status).toHaveText(/^64 actions selected · \d+ frames$/)
 })
@@ -163,29 +202,36 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
 test('local agent generates a combined sheet, composites weapon layers and exports Godot projects', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   await page.goto('/api-image/custom')
+  await browse(page)
   for (const name of ['Idle · down', 'Sword slash', 'Draw and shoot']) await page.getByRole('button', { name, exact: true }).click()
+  await closeBrowse(page)
   // A line break in the description must not reach the result name or Godot's config/name.
   await page.getByLabel('Character description').fill('red-haired\nswordswoman')
   await blur(page)
   await page.keyboard.press('w')
   await expect(page.getByRole('switch', { name: 'Weapon mode (W)' })).toBeChecked()
-  await page.getByLabel('Rows per generation').fill('2')
-  await page.getByLabel('Rows per generation').blur()
-  await expect(page.getByText('18 frames in 2 generations')).toBeVisible()
+  await page.getByText('Advanced settings', { exact: true }).click()
+  await page.getByLabel('Actions per batch').fill('2')
+  await page.getByLabel('Actions per batch').blur()
+  await expect(page.getByText('18 frames in 2 batches')).toBeVisible()
 
   const bodies: string[] = []
   await page.route('**/api/image-agents/generate-with-reference', async route => {
     const body = route.request().postDataBuffer()!.toString('latin1')
     bodies.push(body)
-    const rows = body.includes('6 columns and 2 rows') ? 2 : 1
-    await route.fulfill({ contentType: 'image/png', body: await sheet(page, 6, Array(rows).fill(6)) })
+    // Two 6-frame actions wrap into a 4×4 grid; one 6-frame action into 3×2. The model answers in that layout.
+    const image = body.includes('4 columns and 4 rows')
+      ? await wrappedSheet(page, 4, [{ action: 0, start: 0, count: 4 }, { action: 0, start: 4, count: 2 }, { action: 1, start: 0, count: 4 }, { action: 1, start: 4, count: 2 }])
+      : await wrappedSheet(page, 3, [{ action: 2, start: 0, count: 3 }, { action: 2, start: 3, count: 3 }])
+    await route.fulfill({ contentType: 'image/png', body: image })
   })
   await page.getByLabel('Local connection token').fill('fixture-token')
-  await page.getByRole('button', { name: 'Run all with local agent' }).click()
+  await page.getByRole('button', { name: 'Generate 3 actions in 2 batches' }).click()
   await expect(page.getByRole('heading', { name: 'Result · red-haired swordswoman' })).toBeVisible()
   expect(await page.locator('#ca-result').textContent()).toBe('Result · red-haired swordswoman')
   expect(bodies).toHaveLength(2)
-  expect(bodies[0]).toContain('filename="pose-guide-6x2.png"')
+  expect(bodies[0]).toContain('filename="pose-guide-4x4.png"')
+  expect(bodies[0]).toContain('A long action continues on the next row')
   expect(bodies[0]).toContain('Draw every frame with empty hands')
   expect(bodies[0]).toContain('Row 2 ')
   expect(bodies[1]).toContain('Draw and shoot')
@@ -311,7 +357,9 @@ test('local agent generates a combined sheet, composites weapon layers and expor
 test('dialog generation, imported Max+1 sheet and automatic reference compression', async ({ page }) => {
   test.setTimeout(90_000)
   await page.goto('/api-image/custom')
+  await browse(page)
   await page.getByRole('button', { name: 'Sword thrust', exact: true }).click()
+  await closeBrowse(page)
   await page.getByLabel('Include One Image Max+1 (384×832 basic set)').check()
   const noise = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -347,7 +395,8 @@ test('dialog generation, imported Max+1 sheet and automatic reference compressio
   await page.locator('.ca-job[data-job="1"]').getByRole('button', { name: 'Generate', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Image description')).toHaveValue(/Sword thrust: lunges forward/)
-  await expect(dialog.getByText(/pose-guide-5x1\.png/)).toBeVisible()
+  // Five frames wrap into a 3×2 grid; the imported sheet below still draws them on one line, and the clean-up keeps all five.
+  await expect(dialog.getByText(/pose-guide-3x2\.png/)).toBeVisible()
   await expect(dialog.getByText(/hero-compressed\.(webp|jpg)/)).toBeVisible()
   await dialog.getByRole('tab', { name: /desktop/i }).click()
   await dialog.locator('input[type=file]').setInputFiles({ name: 'thrust.png', mimeType: 'image/png', buffer: await sheet(page, 5, [5]) })
@@ -372,7 +421,7 @@ test('dialog generation, imported Max+1 sheet and automatic reference compressio
 
 test('API catalogue link, deep links and the home card open the local tools', async ({ page }) => {
   await page.goto('/api-image')
-  await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
+  await page.getByRole('button', { name: 'Character Studio', exact: true }).click()
   await expect(page).toHaveURL(/\/api-image\/custom$/)
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
   await page.getByRole('button', { name: 'API generation', exact: true }).click()
@@ -387,6 +436,6 @@ test('API catalogue link, deep links and the home card open the local tools', as
   await page.goto('/?tool=api-image&preset=custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
   await page.goto('/')
-  await page.getByRole('button', { name: 'One Image Custom', exact: true }).click()
+  await page.getByRole('button', { name: 'Character Studio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
 })

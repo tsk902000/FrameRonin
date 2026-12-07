@@ -3,8 +3,10 @@ import { Alert, Button, Flex, Input, Select, Tag, Typography } from 'antd'
 import type { ImageAgent } from '../api'
 import { useAgentImageSession } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
+import { CATALOG_BY_ID } from '../lib/customActions/catalog'
 import { catalogAction } from '../lib/customActions/jobs'
 import { fill, type CustomCopy } from '../lib/customActions/copy'
+import type { MaxCleanReport } from '../lib/maxSheetClean'
 import { jobReferences, type JobEntry, type JobState } from './useCustomActionJobs'
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
@@ -47,7 +49,19 @@ export function JobRow({ entry, state, copy, disabled, onGenerate, onImport }: J
     {entry.plan && <Button size="small" type="link" onClick={() => void jobReferences(entry).then(([guide]) => download(guide))}>{copy.guide}</Button>}
     {state?.error && <Typography.Text type="danger" style={{ flexBasis: '100%' }}>{state.error}</Typography.Text>}
     {state?.aspect && <Typography.Text type="warning" style={{ flexBasis: '100%' }}>{copy.aspect}</Typography.Text>}
+    {state?.report && <CleanNotes report={state.report} copy={copy} />}
   </div>
+}
+
+/** Rows of this sheet that the model did not draw, or drew with fewer frames than asked. */
+function CleanNotes({ report, copy }: { report: MaxCleanReport; copy: CustomCopy }) {
+  const { lang } = useLanguage()
+  const name = (id: string) => CATALOG_BY_ID.get(id)?.names[lang] ?? id
+  const notes = [
+    ...report.missing.map(item => fill(copy.jobMissing, { name: name(item.name) })),
+    ...report.short.map(item => fill(copy.jobShort, { name: name(item.name), found: item.found, expected: item.expected })),
+  ]
+  return notes.length ? <Typography.Text type="warning" style={{ flexBasis: '100%' }} data-clean-notes>{notes.join(' · ')}</Typography.Text> : null
 }
 
 interface RunnerProps {

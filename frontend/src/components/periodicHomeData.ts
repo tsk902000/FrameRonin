@@ -22,7 +22,7 @@ export interface ModuleOption {
 export const MODULE_OPTIONS: Readonly<Partial<Record<number, readonly ModuleOption[]>>> = {
   14: [
     { label: l3('One Image series (HD-2D)', '一图系列（HD-2D）', '一枚絵シリーズ（HD-2D）'), destination: { mode: 'hd2d', feature: 'actions' } },
-    { label: l3('One Image Custom', '一图自定义', '一枚絵カスタム'), destination: { mode: 'customActions' } },
+    { label: l3('Character Studio', '角色工作室', 'キャラクタースタジオ'), destination: { mode: 'customActions' } },
     { label: l3('Eight-direction action pack', '八方向动作包', '8方向アクションパック'), destination: { mode: 'actionPack' } },
   ],
   21: [

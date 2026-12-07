@@ -2,6 +2,7 @@ import { normalizeMaxSheet, validMaxSource } from '../../components/hd2dMax'
 import { matteSheet } from '../localMatte'
 import { maxMotionPrompt } from '../maxMotion'
 import { keySequenceSheet } from '../sequenceColorKey'
+import type { MaxCleanReport } from '../maxSheetClean'
 import { normalizeJobImage, type GenerationSettings, type JobPlan } from './jobs'
 
 export interface CleanupOptions { keyBackground: boolean; aiCutout: boolean; background: string }
@@ -17,10 +18,15 @@ async function cleanup(file: File, columns: number, rows: number, options: Clean
   return output
 }
 
-/** Normalizes a generated action sheet to the output cell size, then removes the background. */
-export async function processActionSheet(raw: File, plan: JobPlan, cell: number, options: CleanupOptions, signal: AbortSignal): Promise<{ file: File; aspectWarning: boolean }> {
-  const { file, aspectWarning } = await normalizeJobImage(raw, plan, cell)
-  return { file: await cleanup(file, plan.columns, plan.rows.length, options, signal), aspectWarning }
+/**
+ * Turns a generated action sheet into one row per action at the output cell size. With background removal on, the
+ * sprite clean-up removes the background, joins wrapped lines and aligns every frame; the chosen colour is keyed out
+ * only when it found no background on the border. With it off, the grid is sliced and the background kept.
+ */
+export async function processActionSheet(raw: File, plan: JobPlan, cell: number, options: CleanupOptions, signal: AbortSignal): Promise<{ file: File; aspectWarning: boolean; report?: MaxCleanReport }> {
+  const { file, aspectWarning, report } = await normalizeJobImage(raw, plan, cell, options.keyBackground)
+  const keyed = await cleanup(file, plan.columns, plan.rows.length, { ...options, keyBackground: options.keyBackground && report?.background === null }, signal)
+  return { file: keyed, aspectWarning, report }
 }
 
 /** Normalizes a generated or imported Max+1 sheet to 384×832 and removes the background. */

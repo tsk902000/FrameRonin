@@ -84,7 +84,7 @@ test('superSplitTransparent ignores halo noise and 1px limb gaps and handles opa
   expect(result.grid).toEqual({ cols: 4, rows: 2 })
 })
 
-test('normalizeMaxSheet preserves sprite aspect ratio on mismatched square AI outputs', async ({ page }) => {
+test('normalizeMaxSheet without auto clean preserves sprite aspect ratio on mismatched square AI outputs', async ({ page }) => {
   await page.goto('/')
   const check = await page.evaluate(async () => {
     const { normalizeMaxSheet } = await import('/src/components/hd2dMax.ts')
@@ -100,7 +100,7 @@ test('normalizeMaxSheet preserves sprite aspect ratio on mismatched square AI ou
     ctx.fillRect(40, 8, 20, 30)
     const blob = await new Promise<Blob>(resolve => c.toBlob(b => resolve(b!), 'image/png'))
     const file = new File([blob], 'ai-square.png', { type: 'image/png' })
-    const normalized = await normalizeMaxSheet(file, 6, 13, false)
+    const normalized = await normalizeMaxSheet(file, 6, 13, false, false)
     const bmp = await createImageBitmap(normalized)
     const out = document.createElement('canvas')
     out.width = bmp.width

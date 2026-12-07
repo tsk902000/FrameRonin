@@ -1,12 +1,30 @@
 import { decodeBoundedRaster } from '../rasterDimensions'
 import { downsampleModeCrisp } from '../pixelScale'
+import { cleanSpriteGrid, type MaxCleanReport } from '../maxSheetClean'
 import { crispAlpha } from '../reskinPresets/render'
 import { CATALOG_BY_ID, weaponTypeOf, type CatalogAction } from './catalog'
 import { drawMannequin, poseSkeleton, samplePose, type Facing } from './poses'
 
 export interface AtlasRow { id: string; frames: number }
-export interface JobPlan { key: string; rows: AtlasRow[]; columns: number }
-export interface GenerationSettings { description: string; background: string; backgroundName: string; weaponMode: boolean }
+/** One line of the generated image: `count` frames of plan row `row`, starting at frame `start`. */
+export interface JobLine { row: number; start: number; count: number }
+export interface JobPlan {
+  key: string
+  rows: AtlasRow[]
+  /** Output columns: the longest action in the job. */
+  columns: number
+  /** Columns of the generated image. A longer action continues on the next line, so the image stays close to square. */
+  wrap: number
+  lines: JobLine[]
+}
+export interface GenerationSettings {
+  description: string
+  background: string
+  backgroundName: string
+  weaponMode: boolean
+  /** No weapons: attack and ready poses become spell-casting gestures. */
+  caster?: boolean
+}
 
 export const GUIDE_CELL = 128
 export const MAX_JOB_ROWS = 8
@@ -19,13 +37,41 @@ export function catalogAction(id: string): CatalogAction {
   return action
 }
 
+/**
+ * Generated-image columns that bring the job's grid closest to square, which gives every frame the most pixels
+ * a model can draw. Ties keep the longer lines.
+ */
+export function wrapWidth(frames: readonly number[]): number {
+  const longest = Math.max(1, ...frames)
+  let best = longest, bestScore = Infinity
+  for (let width = Math.min(longest, 3); width <= longest; width++) {
+    const lines = frames.reduce((sum, count) => sum + Math.ceil(count / width), 0)
+    const score = Math.abs(Math.log(width / lines))
+    if (score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && width > best)) {
+      best = width
+      bestScore = score
+    }
+  }
+  return best
+}
+
+function jobLines(rows: readonly AtlasRow[], wrap: number): JobLine[] {
+  return rows.flatMap((row, index) => Array.from({ length: Math.ceil(row.frames / wrap) }, (_, part) => ({
+    row: index, start: part * wrap, count: Math.min(wrap, row.frames - part * wrap),
+  })))
+}
+
 /** Splits the selected rows into generation jobs. Small selections stay a single combined sheet. */
 export function planJobs(rows: readonly AtlasRow[], rowsPerJob: number, perAction: boolean): JobPlan[] {
   const size = perAction ? 1 : Math.max(1, Math.min(MAX_JOB_ROWS, Math.round(rowsPerJob)))
   const plans: JobPlan[] = []
   for (let start = 0; start < rows.length; start += size) {
     const chunk = rows.slice(start, start + size)
-    plans.push({ key: chunk.map(row => `${row.id}x${row.frames}`).join('-'), rows: chunk, columns: Math.max(...chunk.map(row => row.frames)) })
+    const wrap = wrapWidth(chunk.map(row => row.frames))
+    plans.push({
+      key: chunk.map(row => `${row.id}x${row.frames}`).join('-'), rows: chunk,
+      columns: Math.max(...chunk.map(row => row.frames)), wrap, lines: jobLines(chunk, wrap),
+    })
   }
   return plans
 }
@@ -39,11 +85,10 @@ async function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File
   return new File([blob], name, { type: 'image/png' })
 }
 
-function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, column: number, rowIndex: number) {
-  if (column >= row.frames) return
+function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, frame: number, column: number, line: number) {
   const action = catalogAction(row.id)
-  const left = column * GUIDE_CELL, top = rowIndex * GUIDE_CELL
-  const pose = samplePose(action.motion, column, row.frames, action.loop)
+  const left = column * GUIDE_CELL, top = line * GUIDE_CELL
+  const pose = samplePose(action.motion, frame, row.frames, action.loop)
   ctx.save()
   ctx.beginPath()
   ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
@@ -52,141 +97,145 @@ function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, column: number,
   ctx.restore()
 }
 
-/** Renders a clean transparent gold mannequin pose guide (no grid borders or beige boxes that AI could copy). */
+/** Renders a clean transparent gold mannequin pose guide in the job's wrapped grid (no borders the model could copy). */
 export async function renderGuide(plan: JobPlan): Promise<File> {
   const canvas = document.createElement('canvas')
-  canvas.width = plan.columns * GUIDE_CELL
-  canvas.height = plan.rows.length * GUIDE_CELL
+  canvas.width = plan.wrap * GUIDE_CELL
+  canvas.height = plan.lines.length * GUIDE_CELL
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas unavailable')
-  plan.rows.forEach((row, r) => {
-    for (let c = 0; c < plan.columns; c++) guideCell(ctx, row, c, r)
+  plan.lines.forEach((line, index) => {
+    for (let k = 0; k < line.count; k++) guideCell(ctx, plan.rows[line.row]!, line.start + k, k, index)
   })
   crispAlpha(canvas)
-  return canvasFile(canvas, `pose-guide-${plan.columns}x${plan.rows.length}.png`)
+  return canvasFile(canvas, `pose-guide-${plan.wrap}x${plan.lines.length}.png`)
 }
 
 const FACING_TEXT: Record<Facing, string> = {
   down: 'facing the viewer', left: 'facing left in profile', up: 'facing away from the viewer',
 }
 
-function rowLine(row: AtlasRow, index: number, columns: number, settings: GenerationSettings) {
+function range(from: number, to: number) {
+  return from === to ? `${from}` : `${from}–${to}`
+}
+
+function lineText(plan: JobPlan, index: number, settings: GenerationSettings) {
+  const line = plan.lines[index]!
+  const row = plan.rows[line.row]!
   const action = catalogAction(row.id)
+  const empty = line.count < plan.wrap ? `; leave column${plan.wrap - line.count > 1 ? 's' : ''} ${range(line.count + 1, plan.wrap)} empty` : ''
+  const columns = `column${line.count > 1 ? 's' : ''} ${range(1, line.count)}`
+  const frames = row.frames > line.count ? `frames ${range(line.start + 1, line.start + line.count)} of ${row.frames}` : `${row.frames} frame${row.frames > 1 ? 's' : ''}`
+  if (line.start > 0) return `Row ${index + 1} — ${action.names.en} (continued): ${frames} in ${columns}${empty}.`
   const weapon = weaponTypeOf(action)
-  const held = weapon && !settings.weaponMode ? `, holding a ${weapon} in the leading hand` : ''
-  const empty = row.frames < columns ? `; leave columns ${row.frames + 1}–${columns} empty` : ''
-  const span = row.frames > 1 ? `columns 1–${row.frames}` : 'column 1'
-  return `Row ${index + 1} — ${action.names.en}: ${action.prompt}${held}; ${FACING_TEXT[action.facing]}; ${action.loop ? 'seamless loop' : 'plays once'}; ${row.frames} frame${row.frames > 1 ? 's' : ''} in ${span}${empty}.`
+  const held = weapon && !settings.weaponMode && !settings.caster ? `, holding a ${weapon} in the leading hand` : ''
+  const motion = settings.caster && action.spell ? action.spell : action.prompt
+  return `Row ${index + 1} — ${action.names.en}: ${motion}${held}; ${action.facingText ?? FACING_TEXT[action.facing]}; ${action.loop ? 'seamless loop' : 'plays once'}; ${frames} in ${columns}${empty}.`
 }
 
 /** Original prompt for one combined action sheet. */
 export function jobPrompt(plan: JobPlan, settings: GenerationSettings, hasReference: boolean): string {
   const character = settings.description.trim() || (hasReference ? 'match the character in the appearance reference' : 'an original adventurer in simple travel clothes')
+  const effects = settings.caster || plan.rows.some(row => catalogAction(row.id).effects)
+  const wraps = plan.lines.length > plan.rows.length
   return [
-    `Create one pixel-art sprite sheet of a single game character with exactly ${plan.columns} columns and ${plan.rows.length} rows of equal square cells (aspect ratio ${plan.columns}:${plan.rows.length}) and no outer margin.`,
+    `Create one pixel-art sprite sheet of a single game character with exactly ${plan.wrap} columns and ${plan.lines.length} rows of equal square cells (aspect ratio ${plan.wrap}:${plan.lines.length}) and no outer margin.`,
     `Character: ${character}.`,
     'Reference 1 is a pose guide. Each cell shows a gold mannequin in the exact pose, facing direction, scale and foot position for that frame. Replace every mannequin with the character and keep its pose, scale, foot position and cell placement. Do not copy the mannequin, its gold colour or the guide borders.',
     hasReference ? 'Reference 2 shows the character’s appearance. Keep the face, hair, costume, colours and proportions identical in every frame.' : '',
-    'Time runs left to right in each row:',
-    ...plan.rows.map((row, index) => rowLine(row, index, plan.columns, settings)),
-    settings.weaponMode ? 'Draw every frame with empty hands. Close the leading hand as if gripping a handle, but draw no weapon, staff, bow, arrow or held prop; weapons are added later as a separate layer.' : '',
+    wraps ? 'Time runs left to right in each row. A long action continues on the next row, still left to right:' : 'Time runs left to right in each row:',
+    ...plan.lines.map((_, index) => lineText(plan, index, settings)),
+    settings.caster
+      ? 'No weapons or held props: show every attack and ready pose as a bare-handed spell-casting gesture with the same timing.'
+      : settings.weaponMode ? 'Draw every frame with empty hands. Close the leading hand as if gripping a handle, but draw no weapon, staff, bow, arrow or held prop; weapons are added later as a separate layer.' : '',
     `Fill every empty area and unused cell with a flat, uniform ${settings.backgroundName} (${settings.background}) background.`,
-    'No text, numbers, labels, grid lines, borders, cast shadows, scenery or effects. Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.',
+    effects
+      ? 'No text, numbers, labels, grid lines, borders, cast shadows or scenery. Draw spell effects only where an action asks for one, small, attached to the hands or feet and inside that frame’s cell. Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.'
+      : 'No text, numbers, labels, grid lines, borders, cast shadows, scenery or effects. Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.',
   ].filter(Boolean).join('\n')
 }
 
-export interface NormalizedJob { file: File; aspectWarning: boolean }
+export interface NormalizedJob { file: File; aspectWarning: boolean; report?: MaxCleanReport }
 
-function drawCellResampled(
-  ctx: CanvasRenderingContext2D,
-  srcCanvas: HTMLCanvasElement,
-  srcData: Uint8ClampedArray,
-  srcW: number,
-  sx: number, sy: number, sw: number, sh: number,
-  dx: number, dy: number, dw: number, dh: number,
-  tmp: HTMLCanvasElement,
-  tmpCtx: CanvasRenderingContext2D,
-  opaqueBg?: { r: number; g: number; b: number },
-) {
-  if (sw > dw * 1.15 || sh > dh * 1.15) {
-    const crisp = downsampleModeCrisp(srcData, srcW, sx, sy, sw, sh, dw, dh, opaqueBg)
-    tmp.width = dw
-    tmp.height = dh
-    tmpCtx.putImageData(crisp, 0, 0)
-    ctx.drawImage(tmp, dx, dy)
-  } else {
-    ctx.drawImage(srcCanvas, sx, sy, sw, sh, dx, dy, dw, dh)
-  }
+async function readImage(file: File): Promise<ImageData> {
+  const bitmap = await decodeBoundedRaster(file, 40 * 1024 * 1024, 40_000_000)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('Canvas unavailable')
+    ctx.drawImage(bitmap, 0, 0)
+    return ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+  } finally { bitmap.close() }
 }
 
-/** Slices a generated image into the job grid and resamples each used cell cleanly to the output cell size. */
-export async function normalizeJobImage(file: File, plan: JobPlan, cell: number): Promise<NormalizedJob> {
-  const image = await decodeBoundedRaster(file, 40 * 1024 * 1024, 40_000_000)
-  try {
-    const rows = plan.rows.length, columns = plan.columns
-    if (image.width < columns || image.height < rows) throw new Error('Image too small for the action grid')
-    const canvas = document.createElement('canvas')
-    canvas.width = columns * cell
-    canvas.height = rows * cell
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Canvas unavailable')
-    ctx.imageSmoothingEnabled = false
+function imageCanvas(image: ImageData): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+  ctx.putImageData(image, 0, 0)
+  return canvas
+}
 
-    const srcCanvas = document.createElement('canvas')
-    srcCanvas.width = image.width
-    srcCanvas.height = image.height
-    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
-    srcCtx.drawImage(image, 0, 0)
-    const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
-    const opaqueBg = srcData[3]! >= 240 ? { r: srcData[0]!, g: srcData[1]!, b: srcData[2]! } : undefined
-
-    const cellAspect = (image.width / columns) / (image.height / rows)
-    const exactSquare = Math.abs(cellAspect - 1) <= 0.02
-    const tmp = document.createElement('canvas')
-    const tmpCtx = tmp.getContext('2d')!
-
-    if (exactSquare) {
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < plan.rows[row].frames; col++) {
-          const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
-          const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
-          drawCellResampled(ctx, srcCanvas, srcData, image.width, x, y, w, h, col * cell, row * cell, cell, cell, tmp, tmpCtx, opaqueBg)
-        }
-      }
-    } else {
-      // Non-square cell aspect ratio: preserve sprite proportions with ONE uniform scale across the whole sheet
-      // and bottom-center alignment inside each square cell so wide frames never squash or shrink.
-      const cellW = image.width / columns
-      const cellH = image.height / rows
-      const uniformScale = Math.min(cell / Math.max(1, cellW), cell / Math.max(1, cellH))
-      const dw = Math.max(1, Math.round(cellW * uniformScale))
-      const dh = Math.max(1, Math.round(cellH * uniformScale))
-      const padX = Math.floor((cell - dw) / 2)
-      const padY = cell - dh
-
+/** Earlier behaviour: slices the wrapped grid into equal cells and resamples each used cell to the output cell size. */
+function sliceCells(source: ImageData, plan: JobPlan, cell: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = plan.columns * cell
+  canvas.height = plan.rows.length * cell
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+  ctx.imageSmoothingEnabled = false
+  const srcCanvas = imageCanvas(source)
+  const opaqueBg = source.data[3]! >= 240 ? { r: source.data[0]!, g: source.data[1]!, b: source.data[2]! } : undefined
+  const cellW = source.width / plan.wrap, cellH = source.height / plan.lines.length
+  // One uniform scale with bottom-centred cells, so frames keep their proportions when the image is not square-celled.
+  const scale = Math.min(cell / Math.max(1, cellW), cell / Math.max(1, cellH))
+  const dw = Math.max(1, Math.round(cellW * scale)), dh = Math.max(1, Math.round(cellH * scale))
+  const padX = Math.floor((cell - dw) / 2), padY = cell - dh
+  const tmp = document.createElement('canvas')
+  const tmpCtx = tmp.getContext('2d')!
+  plan.lines.forEach((line, index) => {
+    for (let k = 0; k < line.count; k++) {
+      const x = Math.round(k * cellW), y = Math.round(index * cellH)
+      const w = Math.round((k + 1) * cellW) - x, h = Math.round((index + 1) * cellH) - y
+      const dx = (line.start + k) * cell + padX, dy = line.row * cell + padY
       if (opaqueBg) {
         ctx.fillStyle = `rgb(${opaqueBg.r}, ${opaqueBg.g}, ${opaqueBg.b})`
-        for (let row = 0; row < rows; row++) {
-          for (let col = 0; col < plan.rows[row].frames; col++) {
-            ctx.fillRect(col * cell, row * cell, cell, cell)
-          }
-        }
+        ctx.fillRect((line.start + k) * cell, line.row * cell, cell, cell)
       }
-
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < plan.rows[row].frames; col++) {
-          const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
-          const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
-          drawCellResampled(ctx, srcCanvas, srcData, image.width, x, y, w, h, col * cell + padX, row * cell + padY, dw, dh, tmp, tmpCtx, opaqueBg)
-        }
-      }
+      if (w > dw * 1.15 || h > dh * 1.15) {
+        tmp.width = dw
+        tmp.height = dh
+        tmpCtx.putImageData(downsampleModeCrisp(source.data, source.width, x, y, w, h, dw, dh, opaqueBg), 0, 0)
+        ctx.drawImage(tmp, dx, dy)
+      } else ctx.drawImage(srcCanvas, x, y, w, h, dx, dy, dw, dh)
     }
+  })
+  return canvas
+}
 
-    const aspectWarning = Math.abs(image.width / image.height / (columns / rows) - 1) > 0.25
-    return { file: await canvasFile(canvas, `actions-${plan.key.slice(0, 40)}.png`), aspectWarning }
-  } finally {
-    image.close()
-  }
+/**
+ * Turns a generated job image into one row per action at the output cell size. With `clean` it removes the
+ * background, finds every sprite, joins wrapped lines and puts each frame's feet on the baseline; without it the
+ * grid is sliced into equal cells and the background is kept.
+ */
+export async function normalizeJobImage(file: File, plan: JobPlan, cell: number, clean = true): Promise<NormalizedJob> {
+  const source = await readImage(file)
+  if (source.width < plan.wrap || source.height < plan.lines.length) throw new Error('Image too small for the action grid')
+  const aspectWarning = Math.abs(source.width / source.height / (plan.wrap / plan.lines.length) - 1) > 0.25
+  const name = `actions-${plan.key.slice(0, 40)}.png`
+  if (!clean) return { file: await canvasFile(sliceCells(source, plan, cell), name), aspectWarning }
+  const { image, report } = await cleanSpriteGrid(source, {
+    columns: plan.wrap, cell, scale: 'cells',
+    lines: plan.lines.map(line => line.count),
+    rows: plan.rows.map((row, index) => ({
+      lines: plan.lines.flatMap((line, at) => line.row === index ? [at] : []), expected: row.frames, packed: true, clips: [row.id],
+    })),
+  })
+  return { file: await canvasFile(imageCanvas(image), name), aspectWarning, report }
 }
 
 export interface AtlasPiece { plan: JobPlan; file: File }

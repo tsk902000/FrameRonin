@@ -2,10 +2,19 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { assembleAtlas, type AtlasPiece, type AtlasRow, type GenerationSettings, type JobPlan } from '../lib/customActions/jobs'
 import { processActionSheet, processMaxSheet, type CleanupOptions } from '../lib/customActions/pipeline'
 import { saveRecent } from '../lib/customActions/recent'
+import type { MaxCleanReport } from '../lib/maxSheetClean'
 import { cleanName, defaultWeaponConfig, type CustomResult } from '../lib/customActions/result'
 
 export type JobStatus = 'pending' | 'running' | 'done' | 'failed'
-export interface JobState { status: JobStatus; raw?: File; file?: File; error?: string; aspect?: boolean }
+export interface JobState {
+  status: JobStatus
+  raw?: File
+  file?: File
+  error?: string
+  aspect?: boolean
+  /** What the sprite clean-up found: rows the model did not draw or drew with fewer frames. */
+  report?: MaxCleanReport
+}
 /** One generation: an action sheet (plan) or the optional Max+1 sheet (plan null). */
 export interface JobEntry { key: string; plan: JobPlan | null; index: number }
 
@@ -123,8 +132,8 @@ export async function acceptSheet(entry: JobEntry, raw: File, context: RunContex
   updateJob(entry.key, { status: 'running', raw })
   try {
     if (entry.plan) {
-      const { file, aspectWarning } = await processActionSheet(raw, entry.plan, context.cell, context.cleanup, NEVER)
-      updateJob(entry.key, { status: 'done', raw, file, aspect: aspectWarning })
+      const { file, aspectWarning, report } = await processActionSheet(raw, entry.plan, context.cell, context.cleanup, NEVER)
+      updateJob(entry.key, { status: 'done', raw, file, aspect: aspectWarning, report })
     } else {
       updateJob(entry.key, { status: 'done', raw, file: await processMaxSheet(raw, context.cleanup, NEVER) })
     }

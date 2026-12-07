@@ -6,6 +6,7 @@ import { useImageStash } from '../stash/context'
 import { CUSTOM_COPY, fill } from '../lib/customActions/copy'
 import { buildGodotProject, type GodotKind } from '../lib/customActions/godot'
 import { canvasFile, type LayerSet } from '../lib/customActions/layers'
+import { hasMaxPlusTwoSlots, maxPlusTwoSheet, otherActionsSheet } from '../lib/customActions/maxExport'
 import type { CustomResult } from '../lib/customActions/result'
 import { buildSequenceZip } from '../lib/customActions/sequenceZip'
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
@@ -42,6 +43,12 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
   const godot = (kind: GodotKind, name: string) => run(kind, async () => download(await buildGodotProject({ kind, result, layers, lang }), name))
   // A Max+1-only result has no catalogue actions for the sequence ZIP or the Godot projects.
   const maxOnly = result.rows.length === 0
+  const maxPlusTwo = hasMaxPlusTwoSlots(result.rows)
+  const hasOthers = result.rows.some(row => !hasMaxPlusTwoSlots([row]))
+  const sheet = (key: string, name: string, build: () => HTMLCanvasElement | null) => run(key, async () => {
+    const canvas = build()
+    if (canvas) download(await canvasFile(canvas, name), name)
+  })
 
   async function importEdited(file: File) {
     const { width, height } = layers.back
@@ -61,6 +68,10 @@ export default function CustomActionsDownloads({ result, layers, onReplaceAtlas,
           onClick={() => void godot('layered', 'custom-actions-godot-layered.zip')}>{copy.downloadLayered}</Button>
         <Button icon={<DownloadOutlined />} loading={busy === 'composite'} onClick={() => void godot('composite', 'custom-actions-godot.zip')}>{copy.downloadGodot}</Button>
       </>}
+      {maxPlusTwo && <Button icon={<DownloadOutlined />} loading={busy === 'max2'}
+        onClick={() => void sheet('max2', 'max-plus-2.png', () => maxPlusTwoSheet(layers.composite, result.rows, result.cell))}>{copy.downloadMax2}</Button>}
+      {maxPlusTwo && hasOthers && <Button icon={<DownloadOutlined />} loading={busy === 'others'}
+        onClick={() => void sheet('others', 'custom-actions-other.png', () => otherActionsSheet(layers.composite, result.rows, result.cell))}>{copy.downloadExtras}</Button>}
       <Button icon={<PlusOutlined />} onClick={() => void run('stash', async () => {
         addImage(URL.createObjectURL(await canvasFile(layers.composite, 'custom-actions.png')), 'custom-actions.png')
         void message.success(copy.stashed)

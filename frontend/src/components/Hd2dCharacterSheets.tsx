@@ -20,7 +20,9 @@ import type { MaxSessionRecord } from '../lib/maxSession'
 import { maxMotionPrompt } from '../lib/maxMotion'
 import { maxPoseGuide, renderHd2dGridPoseGuide, type Hd2dGridRowSpec } from '../lib/maxPoseGuide'
 import MaxPoseAlignment from './MaxPoseAlignment'
-import { maxCopy, normalizeGridSheetIfMismatched, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
+import MaxCleanSummary from './MaxCleanSummary'
+import type { MaxCleanReport } from '../lib/maxSheetClean'
+import { cleanMaxSheetFile, maxCopy, normalizeGridSheetIfMismatched, normalizeMaxSheet, validMaxReference, validMaxSource } from './hd2dMax'
 import { maxResultHandoff, type LocalResultHandoff } from '../lib/reskinLocalSources'
 
 type SheetLayout = 'npc2000' | 'max1' | 'max2' | 'fourDirections' | 'eightDirections' | 'actions' | 'atlas6' | 'atlas10'
@@ -121,6 +123,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
   const [background, setBackground] = useState('#ffffff')
   const [solidBackground, setSolidBackground] = useState(false)
   const [limitPalette, setLimitPalette] = useState(false)
+  const [autoClean, setAutoClean] = useState(true)
+  const [cleanReport, setCleanReport] = useState<MaxCleanReport>()
   const [sourceError, setSourceError] = useState<1 | 2 | false>(false)
   const maxInputs = useRef<Partial<Record<1 | 2, HTMLInputElement | null>>>({})
   const sourceSelection = useRef(0)
@@ -177,12 +181,18 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
     setReferences(old => ({ ...old, [view]: file }))
   }
 
-  function acceptSheet(file: File, cols: number, rowNames: string[], raw?: File) {
+  function acceptSheet(file: File, cols: number, rowNames: string[], raw?: File, report?: MaxCleanReport) {
     setAlignment(undefined)
     setCutout(undefined)
+    setCleanReport(report)
     const url = URL.createObjectURL(file)
     const original = raw && { url: URL.createObjectURL(raw), name: raw.name, file: raw }
     setSheet(previous => ({ file, url, original, columns: cols, rows: rowNames.length, rowNames, version: (previous?.version ?? 0) + 1 }))
+  }
+
+  /** Fits a generated image into the Max grid, cleaning it first unless Auto clean is off. */
+  async function fitMaxSheet(file: File, cols: number, count: number): Promise<{ file: File; report?: MaxCleanReport }> {
+    return autoClean ? cleanMaxSheetFile(file, cols, count, limitPalette) : { file: await normalizeMaxSheet(file, cols, count, limitPalette, false) }
   }
 
   function maxRows(count: number) {
@@ -236,8 +246,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       ].filter(Boolean).join('\n'),
       onUseImage: async file => {
         const selection = ++sourceSelection.current
-        const normalized = await normalizeMaxSheet(file, 10, 14, limitPalette)
-        if (sourceSelection.current === selection) acceptSheet(normalized, 10, maxRows(14), file)
+        const fitted = await fitMaxSheet(file, 10, 14)
+        if (sourceSelection.current === selection) acceptSheet(fitted.file, 10, maxRows(14), file, fitted.report)
       },
     })
   }
@@ -302,9 +312,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       referenceImages: refFiles,
       onUseImage: async (file) => {
         const selection = ++sourceSelection.current
-        const result = max
-          ? await normalizeMaxSheet(file, gridColumns, rows, limitPalette)
-          : await normalizeGridSheetIfMismatched(file, gridColumns, rows)
+        const fitted = max ? await fitMaxSheet(file, gridColumns, rows) : { file: await normalizeGridSheetIfMismatched(file, gridColumns, rows) }
+        const result = fitted.file
         if (sourceSelection.current !== selection) return
         const slug = (key: string) => key.replace('hd2d', '').toLowerCase()
         const names = max ? maxRows(rows) : atlas
@@ -312,7 +321,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
           : layout === 'actions'
             ? ACTIONS.map(action => `${slug(action.key)}_${slug(DIRECTIONS[facing].key)}`)
             : (layout === 'fourDirections' ? CARDINAL_DIRECTIONS : DIRECTIONS).map(dir => `${slug(ACTIONS[animation].key)}_${slug(dir.key)}`)
-        acceptSheet(result, gridColumns, names, max ? file : undefined)
+        acceptSheet(result, gridColumns, names, max ? file : undefined, 'report' in fitted ? fitted.report : undefined)
         if (layout === 'max1') {
           ++sourceSelection.current
           setMaxSource(result)
@@ -400,6 +409,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         <Checkbox checked={poseGuide} onChange={event => setPoseGuide(event.target.checked)}>{copy.poseGuide}</Checkbox>
         <Checkbox checked={solidBackground} onChange={e => setSolidBackground(e.target.checked)}>{npc2000Copy[lang].color}</Checkbox>
         {solidBackground && <input aria-label={npc2000Copy[lang].color} type="color" value={background} onChange={e => setBackground(e.target.value)} />}
+        <Checkbox checked={autoClean} onChange={event => setAutoClean(event.target.checked)}>{copy.autoClean}</Checkbox>
         <Checkbox checked={limitPalette} onChange={event => setLimitPalette(event.target.checked)}>{copy.palette}</Checkbox>
         <Flex gap={8} wrap="wrap">
           {([1, 2] as const).map(version => <span key={version}>
@@ -502,6 +512,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
             {alignment && <Button href={sheet.url} download={sheet.file.name}>{copy.beforeAlignment}</Button>}
             {sheet.original && <Button href={sheet.original.url} download={sheet.original.name}>{copy.original}</Button>}
           </Flex>
+          {cleanReport && sheet.rowNames[0] === 'row_01' && <div style={{ marginBottom: 10 }}><MaxCleanSummary report={cleanReport} /></div>}
           {sheet.rowNames[0] === 'row_01' && <MaxPoseAlignment key={`align-${sheet.version}`} file={sheet.file} columns={sheet.columns} rows={sheet.rows}
             onApply={file => {
               setCutout(undefined)
