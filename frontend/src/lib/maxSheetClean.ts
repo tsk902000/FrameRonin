@@ -112,6 +112,8 @@ const DARK_SHADE = 0.6
 const LINE_FRINGE = 2
 /** Smallest enclosed pocket of a coloured screen that is cleared; smaller ones are noise for removeSpecks. */
 const SCREEN_POCKET = 4
+/** Pockets of a coloured screen up to this share of a cell are cleared whole, JPEG-blurred colours included. */
+const LOOSE_POCKET = 0.002
 
 const luma = (r: number, g: number, b: number) => r * 0.299 + g * 0.587 + b * 0.114
 
@@ -265,18 +267,23 @@ function removeBackground(image: ImageData, keys: readonly Rgb[], cellArea: numb
   // Enclosed background (between a staff and the body). On white or grey a small pocket is more likely an eye or a
   // highlight, so only large ones go; a coloured screen's colour never belongs to the character, so any pocket goes.
   const minPocket = tint.screen ? SCREEN_POCKET : Math.max(12, cellArea * 0.02)
+  // JPEG pulls a few-pixel pocket of a coloured screen well away from the exact key, so a screen gets the halo tolerance.
+  const pocketLimit = tint.screen ? HALO : POCKET
+  const looseMax = Math.max(SCREEN_POCKET, cellArea * LOOSE_POCKET)
   for (let s = 0; s < n; s++) {
-    if (bg[s] || seen[s] || data[s * 4 + 3]! < 128 || !nearKey(s, POCKET)) continue
+    if (bg[s] || seen[s] || data[s * 4 + 3]! < 128 || !nearKey(s, pocketLimit)) continue
     const pocket = [s]
     seen[s] = 1
     for (let j = 0; j < pocket.length; j++) {
       const p = pocket[j]!
       const x = p % width
       for (const q of [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, p - width, p + width]) {
-        if (q >= 0 && q < n && !seen[q] && !bg[q] && data[q * 4 + 3]! >= 128 && nearKey(q, POCKET)) { seen[q] = 1; pocket.push(q) }
+        if (q >= 0 && q < n && !seen[q] && !bg[q] && data[q * 4 + 3]! >= 128 && nearKey(q, pocketLimit)) { seen[q] = 1; pocket.push(q) }
       }
     }
-    if (pocket.length >= minPocket) for (const p of pocket) bg[p] = 1
+    // A tiny pocket (a gap between a hand and a sword grip) goes whole; in a larger one, such as the glow of an effect
+    // drawn in the screen colour, only pixels close to the key go, so the effect keeps its body.
+    if (pocket.length >= minPocket) for (const p of pocket) if (pocket.length <= looseMax || nearKey(p, POCKET)) bg[p] = 1
   }
 
   const neighbours = (p: number) => {

@@ -219,8 +219,8 @@ test('a JPEG green-screen sheet loses its drawn grid lines and green fringe, and
  * Cleans one line of four sprites, each with a small hole of the background colour (like the gap between a staff and
  * the body); returns per frame the clear pixels inside the sprite's box and the opaque pixels of the hole colour.
  */
-function cleanHoles(page: Page, background: string) {
-  return page.evaluate(async (background) => {
+function cleanHoles(page: Page, background: string, hole = 12, fill = background) {
+  return page.evaluate(async ({ background, hole, fill }) => {
     const canvas = document.createElement('canvas')
     canvas.width = 800
     canvas.height = 200
@@ -233,8 +233,8 @@ function cleanHoles(page: Page, background: string) {
       ctx.fillRect(x, y, 60, 150)
       ctx.fillStyle = '#2b4bb0'
       ctx.fillRect(x + 3, y + 3, 54, 144)
-      ctx.fillStyle = background
-      ctx.fillRect(x + 24, y + 40, 12, 12)
+      ctx.fillStyle = fill
+      ctx.fillRect(x + 24, y + 40, hole, hole)
     }
     const read = canvas.getContext('2d')!.getImageData(0, 0, 800, 200)
     const path = '/src/lib/maxSheetClean.ts'
@@ -252,12 +252,14 @@ function cleanHoles(page: Page, background: string) {
       let clear = 0, keyed = 0
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const i = (y * image.width + column * 96 + x) * 4
+        const [r, g, b] = [image.data[i]!, image.data[i + 1]!, image.data[i + 2]!]
         if (!image.data[i + 3]) clear++
-        else if (key.every((value, channel) => Math.abs(image.data[i + channel]! - value) <= 40)) keyed++
+        else if (key.every((value, channel) => Math.abs(image.data[i + channel]! - value) <= 40) ||
+          (background === '#00ff00' && g > r + 60 && g > b + 60)) keyed++
       }
       return { clear, keyed }
     })
-  }, background)
+  }, { background, hole, fill })
 }
 
 test('a small hole of a green-screen colour inside a sprite is cleared, while a white hole on white stays', async ({ page }) => {
@@ -269,4 +271,13 @@ test('a small hole of a green-screen colour inside a sprite is cleared, while a 
   }
   // On white, a small white area inside a sprite is more likely an eye or a highlight, so it is kept.
   for (const frame of await cleanHoles(page, '#ffffff')) expect(frame.clear).toBe(0)
+})
+
+test('a tiny JPEG-blurred gap of green screen is cleared, a larger area of that green stays', async ({ page }) => {
+  await page.goto('/')
+  // Like the gap between a hand and a sword grip in an Antigravity JPEG: a few pixels JPEG pulled away from the exact
+  // screen colour (#28dc28 is about 66 away from #00ff00). No green may survive.
+  for (const frame of await cleanHoles(page, '#00ff00', 4, '#28dc28')) expect(frame.keyed).toBe(0)
+  // The same colour over a larger area is more likely an effect drawn in green; it keeps its body.
+  for (const frame of await cleanHoles(page, '#00ff00', 30, '#28dc28')) expect(frame.clear).toBeLessThan(20)
 })
