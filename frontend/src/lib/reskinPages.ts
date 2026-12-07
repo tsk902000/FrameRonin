@@ -2,6 +2,7 @@
 import type { ReskinSource } from './reskin'
 import { bigPixelBlock, HD_PAGE_OUTPUT_HEIGHT, OUTPUT_PIXEL_LIMIT, OUTPUT_SIDE_LIMIT, SOURCE_OUTPUT_PIXEL_LIMIT, SOURCE_OUTPUT_SIDE_LIMIT, type RenderPlan } from './reskinOptions'
 import { rasterDimensions } from './rasterDimensions'
+import { downsampleModeCrisp } from './pixelScale'
 import { reduceCells } from './workflowPixelGrid'
 
 const MAX_RESULT_BYTES = 64 * 1024 * 1024
@@ -161,23 +162,21 @@ export async function renderPage(file: File, page: ReskinPage, plan: RenderPlan)
     if (plan.bigPixel) return { canvas: snapBigPixels(bitmap, page), generated: size }
     const canvas = canvasOf(page.outWidth, page.outHeight)
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    const largeDownscale = !plan.smooth && (size.width >= page.outWidth * 2 || size.height >= page.outHeight * 2)
-    ctx.imageSmoothingEnabled = plan.smooth || largeDownscale
+    const largeDownscale = !plan.smooth && (size.width >= page.outWidth * 1.5 || size.height >= page.outHeight * 1.5)
+    if (largeDownscale) {
+      // Crisp majority-mode downscaler: zero bilinear blur, preserves 1px eyes & dark outlines!
+      const src = canvasOf(size.width, size.height)
+      const sctx = src.getContext('2d', { willReadFrequently: true })!
+      sctx.drawImage(bitmap, 0, 0)
+      const srcData = sctx.getImageData(0, 0, size.width, size.height).data
+      const opaqueBg = srcData[3]! >= 240 ? { r: srcData[0]!, g: srcData[1]!, b: srcData[2]! } : undefined
+      const crisp = downsampleModeCrisp(srcData, size.width, 0, 0, size.width, size.height, canvas.width, canvas.height, opaqueBg)
+      ctx.putImageData(crisp, 0, 0)
+      return { canvas, generated: size }
+    }
+    ctx.imageSmoothingEnabled = plan.smooth
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    if (largeDownscale) {
-      // Preserve crisp 1px pixel outlines and eliminate murky semi-transparent edge fringes after high-res downscaling.
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const d = img.data
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3]! < 128) {
-          d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0
-        } else {
-          d[i + 3] = 255
-        }
-      }
-      ctx.putImageData(img, 0, 0)
-    }
     return { canvas, generated: size }
   } finally { bitmap.close() }
 }

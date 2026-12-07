@@ -20,7 +20,8 @@ export interface ViewerZoom {
 
 /** Zoom presets with pointer-anchored wheel zoom, right-button drag panning and a fit-to-window level. */
 export function useViewerZoom(container: RefObject<HTMLDivElement | null>, content: RefObject<HTMLCanvasElement | null>, width: number, height: number): ViewerZoom {
-  const [chosen, setChosen] = useState<number | null>(null)
+  // Default to crisp 100% (1:1 pixel-accurate) instead of shrunk 51% fit-to-window so small 64×64 sprites stay sharp.
+  const [chosen, setChosen] = useState<number | null>(1)
   const [box, setBox] = useState({ width: 640, height: 480 })
   const anchor = useRef<Anchor | null>(null)
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null)

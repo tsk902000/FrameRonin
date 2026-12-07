@@ -281,7 +281,7 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
         ? `Character: ${views} Preserve the character’s visual identity, silhouette, clothing, and palette across all views.`
         : max && randomIdentity ? `Character: ${drawCharacterBrief(false)}`
         : 'Character: a cheerful cartographer in a navy travel coat, rust-orange scarf, and small leather satchel.',
-      'Use authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler quality): deliberate pixel clusters, clean 1px dark selective outline, limited harmonious palette, hard pixel edges, warm directional lighting, zero anti-aliasing, zero blur, zero mixels, and the exact same proportions, costume, and palette in every frame.',
+      'Use authentic 16-bit/32-bit HD-2D JRPG pixel art (Octopath Traveler / classic console RPG quality): classic chibi RPG proportions (2.5 to 3 heads tall) filling ~85% of each cell height, with a large clearly readable head, crisp distinct dark pixel eyes, clear hair silhouette, clean 1px dark selective outline, limited harmonious palette, hard pixel edges, zero anti-aliasing, zero blur, zero mixels, and the exact same face, costume, and palette in every frame. Generate at the highest available resolution (2K / 1536px+) so every face and eye reads sharply.',
       weaponRule,
       `The sheet must have exactly ${gridColumns} columns and ${rows} rows of equal-sized square cells, with a sheet aspect ratio of ${gridColumns}:${rows}.`,
       max ? `Use 64×64 pixel cells on a ${gridColumns * 64}×${rows * 64} ${solidBackground ? background : 'transparent'} canvas. Group poses by action and direction, with time advancing left to right. Leave unused cells ${solidBackground ? background : 'transparent'}.` : `Fill all ${gridColumns * rows} cells. In each row, place the ${gridColumns} sequential animation frames in time order, left to right.`,
@@ -461,8 +461,8 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       </Flex>
 
       {max && <Hd2dMaxBatch references={references} checking={Object.values(checking).some(Boolean)} noWeapons={noWeapons} poseGuide={poseGuide} palette={limitPalette} background={solidBackground ? background : undefined} onReskin={onReskin} />}
-      <div hidden={!npc}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} onReskin={onReskin} /></div>
-      <div hidden={npc}>
+      <div hidden={!npc} style={npc ? undefined : { display: 'none' }}><Npc2000 references={references} checking={Object.values(checking).some(Boolean)} onReskin={onReskin} /></div>
+      <div hidden={npc} style={npc ? { display: 'none' } : undefined}>
       <table aria-label={t('hd2dLayoutPreview')} style={{ borderSpacing: 4, width: '100%', maxWidth: 420, marginBottom: 12 }}>
         <caption style={{ textAlign: 'left', marginBottom: 6 }}>
           {t('hd2dLayoutSize', { columns: gridColumns, rows })}
@@ -490,16 +490,18 @@ export default function Hd2dCharacterSheets({ onBack, initialLayout = 'fourDirec
       {sheet && displayed && (
         <section aria-labelledby={`${id}-frames`} style={{ marginTop: 24 }}>
           <Typography.Title id={`${id}-frames`} level={5}>{t('hd2dFrameExport')}</Typography.Title>
-          <Button href={displayed.url} download={displayed.file.name}>{copy.download}</Button>
-          {onReskin && <Button onClick={() => onReskin(sheet.rowNames[0] === 'row_01'
-            ? maxResultHandoff(displayed.file, sheet.columns === 6 ? 'max1' : 'max2')
-            : { file: displayed.file, kind: 'grid', grid: { columns: sheet.columns, rows: sheet.rows } })}>{RESKIN_LABEL[lang]}</Button>}
-          {cutout && <Button onClick={() => {
-            setCutout(undefined)
-            if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(alignment?.file ?? sheet.file) }
-          }}>{{en:'Restore before cutout', zh:'恢复抠图前版本', ja:'切り抜き前に戻す'}[lang]}</Button>}
-          {alignment && <Button href={sheet.url} download={sheet.file.name}>{copy.beforeAlignment}</Button>}
-          {sheet.original && <Button href={sheet.original.url} download={sheet.original.name}>{copy.original}</Button>}
+          <Flex gap={8} wrap="wrap" style={{ marginBottom: 10 }}>
+            <Button type="primary" href={displayed.url} download={displayed.file.name}>{copy.download}</Button>
+            {onReskin && <Button onClick={() => onReskin(sheet.rowNames[0] === 'row_01'
+              ? maxResultHandoff(displayed.file, sheet.columns === 6 ? 'max1' : 'max2')
+              : { file: displayed.file, kind: 'grid', grid: { columns: sheet.columns, rows: sheet.rows } })}>{RESKIN_LABEL[lang]}</Button>}
+            {cutout && <Button onClick={() => {
+              setCutout(undefined)
+              if (sheet.rowNames[0] === 'row_01' && sheet.columns === 6) { ++sourceSelection.current; setMaxSource(alignment?.file ?? sheet.file) }
+            }}>{{en:'Restore before cutout', zh:'恢复抠图前版本', ja:'切り抜き前に戻す'}[lang]}</Button>}
+            {alignment && <Button href={sheet.url} download={sheet.file.name}>{copy.beforeAlignment}</Button>}
+            {sheet.original && <Button href={sheet.original.url} download={sheet.original.name}>{copy.original}</Button>}
+          </Flex>
           {sheet.rowNames[0] === 'row_01' && <MaxPoseAlignment key={`align-${sheet.version}`} file={sheet.file} columns={sheet.columns} rows={sheet.rows}
             onApply={file => {
               setCutout(undefined)

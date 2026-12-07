@@ -1,5 +1,6 @@
 import { decodeBoundedRaster } from '../lib/rasterDimensions'
 import { createWorkflowNode, runWorkflowOnBlob } from '../lib/roninProWorkflow'
+import { downsampleModeCrisp } from '../lib/pixelScale'
 
 export const maxCopy = {
   en: {
@@ -209,29 +210,19 @@ export async function normalizeGridSheetIfMismatched(file: File, columns: number
 
     const cellTmp = document.createElement('canvas')
     const cellTmpCtx = cellTmp.getContext('2d', { willReadFrequently: true })!
+    const bgColor = opaqueBg ? { r: bgR, g: bgG, b: bgB } : undefined
     for (const box of boxes) {
       const scale = Math.min(uniformScale, maxInner / box.w, maxInner / box.h)
       const dw = Math.max(1, Math.round(box.w * scale))
       const dh = Math.max(1, Math.round(box.h * scale))
       const dx = box.col * cell + Math.floor((cell - dw) / 2)
       const dy = box.row * cell + (cell - padBottom - dh)
-      if (scale < 0.72) {
+      if (scale < 0.92) {
+        // Crisp majority-mode downscaler: ZERO bilinear blur, preserves crisp 1px eyes & dark outlines!
+        const crisp = downsampleModeCrisp(srcData, image.width, box.x, box.y, box.w, box.h, dw, dh, bgColor)
         cellTmp.width = dw
         cellTmp.height = dh
-        cellTmpCtx.clearRect(0, 0, dw, dh)
-        cellTmpCtx.imageSmoothingEnabled = true
-        cellTmpCtx.imageSmoothingQuality = 'high'
-        cellTmpCtx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, 0, 0, dw, dh)
-        const imgData = cellTmpCtx.getImageData(0, 0, dw, dh)
-        const px = imgData.data
-        for (let i = 0; i < px.length; i += 4) {
-          if (px[i + 3]! < 128) {
-            px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
-          } else {
-            px[i + 3] = 255
-          }
-        }
-        cellTmpCtx.putImageData(imgData, 0, 0)
+        cellTmpCtx.putImageData(crisp, 0, 0)
         ctx.drawImage(cellTmp, dx, dy)
       } else {
         ctx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, dx, dy, dw, dh)
@@ -259,21 +250,48 @@ export async function normalizeMaxSheet(file: File, columns: number, rows: numbe
     const exactSquareGrid = Math.abs(cellAspect - 1) <= 0.02
 
     if (exactSquareGrid) {
-      // Exact square-cell grid: preserve exact pixel-to-cell mapping without distortion or bleed.
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < columns; col++) {
-          const x = Math.round(col * image.width / columns)
-          const y = Math.round(row * image.height / rows)
-          const w = Math.round((col + 1) * image.width / columns) - x
-          const h = Math.round((row + 1) * image.height / rows) - y
-          ctx.drawImage(image, x, y, w, h, col * 64, row * 64, 64, 64)
+      // Exact square-cell grid: if high-res AI output (cell > 64px), use crisp majority-mode downscaling
+      // so 1px dark eyes & outlines stay sharp without blur or dropped lines; otherwise exact pixel copy.
+      const highRes = image.width / columns > 72
+      if (highRes) {
+        const srcCanvas = document.createElement('canvas')
+        srcCanvas.width = image.width
+        srcCanvas.height = image.height
+        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
+        srcCtx.drawImage(image, 0, 0)
+        const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
+        const opaqueBg = srcData[3]! >= 240 ? { r: srcData[0]!, g: srcData[1]!, b: srcData[2]! } : undefined
+        const cellTmp = document.createElement('canvas')
+        cellTmp.width = 64
+        cellTmp.height = 64
+        const cellTmpCtx = cellTmp.getContext('2d')!
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < columns; col++) {
+            const x = Math.round(col * image.width / columns)
+            const y = Math.round(row * image.height / rows)
+            const w = Math.round((col + 1) * image.width / columns) - x
+            const h = Math.round((row + 1) * image.height / rows) - y
+            const crisp = downsampleModeCrisp(srcData, image.width, x, y, w, h, 64, 64, opaqueBg)
+            cellTmpCtx.putImageData(crisp, 0, 0)
+            ctx.drawImage(cellTmp, col * 64, row * 64)
+          }
+        }
+      } else {
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < columns; col++) {
+            const x = Math.round(col * image.width / columns)
+            const y = Math.round(row * image.height / rows)
+            const w = Math.round((col + 1) * image.width / columns) - x
+            const h = Math.round((row + 1) * image.height / rows) - y
+            ctx.drawImage(image, x, y, w, h, col * 64, row * 64, 64, 64)
+          }
         }
       }
     } else {
-      // Non-matching aspect ratio (e.g. AI generated a 1:1 sheet for a 6×13 or 10×14 grid):
+      // Non-matching aspect ratio (e.g. AI generated a 1:1 or 2:3 sheet for a 6×13 or 10×14 grid):
       // Snap cell boundaries to lowest-content seams (L7), compute ONE uniform scale across the
       // whole sheet so character height never pulses between idle and wide attack frames, and
-      // horizontally center + bottom-align each sprite inside its 64×64 cell.
+      // downscale with zero-blur crisp majority-mode sampling.
       const srcCanvas = document.createElement('canvas')
       srcCanvas.width = image.width
       srcCanvas.height = image.height
@@ -282,6 +300,7 @@ export async function normalizeMaxSheet(file: File, columns: number, rows: numbe
       const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
       const opaqueBg = srcData[3]! >= 240
       const bgR = srcData[0]!, bgG = srcData[1]!, bgB = srcData[2]!
+      const bgColor = opaqueBg ? { r: bgR, g: bgG, b: bgB } : undefined
       if (opaqueBg) {
         ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`
         ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -319,24 +338,11 @@ export async function normalizeMaxSheet(file: File, columns: number, rows: numbe
         const dx = box.col * 64 + Math.floor((64 - dw) / 2)
         const dy = box.row * 64 + (64 - 2 - dh)
 
-        if (scale < 0.72) {
-          // Area-weighted downsample with binary alpha hardening preserves 1px dark outlines when shrinking.
+        if (scale < 0.92) {
+          const crisp = downsampleModeCrisp(srcData, image.width, box.x, box.y, box.w, box.h, dw, dh, bgColor)
           cellTmp.width = dw
           cellTmp.height = dh
-          cellTmpCtx.clearRect(0, 0, dw, dh)
-          cellTmpCtx.imageSmoothingEnabled = true
-          cellTmpCtx.imageSmoothingQuality = 'high'
-          cellTmpCtx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, 0, 0, dw, dh)
-          const imgData = cellTmpCtx.getImageData(0, 0, dw, dh)
-          const px = imgData.data
-          for (let i = 0; i < px.length; i += 4) {
-            if (px[i + 3]! < 128) {
-              px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
-            } else {
-              px[i + 3] = 255
-            }
-          }
-          cellTmpCtx.putImageData(imgData, 0, 0)
+          cellTmpCtx.putImageData(crisp, 0, 0)
           ctx.drawImage(cellTmp, dx, dy)
         } else {
           ctx.drawImage(srcCanvas, box.x, box.y, box.w, box.h, dx, dy, dw, dh)

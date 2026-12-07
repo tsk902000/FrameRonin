@@ -59,7 +59,7 @@ async function eraseAt(page: Page, viewer: Locator, canvasName: string, x: numbe
   await viewer.getByText('Super eraser', { exact: true }).click()
   await viewer.getByText('Whole image same colour', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
-  await page.getByTitle('100%').click()
+  await page.getByTitle('100%').last().click()
   const fold = page.locator('.image-stash-panel').getByRole('button', { name: 'Collapse' })
   if (await fold.isVisible()) await fold.click()
   await viewer.getByTestId('max-viewer-area').evaluate(element => { element.scrollTo(0, 0); element.scrollIntoView({ block: 'center' }) })

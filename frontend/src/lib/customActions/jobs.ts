@@ -1,4 +1,5 @@
 import { decodeBoundedRaster } from '../rasterDimensions'
+import { downsampleModeCrisp } from '../pixelScale'
 import { crispAlpha } from '../reskinPresets/render'
 import { CATALOG_BY_ID, weaponTypeOf, type CatalogAction } from './catalog'
 import { drawMannequin, poseSkeleton, samplePose, type Facing } from './poses'
@@ -98,32 +99,23 @@ export interface NormalizedJob { file: File; aspectWarning: boolean }
 
 function drawCellResampled(
   ctx: CanvasRenderingContext2D,
-  source: CanvasImageSource,
+  srcCanvas: HTMLCanvasElement,
+  srcData: Uint8ClampedArray,
+  srcW: number,
   sx: number, sy: number, sw: number, sh: number,
   dx: number, dy: number, dw: number, dh: number,
   tmp: HTMLCanvasElement,
   tmpCtx: CanvasRenderingContext2D,
+  opaqueBg?: { r: number; g: number; b: number },
 ) {
-  if (sw > dw * 1.5 || sh > dh * 1.5) {
+  if (sw > dw * 1.15 || sh > dh * 1.15) {
+    const crisp = downsampleModeCrisp(srcData, srcW, sx, sy, sw, sh, dw, dh, opaqueBg)
     tmp.width = dw
     tmp.height = dh
-    tmpCtx.clearRect(0, 0, dw, dh)
-    tmpCtx.imageSmoothingEnabled = true
-    tmpCtx.imageSmoothingQuality = 'high'
-    tmpCtx.drawImage(source, sx, sy, sw, sh, 0, 0, dw, dh)
-    const imgData = tmpCtx.getImageData(0, 0, dw, dh)
-    const px = imgData.data
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i + 3]! < 128) {
-        px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 0
-      } else {
-        px[i + 3] = 255
-      }
-    }
-    tmpCtx.putImageData(imgData, 0, 0)
+    tmpCtx.putImageData(crisp, 0, 0)
     ctx.drawImage(tmp, dx, dy)
   } else {
-    ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)
+    ctx.drawImage(srcCanvas, sx, sy, sw, sh, dx, dy, dw, dh)
   }
 }
 
@@ -140,17 +132,25 @@ export async function normalizeJobImage(file: File, plan: JobPlan, cell: number)
     if (!ctx) throw new Error('Canvas unavailable')
     ctx.imageSmoothingEnabled = false
 
+    const srcCanvas = document.createElement('canvas')
+    srcCanvas.width = image.width
+    srcCanvas.height = image.height
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
+    srcCtx.drawImage(image, 0, 0)
+    const srcData = srcCtx.getImageData(0, 0, image.width, image.height).data
+    const opaqueBg = srcData[3]! >= 240 ? { r: srcData[0]!, g: srcData[1]!, b: srcData[2]! } : undefined
+
     const cellAspect = (image.width / columns) / (image.height / rows)
     const exactSquare = Math.abs(cellAspect - 1) <= 0.02
     const tmp = document.createElement('canvas')
-    const tmpCtx = tmp.getContext('2d', { willReadFrequently: true })!
+    const tmpCtx = tmp.getContext('2d')!
 
     if (exactSquare) {
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < plan.rows[row].frames; col++) {
           const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
           const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
-          drawCellResampled(ctx, image, x, y, w, h, col * cell, row * cell, cell, cell, tmp, tmpCtx)
+          drawCellResampled(ctx, srcCanvas, srcData, image.width, x, y, w, h, col * cell, row * cell, cell, cell, tmp, tmpCtx, opaqueBg)
         }
       }
     } else {
@@ -164,14 +164,8 @@ export async function normalizeJobImage(file: File, plan: JobPlan, cell: number)
       const padX = Math.floor((cell - dw) / 2)
       const padY = cell - dh
 
-      // Preserve opaque backdrop if present so background keying stays seamless inside padded margins.
-      const sample = document.createElement('canvas')
-      sample.width = 1; sample.height = 1
-      const sctx = sample.getContext('2d')!
-      sctx.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1)
-      const corner = sctx.getImageData(0, 0, 1, 1).data
-      if (corner[3]! >= 240) {
-        ctx.fillStyle = `rgb(${corner[0]}, ${corner[1]}, ${corner[2]})`
+      if (opaqueBg) {
+        ctx.fillStyle = `rgb(${opaqueBg.r}, ${opaqueBg.g}, ${opaqueBg.b})`
         for (let row = 0; row < rows; row++) {
           for (let col = 0; col < plan.rows[row].frames; col++) {
             ctx.fillRect(col * cell, row * cell, cell, cell)
@@ -183,7 +177,7 @@ export async function normalizeJobImage(file: File, plan: JobPlan, cell: number)
         for (let col = 0; col < plan.rows[row].frames; col++) {
           const x = Math.round(col * image.width / columns), y = Math.round(row * image.height / rows)
           const w = Math.round((col + 1) * image.width / columns) - x, h = Math.round((row + 1) * image.height / rows) - y
-          drawCellResampled(ctx, image, x, y, w, h, col * cell + padX, row * cell + padY, dw, dh, tmp, tmpCtx)
+          drawCellResampled(ctx, srcCanvas, srcData, image.width, x, y, w, h, col * cell + padX, row * cell + padY, dw, dh, tmp, tmpCtx, opaqueBg)
         }
       }
     }

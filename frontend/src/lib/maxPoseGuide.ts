@@ -8,11 +8,110 @@
  */
 import type { WeaponType } from './customActions/catalog'
 import { MOTIONS, type PoseKey } from './customActions/motions'
-import { drawMannequin, poseSkeleton, sampleKeys, skeletonGrip, type Facing } from './customActions/poses'
+import { GROUND_LINE, poseSkeleton, sampleKeys, skeletonGrip, type Facing, type Skeleton } from './customActions/poses'
 import { defaultVariantId, drawWeapon, variantById, weaponLength } from './customActions/weapons'
 import { canvasPng, crispAlpha, newCanvas } from './reskinPresets/render'
 
 const CELL = 64
+/** AI reference pose guides render at 2× cell size (128×128 per cell) so faces, eyes, and limbs read crisply. */
+const AI_GUIDE_CELL = 128
+
+const CHIBI_FILL = '#e8c468'
+const CHIBI_SHADE = '#c4983a'
+const CHIBI_LINE = '#261a0e'
+const CHIBI_EYE = '#1b1108'
+
+/**
+ * Draws an HD-2D JRPG chibi-proportioned gold mannequin (~2.5–3 heads tall, filling ~84% of the cell)
+ * with a large, clearly readable head and dark pixel eye markers indicating exact facing direction.
+ * Gives image models generous head/face proportions so generated sprites have crisp, readable faces.
+ */
+function drawChibiGuideMannequin(
+  ctx: CanvasRenderingContext2D,
+  skeleton: Skeleton,
+  facing: Facing,
+  left: number,
+  top: number,
+  cellSize: number,
+) {
+  // Larger body scale (~0.76 of cell) + chibi head (~0.145 * cellSize radius) fills ~84% of cell height.
+  const scale = cellSize * 0.72
+  const originX = left + cellSize / 2
+  const originY = top + cellSize * GROUND_LINE
+  const toPx = (p: { x: number; y: number }) => ({
+    x: originX + p.x * scale,
+    y: originY + p.y * scale,
+  })
+
+  const head = toPx(skeleton.head)
+  const neck = toPx(skeleton.neck)
+  const hip = toPx(skeleton.hip)
+  const sF = toPx(skeleton.shoulderF), eF = toPx(skeleton.elbowF), hF = toPx(skeleton.handF)
+  const sB = toPx(skeleton.shoulderB), eB = toPx(skeleton.elbowB), hB = toPx(skeleton.handB)
+  const hpF = toPx(skeleton.hipF), kF = toPx(skeleton.kneeF), fF = toPx(skeleton.footF)
+  const hpB = toPx(skeleton.hipB), kB = toPx(skeleton.kneeB), fB = toPx(skeleton.footB)
+
+  // Chibi head sits slightly lower/larger around head/neck so total silhouette stays inside cell bounds.
+  const headR = Math.max(4, cellSize * 0.145)
+  const headCenter = {
+    x: head.x,
+    y: Math.max(top + headR + 2, head.y - headR * 0.15),
+  }
+
+  const limbW = Math.max(2, cellSize * 0.068)
+  const torsoW = Math.max(3, cellSize * 0.145)
+  const outlineW = Math.max(1.2, cellSize * 0.028)
+
+  const strokeSegment = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, fill: string) => {
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.lineWidth = w + outlineW * 2
+    ctx.strokeStyle = CHIBI_LINE
+    ctx.stroke()
+    ctx.lineWidth = w
+    ctx.strokeStyle = fill
+    ctx.stroke()
+  }
+
+  // Far limbs behind torso
+  strokeSegment(hpB, kB, limbW, CHIBI_SHADE)
+  strokeSegment(kB, fB, limbW, CHIBI_SHADE)
+  strokeSegment(sB, eB, limbW * 0.9, CHIBI_SHADE)
+  strokeSegment(eB, hB, limbW * 0.9, CHIBI_SHADE)
+
+  // Compact JRPG chibi torso
+  strokeSegment(hip, neck, torsoW, CHIBI_FILL)
+
+  // Near limbs
+  strokeSegment(hpF, kF, limbW, CHIBI_FILL)
+  strokeSegment(kF, fF, limbW, CHIBI_FILL)
+  strokeSegment(sF, eF, limbW * 0.9, CHIBI_FILL)
+  strokeSegment(eF, hF, limbW * 0.9, CHIBI_FILL)
+
+  // Large readable chibi head with crisp outline
+  ctx.beginPath()
+  ctx.arc(headCenter.x, headCenter.y, headR, 0, Math.PI * 2)
+  ctx.fillStyle = facing === 'up' ? CHIBI_SHADE : CHIBI_FILL
+  ctx.fill()
+  ctx.lineWidth = outlineW
+  ctx.strokeStyle = CHIBI_LINE
+  ctx.stroke()
+
+  // Clear dark pixel eye markers showing exact facing angle (omitted on back view)
+  const eyeW = Math.max(1.5, cellSize * 0.032)
+  const eyeH = Math.max(2.5, cellSize * 0.055)
+  ctx.fillStyle = CHIBI_EYE
+  if (facing === 'down') {
+    const eyeY = headCenter.y + headR * 0.06
+    ctx.fillRect(Math.round(headCenter.x - headR * 0.42 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
+    ctx.fillRect(Math.round(headCenter.x + headR * 0.42 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
+  } else if (facing === 'left') {
+    const eyeY = headCenter.y + headR * 0.06
+    ctx.fillRect(Math.round(headCenter.x - headR * 0.56 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
+  }
+}
 
 interface GuideSpan {
   row: number
@@ -107,46 +206,47 @@ function drawWeaponProp(
   grip: ReturnType<typeof skeletonGrip>,
   left: number,
   top: number,
+  cellSize: number,
 ) {
   ctx.save()
   ctx.beginPath()
-  ctx.rect(left, top, CELL, CELL)
+  ctx.rect(left, top, cellSize, cellSize)
   ctx.clip()
   ctx.translate(left + grip.x, top + grip.y)
   ctx.rotate(grip.angle)
   if (grip.mirror) ctx.scale(-1, 1)
   const variant = variantById(defaultVariantId(weapon))
-  if (variant) drawWeapon(ctx, variant, weaponLength(weapon, CELL))
+  if (variant) drawWeapon(ctx, variant, weaponLength(weapon, cellSize))
   ctx.restore()
 }
 
-export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean): HTMLCanvasElement {
+export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean, cellSize = CELL): HTMLCanvasElement {
   const columns = version === 1 ? 6 : 10
   const rows = version === 1 ? 13 : 14
   const spans = version === 1 ? MAX1_SPANS : MAX2_SPANS
-  const canvas = newCanvas(columns * CELL, rows * CELL)
+  const canvas = newCanvas(columns * cellSize, rows * cellSize)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas unavailable')
 
   for (const span of spans) {
     for (let i = 0; i < span.count; i++) {
-      const left = (span.column + i) * CELL
-      const top = span.row * CELL
+      const left = (span.column + i) * cellSize
+      const top = span.row * cellSize
       const pose = span.singleFrame !== undefined
         ? sampleKeys(span.keys, Math.min(span.singleFrame, span.keys.length - 1), span.keys.length, false)
         : sampleKeys(span.keys, i, span.count, span.loop)
       const skeleton = poseSkeleton(pose, span.facing)
-      const grip = skeletonGrip(skeleton, pose, span.facing, CELL)
+      const grip = skeletonGrip(skeleton, pose, span.facing, cellSize)
       const weapon = includeWeapons && span.weapon && grip.visible ? span.weapon : undefined
 
-      if (weapon && span.facing === 'up') drawWeaponProp(ctx, weapon, grip, left, top)
+      if (weapon && span.facing === 'up') drawWeaponProp(ctx, weapon, grip, left, top, cellSize)
       ctx.save()
       ctx.beginPath()
-      ctx.rect(left, top, CELL, CELL)
+      ctx.rect(left, top, cellSize, cellSize)
       ctx.clip()
-      drawMannequin(ctx, skeleton, span.facing, left, top, CELL)
+      drawChibiGuideMannequin(ctx, skeleton, span.facing, left, top, cellSize)
       ctx.restore()
-      if (weapon && span.facing !== 'up') drawWeaponProp(ctx, weapon, grip, left, top)
+      if (weapon && span.facing !== 'up') drawWeaponProp(ctx, weapon, grip, left, top, cellSize)
     }
   }
 
@@ -156,7 +256,7 @@ export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean
 
 export function maxPoseGuide(version: 1 | 2, includeWeapons: boolean): Promise<File> {
   const name = version === 1 ? 'max-plus-1-guide.png' : 'max-plus-2-guide.png'
-  return canvasPng(renderMaxPoseGuideCanvas(version, includeWeapons), name)
+  return canvasPng(renderMaxPoseGuideCanvas(version, includeWeapons, AI_GUIDE_CELL), name)
 }
 
 export interface Hd2dGridRowSpec {
@@ -166,11 +266,12 @@ export interface Hd2dGridRowSpec {
 }
 
 /**
- * Renders a transparent 64×64 mannequin pose guide for standard HD-2D sheet layouts
+ * Renders a transparent 2× (128px/cell) HD-2D chibi mannequin pose guide for standard HD-2D sheet layouts
  * (4 directions, 8 directions, 4 actions, Atlas 6×13, Atlas 10×14).
  */
 export function renderHd2dGridPoseGuide(rows: readonly Hd2dGridRowSpec[], columns: number): Promise<File> {
-  const canvas = newCanvas(columns * CELL, rows.length * CELL)
+  const cellSize = AI_GUIDE_CELL
+  const canvas = newCanvas(columns * cellSize, rows.length * cellSize)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas unavailable')
 
@@ -192,21 +293,21 @@ export function renderHd2dGridPoseGuide(rows: readonly Hd2dGridRowSpec[], column
     else if (spec.direction === 5) { facing = 'up'; mirror = true; leanShift = -0.08 }
 
     for (let c = 0; c < columns; c++) {
-      const left = c * CELL
-      const top = r * CELL
+      const left = c * cellSize
+      const top = r * cellSize
       const rawPose = sampleKeys(keys, c, columns, loop)
       const pose = leanShift ? { ...rawPose, x: rawPose.x + leanShift } : rawPose
       const skeleton = poseSkeleton(pose, facing)
       ctx.save()
       ctx.beginPath()
-      ctx.rect(left, top, CELL, CELL)
+      ctx.rect(left, top, cellSize, cellSize)
       ctx.clip()
       if (mirror) {
-        ctx.translate(left + CELL, top)
+        ctx.translate(left + cellSize, top)
         ctx.scale(-1, 1)
-        drawMannequin(ctx, skeleton, facing, 0, 0, CELL)
+        drawChibiGuideMannequin(ctx, skeleton, facing, 0, 0, cellSize)
       } else {
-        drawMannequin(ctx, skeleton, facing, left, top, CELL)
+        drawChibiGuideMannequin(ctx, skeleton, facing, left, top, cellSize)
       }
       ctx.restore()
     }

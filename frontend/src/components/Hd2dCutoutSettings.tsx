@@ -51,8 +51,8 @@ export default function Hd2dCutoutSettings({ value, onChange, disabled }: Hd2dCu
     </Flex>}
     {!value.connected && <Checkbox disabled={disabled} checked={value.protectEyes} onChange={e => set({ protectEyes: e.target.checked })}>{words[7]}</Checkbox>}
     <NumberSetting label={words[8]} min={0} max={64} disabled={disabled} value={value.speckArea} onChange={speckArea => set({ speckArea })} />
-    <details style={{ width: '100%' }}>
-      <summary>{c.post}</summary>
+    <details style={{ width: '100%', paddingLeft: 12, borderLeft: '2px solid rgba(154, 139, 120, 0.45)', marginTop: 4 }}>
+      <summary style={{ cursor: 'pointer', fontSize: 13 }}>{c.post}</summary>
       <Flex vertical align="start" gap={8} style={{ marginTop: 8 }}>
         <Radio.Group aria-label={c.connectivity} disabled={disabled} value={value.connectivity ?? 4} onChange={e => set({ connectivity: e.target.value as Connectivity })}>
           <Radio value={4}>{c.four}</Radio>

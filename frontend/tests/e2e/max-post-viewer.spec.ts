@@ -164,7 +164,7 @@ test('Max result: post-processing panel, viewer zoom and background, action play
 
   await viewer.getByText('Super eraser', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
-  await page.getByTitle('100%').click()
+  await page.getByTitle('100%').last().click()
   await clickPixel(page, viewer, 'hero.png', 15, 15)
   await expect(viewer.getByText('Erased 100 pixels')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Restore before cutout' })).toBeVisible()
@@ -226,7 +226,7 @@ test('Max batch results: retrying an earlier failed job shifts the list without 
   await viewer.getByText('Super eraser', { exact: true }).click()
   await viewer.getByText('Whole image same colour', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
-  await page.getByTitle('100%').click()
+  await page.getByTitle('100%').last().click()
   await clickPixel(page, viewer, '002-Smith-max1.png', 2, 2)
   await expect(viewer.getByRole('button', { name: 'Undo erase (1)' })).toBeEnabled()
   await expect.poll(() => storedAlpha(page)).toEqual([null, [0, 255]])
@@ -258,7 +258,7 @@ test('Max batch results: viewer pages through finished sheets, erases into the s
   await viewer.getByText('Super eraser', { exact: true }).click()
   await viewer.getByText('Whole image same colour', { exact: true }).click()
   await viewer.getByRole('combobox', { name: 'Zoom' }).click()
-  await page.getByTitle('100%').click()
+  await page.getByTitle('100%').last().click()
   await clickPixel(page, viewer, '002-Smith-max1.png', 2, 2)
   await expect(viewer.getByText(/^Erased \d+ pixels$/)).toBeVisible()
   await expect.poll(() => page.evaluate(async () => {

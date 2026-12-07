@@ -99,9 +99,9 @@ export default function Hd2dCutout({ url, background, grid, onUseResult }: {
       await onUseResult(file)
     } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
-  return <details>
-    <summary>{words[0]}</summary>
-    <Flex vertical align="start" gap={8}>
+  return <details style={{ marginBlock: 8, padding: '8px 12px', border: '1px solid rgba(154, 139, 120, 0.45)', borderRadius: 6, background: 'rgba(255, 255, 255, 0.35)' }}>
+    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{words[0]}</summary>
+    <Flex vertical align="start" gap={8} style={{ marginTop: 10 }}>
       <MethodSelect value={method} disabled={busy} onChange={next => { setMethod(next); setFile(undefined); setError('') }} />
       {method === 'color' && <>
         <Hd2dCutoutSettings value={settings} disabled={busy} onChange={next => { setSettings(next); setResult('') }} />
