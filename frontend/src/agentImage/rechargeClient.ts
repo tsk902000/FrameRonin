@@ -34,6 +34,13 @@ export const DEFAULT_RECHARGE_CONFIG: RechargeConfig = {
   credits: null,
 }
 
+/**
+ * The shared generator's 代充 tab stays hidden until it asks for approval before each paid run.
+ * It submitted paid images without asking and paid for every draw of a batch from one click.
+ * Free Image's 代充 panel keeps its own one-image approval.
+ */
+export const RECHARGE_GENERATOR_TAB = false
+
 async function fileToDataUrl(file: File): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()

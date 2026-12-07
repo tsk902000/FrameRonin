@@ -4,6 +4,7 @@ import { ApiOutlined, CheckCircleOutlined, ReloadOutlined } from '@ant-design/ic
 import { useAgentImageSession } from '../agentImage/context'
 import {
   RECHARGE_ASPECT_RATIOS,
+  RECHARGE_GENERATOR_TAB,
   RECHARGE_IMAGE_SIZES,
   RECHARGE_MODELS,
   queryRechargeBalance,
@@ -30,7 +31,7 @@ const COPY = {
     route: '线路选择',
     domestic: '国内线路（免魔法 · grsai.dakka.com.cn）',
     global: '海外线路（grsaiapi.com）',
-    activate: '激活 API（所有生图工具默认使用代充模式）',
+    activate: '激活 API',
     model: '默认模型',
     modelHint: '2.1 为标准高性价比模型；Pro 消耗 1.5 倍额度。',
     size: '默认分辨率',
@@ -57,7 +58,7 @@ const COPY = {
     route: 'Line / Route',
     domestic: 'Domestic line (免魔法 · grsai.dakka.com.cn)',
     global: 'Global line (grsaiapi.com)',
-    activate: 'Activate API (default all generators to Recharge Mode)',
+    activate: 'Activate API',
     model: 'Default Model',
     modelHint: 'nano-banana-2.1 is the standard choice; Pro uses 1.5x credits.',
     size: 'Default Resolution',
@@ -84,7 +85,7 @@ const COPY = {
     route: '回線',
     domestic: '中国国内回線（grsai.dakka.com.cn）',
     global: '海外回線（grsaiapi.com）',
-    activate: 'API を有効化（すべての生成ツールでチャージモードを優先）',
+    activate: 'API を有効化',
     model: '既定モデル',
     modelHint: 'nano-banana-2.1 が標準です。Pro は 1.5 倍消費します。',
     size: '既定解像度',
@@ -245,24 +246,28 @@ export default function GlobalApiSettingsModal({
                   }))}
                 />
               </div>
-              <div style={{ minWidth: 110 }}>
-                <Text strong style={{ display: 'block', marginBottom: 4 }}>{c.size}</Text>
-                <Select<RechargeImageSize>
-                  style={{ width: '100%' }}
-                  value={recharge.imageSize}
-                  onChange={value => setRecharge(prev => ({ ...prev, imageSize: value }))}
-                  options={RECHARGE_IMAGE_SIZES.map(s => ({ value: s, label: s }))}
-                />
-              </div>
-              <div style={{ minWidth: 110 }}>
-                <Text strong style={{ display: 'block', marginBottom: 4 }}>{c.ratio}</Text>
-                <Select<RechargeAspectRatio>
-                  style={{ width: '100%' }}
-                  value={recharge.aspectRatio}
-                  onChange={value => setRecharge(prev => ({ ...prev, aspectRatio: value }))}
-                  options={RECHARGE_ASPECT_RATIOS.map(r => ({ value: r, label: r }))}
-                />
-              </div>
+              {RECHARGE_GENERATOR_TAB && (
+                <>
+                  <div style={{ minWidth: 110 }}>
+                    <Text strong style={{ display: 'block', marginBottom: 4 }}>{c.size}</Text>
+                    <Select<RechargeImageSize>
+                      style={{ width: '100%' }}
+                      value={recharge.imageSize}
+                      onChange={value => setRecharge(prev => ({ ...prev, imageSize: value }))}
+                      options={RECHARGE_IMAGE_SIZES.map(s => ({ value: s, label: s }))}
+                    />
+                  </div>
+                  <div style={{ minWidth: 110 }}>
+                    <Text strong style={{ display: 'block', marginBottom: 4 }}>{c.ratio}</Text>
+                    <Select<RechargeAspectRatio>
+                      style={{ width: '100%' }}
+                      value={recharge.aspectRatio}
+                      onChange={value => setRecharge(prev => ({ ...prev, aspectRatio: value }))}
+                      options={RECHARGE_ASPECT_RATIOS.map(r => ({ value: r, label: r }))}
+                    />
+                  </div>
+                </>
+              )}
             </Flex>
             <Text type="secondary" style={{ fontSize: 12 }}>{c.modelHint}</Text>
 

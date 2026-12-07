@@ -28,11 +28,13 @@ test('Global API Settings modal activates Recharge mode and checks credits via b
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toBeHidden()
 
-  // Header shows active count and opening the generator defaults to Recharge API tab.
+  // The header shows the credit count. The shared generator still opens on the Local tab and offers
+  // no Recharge tab, because that tab is hidden until it asks for approval before each paid run.
   await expect(page.getByRole('button', { name: /API Settings \(329\)/ })).toBeVisible()
   await page.locator('.app-header-right button.ant-btn-primary').click()
   const genDialog = page.getByRole('dialog')
-  await expect(genDialog.getByRole('tab', { name: 'Recharge API', selected: true })).toBeVisible()
+  await expect(genDialog.getByRole('tab', { name: 'Local agent', selected: true })).toBeVisible()
+  await expect(genDialog.getByRole('tab', { name: 'Recharge API' })).toHaveCount(0)
 })
 
 test('superSplitTransparent ignores halo noise and 1px limb gaps and handles opaque backdrops', async ({ page }) => {

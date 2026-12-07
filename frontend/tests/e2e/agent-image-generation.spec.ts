@@ -46,6 +46,23 @@ test('the custom generator accepts ordered appearance references for the selecte
   await expect(dialog.getByText(/front\.png/)).toHaveCount(0)
 })
 
+test('an activated recharge key never turns the shared generator into a paid route', async ({page}) => {
+  let paid = 0
+  await page.route('**/api/studio/recharge-image**', route => { paid++; return route.abort() })
+  await page.getByRole('button', {name: 'API Settings'}).click()
+  const settings = page.getByRole('dialog')
+  await settings.getByText('Recharge Mode (代充模式)', {exact: true}).click()
+  await settings.getByPlaceholder('Paste sk-... recharge key (kept in memory only)').fill('fixture-recharge-key')
+  await settings.getByRole('checkbox', {name: 'Activate API'}).check()
+  await expect(settings.getByText('Default Resolution')).toHaveCount(0)
+  await settings.getByRole('button', {name: 'Done'}).click()
+  await expect(settings).toBeHidden()
+  await openImageGeneration(page)
+  await expect(page.getByRole('tab', {name: 'Local agent'})).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', {name: 'Recharge API'})).toHaveCount(0)
+  expect(paid).toBe(0)
+})
+
 test('generates a sprite sheet and exports its frames from the stash', async ({ page }) => {
   await openImageGeneration(page)
   await page.route('**/api/image-agents', async (route) => {

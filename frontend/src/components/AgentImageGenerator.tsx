@@ -10,6 +10,7 @@ import { browserKeyOwner, generateBrowserImage } from '../agentImage/browserImag
 import {
   RECHARGE_ASPECT_RATIOS,
   RECHARGE_IMAGE_SIZES,
+  RECHARGE_GENERATOR_TAB,
   RECHARGE_MODELS,
   generateRechargeImage,
   type RechargeAspectRatio,
@@ -155,7 +156,7 @@ export default function AgentImageGenerator({
   const previewUrl = preview?.url
   const localAgentHost = LOCAL_HOSTS.includes(window.location.hostname)
   const [route, setRoute] = useState(
-    localAgentHost && recharge.activated && recharge.apiKey.trim()
+    RECHARGE_GENERATOR_TAB && localAgentHost && recharge.activated && recharge.apiKey.trim()
       ? 'recharge'
       : localAgentHost
         ? 'local'
@@ -661,7 +662,7 @@ export default function AgentImageGenerator({
               </Flex>
             ),
           },
-        ].filter(({ key }) => localAgentHost || (key !== 'local' && key !== 'recharge')).map(item => ({ ...item, disabled: busy !== null || using }))}
+        ].filter(({ key }) => key === 'recharge' ? RECHARGE_GENERATOR_TAB && localAgentHost : localAgentHost || key !== 'local').map(item => ({ ...item, disabled: busy !== null || using }))}
       />
 
       {localError && <Alert type="error" title={localError} showIcon />}

@@ -9,7 +9,7 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 ## What's New in V3
 
 - **Global shortcuts (home / in-feature)**: On home, **C** opens GIF↔Frames, **V** Pixel Image Processing, **G** Gemini watermark removal, **R** RoninPro → **Custom Scale**, **N** RoninPro → **Sheet Pro** (split + sprite sheet adjust); from any main feature, **B** returns home (ignored when an input/textarea/contenteditable is focused or with Ctrl/Cmd/Alt). See **Web Shortcuts** below.
-- **RoninPro**: Custom scale, custom slice, unify size, and more; NFT gate is controlled by `RONIN_PRO_REQUIRE_NFT` in `frontend/src/config/features.ts` (default: no NFT required); **R** deep-links to Custom Scale; **N** deep-links to Sheet Pro.
+- **RoninPro**: Custom scale, custom slice, unify size, and more; **R** deep-links to Custom Scale; **N** deep-links to Sheet Pro.
 - **Sheet Pro** (RoninPro, shortcut **N**): On **uniform grid**, **N×M** only defines how the full image is split (changing it re-splits). The preview **column count** only controls frames per row and the merge/export layout—it does **not** re-split the source. Also: grid split, transparency-gap split, optional pre-process, per-frame nudge and edge crop, merge, ZIP / GIF export.
 - **Home layout**: RoninPro row is placed **above** Seedance watermark removal and asset/source sharing.
 - **GIF ↔ Frames**: Default tab is **multi-image merge to single**; default input mode is **split single image** (grid split then merge).
@@ -22,7 +22,7 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 - **Video to Frames**: Upload video, extract frames, rembg matte, generate Sprite Sheet
 - **GIF ↔ Frames**: GIF extraction, frames to GIF, multi-image merge (default tab), split one image by grid then merge, single image split, simple stitch (vertical/horizontal)
 - **Sprite Sheet**: Split frame images / Combine to GIF
-- **Sprite Sheet Adjust**: Split preview, frame selection, animation preview (Ronin login required), frame navigation (buttons + **A/D**), recombine export after offsets
+- **Sprite Sheet Adjust**: Split preview, frame selection, animation preview, frame navigation (buttons + **A/D**), recombine export after offsets
 
 ### Image Processing
 - **Pixel Image Processing**: Dual entry
@@ -42,13 +42,13 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 
 - **Codex CLI, Antigravity CLI, and Claude Code** generate PNGs through the optional local backend. The image generation page also supports downloading results, saving them to the image stash, and importing images made in a separate agent session. See [local setup](#local-image-generation).
 
-### nanobanana (Ronin login required)
+### nanobanana
 - **nanobanana RPG Maker Character**: Link to Gemini for RPG Maker character assets
 - **nanobanana Pixel Scene** & **Standing Illustration**: Link to Gemini
 - **nanob Full Character Action Test**: V4Tx3 continuous actions, etc.
 
 ### RoninPro (efficiency)
-- **RoninPro** (Ronin login): **Custom Scale**, **Custom Slice**, **Unify Size**, **Sheet Pro**, etc. NFT requirement: see `frontend/src/config/features.ts`. In **Sheet Pro**, the split grid (N×M) and the preview/composite layout are separate: N/M re-cut the image; changing preview columns only reflows.
+- **RoninPro**: **Custom Scale**, **Custom Slice**, **Unify Size**, **Sheet Pro**, etc. In **Sheet Pro**, the split grid (N×M) and the preview/composite layout are separate: N/M re-cut the image; changing preview columns only reflows.
 
 ### Demo / experimental
 - **Top-down Test Scene**, **Arcade Test Scene**: Control and layering experiments (not the main production pipeline).
@@ -60,8 +60,8 @@ Pixel image and frame sequence toolset: video frame extraction, GIF processing, 
 ### Web Shortcuts
 
 - **V**: On the **home** screen, open **Pixel Image Processing** (entry picker; same focus/modifier rules as below).
-- **R**: On the **home** screen, open **RoninPro → Custom Scale** (Ronin login required; NFT gate applies if enabled; same focus/modifier rules as below).
-- **N**: On the **home** screen, open **RoninPro → Sheet Pro** (split + sprite sheet adjust; same login/NFT rules as **R**).
+- **R**: On the **home** screen, open **RoninPro → Custom Scale** (same focus/modifier rules as below).
+- **N**: On the **home** screen, open **RoninPro → Sheet Pro** (split + sprite sheet adjust; same rules as **R**).
 - **G**: On the **home** screen, open **Gemini Watermark Removal** (same focus/modifier rules as below).
 - **C**: On the **home** screen, open **GIF ↔ Frames** (same as the card; same focus/modifier rules as below).
 - **B**: Return to home from any main feature. Ignored while focus is in an input, textarea, or contenteditable; also ignored with Ctrl / Cmd / Alt (avoids browser shortcuts). The video workflow resets the upload step; the image module returns to its entry selection screen.
@@ -119,7 +119,7 @@ The frontend uses chroma key for "Video to Frames" and does not require the mode
 
 ## Local image generation
 
-The home **Feature index** searches the 79 entries in the hosted catalogue and identifies tools that open on the official site. Open **HD-2D Max+1 / Max+2** on the homepage, or choose **HD2D Character Max Edition** in the index, to start in Max+1. The comparison records verified workflows, alternate providers and remaining differences. [Hosted feature comparison](docs/hosted-feature-parity.md)
+The home **Feature index** searches the 79 entries in the hosted catalogue and marks the entries that the local app does not offer. The app has no Ronin wallet login and does not link to frameronin.com pages. Open **HD-2D Max+1 / Max+2** on the homepage, or choose **HD2D Character Max Edition** in the index, to start in Max+1. The comparison records verified workflows, alternate providers and remaining differences. [Hosted feature comparison](docs/hosted-feature-parity.md)
 
 For conversational generation, copy the `skills/frameronin-local` folder into your Codex skills directory or your Antigravity skills directory. On Windows the default destinations are `%USERPROFILE%/.codex/skills/frameronin-local` and `%USERPROFILE%/.gemini/config/skills/frameronin-local`. The local skill can run signed-in renderers directly. FrameRonin hosted API credentials and Alibaba Model Studio credentials belong to their respective services. [Local skill](skills/frameronin-local/SKILL.md)
 
@@ -151,7 +151,7 @@ If port 8000 is occupied, start Uvicorn with another port such as `--port 8099` 
 
 The hosted page supports copying a prompt to a separate agent session and importing the resulting image.
 
-In the local app, the browser sends the bridge token, prompt and selected images to its own `/api/image-agents` route. The development server proxies it to loopback. The bridge removes both its token and `FRAMERONIN_API_KEY` from the child environment before launching the selected CLI. Prompts and references can then reach the provider configured for that CLI or custom MCP tool. The original FrameRonin skill's hosted commands use `api.geminironin.com` by default. Model Chat, NPC dialogue and Video Generation can use a separate FrameRonin top-up (GrsAI) key. The domestic route sends it to `grsai.dakka.com.cn` and the international route to `grsaiapi.com`. Video result downloads from `file1.aitohumanize.com` carry no provider key. Alibaba uses its own key and regional endpoints. Model Chat also supports local Ollama. The optional Ronin NFT ownership check sends a public wallet address and contract address to `api.roninchain.com/rpc`.
+In the local app, the browser sends the bridge token, prompt and selected images to its own `/api/image-agents` route. The development server proxies it to loopback. The bridge removes both its token and `FRAMERONIN_API_KEY` from the child environment before launching the selected CLI. Prompts and references can then reach the provider configured for that CLI or custom MCP tool. The original FrameRonin skill's hosted commands use `api.geminironin.com` by default. Model Chat, NPC dialogue and Video Generation can use a separate FrameRonin top-up (GrsAI) key. The domestic route sends it to `grsai.dakka.com.cn` and the international route to `grsaiapi.com`. Video result downloads from `file1.aitohumanize.com` carry no provider key. Alibaba uses its own key and regional endpoints. Model Chat also supports local Ollama.
 
 Use **Open image generator** from any page. At an image input, **Generate image** and **Use in this tool** pass the result into that tool. Existing character, scene, and animal presets open editable prompts in the same generator.
 
