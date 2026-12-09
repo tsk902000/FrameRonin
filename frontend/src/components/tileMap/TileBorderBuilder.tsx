@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { App, Button, Checkbox, Flex, Input, InputNumber, Segmented, Select, Typography } from 'antd'
 import { useAgentImageGenerator } from '../../agentImage/context'
-import { decodeBoundedRaster } from '../../lib/rasterDimensions'
 import {
   buildBorderAtlas, BORDER_EDGE_MAX, BORDER_EDGE_MIN, type BorderEdgeStyle, type BorderKind, type BuiltBorderSet,
 } from '../../lib/tileBorders'
 import { projectAtlasFile, unprojectIsoTile, type TileMapShape } from '../../lib/tileIsometric'
 import { TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS } from '../../lib/tileMapLimits'
 import type { TileMapGrid } from '../../lib/tileMapProject'
+import { makeSeamless, seamReport, texturePixels } from '../../lib/textureSeams'
 import { useTileText, type TileTextKey } from './tileMapText'
+import { useTileModelText } from './tileModelText'
 
 const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 50% / 12px 12px'
 const DEFAULT_EDGE = 25
@@ -17,6 +18,24 @@ const NAME_LIMIT = 40
 interface TerrainSource {
   bitmap: ImageBitmap
   url: string
+  /** Whether the texture shows a seam when it repeats, as every tile of a border set repeats it. */
+  seam: boolean
+}
+
+/** A terrain texture from its pixels, with its seam checked. */
+async function sourceFrom(texture: ImageData): Promise<TerrainSource> {
+  const canvas = new OffscreenCanvas(texture.width, texture.height)
+  canvas.getContext('2d')!.putImageData(texture, 0, 0)
+  const bitmap = await createImageBitmap(texture)
+  return { bitmap, url: URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' })), seam: seamReport(texture).visible }
+}
+
+/** The pixels of a terrain texture already loaded. */
+function sourcePixels(source: TerrainSource): ImageData {
+  const canvas = new OffscreenCanvas(source.bitmap.width, source.bitmap.height)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(source.bitmap, 0, 0)
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
 type Slot = 'base' | 'border'
@@ -50,11 +69,7 @@ async function tileSource(atlas: { bitmap: ImageBitmap; columns: number }, index
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('CANVAS_UNAVAILABLE')
   ctx.drawImage(atlas.bitmap, (index % atlas.columns) * w, Math.floor(index / atlas.columns) * h, w, h, 0, 0, w, h)
-  const texture = iso ? unprojectIsoTile(ctx.getImageData(0, 0, w, h), h) : ctx.getImageData(0, 0, w, h)
-  const square = new OffscreenCanvas(texture.width, texture.height)
-  square.getContext('2d')!.putImageData(texture, 0, 0)
-  const bitmap = await createImageBitmap(texture)
-  return { bitmap, url: URL.createObjectURL(await square.convertToBlob({ type: 'image/png' })) }
+  return sourceFrom(iso ? unprojectIsoTile(ctx.getImageData(0, 0, w, h), h) : ctx.getImageData(0, 0, w, h))
 }
 
 function terrainPrompt(name: string) {
@@ -64,6 +79,7 @@ function terrainPrompt(name: string) {
 
 export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, disabled, onBuilt }: TileBorderBuilderProps) {
   const text = useTileText()
+  const modelText = useTileModelText()
   const { message } = App.useApp()
   const { openGenerator } = useAgentImageGenerator()
   const [kind, setKind] = useState<BorderKind>('blob')
@@ -81,8 +97,7 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
 
   async function loadFile(slot: Slot, file: File) {
     try {
-      const bitmap = await decodeBoundedRaster(file, TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS)
-      const source = { bitmap, url: URL.createObjectURL(file) }
+      const source = await sourceFrom(await texturePixels(file, TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS))
       if (slot === 'base') setBase(source)
       else setBorder(source)
       return true
@@ -101,6 +116,15 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
     } catch {
       void message.error(text('needBothTiles'))
     }
+  }
+
+  /** Replaces a slot's texture with one whose edges are blended, so the set repeats without seams. */
+  async function blendSlot(slot: Slot) {
+    const source = slot === 'base' ? base : border
+    if (!source) return
+    const blended = await sourceFrom(makeSeamless(sourcePixels(source)))
+    if (slot === 'base') setBase(blended)
+    else setBorder(blended)
   }
 
   async function build() {
@@ -129,6 +153,11 @@ export default function TileBorderBuilder({ grid, shape, atlas, selectedTile, di
       <div style={{ width: 48, height: 48, background: CHECKERBOARD, border: '1px solid rgba(0,0,0,.2)' }}>
         {source && <img src={source.url} alt={text(label)} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />}
       </div>
+      {source?.seam && <Flex gap={4} align="center" wrap="wrap">
+        <Typography.Text type="warning" style={{ fontSize: 12 }}>{modelText('seamWarning')}</Typography.Text>
+        <Button size="small" disabled={disabled || busy} aria-label={`${modelText('seamFix')}: ${text(label)}`}
+          onClick={() => void blendSlot(key)}>{modelText('seamFix')}</Button>
+      </Flex>}
       <input ref={input} type="file" hidden aria-label={`${text('uploadImage')}: ${text(label)}`} accept="image/png,image/jpeg,image/webp"
         onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void loadFile(key, file); event.currentTarget.value = '' }} />
       <Flex wrap="wrap" gap={4}>

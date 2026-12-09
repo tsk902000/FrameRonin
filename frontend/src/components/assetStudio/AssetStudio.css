@@ -1,0 +1,105 @@
+/* Weapon, Object and Effect Studio. Layout classes shared with Character Studio (ca-*) live in CustomActions.css. */
+
+/* Catalogue tiles have no preview picture, so the name leads. */
+.as-tile .ca-toggle {
+  justify-content: center;
+  min-height: 62px;
+  padding: 10px 8px 8px;
+}
+
+.as-own {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px dashed var(--ant-color-border, #9a8b78);
+  border-radius: 6px;
+}
+
+.as-own legend {
+  width: auto;
+  margin: 0;
+  padding-inline: 4px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* A wide preview takes the whole line; the link to the original image wraps under it instead of overflowing. */
+.ca-job-preview.as-preview {
+  flex-wrap: wrap;
+}
+
+.ca-job-preview.as-preview img {
+  min-width: 0;
+  max-height: 180px;
+}
+
+/* Glow reads on a dark backdrop and dark smoke on a light one, so the preview backdrop can be switched. */
+.as-stage[data-backdrop='dark'] .ca-player,
+.as-gallery[data-backdrop='dark'] .as-thumb canvas,
+.ca-job-preview.as-on-dark img {
+  background: #17161d;
+}
+
+.as-stage[data-backdrop='light'] .ca-player,
+.as-gallery[data-backdrop='light'] .as-thumb canvas {
+  background: #f7f3ec;
+}
+
+.as-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.as-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--ant-color-border-secondary, #b8a898);
+  border-radius: 6px;
+  background: var(--ant-color-bg-container, #ede6dc);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.as-thumb:hover {
+  transform: translateY(-1px);
+}
+
+.as-thumb.is-current {
+  border-color: var(--ant-color-primary, #b55233);
+  box-shadow: inset 0 0 0 1px var(--ant-color-primary, #b55233), 0 2px 6px rgb(61 52 40 / 18%);
+}
+
+.as-thumb:focus-visible {
+  outline: 2px solid var(--ant-color-primary, #b55233);
+  outline-offset: 1px;
+}
+
+.as-thumb canvas {
+  border-radius: 4px;
+  background: repeating-conic-gradient(#e9e2d6 0% 25%, #f7f3ec 0% 50%) 0 0 / 14px 14px;
+  image-rendering: pixelated;
+}
+
+.as-thumb span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .as-thumb { transition: none; }
+  .as-thumb:hover { transform: none; }
+}

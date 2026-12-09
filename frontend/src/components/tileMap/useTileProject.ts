@@ -11,6 +11,8 @@ import {
   validTileMapGrid, type AtlasSpacing, type TileMapGrid,
 } from '../../lib/tileMapProject'
 import { liveProxies, newRelationId, placeRelation, relationSpan, TILE_MAP_MAX_RELATIONS, type TerrainRelation } from '../../lib/tileTerrain'
+import { seamlessTextureFile } from '../../lib/textureSeams'
+import { TILE_MAP_MAX_IMAGE_PIXELS } from '../../lib/tileMapLimits'
 import { emptyTileDoc, settleTerrain, type TileDoc } from './tileDoc'
 import type { TileHistoryAction } from './tileHistory'
 import { useTileText } from './tileMapText'
@@ -64,7 +66,7 @@ function resizedDoc(current: TileDoc, next: TileMapGrid, tileChanged: boolean, t
   if (!tileChanged) return { ...keep, layers, syncRegions }
   return {
     ...keep, layers, syncRegions: [], base: shownAtlas ?? current.base, tileSet: undefined, relations: [], terrainProxies: {},
-    variations: {}, variationWeights: {}, props: [],
+    variations: {}, variationWeights: {}, props: [], collision: undefined,
   }
 }
 
@@ -199,7 +201,7 @@ export function useTileProject(options: TileProjectOptions) {
       dispatch({ type: 'reset', doc: {
         shape: loaded.shape, grid: loaded.grid, base: project.atlas, tileSet, autoRule: loaded.autoRule, relations: loaded.relations,
         terrainProxies: loaded.terrainProxies, layers: loaded.layers, variations: loaded.variations, variationWeights: loaded.variationWeights,
-        props: loaded.props, syncRegions: loaded.syncRegions ?? [],
+        props: loaded.props, syncRegions: loaded.syncRegions ?? [], collision: loaded.collision,
       } })
       if (loaded.autoRule) options.onChoice(loaded.autoRule)
       options.onAtlasChanged()
@@ -292,10 +294,14 @@ export function useTileProject(options: TileProjectOptions) {
     setLoading(true)
     try {
       if (file.size > TILE_MAP_MAX_ATLAS_BYTES) throw new Error('texture')
+      // Every tile repeats the whole texture, so a texture whose edges do not meet would show a grid of seams.
+      const repaired = await seamlessTextureFile(file, TILE_MAP_MAX_ATLAS_BYTES, TILE_MAP_MAX_IMAGE_PIXELS)
+      if (request !== requestId.current) return false
+      if (repaired.blended) void message.info(modelText('seamBlended'))
       const { grid } = doc
       // Isometric textures are laid out as squares (side = tile height) and projected to the map's diamonds at any allowed ratio.
       const side = grid.tileHeight
-      const square = await textureAtlas(file, options.choice, iso ? side : grid.tileWidth, side)
+      const square = await textureAtlas(repaired.file, options.choice, iso ? side : grid.tileWidth, side)
       const sheet = iso ? await projectAtlasFile(square, side, grid) : square
       if (request !== requestId.current) return false
       return await importAtlas(sheet, { rule: options.choice, tileSize: iso ? { tileWidth: grid.tileWidth, tileHeight: grid.tileHeight } : undefined })

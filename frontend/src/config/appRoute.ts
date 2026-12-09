@@ -21,7 +21,7 @@ const ROUTED_MODES = [
   'starterCharacter', 'turnaround', 'actionPack', 'customActions', 'skeletalAnimator', 'terrainEditor', 'scenePlayground',
   'sceneDraw', 'cameraView', 'photoEditor', 'wawaji', 'modelChat', 'wanVideo', 'mapLayers', 'tileAdjust', 'videoTimeline',
   'freeSequence', 'reskin', 'spriteEquipment', 'effects', 'layerComposer', 'tileMap', 'modelOptimizer', 'skill', 'pixelLab', 'rpgMaker',
-  'fanAIWorld', 'mapStitch2',
+  'fanAIWorld', 'mapStitch2', 'weaponStudio', 'objectStudio', 'effectStudio',
 ] as const satisfies readonly RoutedMode[]
 
 /** Named paths follow the hosted site where a local equivalent exists. The first path of a mode is its canonical URL. */
@@ -30,6 +30,7 @@ const NAMED_PATHS: readonly (readonly [path: string, mode: RoutedMode])[] = [
   ['/building-generator', 'buildingGenerator'], ['/npc-plugin-intro', 'npcPluginIntro'], ['/world-generator', 'worldGenerator'],
   ['/terrain-plugin', 'terrainEditor'], ['/sprite', 'npcPlugin'], ['/recharge-resources', 'resourceLibrary'],
   ['/pixel-lab', 'pixelLab'], ['/rpg-maker', 'rpgMaker'], ['/ronin-pro', 'roninPro'],
+  ['/weapon-studio', 'weaponStudio'], ['/object-studio', 'objectStudio'], ['/effect-studio', 'effectStudio'],
 ]
 const FEATURE = /^[A-Za-z0-9_-]{1,48}$/
 

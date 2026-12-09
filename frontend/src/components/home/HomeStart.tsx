@@ -11,6 +11,8 @@ const COPY = {
     sheet: 'One-image HD-2D sheet', sheetText: 'Fastest: a whole layout in one generation, with less detail per sprite.', sheetGo: 'Open HD-2D sheets', sheetMax: 'Max+1 / Max+2 layouts',
     clean: 'Clean up sprites', cleanText: 'Remove backgrounds, split and align a sheet, or pull frames out of a video.', cleanMatte: 'Remove background', cleanSheet: 'Adjust a sheet', cleanVideo: 'Frames from video',
     map: 'Build a map', mapText: 'Stitch and extend a map with layers and collision, paint tiles or sculpt terrain.', mapStitch: 'Stitch a map', mapTiles: 'Paint tiles', mapTerrain: 'Sculpt terrain',
+    assets: 'Weapons, objects and effects', assetsText: 'Pick from large catalogues or describe your own. Each studio generates in small batches and cuts every sprite out on transparency, in the same style as your characters.',
+    assetsWeapon: 'Weapon Studio', assetsObject: 'Object Studio', assetsEffect: 'Effect Studio',
   },
   zh: {
     title: '从这里开始', recommended: '精灵图最清晰',
@@ -19,6 +21,8 @@ const COPY = {
     sheet: '一图 HD-2D 动作图', sheetText: '最快：一次生成整套布局，但每个精灵图的细节较少。', sheetGo: '打开 HD-2D 动作图', sheetMax: 'Max+1 / Max+2 布局',
     clean: '清理精灵图', cleanText: '去除背景、切分并对齐图集，或从视频中提取帧。', cleanMatte: '去除背景', cleanSheet: '调整图集', cleanVideo: '视频取帧',
     map: '制作地图', mapText: '拼接并扩展地图（含图层与碰撞），绘制瓦片或雕刻地形。', mapStitch: '拼接地图', mapTiles: '绘制瓦片', mapTerrain: '雕刻地形',
+    assets: '武器、物件与特效', assetsText: '从大型目录中挑选或自行描述。每个工作室都分小批生成，并把每个精灵抠成透明背景，画风与你的角色一致。',
+    assetsWeapon: '武器工作室', assetsObject: '物件工作室', assetsEffect: '特效工作室',
   },
   ja: {
     title: 'ここから始める', recommended: '最も鮮明なスプライト',
@@ -27,6 +31,8 @@ const COPY = {
     sheet: '1 枚絵 HD-2D シート', sheetText: '最速：レイアウト全体を 1 回で生成。スプライトごとの細部は少なめです。', sheetGo: 'HD-2D シートを開く', sheetMax: 'Max+1 / Max+2 レイアウト',
     clean: 'スプライトを整える', cleanText: '背景を除去し、シートを分割・整列、または動画からフレームを取り出します。', cleanMatte: '背景を除去', cleanSheet: 'シートを調整', cleanVideo: '動画からフレーム',
     map: 'マップを作る', mapText: 'レイヤーと衝突付きでマップを結合・拡張、タイルを塗る、地形を造形します。', mapStitch: 'マップを結合', mapTiles: 'タイルを塗る', mapTerrain: '地形を造形',
+    assets: '武器・オブジェクト・エフェクト', assetsText: '大きなカタログから選ぶか、自分で説明します。どのスタジオも少しずつ生成し、すべてのスプライトをキャラクターと同じ画風で透明背景に切り抜きます。',
+    assetsWeapon: '武器スタジオ', assetsObject: 'オブジェクトスタジオ', assetsEffect: 'エフェクトスタジオ',
   },
 } as const
 
@@ -44,6 +50,15 @@ export default function HomeStart({ onSelect }: { onSelect: HomeSelect }) {
         <ol className="home-start-steps">{copy.steps.map(step => <li key={step}>{step}</li>)}</ol>
         <div className="home-start-actions">
           <Button type="primary" size="large" icon={<ArrowRightOutlined />} iconPlacement="end" onClick={() => onSelect('customActions')}>{copy.characterGo}</Button>
+        </div>
+      </article>
+      <article className="home-start-card">
+        <h3>{copy.assets}</h3>
+        <p>{copy.assetsText}</p>
+        <div className="home-start-actions">
+          <Button onClick={() => onSelect('weaponStudio')}>{copy.assetsWeapon}</Button>
+          <Button onClick={() => onSelect('objectStudio')}>{copy.assetsObject}</Button>
+          <Button onClick={() => onSelect('effectStudio')}>{copy.assetsEffect}</Button>
         </div>
       </article>
       <article className="home-start-card">

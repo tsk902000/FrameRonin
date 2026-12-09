@@ -1,6 +1,16 @@
 import { useLanguage } from '../../i18n/context'
 
 const en = {
+  collision: 'Collision',
+  collisionHint: 'Marked terrains and tiles block characters in the Godot, Unity and Tiled exports. A transition tile blocks only where it shows a solid terrain.',
+  collisionBlocks: '{name} blocks',
+  collisionTile: 'Tile {n} blocks as a whole',
+  collisionShow: 'Show collision on the map',
+  collisionCount: '{n} kinds of tile block',
+  collisionNone: 'Nothing blocks yet: tick a terrain or tile.',
+  seamBlended: 'The texture did not meet itself at its edges, so they were blended: the tiles now repeat without a seam.',
+  seamWarning: 'Shows a seam when it repeats.',
+  seamFix: 'Blend edges',
   tools: 'Tile set tools',
   definition: 'Tile definition',
   definitionTitle: 'Tile {n} source',
@@ -114,6 +124,16 @@ const en = {
 type ModelText = typeof en
 
 const zh: ModelText = {
+  collision: '碰撞',
+  collisionHint: '标记的地形与图块在 Godot、Unity 与 Tiled 导出中会阻挡角色。过渡图块只在显示实体地形的部分阻挡。',
+  collisionBlocks: '{name} 会阻挡',
+  collisionTile: '图块 {n} 整块阻挡',
+  collisionShow: '在地图上显示碰撞',
+  collisionCount: '{n} 种图块会阻挡',
+  collisionNone: '目前没有任何阻挡：请勾选地形或图块。',
+  seamBlended: '纹理的边缘无法首尾相接，已自动融合边缘：图块现在可以无缝重复。',
+  seamWarning: '重复时会出现接缝。',
+  seamFix: '融合边缘',
   tools: '图块集工具',
   definition: '图块定义',
   definitionTitle: '图块 {n} 的源图',
@@ -225,6 +245,16 @@ const zh: ModelText = {
 }
 
 const ja: ModelText = {
+  collision: '当たり判定',
+  collisionHint: '印を付けた地形とタイルは、Godot・Unity・Tiled への書き出しでキャラクターをふさぎます。境界タイルは、ふさぐ地形が見えている部分だけをふさぎます。',
+  collisionBlocks: '{name} はふさぐ',
+  collisionTile: 'タイル {n} 全体がふさぐ',
+  collisionShow: 'マップに当たり判定を表示',
+  collisionCount: '{n} 種類のタイルがふさぎます',
+  collisionNone: 'まだ何もふさぎません。地形かタイルにチェックを入れてください。',
+  seamBlended: 'テクスチャの端どうしがつながらなかったため、端をなじませました。タイルは継ぎ目なく繰り返せます。',
+  seamWarning: '繰り返すと継ぎ目が見えます。',
+  seamFix: '端をなじませる',
   tools: 'タイルセットツール',
   definition: 'タイル定義',
   definitionTitle: 'タイル {n} のソース',

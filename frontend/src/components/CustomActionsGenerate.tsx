@@ -7,11 +7,12 @@ import { CATALOG_BY_ID } from '../lib/customActions/catalog'
 import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
 import { CELL_SIZES, MAX_JOB_ROWS, planJobs, totalFrames, type AtlasRow, type GenerationSettings } from '../lib/customActions/jobs'
 import { localMatteAvailable } from '../lib/localMatte'
-import { BACKGROUND_COLORS, compressReference, parseBackground, ReferenceError, REFERENCE_TYPES, referencePrompt } from '../lib/customActions/reference'
+import { BACKGROUND_COLORS, compressReference, parseBackground, REFERENCE_TYPES, referencePrompt } from '../lib/customActions/reference'
 import type { CustomResult } from '../lib/customActions/result'
 import { AgentRunner, JobRow } from './CustomActionsJobs'
 import CustomActionsReferencePicker from './CustomActionsReferencePicker'
 import { useRunDraft, type RunContext } from './customActionsRun'
+import { useReferenceUpload } from './useReferenceUpload'
 import { entryPrompt, jobReferences, useCustomActionJobs, type JobEntry } from './useCustomActionJobs'
 
 interface Props {
@@ -34,19 +35,8 @@ interface ReferenceProps {
 
 function ReferencePicker({ copy, reference, onChange, onGenerate }: ReferenceProps) {
   const input = useRef<HTMLInputElement>(null)
-  const [note, setNote] = useState('')
   const [picking, setPicking] = useState(false)
-  async function pick(file: File) {
-    try {
-      const compressed = await compressReference(file)
-      setNote(compressed === file ? '' : fill(copy.compressed, { size: Math.ceil(compressed.size / 1024) }))
-      onChange(compressed)
-    } catch (error) {
-      const code = error instanceof ReferenceError ? error.code : 'decode'
-      setNote('')
-      void message.error(code === 'type' ? copy.referenceType : code === 'compress' ? copy.referenceCompress : copy.referenceDecode)
-    }
-  }
+  const { note, pick, clear } = useReferenceUpload(onChange)
   return <Flex vertical gap={6}>
     <Flex gap={6} wrap>
       <Button onClick={onGenerate}>{copy.generateReference}</Button>
@@ -60,7 +50,7 @@ function ReferencePicker({ copy, reference, onChange, onGenerate }: ReferencePro
       if (file) void pick(file)
     }} />
     {reference && <Flex gap={6} wrap align="center"><Typography.Text>{reference.name} · {Math.ceil(reference.size / 1024)} KB</Typography.Text>
-      <Button type="link" size="small" onClick={() => { setNote(''); onChange(undefined) }}>{copy.removeReference}</Button></Flex>}
+      <Button type="link" size="small" onClick={clear}>{copy.removeReference}</Button></Flex>}
     {note && <Typography.Text type="secondary">{note}</Typography.Text>}
   </Flex>
 }

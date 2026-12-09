@@ -1,5 +1,6 @@
 import { tarMember } from '../mapRegionUnity'
-import { declaredTiles, exportLayers, safeNames, slicedTiles, type ExportLayer, type TileExportInput } from './shared'
+import { blocksWhole, type TileRect } from '../tileCollision'
+import { declaredTiles, exportLayers, isoBlocks, safeNames, slicedTiles, tileCollisions, type ExportLayer, type TileExportInput } from './shared'
 
 const utf8 = new TextEncoder()
 const guid = () => crypto.randomUUID().replaceAll('-', '')
@@ -13,26 +14,37 @@ const YAML_HEADER = '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n'
 const TILE_FLAGS = 1073741825
 const NO_OBJECT = 65535
 const PLAIN_YAML_NAME = /^[\p{L}\p{N}_](?:[\p{L}\p{N}_ -]*[\p{L}\p{N}_-])?$/u
+/** Tile.ColliderType: no collision, the sprite's physics shape, or the whole grid cell. */
+const COLLIDER = { none: 0, sprite: 1, grid: 2 } as const
 
 /** A name as a YAML scalar: plain when unambiguous, otherwise single-quoted the way Unity writes it. */
 function yamlName(name: string) {
   return PLAIN_YAML_NAME.test(name) ? name : `'${name.replaceAll("'", "''")}'`
 }
 
-function textureMeta(pixelsPerUnit: number) {
+/**
+ * Importer settings of one tile sprite. A tile that blocks only in part carries those parts as the sprite's physics
+ * shape, one outline per rectangle, measured from the sprite's centre with y up as Unity does.
+ */
+function textureMeta(pixelsPerUnit: number, solids?: readonly TileRect[], size?: { width: number; height: number }) {
+  const shape = solids && size ? ['  spriteSheet:', '    serializedVersion: 2', '    sprites: []', '    outline: []', '    physicsShape:',
+    ...solids.flatMap(([x, y, w, h]) => {
+      const left = x - size.width / 2, right = x + w - size.width / 2, top = size.height / 2 - y, bottom = size.height / 2 - y - h
+      return [[left, top], [right, top], [right, bottom], [left, bottom]].map(([px, py], index) => `${index ? '      ' : '    - '}- {x: ${px}, y: ${py}}`)
+    })] : []
   return ['TextureImporter:', '  serializedVersion: 12', '  mipmaps:', '    enableMipMap: 0', '  textureSettings:',
     '    serializedVersion: 2', '    filterMode: 0', '    wrapU: 1', '    wrapV: 1', '  spriteMode: 1',
-    '  spriteAlignment: 0', '  spritePivot: {x: 0.5, y: 0.5}', `  spritePixelsToUnits: ${pixelsPerUnit}`,
-    '  alphaIsTransparency: 1', '  textureType: 8', '  textureShape: 1', '  nPOTScale: 0', '  maxTextureSize: 2048', ''].join('\n')
+    '  spriteAlignment: 0', '  spritePivot: {x: 0.5, y: 0.5}', `  spritePixelsToUnits: ${pixelsPerUnit}`, '  spriteGenerateFallbackPhysicsShape: 0',
+    ...shape, '  alphaIsTransparency: 1', '  textureType: 8', '  textureShape: 1', '  nPOTScale: 0', '  maxTextureSize: 2048', ''].join('\n')
 }
 
-function tileAsset(name: string, spriteGuid: string) {
+function tileAsset(name: string, spriteGuid: string, collider: number) {
   return [YAML_HEADER + '--- !u!114 &11400000', 'MonoBehaviour:', '  m_ObjectHideFlags: 0',
     '  m_CorrespondingSourceObject: {fileID: 0}', '  m_PrefabInstance: {fileID: 0}', '  m_PrefabAsset: {fileID: 0}',
     '  m_GameObject: {fileID: 0}', '  m_Enabled: 1', '  m_EditorHideFlags: 0', `  m_Script: ${TILE_SCRIPT}`,
     `  m_Name: ${yamlName(name)}`, '  m_EditorClassIdentifier: ', `  m_Sprite: {fileID: 21300000, guid: ${spriteGuid}, type: 3}`,
     '  m_Color: {r: 1, g: 1, b: 1, a: 1}', '  m_Transform:', ...IDENTITY.map(line => '    ' + line),
-    '  m_InstancedGameObject: {fileID: 0}', '  m_Flags: 1', '  m_ColliderType: 1', ''].join('\n')
+    '  m_InstancedGameObject: {fileID: 0}', '  m_Flags: 1', `  m_ColliderType: ${collider}`, ''].join('\n')
 }
 
 interface UnityTile {
@@ -105,17 +117,25 @@ function tilemapRenderer(id: number, go: number, order: number) {
     '  m_MaskInteraction: 0', ''].join('\n')
 }
 
-function prefabText(input: TileExportInput, tiles: Map<number, UnityTile>) {
+/** The collider that makes a Tilemap's blocking tiles solid; tiles that do not block have no collider type. */
+function tilemapCollider(id: number, go: number) {
+  return [`--- !u!19719996 &${id}`, 'TilemapCollider2D:', '  m_ObjectHideFlags: 0', `  m_GameObject: {fileID: ${go}}`, '  m_Enabled: 1',
+    '  m_Density: 1', '  m_Material: {fileID: 0}', '  m_IsTrigger: 0', '  m_UsedByEffector: 0', '  m_UsedByComposite: 0',
+    '  m_Offset: {x: 0, y: 0}', '  m_MaximumTileChangeCount: 1000', '  m_ExtrusionFactor: 0.00001', ''].join('\n')
+}
+
+function prefabText(input: TileExportInput, tiles: Map<number, UnityTile>, blocking: ReadonlySet<number>) {
   const layers = exportLayers(input)
   const names = safeNames(layers.map(layer => layer.name), 'Layer')
   const cellY = input.grid.tileHeight / input.grid.tileWidth
   const parts: string[] = []
   const childTransforms: number[] = []
   layers.forEach((layer, index) => {
-    const go = 1000 + index * 10, tr = go + 1, map = go + 2, renderer = go + 3
+    const go = 1000 + index * 10, tr = go + 1, map = go + 2, renderer = go + 3, collider = go + 4
+    const solid = layer.cells.some(cell => blocking.has(cell))
     childTransforms.push(tr)
-    parts.push(gameObject(go, names[index], [tr, map, renderer], layer.visible), transform(tr, go, 2, []),
-      tilemapComponent(map, go, layer, input, tiles), tilemapRenderer(renderer, go, index))
+    parts.push(gameObject(go, names[index], solid ? [tr, map, renderer, collider] : [tr, map, renderer], layer.visible), transform(tr, go, 2, []),
+      tilemapComponent(map, go, layer, input, tiles), tilemapRenderer(renderer, go, index), ...(solid ? [tilemapCollider(collider, go)] : []))
   })
   const grid = ['--- !u!156049354 &3', 'Grid:', '  m_ObjectHideFlags: 0', '  m_GameObject: {fileID: 1}', '  m_Enabled: 1',
     `  m_CellSize: {x: 1, y: ${cellY}, z: ${input.shape === 'isometric' ? 1 : 0}}`, '  m_CellGap: {x: 0, y: 0, z: 0}',
@@ -123,7 +143,11 @@ function prefabText(input: TileExportInput, tiles: Map<number, UnityTile>) {
   return YAML_HEADER + [gameObject(1, 'TileMap', [2, 3], true), transform(2, 1, 0, childTransforms), grid, ...parts].join('')
 }
 
-/** Unity package: one sprite and Tile asset per tileset tile plus a Grid prefab with one Tilemap per layer. */
+/**
+ * Unity package: one sprite and Tile asset per tileset tile plus a Grid prefab with one Tilemap per layer. Tiles that
+ * block are solid through a Tilemap Collider 2D on their layer: the grid cell when they block whole, their sprite's
+ * physics shape when only part of them blocks; every other tile has no collider.
+ */
 export async function unityTilePackage(input: TileExportInput): Promise<Blob> {
   const chunks: BlobPart[] = []
   const root = 'Assets/SpriteBookTiles/' + guid().slice(0, 8)
@@ -134,15 +158,25 @@ export async function unityTilePackage(input: TileExportInput): Promise<Blob> {
   const declared = declaredTiles(input)
   const images = await slicedTiles(input.atlas, input.grid, input.layout, declared)
   const tiles = new Map<number, UnityTile>()
+  const solids = tileCollisions(input)
+  const iso = input.shape === 'isometric'
+  const size = { width: input.grid.tileWidth, height: input.grid.tileHeight }
+  const blocking = new Set<number>()
   for (const tile of declared) {
     const entry = { tile, assetGuid: guid(), spriteGuid: guid() }
     tiles.set(tile, entry)
     const name = `tile_${String(tile).padStart(4, '0')}`
-    asset(entry.spriteGuid, `${root}/Sprites/${name}.png`, new Uint8Array(await images.get(tile)!.arrayBuffer()), textureMeta(input.grid.tileWidth))
-    asset(entry.assetGuid, `${root}/Tiles/${name}.asset`, utf8.encode(tileAsset(name, entry.spriteGuid)),
+    const rects = solids.get(tile) ?? []
+    // On an isometric grid the cell is the tile's diamond, so a tile there blocks whole or not at all.
+    const collider = !rects.length || (iso && !isoBlocks(rects, input.grid)) ? COLLIDER.none
+      : iso || blocksWhole(rects, input.grid) ? COLLIDER.grid : COLLIDER.sprite
+    if (collider !== COLLIDER.none) blocking.add(tile)
+    asset(entry.spriteGuid, `${root}/Sprites/${name}.png`, new Uint8Array(await images.get(tile)!.arrayBuffer()),
+      textureMeta(input.grid.tileWidth, collider === COLLIDER.sprite ? rects : undefined, size))
+    asset(entry.assetGuid, `${root}/Tiles/${name}.asset`, utf8.encode(tileAsset(name, entry.spriteGuid, collider)),
       'NativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: 11400000\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
   }
-  asset(guid(), `${root}/TileMap.prefab`, utf8.encode(prefabText(input, tiles)),
+  asset(guid(), `${root}/TileMap.prefab`, utf8.encode(prefabText(input, tiles, blocking)),
     'PrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
   chunks.push(new Uint8Array(1024))
   return new Response(new Blob(chunks).stream().pipeThrough(new CompressionStream('gzip'))).blob()

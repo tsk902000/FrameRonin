@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent, type
 import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons'
 import { Button, Flex, Typography, theme } from 'antd'
 import { cellAt, isoDiamond, mapPixelSize, type TileMapShape } from '../../lib/tileIsometric'
+import type { TileRect } from '../../lib/tileCollision'
+import { isoBlocks } from '../../lib/tileExport/shared'
 import { brushPositions, rectPositions, type TileLayer, type TileVariations, type TileVariationWeights } from '../../lib/tileLayers'
 import type { TileMapGrid } from '../../lib/tileMapProject'
 import type { TileProp } from '../../lib/tileProps'
@@ -13,6 +15,7 @@ const CHECKERBOARD = 'repeating-conic-gradient(#c9bfb0 0% 25%, #e4dbcf 0% 50%) 5
 const MAX_OVERLAY_SIDE = 4096
 const MAX_OVERLAY_SCALE = 4
 const VIEWPORT_MAX_HEIGHT = '70vh'
+const SOLID_FILL = 'rgba(229, 72, 77, 0.4)'
 
 export interface Cell {
   x: number
@@ -51,6 +54,8 @@ interface TileMapCanvasProps {
   selection?: TileSelection
   moveOffset?: Cell
   showGrid: boolean
+  /** Solid parts by atlas tile: shown over the visible layers (whole diamonds on an isometric map). */
+  solids?: ReadonlyMap<number, readonly TileRect[]>
   interactive: boolean
   /** Whether the map view takes keyboard zoom shortcuts (the editor tab is shown). */
   active: boolean
@@ -73,6 +78,29 @@ function outlineCells(ctx: CanvasRenderingContext2D, positions: readonly number[
     isoDiamond(x, y, grid).forEach(([px, py], index) => index ? ctx.lineTo(px * scale, py * scale) : ctx.moveTo(px * scale, py * scale))
     ctx.closePath()
     ctx.stroke()
+  }
+}
+
+/** Shades the parts of the map that block characters, layer by layer. */
+function drawSolids(ctx: CanvasRenderingContext2D, layers: readonly TileLayer[], solids: ReadonlyMap<number, readonly TileRect[]>,
+  grid: TileMapGrid, shape: TileMapShape, scale: number) {
+  ctx.fillStyle = SOLID_FILL
+  for (const layer of layers) {
+    if (!layer.visible) continue
+    layer.cells.forEach((tile, position) => {
+      const rects = tile >= 0 ? solids.get(tile) : undefined
+      if (!rects) return
+      const x = position % grid.columns, y = Math.floor(position / grid.columns)
+      if (shape === 'orthogonal') {
+        for (const [rx, ry, w, h] of rects) ctx.fillRect((x * grid.tileWidth + rx) * scale, (y * grid.tileHeight + ry) * scale, w * scale, h * scale)
+        return
+      }
+      if (!isoBlocks(rects, grid)) return
+      ctx.beginPath()
+      isoDiamond(x, y, grid).forEach(([px, py], index) => index ? ctx.lineTo(px * scale, py * scale) : ctx.moveTo(px * scale, py * scale))
+      ctx.closePath()
+      ctx.fill()
+    })
   }
 }
 
@@ -133,7 +161,7 @@ function ZoomBar({ scale, fitted, onIn, onOut, onFit }: ZoomBarProps) {
 
 export default function TileMapCanvas(props: TileMapCanvasProps) {
   const { canvasRef, grid, shape, layers, variations, variationWeights, tileProps, atlas, cursor, anchor, tool, stamp, selection, moveOffset } = props
-  const { showGrid, interactive, brushSize } = props
+  const { showGrid, interactive, brushSize, solids } = props
   const { token } = theme.useToken()
   const overlay = useRef<HTMLCanvasElement>(null)
   const size = mapPixelSize(grid, shape)
@@ -153,6 +181,7 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
     const ctx = overlay.current?.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, size.width * drawScale, size.height * drawScale)
+    if (solids?.size) drawSolids(ctx, layers, solids, grid, shape, drawScale)
     if (showGrid) drawGridLines(ctx, grid, shape, drawScale)
     if (!interactive) return
     ctx.strokeStyle = selecting ? token.colorWarning : token.colorPrimary
@@ -160,7 +189,7 @@ export default function TileMapCanvas(props: TileMapCanvasProps) {
     ctx.setLineDash(selecting ? [4, 3] : [])
     outlineCells(ctx, outline, grid, shape, drawScale)
     ctx.setLineDash([])
-  }, [size.width, size.height, drawScale, showGrid, grid, shape, interactive, outline, selecting, token.colorPrimary, token.colorWarning])
+  }, [size.width, size.height, drawScale, showGrid, grid, shape, interactive, outline, selecting, token.colorPrimary, token.colorWarning, solids, layers])
 
   function cellFromPointer(event: PointerEvent<HTMLCanvasElement>): Cell | null {
     const rect = event.currentTarget.getBoundingClientRect()

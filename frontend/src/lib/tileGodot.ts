@@ -1,7 +1,8 @@
 import JSZip from 'jszip'
 import { cornerBits, directionBits } from './autotiles'
 import { mapPixelSize, type TileMapShape } from './tileIsometric'
-import { declaredTiles, exportLayers, safeNames, terrainKeys, type TileExportInput, type TileTerrain } from './tileExport/shared'
+import type { TileRect } from './tileCollision'
+import { declaredTiles, exportLayers, isoBlocks, safeNames, terrainKeys, tileCollisions, type TileExportInput, type TileTerrain } from './tileExport/shared'
 
 type Direction = keyof typeof directionBits
 
@@ -105,11 +106,27 @@ function terrainSetLines(plan: TerrainPlan): string[] {
   ])
 }
 
+/**
+ * Collision polygons of one tile on physics layer 0, measured from the tile's centre as Godot does: one rectangle per
+ * solid part, or the whole diamond of an isometric tile that is at least half solid.
+ */
+function physicsLines(tile: string, rects: readonly TileRect[], input: TileExportInput): string[] {
+  const { tileWidth: w, tileHeight: h } = input.grid
+  const polygons = input.shape === 'isometric'
+    ? isoBlocks(rects, input.grid) ? [[0, -h / 2, w / 2, 0, 0, h / 2, -w / 2, 0]] : []
+    : rects.map(([x, y, rw, rh]) => {
+      const [x0, y0, x1, y1] = [x - w / 2, y - h / 2, x + rw - w / 2, y + rh - h / 2]
+      return [x0, y0, x1, y0, x1, y1, x0, y1]
+    })
+  return polygons.map((points, index) => `${tile}/physics_layer_0/polygon_${index}/points = PackedVector2Array(${points.join(', ')})`)
+}
+
 function tilesetText(input: TileExportInput): string {
   const { grid, layout } = input
   const size = `Vector2i(${grid.tileWidth}, ${grid.tileHeight})`
   const keys = terrainKeys(input)
   const plan = terrainPlan(input)
+  const solids = tileCollisions(input)
   const source = [
     '[gd_resource type="TileSet" load_steps=3 format=3]', '',
     '[ext_resource type="Texture2D" path="res://tiles/atlas.png" id="1"]', '',
@@ -121,10 +138,14 @@ function tilesetText(input: TileExportInput): string {
     source.push(`${tile} = 0`)
     const terrain = keys.get(index)
     if (terrain !== undefined) source.push(...terrainLines(tile, terrain, plan, input.shape))
+    const rects = solids.get(index)
+    if (rects) source.push(...physicsLines(tile, rects, input))
   }
   source.push('', '[resource]')
   if (input.shape === 'isometric') source.push('tile_shape = 1', 'tile_layout = 5')
   source.push(`tile_size = ${size}`, ...terrainSetLines(plan))
+  // One physics layer whenever a tile blocks: a TileMapLayer then collides with bodies on layer 1.
+  if (solids.size) source.push('physics_layer_0/collision_layer = 1', 'physics_layer_0/collision_mask = 1')
   source.push('sources/0 = SubResource("Atlas")', '')
   return source.join('\n')
 }

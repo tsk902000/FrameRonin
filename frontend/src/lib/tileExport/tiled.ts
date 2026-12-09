@@ -1,7 +1,8 @@
 import JSZip from 'jszip'
 import { cornerBits, type AutoRule } from '../autotiles'
+import { collisionOf } from '../tileCollision'
 import type { TerrainRelation } from '../tileTerrain'
-import { exportLayers, terrainKeys, type TerrainKey, type TileExportInput, type TileTerrain } from './shared'
+import { exportLayers, terrainKeys, tileCollisions, type TerrainKey, type TileExportInput, type TileTerrain } from './shared'
 
 const TILED_VERSION = '1.10'
 const TILED_EDITOR_VERSION = '1.10.2'
@@ -58,19 +59,35 @@ function wangSets(input: TileExportInput) {
 function metadata(input: TileExportInput) {
   return JSON.stringify({
     generator: 'SpriteBook', rule: input.rule ?? null, relations: input.relations ?? [], proxies: input.proxies ?? {},
-    variations: input.variations, variationWeights: input.variationWeights ?? {},
+    variations: input.variations, variationWeights: input.variationWeights ?? {}, collision: collisionOf(input.collision, input.rule),
   })
+}
+
+/**
+ * Tiles that block, each with a collision object group as Tiled's collision editor makes it: one rectangle per solid
+ * part, in the tile's pixels. Importers that read Tiled collision (Godot, Phaser, LDtk and others) take it from here.
+ */
+function collisionTiles(input: TileExportInput) {
+  return [...tileCollisions(input)].map(([id, rects]) => ({
+    id,
+    objectgroup: {
+      draworder: 'index', id: 1, name: '', opacity: 1, type: 'objectgroup', visible: true, x: 0, y: 0,
+      objects: rects.map(([x, y, width, height], index) => ({ id: index + 1, name: '', type: '', rotation: 0, visible: true, x, y, width, height })),
+    },
+  }))
 }
 
 function tilesetJson(input: TileExportInput, imageSize: { width: number; height: number }) {
   const { grid, layout } = input
   const sets = wangSets(input)
+  const tiles = collisionTiles(input)
   return {
     type: 'tileset', version: TILED_VERSION, tiledversion: TILED_EDITOR_VERSION, name: 'tileset',
     image: 'atlas.png', imagewidth: imageSize.width, imageheight: imageSize.height,
     tilewidth: grid.tileWidth, tileheight: grid.tileHeight, tilecount: layout.columns * layout.rows,
     columns: layout.columns, margin: 0, spacing: 0,
     ...(sets.length ? { wangsets: sets } : {}),
+    ...(tiles.length ? { tiles } : {}),
     properties: [{ name: 'spritebook', type: 'string', value: metadata(input) }],
   }
 }

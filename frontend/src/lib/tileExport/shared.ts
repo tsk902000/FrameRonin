@@ -1,4 +1,5 @@
 import { ruleLayout, type AutoRule } from '../autotiles'
+import { collisionOf, tileSolids, type TileCollisionSettings, type TileRect } from '../tileCollision'
 import type { TileMapShape } from '../tileIsometric'
 import { resolvedCells, type TileLayer, type TileVariations, type TileVariationWeights } from '../tileLayers'
 import type { TileMapGrid } from '../tileMapProject'
@@ -22,6 +23,8 @@ export interface TileExportInput {
   proxies?: TerrainProxies
   /** Props of the placed stamps: a prop's background tile is exported on its own layer right under the prop's layer. */
   props?: readonly TileProp[]
+  /** Which terrains and tiles block characters; without it, the default for the rule (walls block, nothing else). */
+  collision?: TileCollisionSettings
 }
 
 export interface ExportLayer {
@@ -149,4 +152,27 @@ export async function slicedTiles(atlas: Blob, grid: TileMapGrid, layout: { colu
   } finally {
     bitmap.close()
   }
+}
+
+/**
+ * Solid parts of every declared tile that blocks anywhere, by atlas tile. Variations of a tile marked solid block too,
+ * as they share its terrain otherwise.
+ */
+export function tileCollisions(input: TileExportInput): Map<number, TileRect[]> {
+  const settings = collisionOf(input.collision, input.rule)
+  const marked = new Set(settings.solidTiles)
+  for (const [base, list] of Object.entries(input.variations)) if (marked.has(Number(base))) list.forEach(tile => marked.add(tile))
+  const expanded = { ...settings, solidTiles: [...marked] }
+  const keys = terrainKeys(input)
+  const solids = new Map<number, TileRect[]>()
+  for (const tile of declaredTiles(input)) {
+    const rects = tileSolids(tile, keys.get(tile), expanded, input.grid, input.rule)
+    if (rects.length) solids.set(tile, rects)
+  }
+  return solids
+}
+
+/** On an isometric map a tile's solid parts do not follow its diamond, so a tile blocks whole when they cover half of it. */
+export function isoBlocks(rects: readonly TileRect[], grid: Pick<TileMapGrid, 'tileWidth' | 'tileHeight'>): boolean {
+  return rects.reduce((sum, rect) => sum + rect[2] * rect[3], 0) * 2 >= grid.tileWidth * grid.tileHeight
 }

@@ -3,7 +3,7 @@ export const WORKFLOW_MODES = [
   'apiImage', 'freeImage', 'uiIcons', 'starterCharacter', 'turnaround', 'actionPack', 'customActions', 'skeletalAnimator',
   'terrainEditor', 'scenePlayground', 'fanAIWorld', 'sceneDraw', 'cameraView', 'photoEditor', 'wawaji', 'modelChat',
   'wanVideo', 'mapStitch2', 'mapLayers', 'gifLayers', 'tileAdjust', 'videoTimeline', 'freeSequence', 'reskin',
-  'spriteEquipment', 'effects', 'layerComposer', 'tileMap', 'modelOptimizer',
+  'spriteEquipment', 'effects', 'layerComposer', 'tileMap', 'modelOptimizer', 'weaponStudio', 'objectStudio', 'effectStudio',
 ] as const
 
 export type WorkflowMode = typeof WORKFLOW_MODES[number]

@@ -726,14 +726,18 @@ export function findSpriteBoxes(source: ImageData): Box[] {
   return findSprites(source).boxes
 }
 
-/** Like {@link findSpriteBoxes}, and also returns the image with its background made transparent. */
-export function findSprites(source: ImageData): { image: ImageData; boxes: Box[] } {
+/**
+ * Like {@link findSpriteBoxes}, and also returns the image with its background made transparent. `cell` is the
+ * size of one grid cell when the sheet's grid is known; otherwise it is guessed from the image size.
+ */
+export function findSprites(source: ImageData, cell?: { width: number; height: number }): { image: ImageData; boxes: Box[] } {
   const image = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height)
   const { width, height } = image
   const guess = Math.max(16, Math.min(width, height) / 6)
+  const cellW = cell?.width ?? guess, cellH = cell?.height ?? guess
   const background = detectMaxBackground(image)
-  const lines = gridLines(image, Array.isArray(background) ? background : [], guess, guess)
-  const fg = Array.isArray(background) ? removeBackground(image, background, guess * guess, lines) : keepForeground(image, p => !lines[p])
+  const lines = gridLines(image, Array.isArray(background) ? background : [], cellW, cellH)
+  const fg = Array.isArray(background) ? removeBackground(image, background, cellW * cellH, lines) : keepForeground(image, p => !lines[p])
   const minArea = Math.max(12, width * height * 0.0002)
   const boxes: Box[] = connectedParts(fg, width, height).filter(part => part.pixels.length >= minArea).map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 }))
   const reach = Math.max(2, Math.round(Math.min(width, height) * 0.01))

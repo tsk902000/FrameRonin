@@ -12,11 +12,13 @@ import {
 } from '../lib/tileProps'
 import { terrainIndex } from '../lib/tileTerrain'
 import { themeTileProps, type ThemePlan } from '../lib/tileThemeAtlas'
+import { collisionOf, terrainNames, type TileCollisionSettings } from '../lib/tileCollision'
 import type { TileExportInput } from '../lib/tileExport/shared'
 import TileMapEditorAdjust from './TileMapEditorAdjust'
 import StashDropZone from './StashDropZone'
 import TileAutotilePanel from './tileMap/TileAutotilePanel'
 import TileBorderBuilder from './tileMap/TileBorderBuilder'
+import TileCollisionPanel from './tileMap/TileCollisionPanel'
 import TileCustomExports from './tileMap/TileCustomExports'
 import TileExportButtons from './tileMap/TileExportButtons'
 import TileGridFields from './tileMap/TileGridFields'
@@ -41,6 +43,7 @@ import { useTileSelection } from './tileMap/useTileSelection'
 import { useReleaseUnusedImages, useTileSet } from './tileMap/useTileSet'
 import { useTileShortcuts } from './tileMap/useTileShortcuts'
 import { useTileStrokes } from './tileMap/useTileStrokes'
+import { useTileCollisions } from './tileMap/useTileCollisions'
 
 const NO_SPACING: AtlasSpacing = { marginX: 0, marginY: 0, gapX: 0, gapY: 0 }
 
@@ -101,6 +104,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   const [tool, setTool] = useState<TileTool>('brush')
   const [prefs, setPrefs] = useState<TilePreferences>(readTilePreferences)
   const [spacing, setSpacing] = useState<AtlasSpacing>(NO_SPACING)
+  const [showCollision, setShowCollision] = useState(false)
   const preview = useRef<HTMLCanvasElement>(null)
   const iso = shape === 'isometric'
   // Decoration (raw) layers take palette tiles directly, even on a whole-atlas rule map.
@@ -296,8 +300,11 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
   // Every exporter receives the atlas baked from the tile definitions; exports wait while a bake is running.
   const exportInput: TileExportInput | undefined = atlas && layout ? {
     atlas: atlas.file, layout, grid, shape, layers, variations: doc.variations, variationWeights: doc.variationWeights,
-    rule: autoRule, relations: doc.relations, proxies: doc.terrainProxies, props,
+    rule: autoRule, relations: doc.relations, proxies: doc.terrainProxies, props, collision: doc.collision,
   } : undefined
+  const collisionSettings = collisionOf(doc.collision, autoRule)
+  const { solids, blockingKinds } = useTileCollisions(doc, layout)
+  const setCollision = (collision: TileCollisionSettings) => dispatch({ type: 'edit', update: current => ({ ...current, collision }) })
   const busy = loading || !atlas
   const atlasSource = atlas ? { id: ATLAS_SOURCE_ID, name: atlas.file.name, width: atlas.bitmap.width, height: atlas.bitmap.height } : undefined
   // A 3 × 3 palette selection, or a selected 3 × 3 prop (such as a themed atlas's cliff or wall face), is the face piece.
@@ -371,6 +378,8 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
               proxies={new Set(Object.keys(doc.tileSet?.model.proxies ?? {}).map(Number))} />
             <TileVariationsPanel atlas={paletteAtlas} base={selectedTile} variations={doc.variations} weights={doc.variationWeights}
               picking={picking} disabled={loading} onPicking={setPicking} onRemove={removeVariant} onWeight={setWeight} />
+            <TileCollisionPanel terrains={terrainNames(autoRule, doc.relations)} settings={collisionSettings} selectedTile={selectedTile}
+              blockingKinds={blockingKinds} show={showCollision} disabled={loading} onChange={setCollision} onShow={setShowCollision} />
             <TilePropsPanel atlas={paletteAtlas} props={props} activeId={activeProp?.id} manual={rawPaint} disabled={loading}
               canGroup={!propError} notice={propError && (range || propBackground >= 0) ? propNotice(propError) : undefined}
               background={propBackground} onBackground={setPropBackground} onGroup={groupProp} onDelete={deleteProp}
@@ -399,6 +408,7 @@ export default function TileMapEditor({ onBack, initialMode, initialRule = 'terr
             layers={layers} variations={doc.variations} variationWeights={doc.variationWeights} tileProps={props} atlas={atlas?.bitmap} cursor={cursor}
             anchor={selecting ? selection.anchor : anchor} tool={tool} brushSize={prefs.brushSize} stamp={stamp}
             selection={selection.selection} moveOffset={selection.moveOffset} showGrid={prefs.showGrid} interactive={!!atlas && !loading}
+            solids={showCollision ? solids : undefined}
             active={!adjust} onCursor={setCursor}
             onStrokeStart={selecting ? selection.strokeStart : cell => { selection.setFocus('map'); strokes.strokeStart(cell) }}
             onStrokeMove={selecting ? selection.strokeMove : strokes.strokeMove}

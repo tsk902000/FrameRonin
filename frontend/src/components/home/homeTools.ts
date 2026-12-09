@@ -30,7 +30,7 @@ export interface HomeTool {
   extra?: ReactNode
 }
 
-export type HomeGroupId = 'characters' | 'generate' | 'sheets' | 'images' | 'maps' | 'video' | 'labs'
+export type HomeGroupId = 'characters' | 'assets' | 'generate' | 'sheets' | 'images' | 'maps' | 'video' | 'labs'
 
 export interface HomeGroup {
   id: HomeGroupId
@@ -44,6 +44,10 @@ export const HOME_GROUPS: readonly HomeGroup[] = [
     id: 'characters', label: { en: 'Characters & animation', zh: '角色与动画', ja: 'キャラクター・アニメ' },
     keys: ['customActions', 'hd2d', 'starterCharacter', 'turnaround', 'actionPack', 'freeSequence', 'reskin', 'spriteEquipment',
       'effects', 'skeletalAnimator', 'aiPixelAnimals', 'nanobananaFullChar'],
+  },
+  {
+    id: 'assets', label: { en: 'Weapons, objects & effects', zh: '武器、物件与特效', ja: '武器・オブジェクト・エフェクト' },
+    keys: ['weaponStudio', 'objectStudio', 'effectStudio'],
   },
   {
     id: 'generate', label: { en: 'Image generation & presets', zh: '生图与预设', ja: '画像生成・プリセット' },
@@ -73,7 +77,7 @@ export const HOME_GROUPS: readonly HomeGroup[] = [
 ]
 
 /** Groups shown as detailed tiles until the visitor changes it. */
-export const DEFAULT_OPEN_GROUPS: readonly HomeGroupId[] = ['characters']
+export const DEFAULT_OPEN_GROUPS: readonly HomeGroupId[] = ['characters', 'assets']
 
 /** Tools whose title, description or variant names contain the query, in group order. */
 export function searchHomeTools(tools: ReadonlyMap<string, HomeTool>, query: string): HomeTool[] {

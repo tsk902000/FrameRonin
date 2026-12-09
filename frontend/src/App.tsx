@@ -56,6 +56,7 @@ const CharacterLibrary = lazy(() => import('./components/CharacterLibrary'))
 const ResourceLibrary = lazy(() => import('./components/ResourceLibrary'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const CustomActions = lazy(() => import('./components/CustomActions'))
+const AssetStudio = lazy(() => import('./components/assetStudio/AssetStudio'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const SkelFormWorkbench = lazy(() => import('./components/SkelFormWorkbench'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
@@ -645,6 +646,10 @@ function App() {
             <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'customActions' ? (
             <Suspense fallback={<Spin />}><CustomActions onBack={() => goHome()} /></Suspense>
+          ) : mode === 'weaponStudio' || mode === 'objectStudio' || mode === 'effectStudio' ? (
+            <Suspense fallback={<Spin />}>
+              <AssetStudio key={mode} kind={mode === 'weaponStudio' ? 'weapon' : mode === 'objectStudio' ? 'object' : 'effect'} onBack={() => goHome()} />
+            </Suspense>
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} onReskin={handoff => { setReskinSource(handoff); setMode('reskin') }} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (

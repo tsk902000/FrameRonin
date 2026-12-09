@@ -7,6 +7,7 @@ import {
 import { useAgentImageGenerator } from '../../agentImage/context'
 import { useLanguage } from '../../i18n/context'
 import { canvasText } from '../../i18n/freeImageCanvas'
+import { ASSET_COPY } from '../../lib/assetStudio/copy'
 import { CUSTOM_COPY } from '../../lib/customActions/copy'
 import { useGemImagePreset, zombieB1Climb } from '../../lib/gemImagePrompts'
 import {
@@ -55,6 +56,9 @@ const WORKFLOW_TILES: readonly (readonly [WorkflowMode, string, string, Icon])[]
   ['layerComposer', 'layerComposerTitle', 'layerComposerIntro', BlockOutlined],
   ['tileMap', 'tileMapTitle', 'tileMapIntro', BorderOuterOutlined],
   ['modelOptimizer', 'modelOptimizerTitle', 'modelOptimizerIntro', BlockOutlined],
+  ['weaponStudio', 'weaponStudioTitle', 'weaponStudioIntro', ThunderboltOutlined],
+  ['objectStudio', 'objectStudioTitle', 'objectStudioIntro', AppstoreOutlined],
+  ['effectStudio', 'effectStudioTitle', 'effectStudioIntro', ThunderboltOutlined],
 ]
 
 /** Tools opened straight from their tile: mode, title key, description key (optional), icon. */
@@ -87,7 +91,12 @@ export function useHomeTools(onSelect: HomeSelect): ReadonlyMap<string, HomeTool
   return useMemo(() => {
     const l = (en: string, zh: string, ja: string) => ({ en, zh, ja })[lang]
     const custom = CUSTOM_COPY[lang]
-    const text = (key: string) => key === 'apiCatalogTitle' ? l('API generation', 'API 生图', 'API 画像生成')
+    const studios = ASSET_COPY[lang].kinds
+    const studioText: Record<string, string> = {
+      weaponStudioTitle: studios.weapon.title, weaponStudioIntro: studios.weapon.card, objectStudioTitle: studios.object.title,
+      objectStudioIntro: studios.object.card, effectStudioTitle: studios.effect.title, effectStudioIntro: studios.effect.card,
+    }
+    const text = (key: string) => studioText[key] ?? (key === 'apiCatalogTitle' ? l('API generation', 'API 生图', 'API 画像生成')
       : key === 'apiCatalogIntro' ? l('One Image action sheets, Free Sequence and Quick Reskin.', '一图系列动作图集、自由序列与快速换皮。', '1枚絵アクションシート、自由シーケンス、クイック着せ替え。')
       : key === 'uiIconsTitle' ? l('UI & Icons', 'UI&图标', 'UI＆アイコン')
       : key === 'uiIconsIntro' ? l('Extract one UI element from a screenshot or generate a transparent game icon.', '从截图中提取单个 UI 元素，或生成透明游戏图标。', 'スクリーンショットから UI 要素を抽出、または透明なゲームアイコンを生成。')
@@ -99,7 +108,7 @@ export function useHomeTools(onSelect: HomeSelect): ReadonlyMap<string, HomeTool
       : key === 'freeImageTitle' || key === 'freeImageIntro' ? canvasText(lang, key)
       : key === 'customActionsTitle' ? custom.title
       : key === 'customActionsIntro' ? custom.card
-      : t(key)
+      : t(key))
     const caption = t('moduleNanobananaRpgmakerSample')
     const preset = (url: string, key: string, sample?: HomeVariant['sample']): HomeVariant =>
       ({ label: t(key), open: () => openPreset(url, key), primary: true, sample })

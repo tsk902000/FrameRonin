@@ -5,6 +5,7 @@ import type { TileMapDocument, TileMapGrid } from '../../lib/tileMapProject'
 import {
   coveredCells, placedCells, ringPositions, settlePlacements, TILE_MAP_MAX_PLACEMENTS, type PropPlacement, type TileProp,
 } from '../../lib/tileProps'
+import type { TileCollisionSettings } from '../../lib/tileCollision'
 import type { TileSyncRegion } from '../../lib/tileImageImport'
 import { paintPropRing, retileTerrain, type TerrainContext, type TerrainProxies, type TerrainRelation } from '../../lib/tileTerrain'
 import type { TileSetState } from './useTileSet'
@@ -28,6 +29,8 @@ export interface TileDoc {
   variationWeights: TileVariationWeights
   props: TileProp[]
   syncRegions: readonly TileSyncRegion[]
+  /** Which terrains and tiles block characters; without it, the default for the rule. */
+  collision?: TileCollisionSettings
 }
 
 export function emptyTileDoc(shape: TileMapShape, grid: TileMapGrid, layers: TileLayer[]): TileDoc {
@@ -45,7 +48,7 @@ export function savedDocument(doc: TileDoc, activeLayer: string): TileMapDocumen
   return {
     shape: doc.shape, grid: doc.grid, autoRule: doc.autoRule, relations: doc.relations, terrainProxies: doc.terrainProxies,
     layers: doc.layers, activeLayer, variations: doc.variations, variationWeights: doc.variationWeights, props: doc.props,
-    tileSet, syncRegions,
+    tileSet, syncRegions, ...(doc.collision ? { collision: doc.collision } : {}),
   }
 }
 

@@ -136,7 +136,7 @@ export default function FeatureIndex({ onSelect, onStash, onOpenDirections, them
       if (typeof id === 'number') launch(destinations[id]!)
       else if (id === 'alignment') launch({ mode: 'roninPro', feature: 'pixelAlignment' })
       else if (id === 'skill') launch({ mode: 'skill' })
-      else if (id === 'customActions') launch({ mode: 'customActions' })
+      else if (id === 'customActions' || id === 'weaponStudio' || id === 'objectStudio' || id === 'effectStudio') launch({ mode: id })
       else if (id === 'zombieB1') preset(GEM_MONSTER_ZOMBIE_B1, 'moduleGemMonsterZombieB1')
       else if (id === 'zombieB2') preset(GEM_MONSTER_ZOMBIE_B2, 'moduleGemMonsterZombieB2')
       else preset(GEM_CHAR_V23OT_URL, 'moduleCharGenV23OT')

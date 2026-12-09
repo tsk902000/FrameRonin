@@ -1,3 +1,4 @@
+import { readCollision, type TileCollisionSettings } from './tileCollision'
 import { isAutoRule, ruleLayout, retile, type AutoRule, type TileAlias } from './autotiles'
 import { isoTileError, isTileMapShape, type TileMapShape } from './tileIsometric'
 import {
@@ -68,6 +69,8 @@ export interface TileMapDocument {
   props: TileProp[]
   tileSet?: TileSetDocument
   syncRegions?: readonly TileSyncRegion[]
+  /** Which terrains and tiles block characters; without it, the default for the rule. */
+  collision?: TileCollisionSettings
 }
 
 interface StoredLayer {
@@ -98,6 +101,8 @@ interface TileMapProjectFile extends TileMapGrid {
   relations?: TerrainRelation[]
   terrainProxies?: Record<string, number>
   variationWeights?: Record<string, Record<string, number>>
+  /** Any version: solid terrain names and solid tiles, checked on load like every other field. */
+  collision?: TileCollisionSettings
 }
 
 const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
@@ -291,6 +296,7 @@ export async function saveTileMapProject(doc: TileMapDocument, atlas: File): Pro
       tileSet: doc.tileSet && await storedTileSetFor(doc.tileSet),
       syncRegions: doc.syncRegions?.map(region => ({ ...region })) ?? [],
     } : {}),
+    ...(doc.collision ? { collision: { solidTerrains: [...doc.collision.solidTerrains], solidTiles: [...doc.collision.solidTiles] } } : {}),
     ...(version === 3 ? {
       relations: doc.relations.map(relation => ({ ...relation })),
       terrainProxies: storedTerrainProxies(doc.terrainProxies),
@@ -466,9 +472,10 @@ function parseDocument(project: Partial<TileMapProjectFile>, header: ReturnType<
   const activeLayer = settled.some(layer => layer.id === project.activeLayer) ? project.activeLayer : settled[0].id
   const syncRegions = parseSyncRegions(project.version !== 1 ? project.syncRegions : undefined, new Set(settled.map(layer => layer.id)),
     new Set(loaded.tileSet?.model.sources.map(source => source.id) ?? []), header.grid)
+  const collision = readCollision(project.collision, tileCount)
   return {
     shape: header.shape, grid: header.grid, autoRule: terrain.rule, relations: terrain.relations, terrainProxies: terrain.proxies,
-    layers: settled, activeLayer, variations, variationWeights, props, tileSet: loaded.tileSet, syncRegions,
+    layers: settled, activeLayer, variations, variationWeights, props, tileSet: loaded.tileSet, syncRegions, ...(collision ? { collision } : {}),
   }
 }
 

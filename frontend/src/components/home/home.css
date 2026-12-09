@@ -37,12 +37,18 @@
   gap: 12px;
 }
 @container (min-width: 640px) {
-  .home-start-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-start-card.is-primary { grid-column: 1 / -1; }
 }
+/* Wide: the character card fills the left column beside a two-by-two block of the other jobs. */
 @container (min-width: 1000px) {
-  .home-start-grid { grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr)); }
-  .home-start-card.is-primary { grid-column: auto; }
+  .home-start-grid { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); }
+  .home-start-card.is-primary { grid-column: auto; grid-row: span 2; }
+  /* The tall card has room for its steps as a list. */
+  .home-start-card.is-primary .home-start-steps { flex-direction: column; gap: 10px; margin-top: 10px; }
+  .home-start-card.is-primary .home-start-steps li { font-size: 14px; }
+  .home-start-card.is-primary .home-start-steps li::before { width: 22px; height: 22px; font-size: 12px; }
+  .home-start-card.is-primary .home-start-steps li:not(:last-child)::after { content: none; }
 }
 .home-start-card {
   display: flex;
