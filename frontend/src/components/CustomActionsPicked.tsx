@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { AppstoreOutlined } from '@ant-design/icons'
 import { Button, Checkbox, Drawer, Flex, Tag, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
-import { CATALOG_BY_ID, MAGIC_SET, MAX_PLUS_ONE_COVERED, MAX_PLUS_TWO_SET, MOVEMENT_SET } from '../lib/customActions/catalog'
+import { CATALOG_BY_ID, DIAGONAL_SET, MAGIC_SET, MAX_PLUS_ONE_COVERED, MAX_PLUS_TWO_SET, MOVEMENT_SET } from '../lib/customActions/catalog'
 import { CUSTOM_COPY, fill } from '../lib/customActions/copy'
 import { MAX_SELECTED, totalFrames } from '../lib/customActions/jobs'
 import { addActions, toggleAction, type SelectedAction } from '../lib/customActions/selection'
@@ -49,6 +49,7 @@ export default function CustomActionsPicked({ choices, onChange, maxPlusOne, onM
       <Typography.Text type="secondary">{copy.addSet}</Typography.Text>
       <Button size="small" onClick={() => add(MAX_PLUS_TWO_SET)}>{copy.addMax2}</Button>
       <Button size="small" onClick={() => add(MOVEMENT_SET)}>{copy.addMovement}</Button>
+      <Button size="small" onClick={() => add(DIAGONAL_SET)}>{copy.addDiagonal}</Button>
       <Button size="small" onClick={() => add(MAGIC_SET)}>{copy.addMagic}</Button>
     </Flex>
     <Flex gap={8} wrap align="center">

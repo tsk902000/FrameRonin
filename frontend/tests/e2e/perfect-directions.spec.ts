@@ -373,3 +373,173 @@ test('fixed cells scale oversized views down together and set the complex-mode p
   await page.getByRole('button', { name: 'Preview alignment' }).click()
   await expect(page.getByText(/^Each cell is 256×256\./)).toBeVisible()
 })
+
+test('the eight-direction pose guides draw their diagonal slots turned halfway, not as a leaning side or back view', async ({ page }) => {
+  await page.goto('/')
+  // A diagonal slot was drawn as the profile or the back view pushed a little forward, so nothing in the guide said "turned".
+  const guides = await page.evaluate(async () => {
+    const paths = ['/src/lib/perfectDirections.ts', '/src/lib/maxPoseGuide.ts']
+    const [{ planPasses, renderDirectionPoseGuide }, { renderHd2dGridPoseGuide }] = await Promise.all(paths.map(path => import(path)))
+    const size = 128
+    /** What one cell of a guide shows: its eye pixels, how far the head reaches to the left more than to the right, the face at each edge of the head, and how far the feet pass the shins on each side. */
+    const cells = async (file: File) => {
+      const bitmap = await createImageBitmap(file)
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      return (column: number, row: number) => {
+        const { data } = ctx.getImageData(column * size, row * size, size, size)
+        let eyes = 0, left = size, right = -1, faceLeft = 0, faceRight = 0
+        const feet = { left: size, right: -1 }, shins = { left: size, right: -1 }
+        const widen = (span: { left: number; right: number }, x: number) => { span.left = Math.min(span.left, x); span.right = Math.max(span.right, x) }
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+          const i = (y * size + x) * 4
+          if (data[i + 3]! < 128) continue
+          if (data[i]! <= 30 && data[i + 1]! <= 20) eyes++
+          // The feet stand on a line 92% of the way down the cell.
+          if (y >= size * 0.87) widen(feet, x)
+          if (y >= size * 0.74 && y < size * 0.82) widen(shins, x)
+          if (y >= size * 0.37) continue
+          left = Math.min(left, x); right = Math.max(right, x)
+          // The face is the mannequin's light gold; the back of a head is its darker gold. The shoulders start lower down.
+          if (y >= size * 0.33) continue
+          if (data[i]! > 220 && x < size * 0.38) faceLeft++
+          if (data[i]! > 220 && x >= size * 0.62) faceRight++
+        }
+        return { eyes, nose: (size / 2 - left) - (right + 1 - size / 2), faceLeft, faceRight, toesLeft: shins.left - feet.left, toesRight: feet.right - shins.right }
+      }
+    }
+    const [pass] = planPasses(8, false, false)
+    const turnaround = await cells(await renderDirectionPoseGuide(pass))
+    const slots = Object.fromEntries((pass.slots as (string | null)[]).flatMap((slot, index) => slot ? [[slot, turnaround(index % 3, Math.floor(index / 3))]] : []))
+    // HD-2D sheets number their rows 0 = south, then clockwise through south-west, west, north-west, north and on to south-east.
+    const names = ['front', 'frontLeft', 'left', 'backLeft', 'back', 'backRight', 'right', 'frontRight']
+    const sheet = await cells(await renderHd2dGridPoseGuide(names.map((_, direction) => ({ action: 'idle', direction })), 2))
+    // An attack was the row a diagonal changed most: it was the profile's swing with the body pushed forward.
+    const attack = await cells(await renderHd2dGridPoseGuide([{ action: 'attack', direction: 1 }, { action: 'attack', direction: 2 }, { action: 'attack', direction: 7 }], 4))
+    return {
+      guides: { turnaround: slots, sheet: Object.fromEntries(names.map((name, row) => [name, sheet(0, row)])) },
+      attackEyes: [0, 1, 2].map(row => attack(0, row).eyes),
+    }
+  })
+  expect(guides.attackEyes[1]).toBeGreaterThan(0)
+  expect(guides.attackEyes).toEqual([guides.attackEyes[1]! * 2, guides.attackEyes[1], guides.attackEyes[1]! * 2])
+  for (const [name, guide] of Object.entries(guides.guides)) {
+    // Toward the viewer: both eyes, as from the front, and a nose on the side the head is turned to.
+    expect(guide.front!.eyes, name).toBeGreaterThan(0)
+    expect(guide.left!.eyes, name).toBe(guide.front!.eyes / 2)
+    expect(guide.frontLeft!.eyes, name).toBe(guide.front!.eyes)
+    expect(guide.frontRight!.eyes, name).toBe(guide.front!.eyes)
+    expect(guide.frontLeft!.nose, name).toBeGreaterThanOrEqual(4)
+    expect(guide.frontRight!.nose, name).toBeLessThanOrEqual(-4)
+    for (const straight of ['front', 'left', 'right', 'back']) expect(Math.abs(guide[straight]!.nose), `${name} ${straight}`).toBeLessThanOrEqual(1)
+    // Away from the viewer: no eye, and a sliver of face at the edge of the head on the side it is turned to.
+    for (const away of ['back', 'backLeft', 'backRight']) expect(guide[away]!.eyes, `${name} ${away}`).toBe(0)
+    expect([guide.back!.faceLeft, guide.back!.faceRight], name).toEqual([0, 0])
+    expect(guide.backLeft!.faceLeft, name).toBeGreaterThan(20)
+    expect(guide.backLeft!.faceRight, name).toBe(0)
+    expect(guide.backRight!.faceRight, name).toBeGreaterThan(20)
+    expect(guide.backRight!.faceLeft, name).toBe(0)
+    // The toes of a turned figure pass its shins on the side it faces, and only there; a straight view shows no toes.
+    for (const turned of ['frontLeft', 'backLeft']) expect([guide[turned]!.toesLeft >= 6, guide[turned]!.toesRight <= 1], `${name} ${turned}`).toEqual([true, true])
+    for (const turned of ['frontRight', 'backRight']) expect([guide[turned]!.toesRight >= 6, guide[turned]!.toesLeft <= 1], `${name} ${turned}`).toEqual([true, true])
+    for (const straight of ['front', 'left', 'right', 'back']) expect(Math.max(Math.abs(guide[straight]!.toesLeft), Math.abs(guide[straight]!.toesRight)), `${name} ${straight}`).toBeLessThanOrEqual(1)
+  }
+})
+
+test('a generated sheet is cut out cleanly: the fringe and the pockets of a coloured screen go, white details stay', async ({ page }) => {
+  await page.goto('/')
+  // Real sheets came back with a one-pixel blend of outline and backdrop around every figure, and with backdrop
+  // showing between the legs and behind a strap; the border flood alone left both in the result.
+  const cut = await page.evaluate(async () => {
+    const path = '/src/lib/perfectDirections.ts'
+    const { passPieces, planPasses } = await import(path)
+    const CELL = 96, OUTLINE = [38, 26, 14], BODY = [180, 60, 60]
+    const fill = (ctx: CanvasRenderingContext2D, colour: number[], alpha = 1) => { ctx.fillStyle = `rgb(${colour.join(' ')} / ${alpha})` }
+    /** A 3×3 sheet: each cell holds an outlined figure with a blended fringe, a patch of backdrop inside it and a small white highlight. */
+    const sheet = (backdrop: number[] | null, soft: boolean) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = CELL * 3
+      const ctx = canvas.getContext('2d')!
+      if (backdrop) { fill(ctx, backdrop); ctx.fillRect(0, 0, canvas.width, canvas.height) }
+      const rim = (share: number) => (backdrop ?? OUTLINE).map((channel, index) => Math.round(channel * (1 - share) + OUTLINE[index]! * share))
+      for (let index = 0; index < 9; index++) {
+        const x = (index % 3) * CELL, y = Math.floor(index / 3) * CELL
+        // The rim an anti-aliased outline leaves: half backdrop along the sides, mostly backdrop at the corners.
+        fill(ctx, rim(0.25)); ctx.fillRect(x + 30, y + 14, 36, 72)
+        fill(ctx, rim(0.5)); ctx.fillRect(x + 30, y + 15, 36, 70); ctx.fillRect(x + 31, y + 14, 34, 72)
+        fill(ctx, OUTLINE); ctx.fillRect(x + 31, y + 15, 34, 70)
+        fill(ctx, BODY); ctx.fillRect(x + 32, y + 16, 32, 68)
+        if (backdrop) { fill(ctx, backdrop); ctx.fillRect(x + 44, y + 60, 6, 12) }
+        fill(ctx, [255, 255, 255]); ctx.fillRect(x + 40, y + 30, 3, 3)
+        // Soft light shading with no outline, as painted artwork has: it fades into the backdrop five levels a pixel.
+        if (soft) for (let step = 0; step < 20; step++) { fill(ctx, [250 - step * 5, 250 - step * 5, 250 - step * 5]); ctx.fillRect(x + 10 + step, y + 20, 1, 6) }
+        if (backdrop) continue
+        // One soft pixel, as a sheet that came back cut out may hold.
+        ctx.clearRect(x + 50, y + 40, 1, 1)
+        fill(ctx, BODY, 0.4); ctx.fillRect(x + 50, y + 40, 1, 1)
+      }
+      return canvas
+    }
+    const measure = (backdrop: number[] | null, nonPixel = false) => {
+      const pieces = passPieces(sheet(backdrop, nonPixel), planPasses(8, false, true)[0], 0, { keepBackground: false, nonPixel }) as { canvas: HTMLCanvasElement }[]
+      const data = pieces.map(piece => piece.canvas.getContext('2d')!.getImageData(0, 0, CELL, CELL).data)
+      const alpha = (x: number, y: number) => data.map(pixels => pixels[(y * CELL + x) * 4 + 3])
+      const count = (test: (r: number, g: number, b: number) => boolean) => data.reduce((sum, pixels) => {
+        let found = 0
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3]! > 0 && test(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)) found++
+        return sum + found
+      }, 0)
+      return {
+        pieces: pieces.length, fringe: [...new Set(alpha(30, 50))], corner: [...new Set(alpha(30, 14))], outline: [...new Set(alpha(31, 50))], body: [...new Set(alpha(36, 50))],
+        pocket: [...new Set(alpha(46, 66))], highlight: [...new Set(alpha(41, 31))], soft: [...new Set(alpha(50, 40))],
+        shading: [...new Set(alpha(20, 22))],
+        green: count((r, g, b) => g > r + 40 && g > b + 40), pale: count((r, g, b) => Math.min(r, g, b) > 120 && Math.min(r, g, b) < 250),
+      }
+    }
+    return {
+      green: measure([0, 250, 5]), white: measure([255, 255, 255]), clear: measure(null),
+      paintedGreen: measure([0, 250, 5], true), paintedWhite: measure([255, 255, 255], true),
+    }
+  })
+  // On a green screen nothing of the screen is left: not the fringe, not the patch enclosed by the figure.
+  expect(cut.green).toMatchObject({ pieces: 9, fringe: [0], corner: [0], outline: [255], body: [255], pocket: [0], highlight: [255], green: 0 })
+  // On white the fringe goes as well, while a white highlight inside the figure stays: there a small enclosed patch
+  // is as likely a detail of the drawing as a gap in it.
+  expect(cut.white).toMatchObject({ pieces: 9, fringe: [0], corner: [0], outline: [255], body: [255], highlight: [255], pale: 0 })
+  // A sheet that came back already cut out keeps every pixel as it is, soft ones included.
+  expect(cut.clear).toMatchObject({ pieces: 9, fringe: [255], corner: [255], outline: [255], soft: [102] })
+  // Artwork that is not pixel art loses a green screen the same way, shading untouched. On white it keeps the plain
+  // cut-out: the cleaner follows soft light shading from a white backdrop well into a figure.
+  expect(cut.paintedGreen).toMatchObject({ pieces: 9, fringe: [0], corner: [0], body: [255], pocket: [0], shading: [255], green: 0 })
+  expect(cut.paintedWhite).toMatchObject({ pieces: 9, body: [255], shading: [255] })
+})
+
+test('a new finished-style turnaround asks for a green screen and for the proportions its mannequin guide shows', async ({ page }) => {
+  await page.goto('/')
+  const asked = await page.evaluate(async () => {
+    const path = '/src/lib/perfectDirections.ts'
+    const { DEFAULT_DIRECTION_OPTIONS, directionPrompt, planPasses } = await import(path)
+    const pass = planPasses(8, false, true)[0]
+    return { colour: DEFAULT_DIRECTION_OPTIONS.backgroundColor as string, prompt: directionPrompt({ options: { ...DEFAULT_DIRECTION_OPTIONS, finishedStyle: true }, pass, hasReference: false }) as string }
+  })
+  // A green screen is a colour the cut-out can tell from the character, pockets inside the figure included.
+  expect(asked.colour).toBe('#00ff00')
+  expect(asked.prompt).toContain('Fill the whole background with flat #00ff00, with no gradient, floor, shadow, texture or scenery.')
+  // The text used to ask for four heads while the attached guide shows the suite's 2.8-head chibi; drawn sheets then
+  // followed one or the other. The text now states the guide's proportions, in the words the other studios use.
+  expect(asked.prompt).not.toContain('four heads')
+  expect(asked.prompt).toContain('House style: a compact game character, full body, relaxed standing pose')
+  expect(asked.prompt).toContain('~2.8-head heroic chibi RPG proportions')
+  expect(asked.prompt).toContain('crisp 1×2px dark RPG pixel eyes')
+})
+
+test('the backdrop starts on a green screen and says what a coloured screen is for', async ({ page }) => {
+  await expect(page.getByLabel('Background color')).toHaveValue('#00ff00')
+  const hint = page.getByText('Pick a colour the character does not wear. On a coloured screen such as green, gaps inside the figure are cut out too; on white, grey or black, small ones stay.')
+  await expect(hint).toBeVisible()
+  // With the background kept nothing is cut out; the colour then fills the grid around the user's own image.
+  await page.getByText('Keep background (no cutout)').click()
+  await expect(hint).toHaveCount(0)
+  await expect(page.getByText('Nothing is cut out: the sheet is drawn on this colour and the grid is filled with it. With your own image in the centre, match it to that image’s background.')).toBeVisible()
+})

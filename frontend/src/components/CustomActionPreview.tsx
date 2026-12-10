@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
-import type { CatalogAction } from '../lib/customActions/catalog'
+import { viewOf, type CatalogAction } from '../lib/customActions/catalog'
 import { drawMannequin, poseSkeleton, samplePose } from '../lib/customActions/poses'
 
 const SIZE = 64
@@ -18,7 +18,7 @@ function actionStrip(action: CatalogAction, frames: number): string {
   if (!ctx) return ''
   for (let frame = 0; frame < frames; frame++) {
     const pose = samplePose(action.motion, frame, frames, action.loop)
-    drawMannequin(ctx, poseSkeleton(pose, action.facing), action.facing, frame * SIZE, 0, SIZE)
+    drawMannequin(ctx, poseSkeleton(pose, viewOf(action)), viewOf(action), frame * SIZE, 0, SIZE)
   }
   const url = canvas.toDataURL('image/png')
   strips.set(key, url)

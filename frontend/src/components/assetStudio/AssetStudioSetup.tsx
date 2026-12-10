@@ -8,7 +8,7 @@ import { planBatches, totalCells } from '../../lib/assetStudio/plan'
 import { batchPrompt } from '../../lib/assetStudio/prompt'
 import type { StudioResult } from '../../lib/assetStudio/results'
 import { resolveRows, type Chosen } from '../../lib/assetStudio/selection'
-import { BATCH_SIZES, DEFAULT_BATCH, DEFAULT_UNIT, UNITS, VIEWS, type StudioSettings } from '../../lib/assetStudio/settings'
+import { BATCH_SIZES, DEFAULT_BACKGROUND, DEFAULT_BATCH, DEFAULT_UNIT, UNITS, VIEWS, type StudioSettings } from '../../lib/assetStudio/settings'
 import type { StudioKind } from '../../lib/assetStudio/types'
 import { CUSTOM_COPY, fill } from '../../lib/customActions/copy'
 import { BACKGROUND_COLORS, parseBackground, REFERENCE_TYPES } from '../../lib/customActions/reference'
@@ -28,13 +28,11 @@ interface Props {
   onResult: (result: StudioResult) => void
 }
 
-/** Magenta is rare in weapons, plants and potions, unlike green or blue. */
-const DEFAULT_BACKGROUND = { input: '#FF00FF', hex: '#ff00ff', name: 'magenta' }
 const MAX_THEME = 300
 const MAX_NAME = 40
 
 /** An optional image whose art style every sheet copies. */
-function StyleReference({ reference, onChange }: { reference?: File; onChange: (file?: File) => void }) {
+export function StyleReference({ reference, onChange }: { reference?: File; onChange: (file?: File) => void }) {
   const { lang } = useLanguage()
   const copy = ASSET_COPY[lang], shared = CUSTOM_COPY[lang]
   const input = useRef<HTMLInputElement>(null)
@@ -54,7 +52,7 @@ function StyleReference({ reference, onChange }: { reference?: File; onChange: (
   </Flex>
 }
 
-function ReferencePreview({ reference, label }: { reference: File; label: string }) {
+export function ReferencePreview({ reference, label }: { reference: File; label: string }) {
   const url = useFileUrl(reference)
   return url ? <figure className="ca-reference"><img src={url} alt={label} /></figure> : null
 }

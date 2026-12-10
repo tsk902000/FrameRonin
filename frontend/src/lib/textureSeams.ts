@@ -53,9 +53,18 @@ function lineSteps(data: Uint8ClampedArray, lines: number, across: number, pixel
  */
 function wrapRatio(steps: readonly number[]): { ratio: number; wrap: number } {
   const wrap = steps.at(-1)!
+  return { ratio: wrap / strongStep(steps), wrap }
+}
+
+/** The step that only a tenth of the pairs inside exceed (the wrap pair, last, is left out). */
+function strongStep(steps: readonly number[]): number {
   const inside = steps.slice(0, -1).sort((a, b) => a - b)
-  const strong = inside[Math.floor(0.9 * (inside.length - 1))]!
-  return { ratio: wrap / Math.max(MIN_TYPICAL_STEP, strong), wrap }
+  return Math.max(MIN_TYPICAL_STEP, inside[Math.floor(0.9 * (inside.length - 1))]!)
+}
+
+/** A join shows when it is both much stronger than the edges inside and strong enough to see at all. */
+function shows({ ratio, wrap }: { ratio: number; wrap: number }): boolean {
+  return ratio > SEAM_RATIO && wrap > FAINT_STEP
 }
 
 /** The step across each wrap, against the strong steps between neighbouring lines inside, along both axes. */
@@ -64,8 +73,85 @@ export function seamReport(image: ImageData): SeamReport {
   if (width < 3 || height < 3) return { horizontal: 1, vertical: 1, visible: false }
   const columns = wrapRatio(lineSteps(data, width, height, (x, y) => y * width + x))
   const rows = wrapRatio(lineSteps(data, height, width, (y, x) => y * width + x))
-  const shows = ({ ratio, wrap }: { ratio: number; wrap: number }) => ratio > SEAM_RATIO && wrap > FAINT_STEP
   return { horizontal: columns.ratio, vertical: rows.ratio, visible: shows(columns) || shows(rows) }
+}
+
+/** How the place where a strip meets its own repeat compares with the edges inside it (a ratio of about 1 is seamless). */
+export interface WrapSeam {
+  ratio: number
+  visible: boolean
+}
+
+/** The left/right wrap alone, for strips that repeat only sideways (scrolling background layers). */
+export function horizontalSeam(image: ImageData): WrapSeam {
+  const { width, height, data } = image
+  if (width < 3) return { ratio: 1, visible: false }
+  const columns = wrapRatio(lineSteps(data, width, height, (x, y) => y * width + x))
+  return { ratio: columns.ratio, visible: shows(columns) }
+}
+
+/** Share of a strip's width that its two ends overlap by when they are joined. */
+export const OVERLAP_SHARE = 0.2
+
+export interface JoinedStrip extends WrapSeam {
+  image: ImageData
+}
+
+/**
+ * A strip that repeats sideways, made by laying its right end over its left end and cutting between the two along
+ * the line where they differ least (the minimum-error cut of image quilting). Left of the cut the pixels come from
+ * the right end, which is what the strip's new right edge leads into; right of it from the left end. Every pixel is
+ * taken whole, so outlines stay hard and no new colours appear. The strip gets narrower by the overlap.
+ */
+export function overlapEnds(image: ImageData, share = OVERLAP_SHARE): JoinedStrip {
+  const { width, height, data } = image
+  const overlap = Math.min(width >> 1, Math.max(1, Math.round(width * share)))
+  if (width < 4) return { image, ...horizontalSeam(image) }
+  const kept = width - overlap
+  // How much the two ends differ at each pixel of the overlap.
+  const cost = new Float64Array(overlap * height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < overlap; x++) cost[y * overlap + x] = step(data, y * width + x, y * width + kept + x) ** 2
+  // Cheapest path from the top row to each pixel, moving at most one column per row.
+  const best = new Float64Array(cost)
+  for (let y = 1; y < height; y++) for (let x = 0; x < overlap; x++) {
+    const above = (y - 1) * overlap + x
+    best[y * overlap + x]! += Math.min(best[above]!, x > 0 ? best[above - 1]! : Infinity, x < overlap - 1 ? best[above + 1]! : Infinity)
+  }
+  const cut = new Int32Array(height)
+  let column = 0
+  for (let x = 1; x < overlap; x++) if (best[(height - 1) * overlap + x]! < best[(height - 1) * overlap + column]!) column = x
+  for (let y = height - 1; y >= 0; y--) {
+    cut[y] = column
+    if (y === 0) break
+    const above = (y - 1) * overlap
+    let next = column
+    for (const x of [column - 1, column + 1]) if (x >= 0 && x < overlap && best[above + x]! < best[above + next]!) next = x
+    column = next
+  }
+  const out = new ImageData(kept, height)
+  let joined = 0
+  for (let y = 0; y < height; y++) {
+    joined += Math.sqrt(cost[y * overlap + cut[y]!]!)
+    for (let x = 0; x < kept; x++) {
+      const from = (y * width + (x < cut[y]! ? kept + x : x)) * 4
+      out.data.set(data.subarray(from, from + 4), (y * kept + x) * 4)
+    }
+  }
+  const wrap = joined / height
+  const ratio = wrap / strongStep(lineSteps(data, width, height, (x, y) => y * width + x))
+  return { image: out, ratio, visible: shows({ ratio, wrap }) }
+}
+
+/** The strip followed by its mirror image: twice as wide, and seamless at both joins whatever it shows. */
+export function mirrorRepeat(image: ImageData): ImageData {
+  const { width, height, data } = image
+  const out = new ImageData(width * 2, height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const pixel = data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)
+    out.data.set(pixel, (y * width * 2 + x) * 4)
+    out.data.set(pixel, (y * width * 2 + width * 2 - 1 - x) * 4)
+  }
+  return out
 }
 
 /**

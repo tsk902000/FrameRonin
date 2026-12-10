@@ -47,7 +47,7 @@ test('Battle Eight route runs the template layer: desktop draws become kept resu
   await job.getByLabel('Aspect ratio').selectOption('2:3')
   await job.getByRole('radio', { name: 'Cartoon' }).check()
   await job.getByLabel('Has weapon or item').check()
-  await job.getByLabel('Count').fill('2')
+  await job.getByLabel('Count', { exact: true }).fill('2')
   const prompt = job.getByLabel('Image description')
   await expect(prompt).toHaveValue(/Template: Battle Eight\.[\s\S]*Character: Purple scarf\.[\s\S]*south, south-west, west/)
   for (const fragment of ['2K', '2:3', 'cartoon', 'may carry the weapon']) expect(await prompt.inputValue()).toContain(fragment)

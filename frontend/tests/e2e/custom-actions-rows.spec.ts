@@ -46,6 +46,58 @@ function cellCentres(page: Page, png: Buffer) {
   }, png.toString('base64'))
 }
 
+test('the frames of a jump, a hop and a hover are in the air by what the pose guide shows; a crouch, a stride and a seat are not', async ({ page }) => {
+  await page.goto('/')
+  const lifts = await page.evaluate(async () => {
+    const { frameLift } = await import(/* @vite-ignore */ '/src/lib/customActions/poses.ts')
+    const of = (kind: string, view: string, frames: number, loop: boolean) => Array.from({ length: frames }, (_, frame) => Math.round(frameLift(kind, view, frame, frames, loop, 96) as number))
+    return {
+      jump: of('jump', 'left', 6, false), victory: of('victory', 'down', 6, false), backstep: of('backstep', 'left', 5, false),
+      hover: of('hover', 'down', 4, true), cheer: of('cheer', 'down', 4, true),
+      grounded: ['idle', 'walk', 'run', 'crouch', 'meditate', 'roll', 'death', 'charge', 'swim', 'shrug'].flatMap(kind => of(kind, 'left', 6, true)),
+    }
+  })
+  // Crouch, take off, airborne, coming down, landing crouch, stand: the mannequin's feet are tucked up in both crouches, which stand on the ground.
+  expect(lifts.jump).toEqual([0, 3, 21, 9, 0, 0])
+  expect(lifts.victory).toEqual([0, 0, 9, 4, 0, 0])
+  expect(lifts.backstep).toEqual([0, 8, 10, 5, 0])
+  expect(lifts.hover).toEqual([8, 9, 10, 9])
+  expect(lifts.cheer).toEqual([0, 2, 3, 2])
+  expect(new Set(lifts.grounded)).toEqual(new Set([0]))
+})
+
+test('a drawn jump keeps its height when the sheet is cut into rows, and the walk beside it stays on the ground', async ({ page }) => {
+  await page.goto('/')
+  const bottoms = await page.evaluate(async () => {
+    const [{ planJobs, normalizeJobImage }, { CATALOG_BY_ID }] = await Promise.all(['/src/lib/customActions/jobs.ts', '/src/lib/customActions/catalog.ts'].map(path => import(/* @vite-ignore */ path)))
+    const [plan] = planJobs(['a011', 'a005'].map(id => ({ id, frames: CATALOG_BY_ID.get(id).frames })), 2, false)
+    // The model draws every frame the same size with its feet on one line; only the guide knows which are in the air.
+    const size = 200
+    const canvas = document.createElement('canvas')
+    canvas.width = plan.wrap * size
+    canvas.height = plan.lines.length * size
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#1a1a2e'
+    plan.lines.forEach((line: { count: number }, at: number) => {
+      for (let column = 0; column < line.count; column++) ctx.fillRect(column * size + 70, at * size + 60, 60, 120)
+    })
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result!), 'image/png'))
+    const { file } = await normalizeJobImage(new File([blob], 'sheet.png', { type: 'image/png' }), plan, 96)
+    const bitmap = await createImageBitmap(file)
+    const read = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+    read.drawImage(bitmap, 0, 0)
+    const image = read.getImageData(0, 0, bitmap.width, bitmap.height)
+    return [0, 1].map(row => Array.from({ length: 6 }, (_, column) => {
+      const filled = Array.from({ length: 96 }, (_, y) => y).filter(y => image.data[((row * 96 + y) * image.width + column * 96 + 48) * 4 + 3])
+      return filled[filled.length - 1]!
+    }))
+  })
+  // Lifts of 2.7, 21.2 and 8.9 pixels under a sprite 57.6 pixels tall.
+  expect(bottoms).toEqual([[92, 90, 71, 84, 92, 92], [92, 92, 92, 92, 92, 92]])
+})
+
 test('jobs wrap long actions so every generated grid stays close to square', async ({ page }) => {
   await page.goto('/')
   const plans = await page.evaluate(async () => {

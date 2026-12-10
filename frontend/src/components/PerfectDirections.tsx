@@ -3,7 +3,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, Flex, Typography } from 'antd'
 import { useLanguage } from '../i18n/context'
 import type { CharacterHandoff } from '../lib/characterHandoff'
-import { DEFAULT_DIRECTION_OPTIONS, fixedCellSide, planPasses, type DirectionOptions } from '../lib/perfectDirections'
+import { fixedCellSide, planPasses } from '../lib/perfectDirections'
 import {
   fromDirectionRecord, hostedDirectionResult, hostedDirectionSheet, opensHostedDirections, type DirectionResult, type HostedDirectionSheet,
 } from '../lib/perfectDirectionsHistory'
@@ -18,6 +18,7 @@ import DirectionOptionsPanel from './perfectDirections/DirectionOptionsPanel'
 import DirectionTabs from './perfectDirections/DirectionTabs'
 import SourcePanel from './perfectDirections/SourcePanel'
 import { useDirectionGeneration } from './perfectDirections/useDirectionGeneration'
+import { useDirectionOptions } from './perfectDirections/useDirectionOptions'
 import { useComplexViews, useDirectionSource, useWeaponImage, type BusyRun } from './perfectDirections/useDirectionInputs'
 import { useDirectionResults } from './perfectDirections/useDirectionResults'
 
@@ -52,7 +53,7 @@ export default function PerfectDirections({ onBack, backLabel, initialReference,
   const copy = PERFECT_COPY[lang]
   const designer = useCharacterDesigner()
   const [complex, setComplex] = useState(false)
-  const [options, setOptions] = useState<DirectionOptions>(DEFAULT_DIRECTION_OPTIONS)
+  const [options, setOptions] = useDirectionOptions()
   const [notice, setNotice] = useState('')
   const { busy, error, setError, run } = useBusyRun()
   const { source, select, remove } = useDirectionSource(initialReference, run, copy.readError)

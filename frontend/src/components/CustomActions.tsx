@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, PictureOutlined } from '@ant-design/icons'
 import { Button, Card, Typography, message } from 'antd'
 import { useLanguage } from '../i18n/context'
 import { MAX_PLUS_ONE_COVERED } from '../lib/customActions/catalog'
@@ -7,6 +7,7 @@ import { CUSTOM_COPY } from '../lib/customActions/copy'
 import { saveRecent } from '../lib/customActions/recent'
 import type { CustomResult } from '../lib/customActions/result'
 import type { SelectedAction } from '../lib/customActions/selection'
+import { SAMPLE_COPY } from '../lib/sampleLibrary/copy'
 import { useRunDraft } from './customActionsRun'
 import CustomActionsGenerate from './CustomActionsGenerate'
 import CustomActionsPicked from './CustomActionsPicked'
@@ -14,7 +15,12 @@ import CustomActionsRecent from './CustomActionsRecent'
 import CustomActionsResult from './CustomActionsResult'
 import './CustomActions.css'
 
-interface Props { onBack: () => void; backLabel?: string }
+interface Props {
+  onBack: () => void
+  backLabel?: string
+  /** Opens the Sample Library: characters drawn from this studio's prompts. */
+  onOpenSamples?: () => void
+}
 interface PendingSave { result: CustomResult; timer: number }
 
 /** Result edits (weapons, grips, FPS, an imported character layer) are saved this long after the last change. */
@@ -28,7 +34,7 @@ function typing(event: KeyboardEvent) {
 }
 
 /** One Image Custom: catalogue selection, local-agent generation, weapon layers and Godot export. */
-export default function CustomActions({ onBack, backLabel }: Props) {
+export default function CustomActions({ onBack, backLabel, onOpenSamples }: Props) {
   const { lang, t } = useLanguage()
   const copy = CUSTOM_COPY[lang]
   const [choices, setChoices] = useRunDraft<SelectedAction[]>('choices', [])
@@ -101,7 +107,9 @@ export default function CustomActions({ onBack, backLabel }: Props) {
   return <Card>
     <Button type="text" icon={<ArrowLeftOutlined />} aria-label={backLabel ?? t('backToHome')} onClick={onBack}>{backLabel ?? t('backToHome')}</Button>
     <Typography.Title level={3}>{copy.title} <Typography.Text type="secondary" style={{ fontSize: 14, fontWeight: 400 }}>· {copy.alias}</Typography.Text></Typography.Title>
-    <Typography.Paragraph type="secondary">{copy.intro}</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">{copy.intro}
+      {onOpenSamples && <> <Button type="link" size="small" icon={<PictureOutlined />} onClick={onOpenSamples}>{SAMPLE_COPY[lang].seeSamples}</Button></>}
+    </Typography.Paragraph>
     <CustomActionsGenerate rows={rows} maxPlusOne={maxPlusOne} weaponMode={weaponMode} onWeaponMode={setWeaponMode} onResult={next => open(next, true)}
       actions={<CustomActionsPicked choices={choices} onChange={setChoices} maxPlusOne={maxPlusOne} onMaxPlusOne={setMaxPlusOne} />} />
     <div ref={resultRef}>

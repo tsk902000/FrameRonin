@@ -8,6 +8,8 @@ import { useAgentImageGenerator } from '../../agentImage/context'
 import { useLanguage } from '../../i18n/context'
 import { canvasText } from '../../i18n/freeImageCanvas'
 import { ASSET_COPY } from '../../lib/assetStudio/copy'
+import { PARALLAX_COPY } from '../../lib/parallax/copy'
+import { SAMPLE_COPY } from '../../lib/sampleLibrary/copy'
 import { CUSTOM_COPY } from '../../lib/customActions/copy'
 import { useGemImagePreset, zombieB1Climb } from '../../lib/gemImagePrompts'
 import {
@@ -59,6 +61,8 @@ const WORKFLOW_TILES: readonly (readonly [WorkflowMode, string, string, Icon])[]
   ['weaponStudio', 'weaponStudioTitle', 'weaponStudioIntro', ThunderboltOutlined],
   ['objectStudio', 'objectStudioTitle', 'objectStudioIntro', AppstoreOutlined],
   ['effectStudio', 'effectStudioTitle', 'effectStudioIntro', ThunderboltOutlined],
+  ['backgroundStudio', 'backgroundStudioTitle', 'backgroundStudioIntro', PictureOutlined],
+  ['sampleLibrary', 'sampleLibraryTitle', 'sampleLibraryIntro', AppstoreOutlined],
 ]
 
 /** Tools opened straight from their tile: mode, title key, description key (optional), icon. */
@@ -95,6 +99,8 @@ export function useHomeTools(onSelect: HomeSelect): ReadonlyMap<string, HomeTool
     const studioText: Record<string, string> = {
       weaponStudioTitle: studios.weapon.title, weaponStudioIntro: studios.weapon.card, objectStudioTitle: studios.object.title,
       objectStudioIntro: studios.object.card, effectStudioTitle: studios.effect.title, effectStudioIntro: studios.effect.card,
+      backgroundStudioTitle: PARALLAX_COPY[lang].title, backgroundStudioIntro: PARALLAX_COPY[lang].card,
+      sampleLibraryTitle: SAMPLE_COPY[lang].title, sampleLibraryIntro: SAMPLE_COPY[lang].card,
     }
     const text = (key: string) => studioText[key] ?? (key === 'apiCatalogTitle' ? l('API generation', 'API 生图', 'API 画像生成')
       : key === 'apiCatalogIntro' ? l('One Image action sheets, Free Sequence and Quick Reskin.', '一图系列动作图集、自由序列与快速换皮。', '1枚絵アクションシート、自由シーケンス、クイック着せ替え。')

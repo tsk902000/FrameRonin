@@ -3,7 +3,7 @@ import { PictureOutlined } from '@ant-design/icons'
 import { Alert, AutoComplete, Button, Checkbox, Flex, Input, InputNumber, Select, Switch, Typography, message } from 'antd'
 import { useAgentImageGenerator } from '../agentImage/context'
 import { useLanguage } from '../i18n/context'
-import { CATALOG_BY_ID } from '../lib/customActions/catalog'
+import { CATALOG_BY_ID, carriedWeapon } from '../lib/customActions/catalog'
 import { CUSTOM_COPY, fill, type CustomCopy } from '../lib/customActions/copy'
 import { CELL_SIZES, MAX_JOB_ROWS, planJobs, totalFrames, type AtlasRow, type GenerationSettings } from '../lib/customActions/jobs'
 import { localMatteAvailable } from '../lib/localMatte'
@@ -81,9 +81,12 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
   const [rowsPerJob, setRowsPerJob] = useRunDraft('rowsPerJob', 2)
   const [perAction, setPerAction] = useRunDraft('perAction', false)
   const [caster, setCaster] = useRunDraft('caster', false)
+  const [carryWeapon, setCarryWeapon] = useRunDraft('carryWeapon', true)
   const [building, setBuilding] = useState(false)
   const parsed = parseBackground(background)
-  const settings: GenerationSettings = { description, background: parsed?.hex ?? '#00ff00', backgroundName: parsed?.name ?? 'green', weaponMode, caster }
+  // The weapon is the whole run's, so an idle on one sheet holds what the attack on another does.
+  const carried = useMemo(() => carryWeapon ? carriedWeapon(rows.map(row => row.id)) : undefined, [carryWeapon, rows])
+  const settings: GenerationSettings = { description, background: parsed?.hex ?? '#00ff00', backgroundName: parsed?.name ?? 'green', weaponMode, caster, carried }
   const cleanup = useMemo(() => ({ keyBackground, aiCutout, background: parsed?.hex ?? '#00ff00' }), [keyBackground, aiCutout, parsed?.hex])
   const plans = useMemo(() => planJobs(rows, rowsPerJob, perAction), [rows, rowsPerJob, perAction])
   const context: RunContext = { rows, plans, maxPlusOne, cell, cleanup, settings, reference, title: copy.title }
@@ -177,6 +180,8 @@ export default function CustomActionsGenerate({ rows, maxPlusOne, weaponMode, on
                 onChange={value => { if (value !== null) setRowsPerJob(value) }} /></label>
             </Flex>
             <Checkbox checked={perAction} onChange={event => setPerAction(event.target.checked)}>{copy.perAction}</Checkbox>
+            <Checkbox checked={carryWeapon && !caster && !weaponMode} disabled={caster || weaponMode} onChange={event => setCarryWeapon(event.target.checked)}>{copy.carryWeapon}</Checkbox>
+            <Typography.Text type="secondary">{copy.carryWeaponHint}</Typography.Text>
             <Typography.Text type="secondary">{copy.casterHint}</Typography.Text>
             <Typography.Text type="secondary">{copy.weaponModeHint}</Typography.Text>
           </Flex>

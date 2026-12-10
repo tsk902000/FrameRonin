@@ -604,6 +604,8 @@ export interface GridRowSpec {
   /** Frames are packed from column 1; otherwise each keeps its nearest source column (Max+1 rows of single poses). */
   packed: boolean
   clips: string[]
+  /** Output pixels each frame is above the baseline, in the order the frames are found: the height of a jump or a hover. None stands every frame on it. */
+  lifts?: readonly number[]
 }
 
 export interface SpriteGridSpec {
@@ -677,8 +679,12 @@ export async function cleanSpriteGrid(source: ImageData, spec: SpriteGridSpec, o
   }
   const outColumns = Math.max(1, ...spec.rows.map(row => row.expected), spec.rows.some(row => !row.packed) ? spec.columns : 1)
   const out = new ImageData(outColumns * cell, spec.rows.length * cell)
+  const fit = (frame: Frame) => Math.max(scale * MIN_SHRINK, Math.min(scale, (cell - 2) / (frame.x1 - frame.x0), (cell - footGap) / (frame.y1 - frame.y0)))
   spec.rows.forEach((row, rowIndex) => {
     const used = new Set<number>()
+    // A row too tall to lift in full is lowered as a whole, no lower than the baseline: its higher frames keep their
+    // steps and none is cut off at the top. What is drawn under the feet takes no room from the lift.
+    const over = Math.max(0, ...rowFrames[rowIndex]!.map((frame, order) => Math.round((row.lifts?.[order] ?? 0) + footGap + (frame.body.y1 - frame.y0) * fit(frame) - cell)))
     rowFrames[rowIndex]!.forEach((frame, order) => {
       let column = row.packed ? order : Math.min(outColumns - 1, Math.max(0, Math.floor(frame.legsX / cellW)))
       if (!row.packed) {
@@ -688,8 +694,8 @@ export async function cleanSpriteGrid(source: ImageData, spec: SpriteGridSpec, o
       }
       if (column >= outColumns) return
       used.add(column)
-      const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0
-      const s = Math.max(scale * MIN_SHRINK, Math.min(scale, (cell - 2) / w, (cell - footGap) / h))
+      const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0, s = fit(frame)
+      const lift = Math.max(0, (row.lifts?.[order] ?? 0) - over)
       const dw = Math.max(1, Math.round(w * s)), dh = Math.max(1, Math.round(h * s))
       const raw = frameImage(image, frame)
       const sprite = s >= 0.999 ? raw : options.method === 'mode'
@@ -698,7 +704,7 @@ export async function cleanSpriteGrid(source: ImageData, spec: SpriteGridSpec, o
       const cellLeft = column * cell, cellTop = rowIndex * cell
       let left = Math.round(cellLeft + cell / 2 - (frame.legsX - frame.x0) * s)
       if (dw <= cell) left = Math.min(cellLeft + cell - dw, Math.max(cellLeft, left))
-      const top = Math.round(cellTop + cell - footGap - (frame.body.y1 - frame.y0) * s)
+      const top = Math.round(cellTop + cell - footGap - lift - (frame.body.y1 - frame.y0) * s)
       blit(out, sprite, left, top, cellLeft, cellTop, cell)
     })
   })
@@ -714,6 +720,29 @@ export function cleanMaxSheet(source: ImageData, columns: number, rows: number, 
     columns, cell: MAX_CELL, scale: 'sprites', lines: layout.map(row => row.expected),
     rows: layout.map((row, index) => ({ ...row, lines: [index] })),
   }, options)
+}
+
+export interface BackdropOptions {
+  /** The largest loose speck, in pixels, that goes with the backdrop. */
+  speckArea: number
+  /** Clean only a coloured screen. On white, grey or black the flood follows soft light shading into a figure. */
+  screenOnly: boolean
+}
+
+/**
+ * A copy of a generated sheet with its backdrop made transparent, as the sheet cleaner removes it: the background
+ * touching the border, grid lines, the blended rim around each sprite, and on a coloured screen also its spill and the
+ * pockets a sprite encloses. `cell` is the size of one grid cell. Null when the sheet is already transparent, when no
+ * one colour fills its border, or when only a coloured screen was asked for and the backdrop is not one.
+ */
+export function clearSheetBackdrop(source: ImageData, cell: { width: number; height: number }, options: BackdropOptions): ImageData | null {
+  const background = detectMaxBackground(source)
+  if (!Array.isArray(background)) return null
+  if (options.screenOnly && !keyTint(source.data, background).screen) return null
+  const image = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height)
+  removeBackground(image, background, cell.width * cell.height, gridLines(image, background, cell.width, cell.height))
+  removeSpecks(image, options.speckArea)
+  return image
 }
 
 type Box = { x0: number; y0: number; x1: number; y1: number }

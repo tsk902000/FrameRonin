@@ -132,10 +132,13 @@ export const CONTROLS_GD = tabs(`
 extends Node2D
 ## Keyboard play: W/A/S/D move, hold Shift to run, the skill keys play actions and
 ## [ / ] switch weapon appearances. Key settings rebinds any action and saves it.
+## Two movement keys together move diagonally and play the sheet's three-quarter rows
+## (down-left, up-left) when it has them; right-hand headings play the left-hand rows turned over.
 
 const Data = preload("res://game_data.gd")
 const WALK_SPEED := 140.0
 const RUN_SPEED := 260.0
+const DIAGONAL_HOLD := 0.08
 const ZOOM := 3.0
 const MAX_SKILLS := 18
 const SAVE_PATH := "user://spritebook_controls.cfg"
@@ -145,6 +148,10 @@ const MOVES := ["move_up", "move_left", "move_down", "move_right", "sprint", "we
 var characters: Dictionary = {}
 var facing := "down"
 var mirrored := false
+var diagonal := ""
+var diagonal_input := Vector2.ZERO
+var diagonal_hold := 0.0
+var diagonal_shown := false
 var busy := 0.0
 var active_name := ""
 var last_weapon_type := ""
@@ -177,7 +184,9 @@ func _physics_process(delta: float) -> void:
     var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
     var running := Input.is_action_pressed("sprint")
     if input != Vector2.ZERO:
-        _update_facing(input)
+        _update_facing(input, delta)
+    else:
+        diagonal_hold = 0.0
     player.velocity = input * (RUN_SPEED if running else WALK_SPEED)
     player.move_and_slide()
     var area := get_viewport_rect().size
@@ -189,33 +198,66 @@ func _physics_process(delta: float) -> void:
     _locomotion(input != Vector2.ZERO, running)
 
 
-func _update_facing(input: Vector2) -> void:
+func _update_facing(input: Vector2, delta: float) -> void:
     if absf(input.x) >= absf(input.y):
         facing = "left"
         mirrored = input.x > 0.0
     else:
         facing = "down" if input.y > 0.0 else "up"
         mirrored = false
+    # A heading within 22.5 degrees of a diagonal counts as that diagonal.
+    if posmod(roundi(input.angle() / (PI / 4.0)), 2) == 1:
+        diagonal = "down_left" if input.y > 0.0 else "up_left"
+        diagonal_input = input
+        diagonal_hold = DIAGONAL_HOLD
+        return
+    # Two keys are never let go in the same instant, so a diagonal outlasts one of its own two keys by a moment and
+    # the character stops facing the way it was walking. A key that turns it away ends the diagonal at once.
+    diagonal_hold -= delta
+    if diagonal_hold <= 0.0 or input.dot(diagonal_input) <= 0.0:
+        diagonal = ""
+
+
+## The headings to look for a row under, nearest first, each with whether its row is turned over to face right.
+func _headings() -> Array:
+    var headings: Array = [[facing, mirrored], ["down", false]]
+    if diagonal != "":
+        headings.push_front([diagonal, diagonal_input.x > 0.0])
+    return headings
+
+
+## Which side the character is shown facing. A diagonal that was pressed counts only while one of its rows is on
+## screen: a sheet without three-quarter rows shows the four-way heading, and a skill follows what is shown.
+func _facing_right() -> bool:
+    return diagonal_input.x > 0.0 if diagonal_shown else mirrored
+
+
+## A row drawn facing left, or three-quarters left, is turned over to face right; one drawn facing down or up never is.
+func _flips(view: String, to_the_right: bool) -> bool:
+    return to_the_right and view != "down" and view != "up"
 
 
 func _locomotion(moving: bool, running: bool) -> void:
-    var kind := "idle"
+    var kinds: Array = ["idle"]
     if moving:
-        kind = "run" if running else "walk"
-    for key in [kind + "_" + facing, kind + "_down", "idle_" + facing, "idle_down"]:
-        if Data.LOCOMOTION.has(key):
-            var entry: Array = Data.LOCOMOTION[key]
-            _show(String(entry[0]), StringName(entry[1]), String(entry[2]), false)
-            return
+        kinds = ["run", "walk", "idle"] if running else ["walk", "idle"]
+    # A sheet rarely holds every row: a heading it lacks borrows the nearest one, and a run it lacks is walked.
+    for kind in kinds:
+        for heading in _headings():
+            var key := "%s_%s" % [kind, heading[0]]
+            if Data.LOCOMOTION.has(key):
+                var entry: Array = Data.LOCOMOTION[key]
+                diagonal_shown = diagonal != "" and String(heading[0]) == diagonal
+                _show(String(entry[0]), StringName(entry[1]), _flips(String(entry[2]), bool(heading[1])), false)
+                return
 
 
-func _show(node_name: String, action: StringName, action_facing: String, restart: bool) -> void:
+func _show(node_name: String, action: StringName, flip: bool, restart: bool) -> void:
     var character = characters.get(node_name)
     if character == null:
         return
     for other in characters.values():
         other.visible = other == character
-    var flip := action_facing == "left" and mirrored
     character.scale = Vector2(-ZOOM if flip else ZOOM, ZOOM)
     if restart or active_name != node_name or character.current_action() != action:
         character.play(action)
@@ -229,7 +271,7 @@ func _play_skill(index: int) -> void:
     var character = characters.get(String(skill[0]))
     if character == null:
         return
-    _show(String(skill[0]), StringName(skill[1]), String(skill[3]), true)
+    _show(String(skill[0]), StringName(skill[1]), _flips(String(skill[3]), _facing_right()), true)
     busy = character.duration(StringName(skill[1]))
     var type: String = character.weapon_type()
     if type != "":

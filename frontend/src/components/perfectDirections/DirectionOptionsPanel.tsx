@@ -109,6 +109,7 @@ export default function DirectionOptionsPanel(props: DirectionOptionsPanelProps)
       {!complexMode && <Checkbox checked={value.poseGuide !== false} disabled={disabled}
         onChange={event => set('poseGuide', event.target.checked)}>{copy.poseGuide}</Checkbox>}
     </Flex>
+    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{value.keepBackground ? copy.keepBackgroundHint : copy.backgroundHint}</Typography.Text>
     <CellSizeField value={value} onChange={onChange} copy={copy} disabled={disabled} />
     {!complexMode && <WeaponFields {...props} />}
   </Flex>

@@ -82,7 +82,7 @@ function segmentText(kind: StudioKind, plan: BatchPlan, segment: Segment, settin
   // An object's fixed frames that do not loop are states (a closed and an open chest), not motion.
   if (kind !== 'effect' && !row.loop) return `${where} — ${name}, the same object in ${row.frames} states, one per cell in the order given: ${row.prompt}`
   if (segment.frame > 0) return `${where} — ${row.names.en} (continued), frames ${part} of ${row.frames}`
-  const ending = row.loop ? 'a seamless loop, so the last frame leads back into the first' : 'plays once, starting from nothing and ending faded out'
+  const ending = row.loop ? 'a seamless loop, so the last frame leads back into the first' : 'plays once, from a small but clear first frame to a thin fading trace in the last'
   return `${where} — ${name}, frames ${part} of ${row.frames} in time order: ${row.prompt}; ${ending}`
 }
 
@@ -117,7 +117,9 @@ function kindRules(kind: StudioKind, plan: BatchPlan, settings: StudioSettings):
   return [
     'Each cell is one animation frame, centred, with the whole effect inside the cell and a clear margin to the cell edges. Draw only the effect: no character, weapon, hand, ground line or scenery.',
     `Effects that travel or point somewhere move toward the ${settings.view === 'right' ? 'right' : 'left'}.`,
-    'Time runs left to right. Neighbouring frames differ clearly, so the motion reads: an effect that plays once grows from its first hint to a peak near the middle and is almost gone in its last frame.',
+    'Time runs left to right. Neighbouring frames differ clearly, so the motion reads: an effect that plays once grows from a small start to a peak near the middle and thins out toward its last frame.',
+    // Asked to start from nothing and end faded out, the model spent the first and last frames on a single speck.
+    'Every listed frame holds a drawing that can be seen at a glance, the first and the last included: never a lone dot or speck.',
     'The effect keeps its centre at the same point in every cell, so the animation does not jitter, and at its largest it spans about 80% of the cell.',
   ]
 }

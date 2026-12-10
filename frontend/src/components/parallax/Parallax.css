@@ -1,0 +1,59 @@
+/* Background Studio. Layout classes shared with Character Studio (ca-*) live in CustomActions.css. */
+
+.bg-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One layer of the background to draw; the list runs from the back of the scene to the front. */
+.bg-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ant-color-border, #9a8b78);
+  border-radius: 6px;
+}
+
+.bg-layer-actions {
+  margin-inline-start: auto;
+}
+
+/* The game view, shown at its own pixel size and scaled up without smoothing. The checker shows through where no layer covers. */
+.bg-view {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#d9d2c5 0% 25%, #f7f3ec 0% 50%) 50% / 16px 16px;
+  image-rendering: pixelated;
+}
+
+/* A wide table scrolls on its own instead of widening the page. */
+.bg-layers-wrap {
+  overflow-x: auto;
+}
+
+.bg-layers {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bg-layers th,
+.bg-layers td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ant-color-border-secondary, #d9d2c5);
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.bg-layers thead th {
+  font-size: 13px;
+  font-weight: 600;
+}

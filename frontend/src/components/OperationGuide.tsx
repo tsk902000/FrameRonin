@@ -54,7 +54,8 @@ export default function OperationGuide({open,close,launch}: {open:boolean; close
     zombieB2:['Zombie B2','僵尸 B2','ゾンビ B2'], v23:['V2.3OT','V2.3OT','V2.3OT'],
     skill:['Agent skill','代理技能','エージェントスキル'], customActions:['Character Studio','角色工作室','キャラクタースタジオ'],
     weaponStudio:['Weapon Studio','武器工作室','武器スタジオ'], objectStudio:['Object Studio','物件工作室','オブジェクトスタジオ'],
-    effectStudio:['Effect Studio','特效工作室','エフェクトスタジオ'],
+    effectStudio:['Effect Studio','特效工作室','エフェクトスタジオ'], backgroundStudio:['Background Studio','背景工作室','背景スタジオ'],
+    sampleLibrary:['Sample library','示例库','サンプル集'],
   }
   const nameOf = (link:GuideLink) => typeof link === 'number' ? inventory.find(row=>row.id===link)![lang] : specialLabels[link][index]
   const title = ['Operation guide','使用说明','操作ガイド'][index]

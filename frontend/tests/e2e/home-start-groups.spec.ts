@@ -19,13 +19,13 @@ test('Start here opens Character Studio and the other common jobs', async ({ pag
 test('every tool is listed once; folded groups keep one-line buttons and the open groups are remembered', async ({ page }) => {
   await page.goto('/')
   const tools = page.locator('[data-home-tool]')
-  await expect(tools).toHaveCount(57)
+  await expect(tools).toHaveCount(59)
   const keys = await tools.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-tool')))
-  expect(new Set(keys).size).toBe(57)
+  expect(new Set(keys).size).toBe(59)
 
   const characters = page.getByRole('button', { name: /^Characters & animation/ })
   await expect(characters).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.locator('#home-group-characters .home-tile')).toHaveCount(12)
+  await expect(page.locator('#home-group-characters .home-tile')).toHaveCount(13)
   const maps = page.getByRole('button', { name: /^Maps & worlds/ })
   await expect(maps).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('#home-group-maps').getByRole('button', { name: 'Map Stitch 2', exact: true })).toBeVisible()
@@ -40,7 +40,7 @@ test('every tool is listed once; folded groups keep one-line buttons and the ope
   await expect(page.locator('#home-group-characters').getByRole('button', { name: 'Character Studio', exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Show all details' }).click()
-  await expect(page.locator('.home-tile')).toHaveCount(57)
+  await expect(page.locator('.home-tile')).toHaveCount(59)
   await page.getByRole('button', { name: 'Fold all groups' }).click()
   await expect(page.locator('.home-tile')).toHaveCount(0)
   await page.getByRole('button', { name: 'Terrain Editor', exact: true }).click()

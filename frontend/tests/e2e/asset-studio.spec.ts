@@ -557,6 +557,11 @@ test('catalogues are well formed, and selections are planned and described as th
   expect(report.prompts.effect).toContain('Row 1: columns 1–4 — Sword slash arc, frames 1–4 of 6 in time order')
   expect(report.prompts.effect).toContain('Row 2: columns 1–2 — Sword slash arc (continued), frames 5–6 of 6; leave columns 3–4 empty.')
   expect(report.prompts.effect).toContain('a seamless loop')
+  // Told to start “from nothing” and end “faded out”, the model drew a burst’s first and last frames as one speck,
+  // which the clean-up reads as a frame left empty.
+  expect(report.prompts.effect).toMatch(/Sword slash arc, frames 1–4 of 6 in time order: [^\n]*; plays once, from a small but clear first frame to a thin fading trace in the last/)
+  expect(report.prompts.effect).toContain('Every listed frame holds a drawing that can be seen at a glance, the first and the last included: never a lone dot or speck.')
+  expect(report.prompts.effect).not.toContain('starting from nothing')
   expect(report.prompts.effect).toContain('move toward the left')
   expect(report.prompts.effect).toContain('flat pure black (#000000)')
   expect(report.prompts.dark).toContain('uniform magenta (#ff00ff)')
@@ -576,15 +581,16 @@ test('catalogues are well formed, and selections are planned and described as th
 test('the home page and the operation guide open the three studios', async ({ page }) => {
   await page.goto('/')
   const start = page.getByRole('region', { name: 'Start here' })
-  await expect(start.getByRole('heading', { name: 'Weapons, objects and effects' })).toBeVisible()
+  await expect(start.getByRole('heading', { name: 'Weapons, objects, effects and backgrounds' })).toBeVisible()
   await start.getByRole('button', { name: 'Object Studio' }).click()
   await expect(page).toHaveURL(/\/object-studio$/)
   await expect(page.getByRole('heading', { name: 'Object Studio', exact: true })).toBeVisible()
   await page.goBack()
 
-  const group = page.getByRole('button', { name: /^Weapons, objects & effects/ })
+  const group = page.getByRole('button', { name: /^Weapons, objects, effects & backgrounds/ })
   await expect(group).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.locator('#home-group-assets .home-tile')).toHaveCount(3)
+  // The three studios of this spec, and Background Studio beside them.
+  await expect(page.locator('#home-group-assets .home-tile')).toHaveCount(4)
   await page.locator('#home-group-assets').getByRole('button', { name: 'Effect Studio', exact: true }).click()
   await expect(page).toHaveURL(/\/effect-studio$/)
   await expect(page.getByRole('heading', { name: 'Effect Studio', exact: true })).toBeVisible()

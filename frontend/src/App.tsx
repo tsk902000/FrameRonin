@@ -23,6 +23,8 @@ import type { EffectTemplateHandoff } from './lib/effectLibrary'
 import type { CharacterHandoffTarget } from './lib/characterHandoff'
 import type { LocalResultHandoff } from './lib/reskinLocalSources'
 import type { HostedDirectionSheet } from './lib/perfectDirectionsHistory'
+import type { SampleKind } from './lib/sampleLibrary/view'
+import type { AppMode } from './components/home/appMode'
 import GifFrameConverter from './components/GifFrameConverter'
 import Hd2dCharacterSheets from './components/Hd2dCharacterSheets'
 import ImageExpandShrink from './components/ImageExpandShrink'
@@ -57,6 +59,8 @@ const ResourceLibrary = lazy(() => import('./components/ResourceLibrary'))
 const ActionPackStudio = lazy(() => import('./components/ActionPackStudio'))
 const CustomActions = lazy(() => import('./components/CustomActions'))
 const AssetStudio = lazy(() => import('./components/assetStudio/AssetStudio'))
+const ParallaxStudio = lazy(() => import('./components/parallax/ParallaxStudio'))
+const SampleLibrary = lazy(() => import('./components/sampleLibrary/SampleLibrary'))
 const SkeletalAnimator = lazy(() => import('./components/SkeletalAnimator'))
 const SkelFormWorkbench = lazy(() => import('./components/SkelFormWorkbench'))
 const TerrainEditor = lazy(() => import('./components/TerrainEditor'))
@@ -89,6 +93,11 @@ import './App.css'
 import './siteThemes.css'
 
 const { Header, Content, Footer } = Layout
+
+/** The page each kind of Sample Library sample opens when its setup is handed to a studio. */
+const SAMPLE_STUDIO_MODES: Record<SampleKind, AppMode> = {
+  character: 'customActions', turnaround: 'turnaround', weapon: 'weaponStudio', object: 'objectStudio', effect: 'effectStudio', background: 'backgroundStudio',
+}
 
 const antdLocales: Record<Lang, typeof zhCN> = { zh: zhCN, en: enUS, ja: jaJP }
 
@@ -645,11 +654,15 @@ function App() {
           ) : mode === 'actionPack' ? (
             <Suspense fallback={<Spin />}><ActionPackStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'customActions' ? (
-            <Suspense fallback={<Spin />}><CustomActions onBack={() => goHome()} /></Suspense>
+            <Suspense fallback={<Spin />}><CustomActions onBack={() => goHome()} onOpenSamples={() => setMode('sampleLibrary')} /></Suspense>
+          ) : mode === 'sampleLibrary' ? (
+            <Suspense fallback={<Spin />}><SampleLibrary onBack={() => goHome()} onOpenStudio={kind => setMode(SAMPLE_STUDIO_MODES[kind])} /></Suspense>
           ) : mode === 'weaponStudio' || mode === 'objectStudio' || mode === 'effectStudio' ? (
             <Suspense fallback={<Spin />}>
               <AssetStudio key={mode} kind={mode === 'weaponStudio' ? 'weapon' : mode === 'objectStudio' ? 'object' : 'effect'} onBack={() => goHome()} />
             </Suspense>
+          ) : mode === 'backgroundStudio' ? (
+            <Suspense fallback={<Spin />}><ParallaxStudio onBack={() => goHome()} /></Suspense>
           ) : mode === 'hd2d' ? (
             <Hd2dCharacterSheets initialLayout={hd2dLayout} onBack={() => goHome()} onReskin={handoff => { setReskinSource(handoff); setMode('reskin') }} />
           ) : mode === 'turnaround' || mode === 'freeSequence' || mode === 'reskin' || mode === 'effects' ? (

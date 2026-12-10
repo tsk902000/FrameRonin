@@ -2,8 +2,9 @@ import {
   assembleGrid, DIAGONALS, fitPieces, fixedCellSide, GRID_SLOTS, type AssembledGrid, type DirectionName, type DirectionOptions, type GridPiece,
 } from './perfectDirections'
 import {
-  alphaBounds, context2d, cropCanvas, cutoutBackdrop, flipCanvas, newCanvas, scaleCanvas, splitGrid,
+  alphaBounds, context2d, cropCanvas, cutoutBackdrop, flipCanvas, newCanvas, scaleCanvas,
 } from './spriteCanvas'
+import { cutoutCells } from './sheetCutout'
 
 export type ComplexView = 'front' | 'back' | 'left' | 'right'
 export type ComplexSide = 'left' | 'right' | 'both'
@@ -157,10 +158,9 @@ export interface ComplexResult {
 
 /** Combines the untouched existing views with the generated diagonals, scaled to the existing height. */
 export function assembleComplex(diagonalSheet: HTMLCanvasElement, aligned: AlignedViews, settings: ComplexSettings, options: DirectionOptions): ComplexResult {
-  const generated: GridPiece[] = splitGrid(diagonalSheet, 2, 2).flatMap((cell, index) => {
+  const generated: GridPiece[] = cutoutCells(diagonalSheet, 2, 2, !options.nonPixel).flatMap((cut, index) => {
     const slot = DIAGONAL_LAYOUT[index]
     if (!settings.targets.includes(slot)) return []
-    const cut = cutoutBackdrop(cell)
     return alphaBounds(cut) ? [{ slot, canvas: cut, group: 1 }] : []
   })
   if (!generated.length) throw new Error('The generated sheet has no diagonal views.')

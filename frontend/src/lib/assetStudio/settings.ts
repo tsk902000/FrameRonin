@@ -15,6 +15,12 @@ export interface StudioSettings {
   guide: boolean
 }
 
+/**
+ * The colour behind sprites and dark effects until the user picks another: as typed, as a hex value and by name.
+ * Magenta is rare in weapons, plants and potions, unlike green or blue.
+ */
+export const DEFAULT_BACKGROUND = { input: '#FF00FF', hex: '#ff00ff', name: 'magenta' } as const
+
 /** Weapon orientation, object viewpoint and effect direction; the first is the default. */
 export const VIEWS: Readonly<Record<StudioKind, readonly string[]>> = {
   weapon: ['icon', 'upright', 'flat'], object: ['topdown', 'side'], effect: ['left', 'right'],

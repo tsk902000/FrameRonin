@@ -4,6 +4,7 @@ export const WORKFLOW_MODES = [
   'terrainEditor', 'scenePlayground', 'fanAIWorld', 'sceneDraw', 'cameraView', 'photoEditor', 'wawaji', 'modelChat',
   'wanVideo', 'mapStitch2', 'mapLayers', 'gifLayers', 'tileAdjust', 'videoTimeline', 'freeSequence', 'reskin',
   'spriteEquipment', 'effects', 'layerComposer', 'tileMap', 'modelOptimizer', 'weaponStudio', 'objectStudio', 'effectStudio',
+  'backgroundStudio', 'sampleLibrary',
 ] as const
 
 export type WorkflowMode = typeof WORKFLOW_MODES[number]

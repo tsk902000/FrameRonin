@@ -35,7 +35,7 @@ const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; l
       'controls.tscn: W/A/S/D move, hold Shift to run, J/K/L/U/I/O/P/H play the first eight actions and 1–0 the next ten. [ and ] switch weapon appearances. Key settings rebinds every key and saves it to user://spritebook_controls.cfg.',
       'preview.tscn: choose any action, pause, replay and zoom. The two scenes link to each other.',
       'character.tscn is reusable: call $Character.play(&"action_name"). Action names, frame rectangles and timing are listed in actions.json.',
-      'Right-facing movement mirrors the left-facing animations.',
+      'Right-facing movement mirrors the left-facing animations. Two movement keys together move diagonally: when the sheet has three-quarter rows (down-left, up-left) they are played, mirrored for down-right and up-right; when it has none, the left-facing row is played instead. A run the sheet has no row for is walked. In actions.json, each action’s view says which way its row is drawn (down, left, up, down_left or up_left).',
     ],
     layered: [
       'Layers: CharacterBack (the generated character), Weapon (one SpriteFrames per weapon appearance, see weapons/) and CharacterFront (the hand that covers the weapon handle).',
@@ -50,7 +50,7 @@ const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; l
       'controls.tscn：W/A/S/D 移动，按住 Shift 奔跑；J/K/L/U/I/O/P/H 播放前八个动作，1–0 播放之后的十个动作；[ 和 ] 切换武器外观。「按键设置」可重新绑定所有按键，并保存到 user://spritebook_controls.cfg。',
       'preview.tscn：选择任意动作，暂停、重播与缩放。两个场景可以互相切换。',
       'character.tscn 可直接放入自己的场景：调用 $Character.play(&"动作名")。动作名、帧坐标与时长见 actions.json。',
-      '向右移动时会镜像朝左的动画。',
+      '向右移动时会镜像朝左的动画。同时按两个方向键可斜向移动：图集中有斜向行（左下、左上）时播放这些行，右下、右上由它们镜像而来；没有斜向行时改用朝左的行。图集中没有奔跑行时改为行走。actions.json 中每个动作的 view 标明该行的绘制朝向（down、left、up、down_left 或 up_left）。',
     ],
     layered: [
       '分层：CharacterBack（生成的角色）、Weapon（每个武器外观一份 SpriteFrames，见 weapons/）、CharacterFront（覆盖在武器握柄上的手）。',
@@ -65,7 +65,7 @@ const README: Record<Lang, { title: Record<GodotKind, string>; body: string[]; l
       'controls.tscn：W/A/S/D で移動、Shift 長押しで走ります。J/K/L/U/I/O/P/H で最初の 8 動作、1–0 で続く 10 動作を再生し、[ と ] で武器の外見を切り替えます。キー設定で全キーを変更でき、user://spritebook_controls.cfg に保存されます。',
       'preview.tscn：動作を選び、一時停止・再生・拡大縮小ができます。2 つのシーンは相互に切り替えられます。',
       'character.tscn は自分のシーンに配置できます。$Character.play(&"動作名") で再生します。動作名・座標・時間は actions.json を参照してください。',
-      '右向きの移動は左向きアニメーションを反転して表示します。',
+      '右向きの移動は左向きアニメーションを反転して表示します。移動キーを 2 つ同時に押すと斜めに移動します。シートに斜め向きの行（左下・左上）があればそれを再生し、右下・右上は反転して表示します。ない場合は左向きの行を使います。走りの行がない場合は歩行で代用します。actions.json の各動作の view は、その行が描かれた向き（down・left・up・down_left・up_left）を示します。',
     ],
     layered: [
       'レイヤー：CharacterBack（生成したキャラクター）、Weapon（武器の外見ごとの SpriteFrames、weapons/ を参照）、CharacterFront（柄を握る手）。',

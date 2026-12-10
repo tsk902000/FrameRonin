@@ -1,0 +1,684 @@
+/* Sample Library: one plate per character, like the pages of a field guide. Sprites and prompts sit on fixed paper
+   tones with their own ink colour, so they read the same in every site theme. */
+.sl-page {
+  --sl-rule: var(--ant-color-border-secondary, #b8a898);
+  --sl-accent: var(--ant-color-primary, #b55233);
+  --sl-paper: #f6f1e7;
+  --sl-paper-deep: #d9d2c5;
+  --sl-ink: #2f2820;
+  --sl-ink-soft: #57493b;
+  --sl-drawn: #25592f;
+  --sl-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+.sl-intro {
+  max-width: 76ch;
+}
+
+.sl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-block: 14px 20px;
+  padding-block: 10px;
+  border-block: 1px solid var(--sl-rule);
+}
+
+/*
+ * The studio filter has more choices than a narrow screen holds, so it scrolls within its own row instead of widening
+ * the page. The padding leaves room for a choice's focus ring, which the scrolling would otherwise clip.
+ */
+.sl-kinds {
+  max-width: calc(100% + 8px);
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.sl-count {
+  margin-left: auto;
+  font: 600 12px/1 var(--sl-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ant-color-text-secondary, #6b5d4d);
+}
+
+.sl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A drawn plate: the reference on the left like a pinned photograph, the character in motion on the right. */
+.sl-plate {
+  display: grid;
+  grid-template-columns: minmax(200px, 26%) minmax(0, 1fr);
+  border: 1px solid var(--ant-color-border, #9a8b78);
+  border-radius: 4px 16px 4px 4px;
+  background: var(--ant-color-bg-container, #ede6dc);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%), 0 14px 24px -20px rgb(61 52 40 / 75%);
+  overflow: hidden;
+}
+
+/* Weapons, objects and effects have no reference to pin: the plate is the specimens themselves. */
+.sl-plate:not([data-kind='character']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Not drawn yet: a pencilled outline, no photograph. */
+.sl-plate[data-drawn='false'] {
+  grid-template-columns: minmax(0, 1fr);
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sl-ref {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px;
+  border-right: 1px solid var(--sl-rule);
+  background: var(--sl-paper-deep);
+}
+
+.sl-ref img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 4px solid #fbf8f1;
+  border-radius: 2px;
+  box-shadow: 0 1px 0 rgb(61 52 40 / 35%), 0 8px 14px -10px rgb(61 52 40 / 70%);
+  image-rendering: pixelated;
+  transform: rotate(-0.6deg);
+}
+
+.sl-ref figcaption,
+.sl-shot figcaption {
+  font: 600 10.5px/1.4 var(--sl-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sl-ink-soft);
+}
+
+.sl-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 18px 16px;
+}
+
+.sl-no {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  font: 700 40px/1 var(--sl-mono);
+  color: var(--ant-color-text, #3d3428);
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.sl-body > h4.ant-typography {
+  margin: 0;
+  padding-right: 64px;
+}
+
+.sl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--sl-rule);
+  border-radius: 999px;
+  font: 600 11px/1.9 var(--sl-mono);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ant-color-text-secondary, #6b5d4d);
+}
+
+/* Its own paper and ink, so the green reads in a dark site theme too. */
+.sl-chip[data-kind='drawn'] {
+  border-color: var(--sl-drawn);
+  color: var(--sl-drawn);
+  background: #e3eddf;
+}
+
+.sl-chip[data-kind='pending'] {
+  border-style: dashed;
+}
+
+.sl-chip time {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* The character line of the prompt, quoted as written. */
+.sl-desc {
+  max-width: 70ch;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--sl-accent);
+  font-style: italic;
+}
+
+.sl-stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 4px;
+  padding: 10px 8px 4px;
+  border: 1px solid rgb(61 52 40 / 22%);
+  border-radius: 6px;
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+}
+
+.sl-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max(112px, calc(var(--sl-cell, 96px) + 16px));
+  margin: 0;
+}
+
+/* Each action stands on its own strip of ground, so a wrapped row keeps its footing. The box follows the cell size. */
+.sl-floor {
+  display: grid;
+  place-items: end center;
+  width: max(104px, calc(var(--sl-cell, 96px) + 8px));
+  height: calc(var(--sl-cell, 96px) + 8px);
+  padding-bottom: 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, transparent 0 80%, rgb(61 52 40 / 20%) 80% 81.5%, rgb(61 52 40 / 8%) 81.5% 100%);
+  transition: transform var(--sl-fast, 140ms) ease, background-color var(--sl-fast, 140ms) ease;
+}
+
+.sl-action:hover .sl-floor {
+  background-color: rgb(181 82 51 / 7%);
+  transform: translateY(-2px);
+}
+
+.sl-strip {
+  display: block;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  animation: sl-strip var(--sl-duration, 1s) steps(var(--sl-steps, 1)) infinite;
+}
+
+@keyframes sl-strip {
+  from { background-position: var(--sl-x, 0) var(--sl-y, 0); }
+  to { background-position: var(--sl-end, 0) var(--sl-y, 0); }
+}
+
+/* A character drawn from all five views faces eight ways at once: the right-hand column plays the left-hand rows turned over. */
+.sl-compasses {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 4px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  border-bottom: 1px dashed rgb(61 52 40 / 22%);
+  container: sl-wheels / inline-size;
+}
+
+.sl-wheel {
+  display: grid;
+  grid-template-columns: repeat(3, var(--sl-cell, 96px));
+  grid-auto-rows: var(--sl-cell, 96px);
+  row-gap: 4px;
+  padding: 8px;
+  border-radius: 18px;
+  background: radial-gradient(closest-side, rgb(181 82 51 / 11%), rgb(181 82 51 / 0%) 80%);
+}
+
+.sl-point {
+  position: relative;
+  display: grid;
+  place-items: end center;
+}
+
+.sl-point-arrow {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  font: 11px/1 var(--sl-mono);
+  color: var(--sl-ink-soft);
+}
+
+.sl-strip[data-mirror] {
+  transform: scaleX(-1);
+}
+
+.sl-hub {
+  display: grid;
+  place-content: center;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.sl-compass-note {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0 8px;
+  font: 10.5px/1.5 var(--sl-mono);
+  color: var(--sl-ink-soft);
+}
+
+/*
+ * In a card narrower than a wheel (three cells and its padding), the wheel shrinks whole to the room there is, so its
+ * three columns stay a compass whatever the cell size, and its lettering grows by as much to stay readable. A browser
+ * that cannot divide one length by another leaves the wheel full size, to be scrolled sideways.
+ */
+@supports (zoom: calc(1px / 1px)) {
+  .sl-wheel {
+    --sl-fit: min(1, calc((100cqw - 1px) / (var(--sl-cell, 96px) * 3 + 16px)));
+
+    zoom: var(--sl-fit);
+  }
+
+  .sl-hub {
+    font-size: calc(13px / var(--sl-fit));
+  }
+
+  .sl-point-arrow {
+    font-size: calc(11px / var(--sl-fit));
+  }
+}
+
+/*
+ * A turnaround: the studio's grid, three views to a row with the back views on top. Every view is one cell of the
+ * single grid picture, placed by its column and row. The frame measures the card so the grid can shrink to fit it.
+ */
+.sl-turn-frame {
+  min-width: 0;
+  container: sl-turn / inline-size;
+}
+
+.sl-turn {
+  --sl-turn-gap: 6px;
+  /* As large as reads well; narrower than three such cells, they share the card's width instead. */
+  --sl-turn-cell: min(176px, calc((100cqw - 20px - 2 * var(--sl-turn-gap)) / 3));
+
+  display: grid;
+  grid-template-columns: repeat(3, var(--sl-turn-cell));
+  gap: var(--sl-turn-gap);
+  width: max-content;
+  padding: 10px;
+  border-radius: 18px;
+  background: radial-gradient(closest-side, rgb(181 82 51 / 11%), rgb(181 82 51 / 0%) 86%);
+}
+
+/* Views sit at the top of their cells, so a row stays level when a name below one of them wraps. */
+.sl-turn-cell {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  min-height: 44px;
+}
+
+.sl-turn-view {
+  display: block;
+  width: var(--sl-turn-cell);
+  height: var(--sl-turn-cell);
+  background-image: var(--sl-turn-image);
+  background-repeat: no-repeat;
+  background-position: calc(var(--sl-turn-x) * 50%) calc(var(--sl-turn-y) * 50%);
+  background-size: 300% 300%;
+}
+
+.sl-turn-name {
+  font: 10.5px/1.3 var(--sl-mono);
+  color: var(--sl-ink-soft);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sl-turn-cell[data-slot='center'] .sl-turn-name {
+  color: var(--sl-accent);
+}
+
+/* A weapon or object with a single drawing: one cell of the sheet, held still. */
+.sl-still {
+  display: block;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+/* A weapon, object or effect lies on a specimen tray instead of standing on the ground. */
+.sl-tray {
+  display: grid;
+  place-items: center;
+  width: calc(var(--sl-cell, 96px) + 8px);
+  height: calc(var(--sl-cell, 96px) + 8px);
+  border: 1px solid rgb(61 52 40 / 18%);
+  border-radius: 3px;
+  background: rgb(255 255 255 / 38%);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 30%);
+  transition: transform var(--sl-fast, 140ms) ease, border-color var(--sl-fast, 140ms) ease;
+}
+
+/* Light needs dark behind it: a glowing effect is shown on a slate, as the game would show it over a scene. */
+.sl-action[data-ground='dark'] .sl-tray {
+  border-color: #0f0d0b;
+  background: radial-gradient(circle at 50% 45%, #2b2622 0%, #171411 78%);
+  box-shadow: inset 0 0 0 3px rgb(0 0 0 / 28%);
+}
+
+.sl-tray[data-empty='true'] {
+  border-style: dashed;
+  background: none;
+  box-shadow: none;
+}
+
+.sl-action:hover .sl-tray {
+  border-color: var(--sl-accent);
+  transform: translateY(-2px);
+}
+
+/* The mannequin of an action that is not drawn yet stands on the same ground as a sprite. */
+.sl-floor .ca-stage {
+  background: none;
+}
+
+.sl-page[data-paused='true'] .sl-strip,
+.sl-page[data-paused='true'] .sl-layer,
+.sl-page[data-paused='true'] .ca-strip {
+  animation-play-state: paused;
+}
+
+/* A background: the game's view with every layer scrolling past, then the layers one by one, like strata. */
+.sl-scene {
+  display: grid;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid rgb(61 52 40 / 22%);
+  border-radius: 6px;
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+}
+
+/* The view is shown at up to twice its size. It has no border of its own, so one view pixel is exactly
+   100cqw / --sl-view-w for the layers inside it. */
+.sl-view {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, calc(var(--sl-view-w) * 2px));
+  aspect-ratio: var(--sl-view-w) / var(--sl-view-h);
+  overflow: hidden;
+  border-radius: 3px;
+  background: #171411;
+  box-shadow: 0 0 0 1px #0f0d0b, 0 14px 22px -16px rgb(23 20 17 / 95%);
+}
+
+/* A layer is one repeat wider than the view and slides left by exactly that repeat, so the loop has no jump. */
+.sl-layer {
+  --sl-tile: calc(var(--sl-layer-w) * 100cqw / var(--sl-view-w));
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(100% + var(--sl-tile));
+  height: calc(var(--sl-layer-h) * 100cqw / var(--sl-view-w));
+  background-repeat: repeat-x;
+  background-position: left bottom;
+  background-size: var(--sl-tile) 100%;
+  image-rendering: pixelated;
+  animation: sl-scroll var(--sl-duration, 60s) linear infinite;
+}
+
+.sl-layer[data-still='true'] {
+  animation: none;
+}
+
+@keyframes sl-scroll {
+  to { transform: translateX(calc(var(--sl-tile) * -1)); }
+}
+
+.sl-bands {
+  display: grid;
+}
+
+.sl-band {
+  display: grid;
+  grid-template-columns: 1.4em minmax(150px, 240px) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 5px 6px;
+  border-top: 1px solid rgb(61 52 40 / 14%);
+  transition: background-color var(--sl-fast, 140ms) ease;
+}
+
+.sl-band:first-child {
+  border-top: 0;
+}
+
+.sl-band:hover {
+  background-color: rgb(181 82 51 / 7%);
+}
+
+.sl-band-no {
+  font: 600 11px/1 var(--sl-mono);
+  color: var(--sl-ink-soft);
+  text-align: right;
+}
+
+.sl-band figcaption {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The layer alone, on a checked ground that shows where it is see-through. */
+.sl-band-strip {
+  height: 54px;
+  border-radius: 2px;
+  background-color: #fbf8f1;
+  background-image: var(--sl-band-image, none), repeating-conic-gradient(rgb(61 52 40 / 13%) 0 25%, transparent 0 50%);
+  background-repeat: repeat-x, repeat;
+  background-position: left bottom, 0 0;
+  background-size: auto 100%, 12px 12px;
+  image-rendering: pixelated;
+  box-shadow: inset 0 0 0 1px rgb(61 52 40 / 20%);
+}
+
+.sl-action figcaption {
+  padding: 4px 2px 6px;
+  text-align: center;
+}
+
+.sl-action-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sl-action-meta {
+  display: block;
+  font: 10.5px/1.5 var(--sl-mono);
+  color: var(--sl-ink-soft);
+}
+
+.sl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* The prompts open under the plate like the back of the page: what was sent, and what came back. */
+.sl-prompts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 18px 18px;
+  border-top: 1px dashed var(--ant-color-border, #9a8b78);
+  background: var(--ant-color-fill-quaternary, #e3dacd);
+}
+
+.sl-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 10px 18px;
+  align-items: start;
+}
+
+.sl-sheet h5.ant-typography {
+  margin: 0 0 6px;
+}
+
+.sl-shots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sl-shot {
+  margin: 0;
+}
+
+.sl-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 4px;
+  border: 1px solid rgb(61 52 40 / 35%);
+  border-radius: 4px;
+  background: repeating-conic-gradient(#e9e2d6 0% 25%, #f7f3ec 0% 50%) 0 0 / 16px 16px;
+  image-rendering: pixelated;
+}
+
+.sl-shot a {
+  display: block;
+  border-radius: 4px;
+}
+
+.sl-shot a:hover img {
+  border-color: var(--sl-accent);
+  box-shadow: 0 0 0 2px rgb(181 82 51 / 25%);
+}
+
+.sl-shot a:focus-visible,
+.sl-prompt pre:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+
+.sl-note {
+  margin: 0;
+  padding-left: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-indent: -12px;
+}
+
+.sl-note::before {
+  content: '• ';
+  color: #a86a12;
+}
+
+.sl-note[data-clean='true']::before {
+  content: '✓ ';
+  color: var(--sl-drawn);
+}
+
+.sl-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sl-prompt pre {
+  width: 100%;
+  max-height: 280px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid rgb(61 52 40 / 22%);
+  border-left: 3px solid var(--sl-accent);
+  border-radius: 2px 6px 6px 2px;
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  font: 12px/1.6 var(--sl-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sl-prompt details {
+  width: 100%;
+}
+
+.sl-prompt summary {
+  margin-bottom: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sl-stale {
+  margin: 0;
+  padding: 3px 8px;
+  border-left: 3px solid #a86a12;
+  background: rgb(168 106 18 / 14%);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .sl-plate,
+  .sl-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sl-ref {
+    border-right: 0;
+    border-bottom: 1px solid var(--sl-rule);
+  }
+
+  .sl-ref img {
+    max-width: 360px;
+    margin-inline: auto;
+  }
+
+  .sl-band {
+    grid-template-columns: 1.4em minmax(0, 1fr);
+  }
+
+  .sl-band-strip {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-floor,
+  .sl-tray,
+  .sl-band {
+    transition: none;
+  }
+
+  .sl-action:hover .sl-floor,
+  .sl-action:hover .sl-tray {
+    transform: none;
+  }
+}

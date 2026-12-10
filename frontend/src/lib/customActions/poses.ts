@@ -1,6 +1,8 @@
 import { HIDE, MOTIONS, type MotionKind, type PoseKey } from './motions'
 
 export type Facing = 'down' | 'left' | 'up'
+/** A facing, or a three-quarter view: the left profile turned halfway toward the viewer (down-left) or away (up-left). */
+export type GuideView = Facing | 'downLeft' | 'upLeft'
 
 /** Figure height as a fraction of the cell, and the foot baseline used by guides, anchors and pivots. */
 export const FIGURE_SCALE = 0.62
@@ -61,35 +63,44 @@ export function sampleKeys(keys: readonly PoseKey[], frame: number, count: numbe
   return mix(keys[index % keys.length], keys[next], position - index)
 }
 
-function project(forward: number, down: number, lateral: number, facing: Facing): Vec {
-  if (facing === 'left') return { x: -forward, y: down }
-  if (facing === 'down') return { x: -lateral, y: down + forward * 0.15 }
-  return { x: lateral, y: down - forward * 0.15 }
+/** How much lower in the picture a point sits for each unit it is nearer the viewer. */
+const DEPTH_DROP = 0.15
+/** Sine and cosine of the 45° a three-quarter view is turned from the profile. */
+const QUARTER_TURN = Math.SQRT1_2
+
+function project(forward: number, down: number, lateral: number, view: GuideView): Vec {
+  if (view === 'left') return { x: -forward, y: down }
+  if (view === 'down') return { x: -lateral, y: down + forward * DEPTH_DROP }
+  if (view === 'up') return { x: lateral, y: down - forward * DEPTH_DROP }
+  // The profile turned toward the viewer or away: the near side of the body then shows beside the far side.
+  const toward = view === 'downLeft' ? QUARTER_TURN : -QUARTER_TURN
+  return { x: lateral * toward - forward * QUARTER_TURN, y: down + (forward * toward + lateral * QUARTER_TURN) * DEPTH_DROP }
 }
 
 function add(a: Vec, b: Vec, scale = 1): Vec {
   return { x: a.x + b.x * scale, y: a.y + b.y * scale }
 }
 
-function limb(angle: number, spread: number, side: number, facing: Facing): Vec {
+function limb(angle: number, spread: number, side: number, facing: GuideView): Vec {
   const a = rad(angle), s = rad(spread)
   return project(Math.sin(a) * Math.cos(s), Math.cos(a) * Math.cos(s), Math.sin(s) * side, facing)
 }
 
-function chain(base: Vec, first: number, second: number, spread: number, side: number, facing: Facing, lengths: [number, number]) {
+function chain(base: Vec, first: number, second: number, spread: number, side: number, facing: GuideView, lengths: [number, number]) {
   const middle = add(base, limb(first, spread, side, facing), lengths[0])
   return [middle, add(middle, limb(second, spread, side, facing), lengths[1])] as const
 }
 
-function weaponVector(w: number, facing: Facing): Vec {
+function weaponVector(w: number, facing: GuideView): Vec {
   const a = rad(w)
-  const v = facing === 'left' ? { x: -Math.sin(a), y: -Math.cos(a) } : project(Math.sin(a) * 0.3, -Math.cos(a), Math.sin(a) * 0.6, facing)
+  // Only the front and back views foreshorten a weapon; a three-quarter view swings it as the profile does.
+  const v = facing === 'down' || facing === 'up' ? project(Math.sin(a) * 0.3, -Math.cos(a), Math.sin(a) * 0.6, facing) : { x: -Math.sin(a), y: -Math.cos(a) }
   const length = Math.hypot(v.x, v.y) || 1
   return { x: v.x / length, y: v.y / length }
 }
 
 /** Builds the mannequin in figure-height units relative to the ground point under the body. */
-function rawSkeleton(pose: Pose, facing: Facing): Skeleton {
+function rawSkeleton(pose: Pose, facing: GuideView): Skeleton {
   const hip = project(pose.x, pose.y - LEN.thigh - LEN.shin, 0, facing)
   const lean = rad(pose.lean)
   const torso = project(Math.sin(lean), -Math.cos(lean), 0, facing)
@@ -115,7 +126,7 @@ function transform(skeleton: Skeleton, pivot: Vec, angle: number, shift: Vec): S
 }
 
 /** Rotates lying poses about the hip and keeps every joint on or above the ground line. */
-export function poseSkeleton(pose: Pose, facing: Facing): Skeleton {
+export function poseSkeleton(pose: Pose, facing: GuideView): Skeleton {
   const raw = rawSkeleton(pose, facing)
   const angle = rad(facing === 'down' ? pose.rot : -pose.rot)
   const rotated = transform(raw, raw.hip, angle, { x: 0, y: 0 })
@@ -143,6 +154,22 @@ export function frameGrip(kind: MotionKind, facing: Facing, frame: number, count
   return skeletonGrip(poseSkeleton(pose, facing), pose, facing, cell)
 }
 
+/** Motions that take the figure off the ground: a jump, a hop or a hover. A run's stride stays on the ground line. */
+const AIRBORNE: ReadonlySet<MotionKind> = new Set<MotionKind>(['jump', 'backstep', 'cheer', 'victory', 'hover'])
+
+/**
+ * How many cell pixels a frame's lowest joint is above the ground line while the figure is in the air. The crouch
+ * before a jump tucks the mannequin's feet up as well, yet stands on the ground: only a frame whose body is raised
+ * counts.
+ */
+export function frameLift(kind: MotionKind, view: GuideView, frame: number, count: number, loop: boolean, cell: number): number {
+  if (!AIRBORNE.has(kind)) return 0
+  const pose = samplePose(kind, frame, count, loop)
+  if (pose.y >= 0) return 0
+  const joints = Object.entries(poseSkeleton(pose, view)).filter(([key]) => key !== 'weapon').map(([, joint]) => joint.y)
+  return Math.max(0, -Math.max(...joints)) * cell * FIGURE_SCALE
+}
+
 const PALETTE = { body: '#e3b341', far: '#b8892a', line: '#5b3d0b', eye: '#3b2a0a' }
 
 function stroke(ctx: CanvasRenderingContext2D, points: Vec[], width: number, color: string) {
@@ -156,7 +183,7 @@ function stroke(ctx: CanvasRenderingContext2D, points: Vec[], width: number, col
   ctx.stroke()
 }
 
-function drawHead(ctx: CanvasRenderingContext2D, center: Vec, radius: number, facing: Facing) {
+function drawHead(ctx: CanvasRenderingContext2D, center: Vec, radius: number, facing: GuideView) {
   ctx.beginPath()
   ctx.arc(center.x, center.y, radius, 0, Math.PI * 2)
   ctx.fillStyle = PALETTE.body
@@ -168,10 +195,11 @@ function drawHead(ctx: CanvasRenderingContext2D, center: Vec, radius: number, fa
   const eye = Math.max(1, radius * 0.18)
   if (facing === 'left') ctx.fillRect(center.x - radius * 0.55, center.y - eye, eye, eye * 2)
   if (facing === 'down') [-0.38, 0.38].forEach(offset => ctx.fillRect(center.x + offset * radius - eye / 2, center.y - eye, eye, eye * 2))
+  if (facing === 'downLeft') [-0.62, -0.05].forEach(offset => ctx.fillRect(center.x + offset * radius - eye / 2, center.y - eye, eye, eye * 2))
 }
 
 /** Draws the gold mannequin into a cell whose top-left corner is (left, top). */
-export function drawMannequin(ctx: CanvasRenderingContext2D, skeleton: Skeleton, facing: Facing, left: number, top: number, cell: number) {
+export function drawMannequin(ctx: CanvasRenderingContext2D, skeleton: Skeleton, facing: GuideView, left: number, top: number, cell: number) {
   const height = cell * FIGURE_SCALE
   const at = (p: Vec) => ({ x: left + cell / 2 + p.x * height, y: top + cell * GROUND_LINE + p.y * height })
   const s = Object.fromEntries(Object.entries(skeleton).map(([key, p]) => [key, key === 'weapon' ? p : at(p)])) as Skeleton
@@ -181,13 +209,15 @@ export function drawMannequin(ctx: CanvasRenderingContext2D, skeleton: Skeleton,
   ctx.lineJoin = 'round'
   const armB = [s.shoulderB, s.elbowB, s.handB], armF = [s.shoulderF, s.elbowF, s.handF]
   const legB = [s.hipB, s.kneeB, s.footB], legF = [s.hipF, s.kneeF, s.footF]
-  const far = facing === 'left' ? PALETTE.far : PALETTE.body
+  // Seen from the side or in three-quarter view, the far limbs lie behind the body and the near ones in front of it.
+  const turned = facing !== 'down' && facing !== 'up'
+  const far = turned ? PALETTE.far : PALETTE.body
   if (facing !== 'down') { stroke(ctx, armB, limbWidth, far); if (facing === 'up') stroke(ctx, armF, limbWidth, PALETTE.body) }
   stroke(ctx, legB, limbWidth, far)
-  if (facing !== 'left') stroke(ctx, legF, limbWidth, PALETTE.body)
+  if (!turned) stroke(ctx, legF, limbWidth, PALETTE.body)
   stroke(ctx, [s.hip, s.neck], torsoWidth, PALETTE.body)
   drawHead(ctx, s.head, height * LEN.head, facing)
-  if (facing === 'left') stroke(ctx, legF, limbWidth, PALETTE.body)
+  if (turned) stroke(ctx, legF, limbWidth, PALETTE.body)
   if (facing === 'down') stroke(ctx, armB, limbWidth, PALETTE.body)
   if (facing !== 'up') stroke(ctx, armF, limbWidth, PALETTE.body)
   ctx.restore()

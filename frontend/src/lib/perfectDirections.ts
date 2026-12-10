@@ -3,11 +3,12 @@ import {
   alphaBounds, canvasBlob, context2d, cropCanvas, cutoutBackdrop, newCanvas, splitGrid,
   type PixelRect,
 } from './spriteCanvas'
+import { cutoutCells } from './sheetCutout'
 import { scaleSpriteCrisp } from './pixelScale'
-import { OCTOPATH_HD2D_CRAFT } from './hd2dStyle'
-import { drawChibiGuideMannequin } from './maxPoseGuide'
+import { OCTOPATH_HD2D_CRAFT, OCTOPATH_HD2D_PROPORTIONS } from './hd2dStyle'
+import { COMPASS_VIEWS, drawGuideCell } from './maxPoseGuide'
 import { MOTIONS } from './customActions/motions'
-import { poseSkeleton, sampleKeys, type Facing } from './customActions/poses'
+import { poseSkeleton, sampleKeys } from './customActions/poses'
 import { canvasPng, crispAlpha } from './reskinPresets/render'
 
 /** Viewer-relative facing names, matching lib/actionPack.ts and the skill's turnaround export. */
@@ -44,8 +45,14 @@ export interface DirectionOptions {
   poseGuide?: boolean
 }
 
+/**
+ * The backdrop a new turnaround asks for. A character is seldom this green, so the cut-out can tell the backdrop a
+ * figure encloses from a light detail of the figure, which it cannot on white.
+ */
+const SCREEN_COLOR = '#00ff00'
+
 export const DEFAULT_DIRECTION_OPTIONS: DirectionOptions = {
-  count: 8, backgroundColor: '#ffffff', nonPixel: false, keepBackground: false, pureSide: true,
+  count: 8, backgroundColor: SCREEN_COLOR, nonPixel: false, keepBackground: false, pureSide: true,
   cameraPitch: 30, finishedStyle: false, characterPrompt: '', randomEachDraw: false,
   cellSize: 'auto', attachWeapon: false, weaponPrompt: '', poseGuide: true,
 }
@@ -108,8 +115,13 @@ function styleLines(options: DirectionOptions): string[] {
   return [pitch, side, render, backdrop]
 }
 
-/** The locally authored house style used when no source character is supplied. */
-const HOUSE_STYLE = 'House style: a compact game character about four heads tall, full body, relaxed standing pose with arms slightly away from the torso and feet shoulder-width apart. Same proportions, size and foot line in every cell.'
+/**
+ * The locally authored house style used when no source character is supplied. It states the proportions the attached
+ * mannequin guide shows, in the other studios' words: text that asks for other proportions than the guide is followed
+ * in some draws and the guide in others.
+ */
+const HOUSE_STYLE = 'House style: a compact game character, full body, relaxed standing pose with arms slightly away from the torso and feet shoulder-width apart. ' +
+  `Same proportions, size and foot line in every cell. ${OCTOPATH_HD2D_PROPORTIONS}`
 const BASE_CHARACTER = 'A young traveller with short brown hair, a teal scarf, a cream tunic, a brown belt with a pouch, dark trousers and boots.'
 
 export interface DirectionPromptInput {
@@ -126,33 +138,13 @@ export interface DirectionPromptInput {
 
 const GUIDE_CELL = 128
 
-function drawDirectionMannequin(ctx: CanvasRenderingContext2D, slot: GridSlot, left: number, top: number) {
-  const pose = sampleKeys(MOTIONS.idle, 0, 1, false)
-  let facing: Facing = 'down'
-  let mirror = false
-  let leanShift = 0
-  if (slot === 'back') facing = 'up'
-  else if (slot === 'left') facing = 'left'
-  else if (slot === 'right') { facing = 'left'; mirror = true }
-  else if (slot === 'frontLeft') { facing = 'left'; leanShift = -0.06 }
-  else if (slot === 'frontRight') { facing = 'left'; mirror = true; leanShift = -0.06 }
-  else if (slot === 'backLeft') { facing = 'up'; leanShift = -0.1 }
-  else if (slot === 'backRight') { facing = 'up'; mirror = true; leanShift = -0.1 }
-  const adjusted = leanShift ? { ...pose, x: pose.x + leanShift } : pose
-  const skeleton = poseSkeleton(adjusted, facing)
+/** Each slot's place among the compass directions, south first and then clockwise; the centre faces the viewer. */
+const SLOT_COMPASS: Record<GridSlot, number> = { front: 0, center: 0, frontLeft: 1, left: 2, backLeft: 3, back: 4, backRight: 5, right: 6, frontRight: 7 }
 
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
-  ctx.clip()
-  if (mirror) {
-    ctx.translate(left + GUIDE_CELL, top)
-    ctx.scale(-1, 1)
-    drawChibiGuideMannequin(ctx, skeleton, facing, 0, 0, GUIDE_CELL)
-  } else {
-    drawChibiGuideMannequin(ctx, skeleton, facing, left, top, GUIDE_CELL)
-  }
-  ctx.restore()
+function drawDirectionMannequin(ctx: CanvasRenderingContext2D, slot: GridSlot, left: number, top: number) {
+  const direction = COMPASS_VIEWS[SLOT_COMPASS[slot]]!
+  const skeleton = poseSkeleton(sampleKeys(MOTIONS.idle, 0, 1, false), direction.view)
+  drawGuideCell(ctx, skeleton, direction, left, top, GUIDE_CELL)
 }
 
 /** Renders a clean transparent mannequin direction guide matching `pass` cell-for-cell. */
@@ -302,11 +294,13 @@ export function assembleGrid(pieces: readonly GridPiece[], layout: readonly (Gri
 }
 
 /** Splits one generated pass into labelled pieces, cutting out the backdrop unless it is kept. */
-export function passPieces(sheet: HTMLCanvasElement, pass: DirectionPass, group: number, keepBackground: boolean): GridPiece[] {
-  return splitGrid(sheet, pass.columns, pass.rows).flatMap((cell, index) => {
+export function passPieces(sheet: HTMLCanvasElement, pass: DirectionPass, group: number, options: Pick<DirectionOptions, 'keepBackground' | 'nonPixel'>): GridPiece[] {
+  const cells = options.keepBackground
+    ? splitGrid(sheet, pass.columns, pass.rows)
+    : cutoutCells(sheet, pass.columns, pass.rows, !options.nonPixel)
+  return cells.flatMap((cell, index) => {
     const slot = pass.slots[index]
-    if (!slot) return []
-    return [{ slot, canvas: keepBackground ? cell : cutoutBackdrop(cell), group }]
+    return slot ? [{ slot, canvas: cell, group }] : []
   })
 }
 
@@ -329,7 +323,7 @@ export class MissingDirectionsError extends Error {
 
 /** Builds the simple-mode grid from one or two generated passes, with the original in the centre. */
 export function buildBasicGrid(sheets: readonly HTMLCanvasElement[], passes: readonly DirectionPass[], options: DirectionOptions, center: HTMLCanvasElement | null): AssembledGrid {
-  const pieces = passes.flatMap((pass, index) => passPieces(sheets[index], pass, index, options.keepBackground))
+  const pieces = passes.flatMap((pass, index) => passPieces(sheets[index], pass, index, options))
   const wanted = passes.flatMap(pass => pass.slots.filter((slot): slot is GridSlot => !!slot))
   const missing = emptySlots(pieces, wanted, options.keepBackground)
   if (missing.length) throw new MissingDirectionsError(missing)

@@ -134,7 +134,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await page.goto('/api-image/custom')
   await expect(page.getByRole('heading', { name: 'One Image Custom' })).toBeVisible()
   await browse(page)
-  await expect(page.locator('.ca-tile')).toHaveCount(113)
+  await expect(page.locator('.ca-tile')).toHaveCount(116)
   await page.getByText('Bow', { exact: true }).first().click()
   await expect(page.locator('.ca-tile')).toHaveCount(7)
   await page.getByText('All', { exact: true }).first().click()
@@ -185,7 +185,7 @@ test('catalogue search, per-action frames, Max+1 coverage, favourites and select
   await expect(page.getByRole('button', { name: /^Fifty-one · 1 actions$/ })).toBeVisible()
 
   const ids = await page.locator('.ca-tile').evaluateAll(tiles => tiles.map(tile => (tile as HTMLElement).dataset.actionId!))
-  expect(ids).toHaveLength(113)
+  expect(ids).toHaveLength(116)
   const many = { format: 'spritebook-custom-action-selection', version: 1, choices: ids.slice(0, 70).map(id => ({ id })) }
   await page.getByLabel('Import action JSON').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
   await expect(page.getByText('Imported 64 actions.')).toBeVisible()

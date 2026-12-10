@@ -27,3 +27,8 @@ dist-ssr
 # Playwright reports
 /test-results/
 /playwright-report/
+
+# Original agent images behind the Sample Library (scripts/generate-samples.mjs)
+/.samples-raw/
+# Half-written output of an interrupted run
+/public/samples/*.tmp

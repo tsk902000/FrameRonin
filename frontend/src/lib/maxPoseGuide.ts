@@ -8,7 +8,7 @@
  */
 import type { WeaponType } from './customActions/catalog'
 import { MOTIONS, type PoseKey } from './customActions/motions'
-import { GROUND_LINE, poseSkeleton, sampleKeys, skeletonGrip, type Facing, type Skeleton } from './customActions/poses'
+import { GROUND_LINE, poseSkeleton, sampleKeys, skeletonGrip, type Facing, type GuideView, type Skeleton } from './customActions/poses'
 import { defaultVariantId, drawWeapon, variantById, weaponLength } from './customActions/weapons'
 import { canvasPng, crispAlpha, newCanvas } from './reskinPresets/render'
 
@@ -21,6 +21,75 @@ const CHIBI_SHADE = '#c4983a'
 const CHIBI_LINE = '#261a0e'
 const CHIBI_EYE = '#1b1108'
 
+interface Point { x: number; y: number }
+
+/**
+ * Which way a three-quarter mannequin faces in the picture: left, and a little down toward the viewer or up away from
+ * it. Two eyes on an upright stick body read as a front view, so these views point their toes and their nose this way;
+ * the straight views say where they face with their eyes alone.
+ */
+const QUARTER_AIM: Partial<Record<GuideView, Point>> = { downLeft: { x: -0.94, y: 0.34 }, upLeft: { x: -0.94, y: -0.34 } }
+/** A toe's length as a share of the cell, and its width as a share of the leg's. */
+const TOE_LENGTH = 0.09
+const TOE_WIDTH = 0.75
+
+/** A nose in head radii: how far its tip reaches from the head's centre, and half its width where it meets the head. */
+interface NoseShape { reach: number; halfWidth: number }
+
+/**
+ * The nose of each three-quarter head. From the front it stands clear of the face. From behind only its tip passes
+ * the edge of the head, on a wider wedge in the face's colour: the sliver of cheek that tells a head turned halfway
+ * from the back of one. A half width past 0.7 would reach across the eyes.
+ */
+const QUARTER_NOSES: Partial<Record<GuideView, NoseShape>> = { downLeft: { reach: 1.4, halfWidth: 0.3 }, upLeft: { reach: 1.3, halfWidth: 0.45 } }
+
+/** Draws the nose as a wedge on the side the face is turned to, joined to the head with no outline between them. */
+function drawNose(ctx: CanvasRenderingContext2D, aim: Point, shape: NoseShape, center: Point, headR: number, outlineW: number) {
+  const at = (along: number, across: number) => ({
+    x: center.x + (aim.x * along - aim.y * across) * headR,
+    y: center.y + (aim.y * along + aim.x * across) * headR,
+  })
+  const base = Math.sqrt(1 - shape.halfWidth ** 2)
+  const wedge = [at(base, -shape.halfWidth), at(shape.reach, 0), at(base, shape.halfWidth)]
+  const inner = at(base - shape.halfWidth, 0)
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'butt'
+  ctx.beginPath()
+  wedge.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y))
+  // Twice the outline's width, as the fill that follows covers the inner half.
+  ctx.lineWidth = outlineW * 2
+  ctx.strokeStyle = CHIBI_LINE
+  ctx.stroke()
+  ctx.lineTo(inner.x, inner.y)
+  ctx.closePath()
+  ctx.fillStyle = CHIBI_FILL
+  ctx.fill()
+  ctx.restore()
+}
+
+/** Where each view's eye markers sit across the head, in head radii from its centre; a head seen from behind shows none. */
+const EYES: Record<GuideView, readonly number[]> = { down: [-0.42, 0.42], left: [-0.56], downLeft: [-0.66, -0.04], up: [], upLeft: [] }
+
+/** Draws the large chibi head: its outline, the nose of a three-quarter view, and dark eye markers that show the facing. */
+function drawChibiHead(ctx: CanvasRenderingContext2D, facing: GuideView, center: Point, headR: number, outlineW: number, cellSize: number) {
+  ctx.beginPath()
+  ctx.arc(center.x, center.y, headR, 0, Math.PI * 2)
+  ctx.fillStyle = facing === 'up' || facing === 'upLeft' ? CHIBI_SHADE : CHIBI_FILL
+  ctx.fill()
+  ctx.lineWidth = outlineW
+  ctx.strokeStyle = CHIBI_LINE
+  ctx.stroke()
+  const aim = QUARTER_AIM[facing], nose = QUARTER_NOSES[facing]
+  if (aim && nose) drawNose(ctx, aim, nose, center, headR, outlineW)
+
+  const eyeW = Math.max(1.5, cellSize * 0.032)
+  const eyeH = Math.max(2.5, cellSize * 0.055)
+  const eyeY = center.y + headR * 0.06
+  ctx.fillStyle = CHIBI_EYE
+  for (const across of EYES[facing]) ctx.fillRect(Math.round(center.x + headR * across - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
+}
+
 /**
  * Draws an HD-2D JRPG chibi-proportioned gold mannequin (~2.8 heads tall, filling ~84% of the cell)
  * with a large, clearly readable head and dark pixel eye markers indicating exact facing direction.
@@ -29,7 +98,7 @@ const CHIBI_EYE = '#1b1108'
 export function drawChibiGuideMannequin(
   ctx: CanvasRenderingContext2D,
   skeleton: Skeleton,
-  facing: Facing,
+  facing: GuideView,
   left: number,
   top: number,
   cellSize: number,
@@ -75,7 +144,18 @@ export function drawChibiGuideMannequin(
     ctx.stroke()
   }
 
+  const toes = QUARTER_AIM[facing]
+  /** A foot's toes, drawn before its leg so that the shin covers their outline at the ankle. */
+  const strokeToes = (foot: Point, fill: string) => {
+    if (!toes) return
+    const width = limbW * TOE_WIDTH
+    // A foot on the ground line has little room below it: the tip stops where its outline still fits in the cell.
+    const tipY = Math.min(foot.y + toes.y * cellSize * TOE_LENGTH, top + cellSize - width / 2 - outlineW - 1)
+    strokeSegment(foot, { x: foot.x + toes.x * cellSize * TOE_LENGTH, y: tipY }, width, fill)
+  }
+
   // Far limbs behind torso
+  strokeToes(fB, CHIBI_SHADE)
   strokeSegment(hpB, kB, limbW, CHIBI_SHADE)
   strokeSegment(kB, fB, limbW, CHIBI_SHADE)
   strokeSegment(sB, eB, limbW * 0.9, CHIBI_SHADE)
@@ -85,32 +165,13 @@ export function drawChibiGuideMannequin(
   strokeSegment(hip, neck, torsoW, CHIBI_FILL)
 
   // Near limbs
+  strokeToes(fF, CHIBI_FILL)
   strokeSegment(hpF, kF, limbW, CHIBI_FILL)
   strokeSegment(kF, fF, limbW, CHIBI_FILL)
   strokeSegment(sF, eF, limbW * 0.9, CHIBI_FILL)
   strokeSegment(eF, hF, limbW * 0.9, CHIBI_FILL)
 
-  // Large readable chibi head with crisp outline
-  ctx.beginPath()
-  ctx.arc(headCenter.x, headCenter.y, headR, 0, Math.PI * 2)
-  ctx.fillStyle = facing === 'up' ? CHIBI_SHADE : CHIBI_FILL
-  ctx.fill()
-  ctx.lineWidth = outlineW
-  ctx.strokeStyle = CHIBI_LINE
-  ctx.stroke()
-
-  // Clear dark pixel eye markers showing exact facing angle (omitted on back view)
-  const eyeW = Math.max(1.5, cellSize * 0.032)
-  const eyeH = Math.max(2.5, cellSize * 0.055)
-  ctx.fillStyle = CHIBI_EYE
-  if (facing === 'down') {
-    const eyeY = headCenter.y + headR * 0.06
-    ctx.fillRect(Math.round(headCenter.x - headR * 0.42 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
-    ctx.fillRect(Math.round(headCenter.x + headR * 0.42 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
-  } else if (facing === 'left') {
-    const eyeY = headCenter.y + headR * 0.06
-    ctx.fillRect(Math.round(headCenter.x - headR * 0.56 - eyeW / 2), Math.round(eyeY - eyeH / 2), Math.round(eyeW), Math.round(eyeH))
-  }
+  drawChibiHead(ctx, facing, headCenter, headR, outlineW, cellSize)
 }
 
 interface GuideSpan {
@@ -119,6 +180,8 @@ interface GuideSpan {
   count: number
   keys: readonly PoseKey[]
   facing: Facing
+  /** The three-quarter view the row is drawn in; `facing` then names the nearest straight view. */
+  view?: GuideView
   loop: boolean
   /** Fixed frame index within `keys` for 1-frame poses. */
   singleFrame?: number
@@ -193,11 +256,11 @@ const MAX2_SPANS: readonly GuideSpan[] = [
   // Row 11: sword ready (6f)
   { row: 10, column: 0, count: 6, keys: MOTIONS.weaponIdle, facing: 'left', loop: true, weapon: 'sword' },
   // Row 12: run down-left (6f)
-  { row: 11, column: 0, count: 6, keys: MOTIONS.run, facing: 'left', loop: true },
+  { row: 11, column: 0, count: 6, keys: MOTIONS.run, facing: 'left', view: 'downLeft', loop: true },
   // Row 13: run up-left (6f)
-  { row: 12, column: 0, count: 6, keys: MOTIONS.run, facing: 'up', loop: true },
+  { row: 12, column: 0, count: 6, keys: MOTIONS.run, facing: 'up', view: 'upLeft', loop: true },
   // Row 14: walk up-left (6f)
-  { row: 13, column: 0, count: 6, keys: MOTIONS.walk, facing: 'up', loop: true },
+  { row: 13, column: 0, count: 6, keys: MOTIONS.walk, facing: 'up', view: 'upLeft', loop: true },
 ]
 
 function drawWeaponProp(
@@ -235,7 +298,8 @@ export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean
       const pose = span.singleFrame !== undefined
         ? sampleKeys(span.keys, Math.min(span.singleFrame, span.keys.length - 1), span.keys.length, false)
         : sampleKeys(span.keys, i, span.count, span.loop)
-      const skeleton = poseSkeleton(pose, span.facing)
+      const view = span.view ?? span.facing
+      const skeleton = poseSkeleton(pose, view)
       const grip = skeletonGrip(skeleton, pose, span.facing, cellSize)
       const weapon = includeWeapons && span.weapon && grip.visible ? span.weapon : undefined
 
@@ -244,7 +308,7 @@ export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean
       ctx.beginPath()
       ctx.rect(left, top, cellSize, cellSize)
       ctx.clip()
-      drawChibiGuideMannequin(ctx, skeleton, span.facing, left, top, cellSize)
+      drawChibiGuideMannequin(ctx, skeleton, view, left, top, cellSize)
       ctx.restore()
       if (weapon && span.facing !== 'up') drawWeaponProp(ctx, weapon, grip, left, top, cellSize)
     }
@@ -257,6 +321,34 @@ export function renderMaxPoseGuideCanvas(version: 1 | 2, includeWeapons: boolean
 export function maxPoseGuide(version: 1 | 2, includeWeapons: boolean): Promise<File> {
   const name = version === 1 ? 'max-plus-1-guide.png' : 'max-plus-2-guide.png'
   return canvasPng(renderMaxPoseGuideCanvas(version, includeWeapons, AI_GUIDE_CELL), name)
+}
+
+/** The view a direction is drawn in: the left-hand views as they are, the right-hand ones as their mirror image. */
+export interface DirectionView { view: GuideView; mirror: boolean }
+
+/**
+ * The eight compass directions, 0 = south (toward the viewer), then clockwise through west and north to south-east.
+ * A diagonal was once drawn as the profile or the back view pushed a little forward, which said nothing of the turn.
+ */
+export const COMPASS_VIEWS: readonly DirectionView[] = [
+  { view: 'down', mirror: false }, { view: 'downLeft', mirror: false }, { view: 'left', mirror: false }, { view: 'upLeft', mirror: false },
+  { view: 'up', mirror: false }, { view: 'upLeft', mirror: true }, { view: 'left', mirror: true }, { view: 'downLeft', mirror: true },
+]
+
+/** Draws a mannequin into one cell of a guide, clipped to the cell and mirrored for a right-hand view. */
+export function drawGuideCell(ctx: CanvasRenderingContext2D, skeleton: Skeleton, direction: DirectionView, left: number, top: number, cellSize: number) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left, top, cellSize, cellSize)
+  ctx.clip()
+  if (direction.mirror) {
+    ctx.translate(left + cellSize, top)
+    ctx.scale(-1, 1)
+    drawChibiGuideMannequin(ctx, skeleton, direction.view, 0, 0, cellSize)
+  } else {
+    drawChibiGuideMannequin(ctx, skeleton, direction.view, left, top, cellSize)
+  }
+  ctx.restore()
 }
 
 export interface Hd2dGridRowSpec {
@@ -281,35 +373,10 @@ export function renderHd2dGridPoseGuide(rows: readonly Hd2dGridRowSpec[], column
       : spec.action === 'run' ? MOTIONS.run
       : MOTIONS.slash
     const loop = spec.action !== 'attack'
-    let facing: Facing = 'down'
-    let mirror = false
-    let leanShift = 0
-    if (spec.direction === 4) facing = 'up'
-    else if (spec.direction === 2) facing = 'left'
-    else if (spec.direction === 6) { facing = 'left'; mirror = true }
-    else if (spec.direction === 1) { facing = 'left'; leanShift = -0.05 }
-    else if (spec.direction === 7) { facing = 'left'; mirror = true; leanShift = -0.05 }
-    else if (spec.direction === 3) { facing = 'up'; leanShift = -0.08 }
-    else if (spec.direction === 5) { facing = 'up'; mirror = true; leanShift = -0.08 }
-
+    const direction = COMPASS_VIEWS[spec.direction] ?? COMPASS_VIEWS[0]!
     for (let c = 0; c < columns; c++) {
-      const left = c * cellSize
-      const top = r * cellSize
-      const rawPose = sampleKeys(keys, c, columns, loop)
-      const pose = leanShift ? { ...rawPose, x: rawPose.x + leanShift } : rawPose
-      const skeleton = poseSkeleton(pose, facing)
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(left, top, cellSize, cellSize)
-      ctx.clip()
-      if (mirror) {
-        ctx.translate(left + cellSize, top)
-        ctx.scale(-1, 1)
-        drawChibiGuideMannequin(ctx, skeleton, facing, 0, 0, cellSize)
-      } else {
-        drawChibiGuideMannequin(ctx, skeleton, facing, left, top, cellSize)
-      }
-      ctx.restore()
+      const skeleton = poseSkeleton(sampleKeys(keys, c, columns, loop), direction.view)
+      drawGuideCell(ctx, skeleton, direction, c * cellSize, r * cellSize, cellSize)
     }
   })
 

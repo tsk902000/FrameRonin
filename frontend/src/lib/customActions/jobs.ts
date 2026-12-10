@@ -4,8 +4,9 @@ import { OCTOPATH_HD2D_SHEET_STYLE } from '../hd2dStyle'
 import { drawChibiGuideMannequin } from '../maxPoseGuide'
 import { cleanSpriteGrid, type MaxCleanReport } from '../maxSheetClean'
 import { crispAlpha } from '../reskinPresets/render'
-import { CATALOG_BY_ID, weaponTypeOf, type CatalogAction } from './catalog'
-import { poseSkeleton, samplePose, type Facing } from './poses'
+import { CATALOG_BY_ID, carriesWeapon, heldNameOf, viewOf, type CatalogAction } from './catalog'
+import type { MotionKind } from './motions'
+import { frameLift, poseSkeleton, samplePose, type Facing } from './poses'
 
 export interface AtlasRow { id: string; frames: number }
 /** One line of the generated image: `count` frames of plan row `row`, starting at frame `start`. */
@@ -26,6 +27,12 @@ export interface GenerationSettings {
   weaponMode: boolean
   /** No weapons: attack and ready poses become spell-casting gestures. */
   caster?: boolean
+  /**
+   * The one thing the run's armed actions hold, as the prompt names it. The actions between attacks (idle, walk,
+   * guard, hurt…) are drawn holding it too: left alone, a guard let go of the spear to guard and a barbarian fell
+   * without the axe.
+   */
+  carried?: string
 }
 
 export const GUIDE_CELL = 128
@@ -95,7 +102,8 @@ function guideCell(ctx: CanvasRenderingContext2D, row: AtlasRow, frame: number, 
   ctx.beginPath()
   ctx.rect(left, top, GUIDE_CELL, GUIDE_CELL)
   ctx.clip()
-  drawChibiGuideMannequin(ctx, poseSkeleton(pose, action.facing), action.facing, left, top, GUIDE_CELL)
+  const view = viewOf(action)
+  drawChibiGuideMannequin(ctx, poseSkeleton(pose, view), view, left, top, GUIDE_CELL)
   ctx.restore()
 }
 
@@ -117,6 +125,43 @@ const FACING_TEXT: Record<Facing, string> = {
   down: 'facing the viewer', left: 'facing left in profile', up: 'facing away from the viewer',
 }
 
+/** Motions that end by letting go of an arrow or a weapon. */
+const RELEASES: ReadonlySet<MotionKind> = new Set<MotionKind>(['shoot', 'rapid', 'aimUp', 'backstep', 'throw'])
+/**
+ * Left alone, the model draws the arrow hanging in the air beside the archer, and it becomes part of the sprite. Told
+ * only to draw no flying arrow, it leaves the arrow off the drawn bow as well, hence the first sentence.
+ */
+const NO_PROJECTILE = 'Until the release the arrow or weapon stays in the hands, with an arrow on the string while the bow is drawn. At the release it leaves the picture: draw no flying arrow, thrown weapon or other loose piece away from the body. The game adds projectiles separately.'
+/** A flame drawn in the release frame alone reads as a flicker when the action plays. */
+const SPELL_BUILDS = 'A spell effect grows across its action: small at the hands as the gesture begins, larger and brighter in each frame up to the release, and a few last sparks in the frame after. A looping spell shows its effect at full size in every frame.'
+/**
+ * Asked for a glow, the model draws a see-through one, which takes on the colour of the background behind it: an ice
+ * spell came back green on a green background and purple on a magenta one, so another background is no way out.
+ */
+const SPELL_SOLID = 'Draw every spell effect as the character is drawn: solid, hard-edged pixels in the effect’s own colours. No soft glow, haze, halo or see-through part, and none of the background colour mixed into it; the background stays flat right up to the effect’s edge.'
+/** Left alone, a staff or blade stays where the frame before had it while the arm that holds it moves away. */
+const HELD_WEAPON_MOVES = 'A held weapon travels with the hand that grips it: where the guide lifts, swings or thrusts that hand, the whole weapon moves with it and does not stay where the frame before left it.'
+/** Left alone, a quiet action (an idle) comes back as one drawing repeated; the measure keeps a held pose from bouncing. */
+const DISTINCT_FRAMES = 'Each frame is the next step of its action, so neighbouring frames differ visibly, by a pixel or two even in a quiet pose; never repeat one drawing along a row.'
+
+/**
+ * Left alone, a three-quarter idle comes back as the appearance reference's front view: that reference holds straight
+ * views only, and a still pose gives the turn away less than a stride does.
+ */
+const TURNED_ROWS = 'A three-quarter row is turned as its mannequins are turned: their toes, and the nose or cheek at the edge of the head, mark the way the whole character faces.'
+const TURNED_UNSEEN = 'Where Reference 2 shows no view at that angle, draw the same character turned to it rather than reusing a front, side or back view.'
+
+/** What a row is drawn holding: its own weapon, or the run's in an action a fighter performs weapon in hand. */
+function heldWeapon(action: CatalogAction, settings: GenerationSettings): string | undefined {
+  // A caster's bolt is a spell effect and an empty-hand sheet draws no weapon at all.
+  if (settings.caster || settings.weaponMode) return undefined
+  return heldNameOf(action) ?? (carriesWeapon(action) ? settings.carried : undefined)
+}
+
+function withArticle(noun: string) {
+  return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
+}
+
 function range(from: number, to: number) {
   return from === to ? `${from}` : `${from}–${to}`
 }
@@ -127,11 +172,11 @@ function lineText(plan: JobPlan, index: number, settings: GenerationSettings) {
   const action = catalogAction(row.id)
   const empty = line.count < plan.wrap ? `; leave column${plan.wrap - line.count > 1 ? 's' : ''} ${range(line.count + 1, plan.wrap)} empty` : ''
   const columns = `column${line.count > 1 ? 's' : ''} ${range(1, line.count)}`
-  const frames = row.frames > line.count ? `frames ${range(line.start + 1, line.start + line.count)} of ${row.frames}` : `${row.frames} frame${row.frames > 1 ? 's' : ''}`
+  const frames = row.frames > line.count ? `frame${line.count > 1 ? 's' : ''} ${range(line.start + 1, line.start + line.count)} of ${row.frames}` : `${row.frames} frame${row.frames > 1 ? 's' : ''}`
   if (line.start > 0) return `Row ${index + 1} — ${action.names.en} (continued): ${frames} in ${columns}${empty}.`
-  const weapon = weaponTypeOf(action)
-  const held = weapon && !settings.weaponMode && !settings.caster ? `, holding a ${weapon} in the leading hand` : ''
-  const motion = settings.caster && action.spell ? action.spell : action.prompt
+  const weapon = heldWeapon(action, settings)
+  const held = weapon ? `, holding ${withArticle(weapon)} in the leading hand` : ''
+  const motion = settings.caster && action.spell ? action.spell : (weapon && action.armed) || action.prompt
   return `Row ${index + 1} — ${action.names.en}: ${motion}${held}; ${action.facingText ?? FACING_TEXT[action.facing]}; ${action.loop ? 'seamless loop' : 'plays once'}; ${frames} in ${columns}${empty}.`
 }
 
@@ -140,20 +185,29 @@ export function jobPrompt(plan: JobPlan, settings: GenerationSettings, hasRefere
   const character = settings.description.trim() || (hasReference ? 'match the character in the appearance reference' : 'an original adventurer in simple travel clothes')
   const effects = settings.caster || plan.rows.some(row => catalogAction(row.id).effects)
   const wraps = plan.lines.length > plan.rows.length
+  // A caster's bolt is a spell effect and an empty-hand sheet draws no weapon at all; each has its own rule below.
+  const armed = !settings.caster && !settings.weaponMode
+  const releases = armed && plan.rows.some(row => RELEASES.has(catalogAction(row.id).motion))
+  const holds = plan.rows.some(row => heldWeapon(catalogAction(row.id), settings) !== undefined)
+  const turned = plan.rows.some(row => catalogAction(row.id).view !== undefined)
   return [
     `Create one pixel-art sprite sheet of a single game character with exactly ${plan.wrap} columns and ${plan.lines.length} rows of equal square cells (aspect ratio ${plan.wrap}:${plan.lines.length}) and no outer margin.`,
     `Character: ${character}.`,
     OCTOPATH_HD2D_SHEET_STYLE,
     'Reference 1 is a pose guide. Each cell shows a gold chibi mannequin in the exact pose, facing direction, scale and foot position for that frame. Replace every mannequin with the character and keep its pose, scale, foot position and cell placement. Do not copy the mannequin, its gold colour or the guide borders.',
     hasReference ? 'Reference 2 shows the character’s appearance. Keep the face, hair, costume, colours and proportions identical in every frame.' : '',
+    turned ? [TURNED_ROWS, hasReference ? TURNED_UNSEEN : ''].filter(Boolean).join(' ') : '',
     wraps ? 'Time runs left to right in each row. A long action continues on the next row, still left to right:' : 'Time runs left to right in each row:',
     ...plan.lines.map((_, index) => lineText(plan, index, settings)),
+    DISTINCT_FRAMES,
+    holds ? HELD_WEAPON_MOVES : '',
+    releases ? NO_PROJECTILE : '',
     settings.caster
       ? 'No weapons or held props: show every attack and ready pose as a bare-handed spell-casting gesture with the same timing.'
       : settings.weaponMode ? 'Draw every frame with empty hands. Close the leading hand as if gripping a handle, but draw no weapon, staff, bow, arrow or held prop; weapons are added later as a separate layer.' : '',
     `Fill every empty area and unused cell with a flat, uniform ${settings.backgroundName} (${settings.background}) background.`,
     effects
-      ? 'No text, numbers, labels, grid lines, borders, cast shadows or scenery. Draw spell effects only where an action asks for one, small, attached to the hands or feet and inside that frame’s cell. Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.'
+      ? `No text, numbers, labels, grid lines, borders, cast shadows or scenery. Draw spell effects only where an action asks for one, small, attached to the hands or feet and inside that frame’s cell. ${SPELL_BUILDS} ${SPELL_SOLID} Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.`
       : 'No text, numbers, labels, grid lines, borders, cast shadows, scenery or effects. Keep crisp pixel-art edges, one consistent palette and the same character size in every cell.',
   ].filter(Boolean).join('\n')
 }
@@ -221,9 +275,18 @@ function sliceCells(source: ImageData, plan: JobPlan, cell: number): HTMLCanvasE
 }
 
 /**
+ * How far above the baseline each frame of a row belongs, as its pose guide shows: the height of a jump, a hop or a
+ * hover. A row the clean-up has to lower for want of room then sits that much under its weapon grips.
+ */
+function rowLifts(row: AtlasRow, cell: number): number[] {
+  const action = catalogAction(row.id)
+  return Array.from({ length: row.frames }, (_, frame) => frameLift(action.motion, viewOf(action), frame, row.frames, action.loop, cell))
+}
+
+/**
  * Turns a generated job image into one row per action at the output cell size. With `clean` it removes the
- * background, finds every sprite, joins wrapped lines and puts each frame's feet on the baseline; without it the
- * grid is sliced into equal cells and the background is kept.
+ * background, finds every sprite, joins wrapped lines and puts each frame's feet on the baseline, or as far above
+ * it as the frame is in the air; without it the grid is sliced into equal cells and the background is kept.
  */
 export async function normalizeJobImage(file: File, plan: JobPlan, cell: number, clean = true): Promise<NormalizedJob> {
   const source = await readImage(file)
@@ -235,7 +298,7 @@ export async function normalizeJobImage(file: File, plan: JobPlan, cell: number,
     columns: plan.wrap, cell, scale: 'cells',
     lines: plan.lines.map(line => line.count),
     rows: plan.rows.map((row, index) => ({
-      lines: plan.lines.flatMap((line, at) => line.row === index ? [at] : []), expected: row.frames, packed: true, clips: [row.id],
+      lines: plan.lines.flatMap((line, at) => line.row === index ? [at] : []), expected: row.frames, packed: true, clips: [row.id], lifts: rowLifts(row, cell),
     })),
   })
   return { file: await canvasFile(imageCanvas(image), name), aspectWarning, report }

@@ -42,12 +42,12 @@ export interface HomeGroup {
 export const HOME_GROUPS: readonly HomeGroup[] = [
   {
     id: 'characters', label: { en: 'Characters & animation', zh: '角色与动画', ja: 'キャラクター・アニメ' },
-    keys: ['customActions', 'hd2d', 'starterCharacter', 'turnaround', 'actionPack', 'freeSequence', 'reskin', 'spriteEquipment',
+    keys: ['customActions', 'sampleLibrary', 'hd2d', 'starterCharacter', 'turnaround', 'actionPack', 'freeSequence', 'reskin', 'spriteEquipment',
       'effects', 'skeletalAnimator', 'aiPixelAnimals', 'nanobananaFullChar'],
   },
   {
-    id: 'assets', label: { en: 'Weapons, objects & effects', zh: '武器、物件与特效', ja: '武器・オブジェクト・エフェクト' },
-    keys: ['weaponStudio', 'objectStudio', 'effectStudio'],
+    id: 'assets', label: { en: 'Weapons, objects, effects & backgrounds', zh: '武器、物件、特效与背景', ja: '武器・オブジェクト・エフェクト・背景' },
+    keys: ['weaponStudio', 'objectStudio', 'effectStudio', 'backgroundStudio'],
   },
   {
     id: 'generate', label: { en: 'Image generation & presets', zh: '生图与预设', ja: '画像生成・プリセット' },

@@ -216,6 +216,66 @@ test('a JPEG green-screen sheet loses its drawn grid lines and green fringe, and
 })
 
 /**
+ * Cleans one line of four equal sprites of the given height in a 200-pixel cell and returns the top and bottom row of
+ * each frame's body in its 96-pixel cell. The frame numbered `dust` has a puff of dust drawn under its feet.
+ */
+function cleanLifted(page: Page, height: number, lifts: number[], dust = -1) {
+  return page.evaluate(async ({ height, lifts, dust }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 200
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(0, 0, 800, 200)
+    for (let column = 0; column < 4; column++) {
+      ctx.fillStyle = '#1a1a2e'
+      ctx.fillRect(column * 200 + 70, 190 - height, 60, height)
+      if (column === dust) ctx.fillRect(column * 200 + 70, 193, 20, 6)
+    }
+    const path = '/src/lib/maxSheetClean.ts'
+    const { cleanSpriteGrid } = await import(path)
+    const { image } = await cleanSpriteGrid(ctx.getImageData(0, 0, 800, 200), {
+      columns: 4, cell: 96, scale: 'cells', lines: [4], rows: [{ lines: [0], expected: 4, packed: true, clips: ['jump'], lifts }],
+    })
+    return Array.from({ length: 4 }, (_, column) => {
+      const filled = Array.from({ length: 96 }, (_, y) => y).filter(y => image.data[(y * image.width + column * 96 + 48) * 4 + 3])
+      return { top: filled[0]!, bottom: filled[filled.length - 1]! }
+    })
+  }, { height, lifts, dust })
+}
+
+test('a row can say how far each frame is above the ground: a jump keeps its height instead of standing on the baseline', async ({ page }) => {
+  await page.goto('/')
+  // Sprites 150 px tall in a 200 px cell come out 72 px tall, with room above them.
+  const grounded = await cleanLifted(page, 150, [])
+  expect(grounded.map(frame => frame.bottom)).toEqual([92, 92, 92, 92])
+  const jump = await cleanLifted(page, 150, [0, 3, 12, 0])
+  expect(jump.map(frame => frame.bottom)).toEqual([92, 89, 80, 92])
+  expect(jump.map(frame => frame.bottom - frame.top)).toEqual(grounded.map(frame => frame.bottom - frame.top))
+})
+
+test('a row too tall to lift in full is lowered as a whole: its frames keep their steps and none is cut off at the top', async ({ page }) => {
+  await page.goto('/')
+  // Sprites 180 px tall come out about 86 px tall: seven pixels of room, and the hover asks for up to twelve.
+  const grounded = await cleanLifted(page, 180, [])
+  const hover = await cleanLifted(page, 180, [8, 12, 10, 12])
+  expect(Math.min(...hover.map(frame => frame.top))).toBe(0)
+  expect(hover.map(frame => frame.bottom - frame.top)).toEqual(grounded.map(frame => frame.bottom - frame.top))
+  expect(hover.map(frame => hover[0]!.bottom - frame.bottom)).toEqual([0, 4, 2, 4])
+  expect(hover[0]!.bottom).toBeLessThan(grounded[0]!.bottom)
+  // Lowered by five pixels, a frame that asked for two stands on the ground and no lower.
+  const low = await cleanLifted(page, 180, [2, 12, 10, 12])
+  expect(low.map(frame => grounded[0]!.bottom - frame.bottom)).toEqual([0, 7, 5, 7])
+})
+
+test('dust under the feet of a frame in the air takes no room from its lift', async ({ page }) => {
+  await page.goto('/')
+  // The body is 72 pixels tall and has room to rise twenty; measured with the dust under it, it would seem too tall.
+  const jump = await cleanLifted(page, 150, [0, 20, 0, 0], 1)
+  expect(jump.map(frame => frame.bottom)).toEqual([92, 72, 92, 92])
+})
+
+/**
  * Cleans one line of four sprites, each with a small hole of the background colour (like the gap between a staff and
  * the body); returns per frame the clear pixels inside the sprite's box and the opaque pixels of the hole colour.
  */

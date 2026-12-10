@@ -5,11 +5,17 @@ import { mirrorRow } from './layers'
 
 /**
  * Which way side-view frames face, judged from the character's own three-view reference, so frames a model drew
- * facing right (Antigravity often does) are turned to face left like the pose guide. Two cues:
+ * facing right (Antigravity often does) are turned to face left like the pose guide. Two cues, which must agree:
  * - colours: some show only from the front (face, chest, buckle), some only from the back (hair, cape, quiver). A
  *   sprite facing left has its front colours left of its body's middle and its back colours right of it;
- * - the side view: a frame matches the reference's side view better as it is or mirrored. The side view's own facing
- *   comes from the colours, since a model can draw that one backwards as well.
+ * - the head: it keeps its look whatever the body and the weapon do, so a frame's head matches the head of the
+ *   reference's side view better as it is or mirrored. The reference prompt asks for a left profile; a model can draw
+ *   that one backwards as well, so its own facing comes from the colours, and it counts as backwards only when they
+ *   say so clearly. A side view they read weakly either way is not judged against: taking a misread one as drawn
+ *   backwards would make both cues agree on turning rows that were drawn correctly.
+ * Colours alone turned rows that were drawn correctly: a character whose front and back share their colours (a red
+ * beard under red hair, one cloth from head to foot) gives them little to go by, and a weapon held out in front in a
+ * colour of the back pulls the wrong way. A wrong turn spoils a good row, so a row the cues disagree on stays as drawn.
  */
 
 /** Colour levels per channel (8 → 512 bins); coarse, so a re-drawn or JPEG-compressed frame lands in the same bins. */
@@ -22,13 +28,35 @@ const MAX_WEIGHT = 3
 const OPAQUE = 128
 /** Smallest sprite worth judging, in opaque pixels. */
 const MIN_PIXELS = 40
-/** Side-view match at which a frame counts as fully matching it (or its mirror image). */
-const FULL_MATCH = 0.2
-/** A row is turned when its frames average below this and at least two in three of them face right. */
+/** A row is turned when its frames' colours average below this, */
 const FLIP_BELOW = -0.15
-const SIZES = [0.85, 1, 1.15]
+/** their heads match the mirrored side view this much better than the side view, and two in three frames say both. */
+const HEAD_AGREES = 0.05
+/** A single frame's head says so from here: closer to zero is the noise of a head the match barely found. */
+const HEAD_FRAME_AGREES = 0.02
+/** From this the colours read the reference's own side view as the left profile that was asked for. */
+const SIDE_SURE = 0.1
+/** A side view counts as drawn backwards only when the colours read it facing right this clearly. */
+const SIDE_BACKWARDS = 0.25
+/** Colour distance between black and white, which scales a mismatch to 0–1. */
+const MAX_DISTANCE = Math.sqrt(3) * 255
+/** A reference view is at least this share of the tallest sprite's height, */
+const VIEW_SHARE = 0.6
+/** the three views are within this share of each other's height, */
+const VIEW_ALIKE = 0.75
+/** and they stand in one row, sharing this much of the shorter one's height. */
+const LINE_SHARE = 0.6
 /** Frames are matched against the side view at most this tall: enough to tell a face from a cape, and quick. */
 const MATCH_HEIGHT = 48
+/** Share of the side view's height that is its head. The head looks the same whatever the body and the weapon do. */
+const HEAD_SHARE = 0.45
+/**
+ * Head sizes tried, as shares of the sheet's tallest frame: a weapon raised overhead makes that frame taller than the
+ * character, and a sheet of crouches has no frame as tall as it.
+ */
+const HEAD_SIZES = [0.7, 0.85, 1, 1.15]
+/** Pixels the head may hang over the frame's edge, for a head the crop cut close. */
+const HEAD_SLACK = 2
 
 export interface ReferenceViews { front: ImageData; profile: ImageData; back: ImageData }
 /** Per colour bin: positive when the colour shows from the front, negative from the back. */
@@ -36,7 +64,6 @@ export interface FacingModel { weight: Float32Array }
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const binOf = (r: number, g: number, b: number) => ((r >> SHIFT) * LEVELS + (g >> SHIFT)) * LEVELS + (b >> SHIFT)
-const clamp = (value: number) => Math.max(-1, Math.min(1, value))
 
 /** Spreads each bin a little into its neighbours along one colour axis, so near colours share a weight. */
 function blurAxis(h: Float64Array, stride: number): Float64Array {
@@ -143,74 +170,126 @@ function sideView(sprite: ImageData): SideView {
   }
 }
 
-/** Mean mismatch of `a` placed at (dx, dy) over the frame `body` of `b`: colour distance where both are drawn, 1 where only one is. */
-function mismatch(a: ImageData, b: ImageData, body: Box, dx: number, dy: number): number {
-  let sum = 0, count = 0
-  const x0 = Math.min(body.x0, dx), x1 = Math.max(body.x1, dx + a.width)
-  const y0 = Math.min(body.y0, dy), y1 = Math.max(body.y1, dy + a.height)
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const ax = x - dx, ay = y - dy
-    const ia = ax >= 0 && ay >= 0 && ax < a.width && ay < a.height ? (ay * a.width + ax) * 4 : -1
-    const ib = x >= body.x0 && x < body.x1 && y >= body.y0 && y < body.y1 ? (y * b.width + x) * 4 : -1
-    const onA = ia >= 0 && a.data[ia + 3]! >= OPAQUE, onB = ib >= 0 && b.data[ib + 3]! >= OPAQUE
-    if (!onA && !onB) continue
-    count++
-    if (!onA || !onB) { sum += 1; continue }
-    const dr = a.data[ia]! - b.data[ib]!, dg = a.data[ia + 1]! - b.data[ib + 1]!, db = a.data[ia + 2]! - b.data[ib + 2]!
-    sum += Math.sqrt(dr * dr + dg * dg + db * db) / 441.7
+/** The drawn pixels of the side view's head at one size, ready to be laid over a frame. */
+interface HeadTemplate { width: number; height: number; xs: Int16Array; ys: Int16Array; rgb: Uint8ClampedArray }
+type HeadTemplates = (height: number, mirror: boolean) => HeadTemplate
+
+/** The head of the side view at the sizes asked for, as it is and mirrored, remembering each one it made. */
+function headTemplates(side: SideView): HeadTemplates {
+  const made = new Map<string, HeadTemplate>()
+  return (height, mirror) => {
+    const key = `${height}:${mirror}`
+    let template = made.get(key)
+    if (!template) made.set(key, template = headTemplate(side(height, mirror)))
+    return template
   }
-  return count ? sum / count : 1
 }
 
-/** Lowest mismatch of the side view against the frame, feet on the frame's feet, over a few sizes and shifts. */
-function bestMismatch(side: SideView, image: ImageData, body: Box, mirror: boolean): number {
+function headTemplate(view: ImageData): HeadTemplate {
+  const height = Math.max(2, Math.round(view.height * HEAD_SHARE))
+  const xs: number[] = [], ys: number[] = [], rgb: number[] = []
+  for (let y = 0; y < height; y++) for (let x = 0; x < view.width; x++) {
+    const i = (y * view.width + x) * 4
+    if (view.data[i + 3]! < OPAQUE) continue
+    xs.push(x)
+    ys.push(y)
+    rgb.push(view.data[i]!, view.data[i + 1]!, view.data[i + 2]!)
+  }
+  return { width: view.width, height, xs: Int16Array.from(xs), ys: Int16Array.from(ys), rgb: Uint8ClampedArray.from(rgb) }
+}
+
+/**
+ * Lowest mean mismatch of the head over every place it can sit on the frame: colour distance where the frame is drawn,
+ * 1 where it is not. Only the head's own pixels count, so a weapon or a raised arm beside it costs nothing.
+ */
+function bestHeadPlacement(head: HeadTemplate, frame: ImageData): number {
+  const count = head.xs.length
   let best = 1
-  for (const size of SIZES) {
-    const fitted = side(Math.max(4, Math.round((body.y1 - body.y0) * size)), mirror)
-    const dy = body.y1 - fitted.height
-    const centre = Math.round((body.x0 + body.x1 - fitted.width) / 2), reach = (body.x1 - body.x0) >> 1
-    for (let dx = centre - reach; dx <= centre + reach; dx++) best = Math.min(best, mismatch(fitted, image, body, dx, dy))
+  if (!count) return best
+  for (let dy = -HEAD_SLACK; dy <= frame.height - head.height + HEAD_SLACK; dy++) {
+    for (let dx = -HEAD_SLACK; dx <= frame.width - head.width + HEAD_SLACK; dx++) {
+      const limit = best * count
+      let sum = 0
+      for (let k = 0; k < count && sum < limit; k++) {
+        const x = head.xs[k]! + dx, y = head.ys[k]! + dy
+        const i = (y * frame.width + x) * 4
+        if (x < 0 || y < 0 || x >= frame.width || y >= frame.height || frame.data[i + 3]! < OPAQUE) { sum += 1; continue }
+        const dr = head.rgb[k * 3]! - frame.data[i]!, dg = head.rgb[k * 3 + 1]! - frame.data[i + 1]!, db = head.rgb[k * 3 + 2]! - frame.data[i + 2]!
+        sum += Math.sqrt(dr * dr + dg * dg + db * db) / MAX_DISTANCE
+      }
+      if (sum < limit) best = sum / count
+    }
   }
   return best
 }
 
 /**
- * How the frame in `body` faces compared with the side view: +1 the same way, −1 mirrored, near 0 when it cannot tell.
- * Compares at most `MATCH_HEIGHT` pixels tall, so large cells and many rows stay quick on the page's thread.
+ * How the head in the frame faces compared with the side view's head: +1 the same way, −1 mirrored, near 0 when the
+ * frame shows no such head. `standing` is the character's height in the frame's own pixels.
  */
-function profileMatch(side: SideView, image: ImageData, body: Box): number {
-  const sprite = crop(image, body)
-  const frame = sprite.height > MATCH_HEIGHT ? resample(spriteCanvas(sprite), MATCH_HEIGHT, false) : sprite
-  const box = opaqueBox(frame, whole(frame)) ?? whole(frame)
-  const same = bestMismatch(side, frame, box, false), mirrored = bestMismatch(side, frame, box, true)
+function headMatch(heads: HeadTemplates, frame: ImageData, standing: number): number {
+  let same = 1, mirrored = 1
+  for (const size of HEAD_SIZES) {
+    const height = Math.max(8, Math.round(standing * size))
+    same = Math.min(same, bestHeadPlacement(heads(height, false), frame))
+    mirrored = Math.min(mirrored, bestHeadPlacement(heads(height, true), frame))
+  }
   return same + mirrored ? (mirrored - same) / (mirrored + same) : 0
 }
 
+/** What one frame says about its facing: by its colours (+1 left, −1 right), and its head against the side view's (+1 the same way, −1 mirrored). */
+export interface FrameCues { colour: number; head: number }
+
 /**
- * Indices of the side-view (left-facing) actions of a cleaned job sheet, one row per action and one `cell` per frame,
- * that were drawn facing right. Each frame scores its colour facing plus the side view's facing when it matches the
- * side view.
+ * The cues of every drawn frame of each side-view (left-facing) action of a cleaned job sheet, one row per action and
+ * one `cell` per frame; null for the rows of other views.
+ */
+export function sideRowCues(views: ReferenceViews, sheet: ImageData, rows: readonly AtlasRow[], cell: number): (FrameCues[] | null)[] {
+  const model = facingModel(views)
+  const heads = headTemplates(sideView(views.profile))
+  // A cell that lies outside the sheet holds no frame.
+  const bodies = rows.map((row, r) => Array.from({ length: row.frames }, (_, k) =>
+    (k + 1) * cell <= sheet.width && (r + 1) * cell <= sheet.height
+      ? opaqueBox(sheet, { x0: k * cell, y0: r * cell, x1: (k + 1) * cell, y1: (r + 1) * cell }) : null))
+  // Every frame of a sheet is drawn at one scale, so its tallest frame gives the character's height.
+  const tallest = Math.max(1, ...bodies.flat().map(body => body ? body.y1 - body.y0 : 0))
+  const scale = Math.min(1, MATCH_HEIGHT / tallest)
+  return rows.map((row, r) => {
+    if (catalogAction(row.id).facing !== 'left') return null
+    return bodies[r]!.flatMap(body => {
+      if (!body) return []
+      const sprite = crop(sheet, body)
+      const frame = scale < 1 ? resample(spriteCanvas(sprite), Math.max(1, Math.round(sprite.height * scale)), false) : sprite
+      return [{ colour: spriteFacing(model, sheet, body), head: headMatch(heads, frame, tallest * scale) }]
+    })
+  })
+}
+
+/** Which way the reference's own side view faces: +1 left as asked, −1 clearly drawn backwards, 0 when the colours do not say. */
+function sideViewFacing(views: ReferenceViews): -1 | 0 | 1 {
+  const facing = spriteFacing(facingModel(views), views.profile)
+  return facing >= SIDE_SURE ? 1 : facing <= -SIDE_BACKWARDS ? -1 : 0
+}
+
+/**
+ * Indices of the side-view (left-facing) actions of a cleaned job sheet that were drawn facing right: rows whose
+ * colours and whose heads both say so, in the row's average and in at least two of every three frames.
  */
 export function rowsFacingRight(views: ReferenceViews, sheet: ImageData, rows: readonly AtlasRow[], cell: number): number[] {
-  const model = facingModel(views)
-  const sideFacing = spriteFacing(model, views.profile)
-  const side = sideView(views.profile)
-  return rows.flatMap((row, r) => {
-    if (catalogAction(row.id).facing !== 'left') return []
-    const scores: number[] = []
-    for (let k = 0; k < row.frames; k++) {
-      const body = opaqueBox(sheet, { x0: k * cell, y0: r * cell, x1: (k + 1) * cell, y1: (r + 1) * cell })
-      if (body) scores.push(spriteFacing(model, sheet, body) + sideFacing * clamp(profileMatch(side, sheet, body) / FULL_MATCH))
-    }
-    const mean = scores.reduce((sum, score) => sum + score, 0) / Math.max(1, scores.length)
-    return scores.length && mean < FLIP_BELOW && scores.filter(score => score < 0).length * 3 >= scores.length * 2 ? [r] : []
+  const side = sideViewFacing(views)
+  if (!side) return []
+  return sideRowCues(views, sheet, rows, cell).flatMap((cues, r) => {
+    if (!cues?.length) return []
+    const mean = (pick: (cue: FrameCues) => number) => cues.reduce((sum, cue) => sum + pick(cue), 0) / cues.length
+    const right = cues.filter(cue => cue.colour < 0 && cue.head * side < -HEAD_FRAME_AGREES).length
+    return mean(cue => cue.colour) < FLIP_BELOW && mean(cue => cue.head) * side < -HEAD_AGREES && right * 3 >= cues.length * 2 ? [r] : []
   })
 }
 
 /** Whether two boxes stand in one row: they share most of the shorter one's height. */
 function sameLine(a: Box, b: Box): boolean {
   const shared = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
-  return shared >= 0.6 * Math.min(a.y1 - a.y0, b.y1 - b.y0)
+  return shared >= LINE_SHARE * Math.min(a.y1 - a.y0, b.y1 - b.y0)
 }
 
 function crop(image: ImageData, box: Box): ImageData {
@@ -229,10 +308,10 @@ function crop(image: ImageData, box: Box): ImageData {
 export async function readReferenceViews(file: File): Promise<ReferenceViews | null> {
   const { image, boxes } = findSprites(await readImageFile(file, 40))
   const tallest = Math.max(0, ...boxes.map(box => box.y1 - box.y0))
-  const views = boxes.filter(box => box.y1 - box.y0 >= tallest * 0.6).sort((a, b) => a.x0 - b.x0)
+  const views = boxes.filter(box => box.y1 - box.y0 >= tallest * VIEW_SHARE).sort((a, b) => a.x0 - b.x0)
   if (views.length !== 3) return null
   const heights = views.map(box => box.y1 - box.y0)
-  if (Math.min(...heights) < Math.max(...heights) * 0.75 || !views.every(box => sameLine(box, views[0]!))) return null
+  if (Math.min(...heights) < Math.max(...heights) * VIEW_ALIKE || !views.every(box => sameLine(box, views[0]!))) return null
   const [front, profile, back] = views.map(box => crop(image, box)) as [ImageData, ImageData, ImageData]
   return { front, profile, back }
 }

@@ -120,53 +120,135 @@ test('the facing check still works when the reference side view itself was drawn
   expect(await facesLeft(page, png)).toEqual([true, true])
 })
 
-test('only side-view rows with most frames facing right are turned; front views and unclear rows are left alone', async ({ page }) => {
-  await page.goto('/')
-  const turned = await page.evaluate(async ({ body, skin, cape }) => {
+type Patch = readonly [colour: 'body' | 'skin' | 'cape', x: number, y: number, w: number, h: number]
+type Faces = 'left' | 'right' | 'none'
+interface DrawnRow { id: string; faces: readonly Faces[] }
+
+/** A side view that clearly faces left: the face at the left edge, the cape hanging off the back. */
+const PROFILE_LEFT: readonly Patch[] = [['body', 0, 0, 60, 200], ['skin', 0, 10, 25, 40], ['cape', 50, 40, 25, 140]]
+const SIX_RIGHT: readonly Faces[] = ['right', 'right', 'right', 'right', 'right', 'right']
+
+/**
+ * Runs the facing check on rectangles: a three-view reference whose side view is `profile`, and one row of sprites per
+ * entry of `rows`, each with its face on the side it faces and its cape on the other.
+ */
+function turnedInRectangles(page: Page, profile: readonly Patch[], rows: readonly DrawnRow[]): Promise<number[]> {
+  return page.evaluate(async ({ colours, profile, rows }) => {
     const path = '/src/lib/customActions/facing.ts'
     const { rowsFacingRight } = await import(path)
     const cell = 64
-    /** Draws on a transparent canvas; `faces` puts the face on that side and the cape on the other. */
-    const sprite = (ctx: CanvasRenderingContext2D, x: number, y: number, faces: 'left' | 'right' | 'none') => {
-      const rect = (colour: readonly number[], rx: number, ry: number, w: number, h: number) => {
-        ctx.fillStyle = `rgb(${colour.join(',')})`
-        ctx.fillRect(x + rx, y + ry, w, h)
-      }
-      rect(body, 24, 8, 16, 52)
-      if (faces === 'none') return
-      rect(skin, faces === 'left' ? 24 : 34, 10, 6, 10)
-      rect(cape, faces === 'left' ? 38 : 18, 20, 8, 36)
-    }
-    const image = (width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
+    const image = (width: number, height: number, patches: readonly Patch[]) => {
       const canvas = document.createElement('canvas')
       canvas.width = width
       canvas.height = height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-      draw(ctx)
+      for (const [colour, x, y, w, h] of patches) {
+        ctx.fillStyle = `rgb(${colours[colour].join(',')})`
+        ctx.fillRect(x, y, w, h)
+      }
       return ctx.getImageData(0, 0, width, height)
     }
-    const rect = (colour: readonly number[], x: number, y: number, w: number, h: number) => (ctx: CanvasRenderingContext2D) => {
-      ctx.fillStyle = `rgb(${colour.join(',')})`
-      ctx.fillRect(x, y, w, h)
-    }
+    const sprite = (x: number, y: number, faces: Faces): Patch[] => [
+      ['body', x + 24, y + 8, 16, 52],
+      ...(faces === 'none' ? [] : [['skin', x + (faces === 'left' ? 24 : 34), y + 10, 6, 10], ['cape', x + (faces === 'left' ? 38 : 18), y + 20, 8, 36]] as Patch[]),
+    ]
     const views = {
-      front: image(80, 200, ctx => { rect(body, 0, 0, 80, 200)(ctx); rect(skin, 20, 10, 40, 40)(ctx) }),
-      profile: image(75, 200, ctx => { rect(body, 0, 0, 60, 200)(ctx); rect(skin, 0, 10, 25, 40)(ctx); rect(cape, 50, 40, 25, 140)(ctx) }),
-      back: image(80, 200, ctx => { rect(body, 0, 0, 80, 200)(ctx); rect(cape, 5, 30, 70, 160)(ctx) }),
+      front: image(80, 200, [['body', 0, 0, 80, 200], ['skin', 20, 10, 40, 40]]),
+      profile: image(75, 200, profile),
+      back: image(80, 200, [['body', 0, 0, 80, 200], ['cape', 5, 30, 70, 160]]),
     }
-    const rows = [
-      { id: 'a002', faces: ['left', 'left', 'left', 'left', 'left', 'left'] },
-      { id: 'a005', faces: ['right', 'left', 'right', 'left', 'right', 'left'] },
-      { id: 'a008', faces: ['right', 'right', 'right', 'left', 'right', 'right'] },
-      { id: 'a001', faces: ['right', 'right', 'right', 'right', 'right', 'right'] },
-      { id: 'a102', faces: ['none', 'none', 'none', 'none', 'none', 'none'] },
-    ] as const
-    const sheet = image(6 * cell, rows.length * cell, ctx => rows.forEach((row, r) => row.faces.forEach((faces, k) => sprite(ctx, k * cell, r * cell, faces))))
-    return rowsFacingRight(views, sheet, rows.map(row => ({ id: row.id, frames: row.faces.length })), cell)
-  }, { body: BODY, skin: SKIN, cape: CAPE })
+    const sheet = image(6 * cell, rows.length * cell, rows.flatMap((row, r) => row.faces.flatMap((faces, k) => sprite(k * cell, r * cell, faces))))
+    return rowsFacingRight(views, sheet, rows.map(row => ({ id: row.id, frames: row.faces.length })), cell) as number[]
+  }, { colours: { body: BODY, skin: SKIN, cape: CAPE }, profile, rows })
+}
+
+test('only side-view rows with most frames facing right are turned; front views and unclear rows are left alone', async ({ page }) => {
+  await page.goto('/')
+  const turned = await turnedInRectangles(page, PROFILE_LEFT, [
+    { id: 'a002', faces: ['left', 'left', 'left', 'left', 'left', 'left'] },
+    { id: 'a005', faces: ['right', 'left', 'right', 'left', 'right', 'left'] },
+    { id: 'a008', faces: ['right', 'right', 'right', 'left', 'right', 'right'] },
+    { id: 'a001', faces: SIX_RIGHT },
+    { id: 'a102', faces: ['none', 'none', 'none', 'none', 'none', 'none'] },
+  ])
   // Run · left (five of six frames backwards) is turned; the even Walk · left, the front-facing Idle · down and the
   // faceless Sword slash are not.
   expect(turned).toEqual([2])
+})
+
+test('a side view that only faintly reads as drawn backwards is not trusted, so nothing is judged against it', async ({ page }) => {
+  await page.goto('/')
+  const walk = [{ id: 'a005', faces: SIX_RIGHT }]
+  // The reference prompt asks for a left profile. This one has skin down its right edge and nothing that shows only
+  // from the back, so its colours call it right-facing weakly (about −0.16, where the clear one below reads far lower).
+  // Read as “drawn backwards”, it would make frames that match it face right, and both cues would agree on a turn that
+  // rests on that one weak reading.
+  const faintlyRight: readonly Patch[] = [['body', 0, 0, 60, 200], ['skin', 40, 5, 20, 90]]
+  expect(await turnedInRectangles(page, faintlyRight, walk)).toEqual([])
+  // A side view that clearly faces right is still taken as drawn backwards, and frames facing the same way are turned.
+  const clearlyRight: readonly Patch[] = [['body', 15, 0, 60, 200], ['skin', 50, 10, 25, 40], ['cape', 0, 40, 25, 140]]
+  expect(await turnedInRectangles(page, clearlyRight, walk)).toEqual([0])
+})
+
+/**
+ * Runs the facing check on a real strip (one side-view action, one 96-pixel cell per frame) against the character's
+ * real three-view reference, both drawn by an image agent. `mirror` flips every frame first, as if the agent had drawn
+ * the row facing right.
+ */
+async function turnedInDrawnStrip(page: Page, name: string, action: string, frames: number, mirror: boolean) {
+  const [reference, strip] = await Promise.all([
+    readFile(`tests/fixtures/facing/${name.split('-')[0]}-reference.webp`), readFile(`tests/fixtures/facing/${name}.png`),
+  ])
+  return page.evaluate(async ({ reference, strip, action, frames, mirror }) => {
+    const path = '/src/lib/customActions/facing.ts'
+    const { readReferenceViews, rowsFacingRight, sideRowCues } = await import(path)
+    const blob = async (b64: string, type: string) => (await fetch(`data:${type};base64,${b64}`)).blob()
+    const views = await readReferenceViews(new File([await blob(reference, 'image/webp')], 'reference.webp', { type: 'image/webp' }))
+    if (!views) throw new Error('The reference fixture was not read as three views.')
+    const bitmap = await createImageBitmap(await blob(strip, 'image/png'))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const ctx = canvas.getContext('2d')!
+    const cell = bitmap.height
+    for (let k = 0; k < frames; k++) {
+      ctx.setTransform(mirror ? -1 : 1, 0, 0, 1, mirror ? (2 * k + 1) * cell : 0, 0)
+      ctx.drawImage(bitmap, k * cell, 0, cell, cell, k * cell, 0, cell, cell)
+    }
+    const sheet = ctx.getImageData(0, 0, bitmap.width, bitmap.height), rows = [{ id: action, frames }]
+    const cues = sideRowCues(views, sheet, rows, cell)[0] as { colour: number; head: number }[]
+    const mean = (pick: (cue: { colour: number; head: number }) => number) => cues.reduce((sum, cue) => sum + pick(cue), 0) / cues.length
+    // `colour` and `head` are the row's two cues, averaged over its frames: below zero says the row faces right.
+    return { turned: rowsFacingRight(views, sheet, rows, cell) as number[], colour: mean(cue => cue.colour), head: mean(cue => cue.head) }
+  }, { reference: reference.toString('base64'), strip: strip.toString('base64'), action, frames, mirror })
+}
+
+/** The colour average below which the check takes a row's colours to say it faces right (FLIP_BELOW in facing.ts). */
+const COLOURS_SAY_RIGHT = -0.15
+
+test('rows an agent drew facing left stay as drawn when the character’s colours barely tell front from back', async ({ page }) => {
+  await page.goto('/')
+  // Both were turned to face right by a check that went by colours alone: a red-bearded, red-haired barbarian in fur,
+  // and a scout in one tan from head wrap to trousers. Their colours still say “right”; their heads do not, and a row
+  // is turned only when both say so.
+  const barbarian = await turnedInDrawnStrip(page, 'barbarian-axe-ready-left', 'a401', 4, false)
+  expect(barbarian.colour).toBeLessThan(-0.1)
+  expect(barbarian.head).toBeGreaterThan(0)
+  expect(barbarian.turned).toEqual([])
+  const scout = await turnedInDrawnStrip(page, 'scout-run-left', 'a008', 6, false)
+  expect(scout.colour).toBeLessThan(COLOURS_SAY_RIGHT)
+  expect(scout.head).toBeGreaterThan(-0.02)
+  expect(scout.turned).toEqual([])
+})
+
+test('a drawn row is turned when its colours and its head both say it faces right', async ({ page }) => {
+  await page.goto('/')
+  const drawn = await turnedInDrawnStrip(page, 'knight-walk-left', 'a005', 6, false)
+  expect(drawn.turned).toEqual([])
+  const mirrored = await turnedInDrawnStrip(page, 'knight-walk-left', 'a005', 6, true)
+  expect(mirrored.colour).toBeLessThan(COLOURS_SAY_RIGHT)
+  expect(mirrored.head).toBeLessThan(-0.05)
+  expect(mirrored.turned).toEqual([0])
+  // The head cue is what the mirror image changes: the same frames flipped give the opposite reading.
+  expect(Math.sign(mirrored.head)).toBe(-Math.sign(drawn.head))
 })
 
 test('without a three-view reference nothing is turned', async ({ page }) => {

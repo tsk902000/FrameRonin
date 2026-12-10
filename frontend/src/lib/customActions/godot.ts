@@ -11,9 +11,11 @@ import { variantById, variantLabel, type WeaponVariant } from './weapons'
 
 export type { GodotKind } from './godotText'
 
+/** The rows the keyboard demo moves with, by motion and the way they are drawn; the three-quarter rows serve the diagonal headings. */
 const CUSTOM_LOCOMOTION: Record<string, string> = {
   a001: 'idle_down', a002: 'idle_left', a003: 'idle_up', a004: 'walk_down', a005: 'walk_left', a006: 'walk_up',
   a007: 'run_down', a008: 'run_left', a009: 'run_up',
+  a029: 'idle_down_left', a030: 'idle_up_left', a031: 'walk_down_left', m214: 'walk_up_left', m212: 'run_down_left', m213: 'run_up_left',
 }
 const MAX_LOCOMOTION: Record<string, string> = {
   '待机': 'idle_down', '站立 · 朝上': 'idle_up', '行走 · 朝下': 'walk_down', '行走 · 朝左': 'walk_left', '行走 · 朝上': 'walk_up',
@@ -51,11 +53,11 @@ function gdConst(name: string, value: unknown) {
 
 function gameData(clips: readonly Clip[], maxClips: readonly Clip[], lang: Lang, sets: WeaponSets | null): string {
   const locomotion: Record<string, [string, string, string]> = {}
-  clips.forEach(clip => { const key = CUSTOM_LOCOMOTION[clip.id]; if (key) locomotion[key] = ['Skills', clip.name, clip.facing] })
-  maxClips.forEach(clip => { const key = MAX_LOCOMOTION[clip.name]; if (key && !locomotion[key]) locomotion[key] = ['Max', clip.name, clip.facing] })
+  clips.forEach(clip => { const key = CUSTOM_LOCOMOTION[clip.id]; if (key) locomotion[key] = ['Skills', clip.name, clip.view] })
+  maxClips.forEach(clip => { const key = MAX_LOCOMOTION[clip.name]; if (key && !locomotion[key]) locomotion[key] = ['Max', clip.name, clip.view] })
   const skills = [
-    ...clips.filter(clip => !CUSTOM_LOCOMOTION[clip.id]).map(clip => ['Skills', clip.name, clip.label, clip.facing]),
-    ...MAX_SKILLS.flatMap(name => maxClips.filter(clip => clip.name === name).map(clip => ['Max', clip.name, clip.label, clip.facing])),
+    ...clips.filter(clip => !CUSTOM_LOCOMOTION[clip.id]).map(clip => ['Skills', clip.name, clip.label, clip.view]),
+    ...MAX_SKILLS.flatMap(name => maxClips.filter(clip => clip.name === name).map(clip => ['Max', clip.name, clip.label, clip.view])),
   ].slice(0, SKILL_KEYS.length)
   const variants = Object.fromEntries([...(sets?.byType ?? new Map<WeaponType, WeaponVariant[]>()).entries()].map(([type, list]) =>
     [type, list.map(variant => ({ label: variantLabel(variant, lang), frames: `res://frames/weapon_${variant.id}.tres` }))]))
